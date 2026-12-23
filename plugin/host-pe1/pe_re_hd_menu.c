@@ -7,6 +7,7 @@
 #include "pe_mod_api.h"
 #include "pe_mod_menu.h"
 #include "pe_re_hd.h"
+#include "pe_re_hd_models.h"
 
 #define HD_PAGE "HD pictures"
 
@@ -16,6 +17,7 @@ static void switched(void) {
     if (s_use == pe_hd_host_on()) return;               /* called every frame, and once with the saved setting */
     pe_hd_host_set_on(s_use);
     pe_re_hd_again();
+    pe_re_hd_models_again();
 }
 static void found(char *out, unsigned size) { pe_hd_host_text(out, size); }
 static void showing(char *out, unsigned size) {
@@ -27,10 +29,12 @@ static void showing(char *out, unsigned size) {
 static void again(void) {
     pe_hd_host_open();
     pe_re_hd_again();
+    pe_re_hd_models_again();
 }
 
 void pe_re_hd_install(void) {
     pe_re_hd_start();
+    pe_re_hd_models_start();
     if (pe_hd_host_open() && !pe_re_hd_can_draw())
         pe_mod_log("pe_re_play", "hd packs: this version of the game can't draw HD pictures for mods; the originals show");
 }

@@ -57,6 +57,7 @@
 #include "pe_hooks.h"
 #include "pe_model.h"
 #include "pe_model_view.h"
+#include "pe_model_hd.h"
 #include "pe_tex_api.h"
 #include "pe_vram_api.h"
 
@@ -82,11 +83,11 @@ enum { PE_RE_PAL = 1 };
 #define PE_AYA_BANK 10           /* her day-1 bundle: the model measured for her height */
 #define AYA_ROOM_RADIUS 280
 #define FIELD_MESH_TRIANGLES 1024
-/* One 128-pixel column of an RE2 atlas (one native texture page), halved to 64 8-bit texels = 32 words. */
+/* One 128-pixel column of an RE2 atlas (one native texture page): 64 words of 8-bit texels. */
 #define FIELD_TEX_COLUMNS 4
-#define FIELD_TEX_COLUMN_WORDS 32
-#define FIELD_TEX_WORDS 128
-#define FIELD_TEX_HEIGHT 128
+#define FIELD_TEX_COLUMN_WORDS 64
+#define FIELD_TEX_WORDS (FIELD_TEX_COLUMNS * FIELD_TEX_COLUMN_WORDS)
+#define FIELD_TEX_HEIGHT 256
 #define FIELD_CLUT_ROWS 16
 #define FIELD_TEXTURE_SLOTS 11
 #define BACKDROP_SETTLE 10       /* frames Aya stands still before the battle's camera is fixed */
@@ -316,15 +317,17 @@ static RenderColorTrianglePacket s_mirror_packets[2][PE_RE_ENEMIES_MAX][MIRROR_T
 enum { FIELD_MESH_KINDS = 256 };
 static int s_trace_scene;                      /* PE_TEST_RE_SCENE: log effect starts and scripted clip frames */
 /* A model's atlas in the host's texture memory (the "texture_memory" service, pe_tex_api.h), in its
- * extra texture pages, so the game's own VRAM and the room's picture are left alone. The atlas is
- * halved to 8-bit texels, and its 128-pixel columns lie side by side, 32 words each: two to a texture
- * page. Held for PE's room: when it ends the host takes it back, and it is held again when next
+ * extra texture pages, so the game's own VRAM and the room's picture are left alone. Its
+ * 128-pixel columns lie side by side, a texture page (64 words) each, with their HD pictures when a pack
+ * has them (pe_model_hd.h). Held for PE's room: when it ends the host takes it back, and it is held again when next
  * drawn (field_texture_ready). */
 typedef struct FieldTexture {
     PeTexHold hold;
     const PeImpModel *model;                   /* NULL: the slot is free */
     unsigned columns;
     char label[24];
+    char asset[PE_IMP_ID_MAX];                 /* the model's catalog ID, which HD pictures go by */
+    PeModelHd hd;
 } FieldTexture;
 
 static FieldTexture s_field_textures[FIELD_TEXTURE_SLOTS];
@@ -332,7 +335,7 @@ static FieldTexture s_field_textures[FIELD_TEXTURE_SLOTS];
  * keep a FieldTexture pointer from one frame to the next, the table is cleared between rooms and fights. */
 static PeReTexSlots s_texture_slots;
 PE1_STATIC_ASSERT(FIELD_TEXTURE_SLOTS <= PE_RE_TEX_SLOTS_MAX, field_texture_slots_fit);
-static uint16_t s_field_words[FIELD_TEX_COLUMNS * FIELD_TEX_COLUMN_WORDS * FIELD_TEX_HEIGHT];
+static uint16_t s_field_words[FIELD_TEX_WORDS * FIELD_TEX_HEIGHT];
 /* Room effects are 4-bit pictures in texture memory too, small ones sharing a page. */
 enum { EFFECT_BANK_SIZE = 24, EFFECT_PACKET_MAX = 256 };
 static PeReTexRef s_texture_by_kind[FIELD_MESH_KINDS];
@@ -340,6 +343,7 @@ static uint8_t s_texture_failed[FIELD_MESH_KINDS];
 
 static struct {
     PeImpModel model;
+    char asset[PE_IMP_ID_MAX];                 /* its catalog ID: the kind's own, or its look's */
     int tried;
     int64_t foot_y;
     unsigned first_page, first_palette;
@@ -2435,11 +2439,11 @@ static int show_placement_mesh(const PeReEnemyPlacement *p) {
 /* Hold `texture`'s model atlas in texture memory: 1, or 0 (logged) when there's no room. */
 static int field_texture_hold(FieldTexture *texture) {
     const PeImpModel *model = texture->model;
-    const int words = (int)texture->columns * FIELD_TEX_COLUMN_WORDS, rows = (int)(model->h + 1) / 2;
+    const int words = (int)texture->columns * FIELD_TEX_COLUMN_WORDS, rows = (int)model->h;
     memset(s_field_words, 0, sizeof s_field_words);
-    for (unsigned y = 0; y < model->h; y += 2)
-        for (unsigned x = 0; x < model->w; x += 2)
-            s_field_words[(y / 2) * words + x / 4] |= (uint16_t)model->image[y * model->w + x] << (8 * ((x / 2) & 1));
+    for (unsigned y = 0; y < model->h; y++)
+        for (unsigned x = 0; x < model->w; x++)
+            s_field_words[y * (unsigned)words + x / 2] |= (uint16_t)(model->image[y * model->w + x] << (8 * (x & 1)));
     const PeTexRequest request = {
         .struct_size = sizeof request, .owner = "pe_re_play", .tag = texture->label, .scope = PE_TEX_SCOPE_ROOM,
         .bpp = PE_TEX_8BPP, .tex_w = words, .tex_h = rows, .pixels = s_field_words,
@@ -2457,10 +2461,14 @@ static int field_texture_hold(FieldTexture *texture) {
 
 /* `model`'s atlas in a free slot, held in texture memory. No reference (logged) when it doesn't fit. */
 static int field_texture_fits(const PeImpModel *model) {
-    return model->w <= FIELD_TEX_WORDS * 4 && model->h <= FIELD_TEX_HEIGHT * 2 && model->pal_rows && model->pal_rows <= FIELD_CLUT_ROWS;
+    return model->w <= FIELD_TEX_WORDS * 2 && model->h <= FIELD_TEX_HEIGHT && model->pal_rows && model->pal_rows <= FIELD_CLUT_ROWS;
 }
 
-static PeReTexRef upload_model_texture(const PeImpModel *model, const char *label) {
+static void field_texture_hd(FieldTexture *t) {
+    pe_model_hd(&t->hd, &t->hold, t->asset, 0, (int)t->columns * 128, (int)t->model->h, NULL, (int)t->model->pal_rows);
+}
+
+static PeReTexRef upload_model_texture(const PeImpModel *model, const char *asset, const char *label) {
     const PeReTexRef none = {0, 0};
     if (!field_texture_fits(model)) {
         pe_mod_log("pe_re_play", "%s texture exceeds the field atlas dimensions", label);
@@ -2474,7 +2482,9 @@ static PeReTexRef upload_model_texture(const PeImpModel *model, const char *labe
     }
     *texture = (FieldTexture){.model = model, .columns = (model->w + 127) / 128};
     snprintf(texture->label, sizeof texture->label, "%s", label);
-    if (!field_texture_hold(texture)) release_field_texture_ref(&ref);
+    snprintf(texture->asset, sizeof texture->asset, "%s", asset);
+    if (field_texture_hold(texture)) field_texture_hd(texture);
+    else release_field_texture_ref(&ref);
     return ref;
 }
 
@@ -2482,7 +2492,10 @@ static PeReTexRef upload_model_texture(const PeImpModel *model, const char *labe
  * again. NULL when it has been let go or is refused; `ref` is then none. */
 static FieldTexture *field_texture_ready(PeReTexRef *ref) {
     FieldTexture *texture = field_texture_of(*ref);
-    if (texture && (pe_tex_held(&texture->hold) || field_texture_hold(texture))) return texture;
+    if (texture && (pe_tex_held(&texture->hold) || field_texture_hold(texture))) {
+        field_texture_hd(texture);
+        return texture;
+    }
     release_field_texture_ref(ref);
     return NULL;
 }
@@ -2498,7 +2511,7 @@ static void prepare_field_texture(void) {
         if (field_texture_of(s_texture_by_kind[kind]) || s_texture_failed[kind] || !model->parts) continue;
         char label[16];
         snprintf(label, sizeof label, "EM%02x", kind);
-        s_texture_by_kind[kind] = upload_model_texture(model, label);
+        s_texture_by_kind[kind] = upload_model_texture(model, s_field_mesh[kind].asset, label);
         s_texture_failed[kind] = !field_texture_of(s_texture_by_kind[kind]);
     }
 }
@@ -2541,6 +2554,7 @@ static void wear_look(unsigned kind, const char *id, PeImpModel *model) {
     pe_re_story_legs(model, &other, &s_field_mesh[kind].own_legs, &s_field_mesh[kind].legs);
     pe_imp_model_free(model);
     *model = other;
+    snprintf(s_field_mesh[kind].asset, sizeof s_field_mesh[kind].asset, "%s", look);
     pe_mod_log("pe_re_play", "story pack: %s looks like %s", id, look);
 }
 
@@ -2568,6 +2582,7 @@ static void load_field_meshes(void) {
         char id[PE_IMP_ID_MAX], why[160] = "", game[16];
         snprintf(id, sizeof id, "%s:enemy/em%02x", room_game(game, sizeof game), kind);
         if (pe_imp_catalog_model(s_store, id, model, why, sizeof why)) continue;
+        snprintf(s_field_mesh[kind].asset, sizeof s_field_mesh[kind].asset, "%s", id);
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
         unsigned first_page = 16, first_palette = 512;
@@ -2747,7 +2762,7 @@ static int kendo_alternate_part(const PeReEnemyPlacement *p, unsigned part) {
     return p->kind == PE_RE_KENDO && !s_field_mesh[p->kind].legs && (p->behaviour & 0x100) && part < 16 && (parts >> part & 1);
 }
 
-/* Where a face's texels are: its page word, and what to add to its (halved) u and v. */
+/* Where a face's texels are: its page word, and what to add to its u and v. */
 typedef struct {
     unsigned page, u, v;
 } FieldFacePlace;
@@ -2775,9 +2790,8 @@ static int field_face_texture(const PeImpModel *model, const PeImpFace *face, co
             return 0;
     }
     const PeTexPlacement *at = &texture->hold.at;
-    /* 8-bit: a column is 32 words, half a texture page */
-    place->page = pe_tex_face_page(at, 0x80u, (int)(column / 2));
-    place->u = at->u_offset + (column & 1u) * 64u;
+    place->page = pe_tex_face_page(at, 0x80u, (int)column);     /* 8-bit; u from 128 reads on into the next column */
+    place->u = at->u_offset;
     place->v = at->v_offset;
     *clut = pe_tex_face_clut(at, (int)palette, 0);
     if (u_shift_out) *u_shift_out = u_shift;
@@ -2907,7 +2921,7 @@ static const FieldTexture *model_slot_texture(FieldModelSlot *m, const char *wha
     if (!field_texture_of(m->texture) && !pe_re_tex_failed(&s_texture_slots, m->texture_failed)) {
         char label[32];
         snprintf(label, sizeof label, "%s %d", what, i);
-        m->texture = upload_model_texture(m->swap_pal ? &m->swap_model : &m->model, label);
+        m->texture = upload_model_texture(m->swap_pal ? &m->swap_model : &m->model, m->asset, label);
         if (!field_texture_of(m->texture)) m->texture_failed = pe_re_tex_failure(&s_texture_slots);
     }
     return field_texture_of(m->texture);
@@ -2995,10 +3009,10 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                                 .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                                 .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-                                .u0 = u_offset + (f->uv[v[0]][0] - u_shift) / 2, .v0 = v_offset + f->uv[v[0]][1] / 2, .clut = clut,
-                                .u1 = u_offset + (f->uv[v[1]][0] - u_shift) / 2, .v1 = v_offset + f->uv[v[1]][1] / 2,
+                                .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
+                                .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
                                 .page = (uint16_t)place.page,
-                                .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
+                                .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
                             };
                             packet->tag.length = 7;
                             packet->tag.address = ordering[bucket].address;
@@ -3091,10 +3105,10 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, Field
             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
             .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-            .u0 = place.u + (f->uv[v[0]][0] - u_shift) / 2, .v0 = place.v + f->uv[v[0]][1] / 2, .clut = clut,
-            .u1 = place.u + (f->uv[v[1]][0] - u_shift) / 2, .v1 = place.v + f->uv[v[1]][1] / 2,
+            .u0 = place.u + f->uv[v[0]][0] - u_shift, .v0 = place.v + f->uv[v[0]][1], .clut = clut,
+            .u1 = place.u + f->uv[v[1]][0] - u_shift, .v1 = place.v + f->uv[v[1]][1],
             .page = (uint16_t)(place.page | (blend ? (f->page & 0x60u) : 0u)),
-            .u2 = place.u + (f->uv[v[2]][0] - u_shift) / 2, .v2 = place.v + f->uv[v[2]][1] / 2
+            .u2 = place.u + f->uv[v[2]][0] - u_shift, .v2 = place.v + f->uv[v[2]][1]
         };
         packet->tag.length = 7;
         packet->tag.address = ordering[bucket].address;
@@ -3351,11 +3365,11 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                                     .x0 = (uint16_t)(int)lround(g0[0]), .y0 = (uint16_t)(int)lround(g0[1]),
                                     .x1 = (uint16_t)(int)lround(g1[0]), .y1 = (uint16_t)(int)lround(g1[1]),
                                     .x2 = (uint16_t)(int)lround(g2[0]), .y2 = (uint16_t)(int)lround(g2[1]),
-                                    .u0 = u_offset + (unsigned)lround((t0[0] - u_shift) / 2), .v0 = v_offset + (unsigned)lround(t0[1] / 2),
+                                    .u0 = u_offset + (unsigned)lround(t0[0] - u_shift), .v0 = v_offset + (unsigned)lround(t0[1]),
                                     .clut = clut,
-                                    .u1 = u_offset + (unsigned)lround((t1[0] - u_shift) / 2), .v1 = v_offset + (unsigned)lround(t1[1] / 2),
+                                    .u1 = u_offset + (unsigned)lround(t1[0] - u_shift), .v1 = v_offset + (unsigned)lround(t1[1]),
                                     .page = (uint16_t)place.page,
-                                    .u2 = u_offset + (unsigned)lround((t2[0] - u_shift) / 2), .v2 = v_offset + (unsigned)lround(t2[1] / 2)
+                                    .u2 = u_offset + (unsigned)lround(t2[0] - u_shift), .v2 = v_offset + (unsigned)lround(t2[1])
                                 };
                                 packet->tag.length = 7;
                                 s_door_tris[used].packet = (uintptr_t)packet, s_door_tris[used++].key = key;
@@ -3369,10 +3383,10 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                     .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                     .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                     .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-                    .u0 = u_offset + (f->uv[0][0] - u_shift) / 2, .v0 = v_offset + f->uv[0][1] / 2, .clut = clut,
-                    .u1 = u_offset + (f->uv[1][0] - u_shift) / 2, .v1 = v_offset + f->uv[1][1] / 2,
+                    .u0 = u_offset + f->uv[0][0] - u_shift, .v0 = v_offset + f->uv[0][1], .clut = clut,
+                    .u1 = u_offset + f->uv[1][0] - u_shift, .v1 = v_offset + f->uv[1][1],
                     .page = (uint16_t)place.page,
-                    .u2 = u_offset + (f->uv[2][0] - u_shift) / 2, .v2 = v_offset + f->uv[2][1] / 2
+                    .u2 = u_offset + f->uv[2][0] - u_shift, .v2 = v_offset + f->uv[2][1]
                 };
                 packet->tag.length = 7;
                 s_door_tris[used].packet = (uintptr_t)packet, s_door_tris[used++].key = key;
@@ -3649,10 +3663,10 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                                 .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                                 .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-                                .u0 = u_offset + (f->uv[v[0]][0] - u_shift) / 2, .v0 = v_offset + f->uv[v[0]][1] / 2, .clut = clut,
-                                .u1 = u_offset + (f->uv[v[1]][0] - u_shift) / 2, .v1 = v_offset + f->uv[v[1]][1] / 2,
+                                .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
+                                .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
                                 .page = (uint16_t)place.page,
-                                .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
+                                .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
                             };
                             packet->tag.length = 7;
                             packet->tag.address = ordering[bucket].address;
@@ -3828,10 +3842,10 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-                            .u0 = u_offset + (f->uv[v[0]][0] - u_shift) / 2, .v0 = v_offset + f->uv[v[0]][1] / 2, .clut = clut,
-                            .u1 = u_offset + (f->uv[v[1]][0] - u_shift) / 2, .v1 = v_offset + f->uv[v[1]][1] / 2,
+                            .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
+                            .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
                             .page = (uint16_t)place.page,
-                            .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
+                            .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
                         };
                         pkt->tag.length = 7;
                         pkt->tag.address = ordering[bucket].address;
