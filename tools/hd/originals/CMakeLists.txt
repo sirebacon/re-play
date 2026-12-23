@@ -28,7 +28,7 @@ add_subdirectory(${PE_SOURCE}/third_party/psyz/external/SDL sdl EXCLUDE_FROM_ALL
 
 add_executable(re-hd-originals main.c ${exporters} ${import_sources} ${reader_sources} ${pe_import_sources}
     ${PE_SOURCE}/src/overlays/mdec_diag/vlc_build.c)
-target_include_directories(re-hd-originals PRIVATE . ${REPO}/plugin/import ${REPO}/plugin/compat ${REPO}/plugin/runtime
+target_include_directories(re-hd-originals PRIVATE . ../names ${REPO}/plugin/import ${REPO}/plugin/compat ${REPO}/plugin/runtime
     ${REPO}/src/pe_src_re2 ${REPO}/src/play ${PE_SOURCE}/include ${PE_SOURCE}/mods/host ${PE_SOURCE}/mods/import/core
     ${PE_SOURCE}/mods/import/world ${PE_SOURCE}/mods/import/targets/pe1
     ${PE_SOURCE}/third_party/psyz/external/SDL/include ${PE_SOURCE}/third_party/psyz/psyz/include

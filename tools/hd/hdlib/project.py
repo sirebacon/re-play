@@ -3,7 +3,7 @@ player's own files). project.json is written by hand; the rest here:
 
   matches.json    what the matcher found
   decisions.json  what a person chose; survives matching again
-  names (in project.json) says where a pack's exact names are, a kind a file; without one, files are compared.
+  names (in project.json) says where a pack's exact names are, a kind a file, or several; without one, files are compared.
   map/            the map pack: hd-pack.json, map.tsv, signatures.tsv, report.txt"""
 import collections
 import json
@@ -53,7 +53,7 @@ class Project:
         self.originals = self._folder("originals")
         self.pack = self._folder("pack")
         self.kinds = self.info["kinds"]             # kind: the folders of the pack to look in
-        self.names = self.info.get("names", {})     # kind: a list of the pack's exact names
+        self.names = self.info.get("names", {})     # kind: a list of the pack's exact names, or several
         for k in self.names:
             if k not in self.kinds:
                 raise ValueError(f"project.json: names for {k!r}, which isn't in kinds")
@@ -100,10 +100,20 @@ class Project:
         return ", ".join(f"{n} {ext}" for ext, n in count.most_common(5))
 
     def exact_names(self, kind):
-        """{key: the pack's name for it, no extension, in lower case}, or None: no list for the kind."""
+        """{key: the names the pack may have for it, no extension, in lower case}, or None: no list for the kind.
+        With several lists (a game's versions, say) a key can have a name from each, the first list's first."""
         if kind.name not in self.names:
             return None
-        path, names = os.path.join(self.folder, self.names[kind.name]), {}
+        lists, all_names = self.names[kind.name], {}
+        for one in [lists] if isinstance(lists, str) else lists:
+            for key, name in self._names_in(os.path.join(self.folder, one), kind).items():
+                if name not in all_names.setdefault(key, []):
+                    all_names[key].append(name)
+        return all_names
+
+    @staticmethod
+    def _names_in(path, kind):
+        names = {}
         with open(path, encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 row = line.rstrip("\r\n").split("\t")
