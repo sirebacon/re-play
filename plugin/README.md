@@ -14,7 +14,7 @@ You need a checkout of the game that has the kit: K1 to K9, or an integration br
 plugin/tools/pe_kit_checkout.sh ../pe-kit
 cmake -S plugin -B build/plugin -DPE_SOURCE=../pe-kit -DCMAKE_BUILD_TYPE=Release
 cmake --build build/plugin
-ctest --test-dir build/plugin -LE known-failing
+ctest --test-dir build/plugin
 ```
 
 It builds as `re_play.so` on Linux, `re_play.dll` on Windows (CI cross-builds it with zig) and `re_play.dylib`
@@ -36,7 +36,6 @@ PE_TEST_RE2_DISC="/path/to/disc1.bin" ctest --test-dir build/plugin -R "re-sessi
 - `re-ui-draw` draws RE2's menus with the disc's own pictures.
 
 They have no picture or sound of the game itself, and battles are only counted as won, not fought.
-`tests/CMakeLists.txt` says which two tests were already failing at the handoff.
 
 On Linux the build links with `--no-undefined`, so every name the plugin still takes from the game
 by link shows up as an error, and only `pe_plugin_entry` is exported.

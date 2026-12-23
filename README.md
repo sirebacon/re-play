@@ -59,7 +59,7 @@ The plugin needs CMake, Python 3, a C compiler and a checkout of the game with t
 ```sh
 plugin/tools/pe_kit_checkout.sh ../pe-kit
 cmake -S plugin -B build/plugin -DPE_SOURCE=../pe-kit -DCMAKE_BUILD_TYPE=Release
-cmake --build build/plugin && ctest --test-dir build/plugin -LE known-failing
+cmake --build build/plugin && ctest --test-dir build/plugin
 ```
 
 The readers' own tests on made-up files are in `tests/game/`. They are built by the game:
@@ -75,7 +75,7 @@ cmake --build build-game && ctest --test-dir build-game -R '^mod-addon-'
 |---|---|
 | `src/` | the add-on's readers, one folder per game |
 | `guest/addon.c` | what the game calls in the add-on, and everything it registers |
-| `sdk/` | code shared with the game's importer, copied from it |
+| `sdk/` | code shared with the game's importer, copied from it; its sound decoder also stops at a sound's loop end, and the plugin uses that copy |
 | `plugin/` | the plugin: RE-Play's runtime, its Parasite Eve adapter, and its tests ([more](plugin/README.md)) |
 | `tests/` | the add-on's tests |
 

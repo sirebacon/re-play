@@ -19,7 +19,7 @@ See the readme's [Build](README.md#build) section. Before you open a pull reques
 
 - the add-on builds (`./build.sh`) and its tests pass;
 - the plugin builds against `plugin/tools/pe_kit_checkout.sh`'s checkout, with no warnings you added, and
-  `ctest --test-dir build/plugin -LE known-failing` passes;
+  `ctest --test-dir build/plugin` passes;
 - on Linux the plugin links with `--no-undefined`: anything it takes from the game goes through the plugin table
   or the kit.
 

@@ -57,8 +57,10 @@ int main(void) {
     free(kanji);
     uint8_t *font = font_rgba();
     assert(pe_re_card_art_init(art, bg, PE_RE_CARD_W, PE_RE_CARD_H, font, FW, FH) == 0);
-    /* MOJIDISP.C's msg_space: 'A' (0x1D) {1, 0x0D}, a space {0, 8}, 'i' (0x45) {4, 6}; past 0x57, 14 */
-    assert(art->left[0x1D] == 1 && art->advance[0x1D] == 0x0D);
+    /* MOJIDISP.C's msg_space, as on the US discs: 'A' (0x1D) {0, 0x0E}, 'B' {1, 0x0D}, a space {0, 8},
+     * 'i' (0x45) {4, 6}; past 0x57, 14 */
+    assert(art->left[0x1D] == 0 && art->advance[0x1D] == 0x0E);
+    assert(art->left[0x1E] == 1 && art->advance[0x1E] == 0x0D);
     assert(art->left[0] == 0 && art->advance[0] == 8 && art->advance[0x9C] == 14);
     assert(art->left[0x45] == 4 && art->advance[0x45] == 6);
     assert(pe_re_card_width(art, "AB") == art->advance[0x1D] + art->advance[0x1E]);

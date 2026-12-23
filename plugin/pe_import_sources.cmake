@@ -23,7 +23,6 @@ set(pe_import_sources
     ${PE_SOURCE}/mods/import/core/pe_imp_sha256.c
     ${PE_SOURCE}/mods/import/core/pe_imp_song.c
     ${PE_SOURCE}/mods/import/core/pe_imp_sound.c
-    ${PE_SOURCE}/mods/import/core/pe_imp_spu.c
     ${PE_SOURCE}/mods/import/core/pe_imp_store.c
     ${PE_SOURCE}/mods/import/core/pe_imp_weapon.c
     ${PE_SOURCE}/mods/import/core/pe_imp_weapon_take.c
@@ -32,3 +31,5 @@ set(pe_import_sources
     ${PE_SOURCE}/mods/import/targets/pe1/pe_imp_pe_model.c
     ${PE_SOURCE}/mods/import/targets/pe1/pe_imp_pe_retarget.c
     )
+# The sound decoder is the add-on's copy: it stops at a sound's loop end, which the game's doesn't yet.
+list(APPEND pe_import_sources ${CMAKE_CURRENT_LIST_DIR}/../sdk/import/core/pe_imp_spu.c)
