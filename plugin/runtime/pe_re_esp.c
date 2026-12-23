@@ -127,10 +127,15 @@ static VOID Snd_se_stad(ULONG code, const VECTOR *v) {
     const int32_t pos[3] = {v->vx, v->vy, v->vz};
     S.host->sound(S.host->ctx, code, pos);
 }
-/* HOST: hits. The host runs the battles, so the effects strike nothing. */
+/* HOST: hits. The host runs the battles, so the effects strike nothing but with the fire a flame round
+ * leaves (Esp_28: its damage's far column, one foe a check). */
+enum { FIRE_HIT = 0x2002000A };
+static PeReEspFire s_fire;
+void pe_re_esp_on_fire(PeReEspFire fire) { s_fire = fire; }
 static LONGPTR Pos_em_at_ck(const VECTOR *v, LONG dir, const ATTACK_WORK *aw, LONG flg) {
-    (void)v, (void)dir, (void)aw, (void)flg;
-    return 0;
+    if (flg != FIRE_HIT || !s_fire) return 0;
+    const int32_t pos[3] = {v->vx, v->vy, v->vz};
+    return s_fire(pos, dir & 0xFFF, aw->Half_R_z * 4) != 0;   /* as far ahead, behind and to each side */
 }
 static void *Pos_pl_at_ck(const VECTOR *v, LONG r, LONG flg) {
     (void)v, (void)r, (void)flg;
@@ -3090,6 +3095,19 @@ unsigned pe_re_esp_call(PeReEspPool *pool, const PeReEspHost *host, int variant,
     return esp_call(bit, dir, mat, svec ? &sv : NULL, threed ? &dv : NULL,
                     variant == PE_RE_ESP_CALL3 ? 0x4000 : 0xA003,
                     variant == PE_RE_ESP_CALL2 || variant == PE_RE_ESP_CALL3D2);
+}
+
+int pe_re_esp_flame_burst(PeReEspPool *pool, const PeReEspHost *host, const int16_t pos[3], int dir) {
+    /* the round itself (pl_w0a_t2_move's), already where it bursts */
+    const unsigned slot = pe_re_esp_call(pool, host, PE_RE_ESP_CALL, 0x20C0A00, (uint32_t)dir & 0xFFF,
+                                         pe_re_esp_mat(0, 0), pos, NULL);
+    if (slot >= PE_RE_ESP_SLOTS) return -1;
+    PeReEspWork *e = &pool->slot[slot];
+    e->Pos_x = pos[0], e->Pos_y = pos[1], e->Pos_z = pos[2];
+    e->Speed_x = e->Speed_y = e->Speed_z = 0, e->Add_x = e->Add_y = e->Add_z = 0;
+    e->Be_flg = PE_RE_ESP_RUN, e->Free3 = 0;
+    e->Routine0 = 0x30, e->Routine1 = 0;
+    return 0;
 }
 
 /* ESP.C Esp_kill, Esp_kill2, Esp_kill_all, Esp_ctrl; SCE2.C Sce_espr_task's loop */

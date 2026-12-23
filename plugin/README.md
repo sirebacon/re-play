@@ -70,7 +70,7 @@ merges them all):
 | Up to 7 foes, a zombie's room move (behaviour 10) loaded into its pack | `enemy_battle` (`add_clip`) | #420 (K6b) |
 | G's arms leave with G; the Alligator's `canister` death; the Super Tyrant held in the pose it was hit in while its parts fly | `enemy_control` (`leave`, `set_death`, `set_death_pose`, `defeat`) | #419 (K6) |
 | RE2's finishing moves (Mr. X, the Super Tyrant, the Alligator) and the crows landing and feeding once Aya is down | `think_after_aya`, `PE_HOOK_PLAYER_DEFEAT` | #419 (K6), #415 (K3) |
-| The close shotgun, grenade splash and Sparkshot hitting more than the aimed foe | `PeHookEnemyDamage.spread` | #415 (K3) |
+| The shotguns, Custom Magnum, launcher, Sparkshot and rocket hitting RE2's foes, not only the aimed one | `PE_HOOK_ENEMY_DAMAGE` | #415 (K3) |
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
 | A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
@@ -85,8 +85,9 @@ Headless, with a save of the game and both discs, on Linux:
 - Each gun's own ammo; a save made while RE2 plays holds PE's own counts and none of the plugin's stacks.
 - Every kind of RE2 enemy, one at a time on PE's Fights page: each lands its blows. The crow, the Alligator,
   Mr. X and the Super Tyrant finish Aya. G's last form with its arms, in the train room (7-04).
-- The grenade launcher with each of its rounds, and the Sparkshot, fired into six zombies (a test build
-  handed Aya the guns and gathered the zombies).
+- The grenade launcher with each of its rounds and the fire a flame round leaves, the Sparkshot, both shotguns,
+  the Custom Magnum and the Rocket Launcher, fired into six zombies (a test build handed Aya the guns and
+  gathered the zombies).
 
 Install `resident-evil.pemod` as well, and scan the discs with it there: the plugin's readers and the
 library's have to be the same version.
@@ -94,10 +95,10 @@ library's have to be the same version.
 ## Not in this build yet
 
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
-  Super Tyrant's rocket launcher, the shotgun's spread, dialogue and door sounds, Claire's scenario.
-- The grenade launcher and Sparkshot hit others by RE2's own flight, boxes and damage
-  (`host-pe1/pe_re_area_re2.c`), but the game carries at most two others on one hit, so of more it
-  takes the two hurt most. The fire a flame round leaves on the floor isn't there yet.
+  Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.
+- RE2's Flamethrower isn't among the guns (its Fuel is listed for it). The guns with an area hit by RE2's own
+  boxes and damage (`host-pe1/pe_re_area_re2.c`), as for a level shot: foes' heights and walls in the way
+  aren't looked at.
 - Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
   takes RE2's lights as RE2 does, side by side.
 - **HD background packs** (`host-pe1/off/`). The game VRAM service was diagnostics only and isn't coming back.

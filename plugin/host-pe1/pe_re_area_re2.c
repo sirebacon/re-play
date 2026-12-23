@@ -1,8 +1,10 @@
 /* RE2's area weapons (pe_re_area_re2.h). The numbers are read from the RE2 decompilation and, for the
- * muzzle and the flame and acid rounds' flight, from the disc (PL01W09.PLW; CORE00.ESP's effect 2, type 4). */
+ * muzzles and the flame and acid rounds' and the rocket's flight, from the disc (PL01W09.PLW, PL00W11.PLW;
+ * CORE00.ESP's effect 2, types 4 and 5). */
 #include "pe_re_area_re2.h"
+#include <stddef.h>
 
-enum { PELLETS = 5 };
+enum { PELLETS = 5, MOST_LIFE = 143 };
 
 /* RE2's Eff_at_r: how much wider than its hit body's centre a foe is to a weapon's box */
 static double width_of(int kind) {
@@ -44,9 +46,64 @@ static void burst(int shot, double ahead, double side, PeReAreaFoe *foes, int co
                  shot != PE_RE_SHOT_EXPLOSIVE);
 }
 
-void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void)) {
+/* The boxes of a level shot (PL_WEP.C *_W[1]): near, middle and far, from the player. A foe widens them by its
+ * body, the near one's reach by its Eff_at_r. */
+typedef struct { double from, to, side; } Reach;
+static int in_reach(const Reach reach[3], const PeReAreaFoe *f) {
+    for (int k = 2; k >= 0; k--)
+        if (f->ahead >= reach[k].from && f->ahead <= reach[k].to + (k ? 0 : width_of(f->kind)) &&
+            f->side >= -reach[k].side - f->body && f->side <= reach[k].side + f->body)
+            return PE_RE_AREA_DIRECT + k;
+    return PE_RE_AREA_MISS;
+}
+
+/* Weapon_at_ck takes the nearest foe not hit just before. A handgun checks once a shot; these check again
+ * every other frame (PLW07_S three times, PLW08_S four) or on three frames running (PLW13_S). */
+static void gun(int shot, PeReAreaFoe *foes, int count, int aimed) {
+    static const Reach k_shotgun[3] = {{200, 4200, 2500}, {4200, 8200, 3500}, {8200, 38200, 4500}},
+                       k_custom[3] = {{200, 4200, 2500}, {4200, 8200, 4000}, {8200, 38200, 5000}},
+                       k_magnum[3] = {{200, 4200, 500}, {4200, 8200, 600}, {7200, 37200, 700}};
+    const Reach *reach = shot == PE_RE_SHOT_SHOTGUN ? k_shotgun : shot == PE_RE_SHOT_CUSTOM_SHOTGUN ? k_custom : k_magnum;
+    foes[aimed].hit = in_reach(reach, &foes[aimed]);
+    if (!foes[aimed].hit) foes[aimed].hit = foes[aimed].ahead < 4200 ? PE_RE_AREA_DIRECT : PE_RE_AREA_FAR;
+    for (int more = shot == PE_RE_SHOT_CUSTOM_SHOTGUN ? 3 : 2; more; more--) {
+        int best = -1, band = 0;
+        double near2 = 0;
+        for (int i = 0; i < count; i++) {
+            const int in = foes[i].hit ? 0 : in_reach(reach, &foes[i]);
+            const double d2 = foes[i].ahead * foes[i].ahead + foes[i].side * foes[i].side;
+            if (in && (best < 0 || d2 < near2)) best = i, band = in, near2 = d2;
+        }
+        if (best < 0) return;
+        foes[best].hit = band;
+    }
+}
+
+/* Esp_18: the rocket, 768 a frame from Leon's level firing pose (PL00W11.PLW's clip 10; 0, 1100, 0 from his
+ * hand), hits all within 800 of it where it first meets one */
+static void rocket(PeReAreaFoe *foes, int count, int aimed) {
+    for (double ahead = 1480; ahead < 40000; ahead += 768) {
+        Box box = {800, 800, 800};
+        if (box_hits(&box, ahead, -388, foes, count, PE_RE_AREA_DIRECT, 0)) break;
+        if (ahead > foes[aimed].ahead) {   /* the game has landed it on the aimed one */
+            foes[aimed].hit = PE_RE_AREA_DIRECT;
+            box_hits(&box, foes[aimed].ahead, foes[aimed].side, foes, count, PE_RE_AREA_DIRECT, 0);
+            break;
+        }
+    }
+}
+
+void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void), PeReAreaBurst *at) {
     for (int i = 0; i < count; i++) foes[i].hit = PE_RE_AREA_MISS;
     if (aimed < 0 || aimed >= count) return;
+    if (shot >= PE_RE_SHOT_SHOTGUN) {
+        gun(shot, foes, count, aimed);
+        return;
+    }
+    if (shot == PE_RE_SHOT_ROCKET) {
+        rocket(foes, count, aimed);
+        return;
+    }
     if (shot == PE_RE_SHOT_SPARK) {
         /* pl_mv05_w3_t2 finds the one foe it strikes, Esp_0e takes those all but touching its centre */
         Box box = {200, 200, 200};
@@ -89,22 +146,67 @@ void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (
             if (!hits && p[i].life > 0)   /* into the floor: it bursts a step and a third back */
                 p[i].ahead -= speed * 4 / 3, p[i].side -= k_pellets[i].side * 4 / 3;
             burst(shot, p[i].ahead, p[i].side, foes, count);
+            if (at) *at = (PeReAreaBurst){p[i].ahead, p[i].side, p[i].up > 0 ? p[i].up : 0};
             p[i].life = -1, left--;
         }
     }
 }
 
-int pe_re_area_damage(int shot, int kind, int hit, int direct) {
-    if (hit != PE_RE_AREA_BLAST || (shot != PE_RE_SHOT_EXPLOSIVE && shot != PE_RE_SHOT_ACID)) return direct;
-    /* the *_damage_tbl rows 8 and 10, direct and middle, where they differ */
-    static const struct { unsigned char first, last, shot, direct2, blast2; } k_blast[] = {   /* halves */
-        {0x15, 0x17, PE_RE_SHOT_EXPLOSIVE, 40, 25},  {0x15, 0x17, PE_RE_SHOT_ACID, 100, 25},
-        {0x10, 0x1F, PE_RE_SHOT_EXPLOSIVE, 100, 25}, {0x10, 0x1F, PE_RE_SHOT_ACID, 100, 25},
-        {0x20, 0x20, PE_RE_SHOT_EXPLOSIVE, 150, 25}, {0x20, 0x20, PE_RE_SHOT_ACID, 150, 25},
-        {0x22, 0x22, PE_RE_SHOT_ACID, 65, 30},       {0x25, 0x26, PE_RE_SHOT_ACID, 45, 30},
+/* The *_damage_tbl rows of each table: explosive, flame, acid, shotgun, Custom Shotgun, Custom Magnum */
+static const short k_damage[][6][3] = {
+    {{200, 50, 10}, {200, 50, 5}, {200, 50, 10}, {200, 60, 40}, {300, 80, 60}, {900, 900, 900}},   /* 0: 0x10.. */
+    {{80, 50, 10}, {80, 50, 5}, {200, 50, 10}, {60, 40, 30}, {80, 60, 50}, {900, 900, 900}},   /* 1: 0x15 0x16 0x17 */
+    {{300, 50, 10}, {300, 50, 5}, {300, 50, 10}, {59, 40, 30}, {300, 75, 65}, {300, 300, 300}},   /* 2: 0x20 */
+    {{60, 60, 15}, {60, 60, 15}, {60, 60, 15}, {60, 20, 15}, {120, 40, 30}, {300, 300, 300}},   /* 3: 0x21 */
+    {{60, 60, 20}, {85, 60, 5}, {130, 60, 10}, {50, 45, 40}, {110, 95, 80}, {300, 300, 300}},   /* 4: 0x22 */
+    {{30, 30, 30}, {31, 31, 5}, {25, 25, 25}, {27, 25, 24}, {50, 45, 40}, {50, 50, 50}},   /* 5: 0x23 */
+    {{45, 45, 10}, {50, 30, 5}, {65, 65, 15}, {30, 27, 25}, {50, 47, 45}, {65, 65, 65}},   /* 6: 0x24 */
+    {{60, 60, 20}, {130, 130, 5}, {90, 60, 10}, {55, 45, 40}, {130, 100, 90}, {150, 150, 150}},   /* 7: 0x25 0x26 */
+    {{60, 60, 60}, {80, 80, 5}, {121, 121, 10}, {65, 60, 55}, {80, 75, 70}, {120, 120, 120}},   /* 8: 0x27 */
+    {{60, 60, 60}, {80, 80, 5}, {121, 121, 10}, {65, 60, 55}, {80, 75, 70}, {120, 120, 120}},   /* 9: 0x28 */
+    {{60, 60, 15}, {60, 60, 10}, {60, 60, 10}, {300, 40, 20}, {300, 60, 40}, {300, 300, 300}},   /* 10: 0x29 */
+    {{50, 50, 50}, {60, 60, 5}, {81, 81, 10}, {50, 45, 40}, {80, 75, 70}, {100, 100, 100}},   /* 11: 0x2A */
+    {{50, 50, 50}, {60, 60, 5}, {101, 101, 10}, {50, 45, 40}, {80, 75, 70}, {100, 100, 100}},   /* 12: 0x2B */
+    {{60, 60, 20}, {60, 60, 10}, {60, 60, 10}, {300, 30, 20}, {300, 50, 30}, {300, 300, 300}},   /* 13: 0x2D */
+    {{30, 30, 30}, {70, 30, 5}, {40, 40, 10}, {25, 22, 20}, {45, 42, 40}, {60, 60, 60}},   /* 14: 0x2E 0x2F 0x39 */
+    {{60, 60, 60}, {70, 70, 5}, {101, 101, 10}, {60, 55, 51}, {90, 85, 80}, {100, 100, 100}},   /* 15: 0x30 0x32 0x35 */
+    {{60, 60, 60}, {100, 100, 5}, {80, 80, 10}, {70, 65, 60}, {90, 85, 80}, {105, 105, 105}},   /* 16: 0x31 */
+    {{60, 60, 60}, {101, 101, 5}, {80, 80, 10}, {70, 65, 60}, {100, 95, 90}, {120, 120, 120}},   /* 17: 0x33 */
+    {{90, 90, 90}, {70, 70, 5}, {60, 60, 10}, {70, 65, 60}, {100, 95, 90}, {120, 120, 120}},   /* 18: 0x34 */
+    {{80, 80, 80}, {70, 70, 5}, {70, 70, 10}, {50, 48, 45}, {70, 68, 65}, {100, 100, 100}},   /* 19: 0x36 */
+    {{45, 45, 45}, {80, 40, 5}, {50, 50, 10}, {35, 32, 30}, {50, 47, 45}, {80, 80, 80}},   /* 20: 0x3A */
+    {{40, 40, 40}, {40, 40, 10}, {40, 40, 10}, {60, 40, 30}, {80, 60, 50}, {100, 100, 100}},   /* 21: 0x3B */
+};
+/* pEnemy_damage_tbl: each kind's table, from 0x10 */
+static const unsigned char k_table[48] = {
+    0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11, 12, 0, 13, 14, 14,
+    15, 16, 15, 17, 18, 15, 19, 0, 0, 14, 20, 21, 0, 0, 0, 0,
+};
+static const short *damage_row(int shot, int kind) {
+    static const signed char k_row[] = {
+        [PE_RE_SHOT_EXPLOSIVE] = 0, [PE_RE_SHOT_FLAME] = 1, [PE_RE_SHOT_ACID] = 2, [PE_RE_SHOT_SPARK] = -1,
+        [PE_RE_SHOT_ROCKET] = -1, [PE_RE_SHOT_SHOTGUN] = 3, [PE_RE_SHOT_CUSTOM_SHOTGUN] = 4, [PE_RE_SHOT_CUSTOM_MAGNUM] = 5,
     };
-    for (unsigned i = 0; i < sizeof k_blast / sizeof *k_blast; i++)
-        if (kind >= k_blast[i].first && kind <= k_blast[i].last && shot == k_blast[i].shot)
-            return (direct * k_blast[i].blast2 + k_blast[i].direct2 - 1) / k_blast[i].direct2;
-    return direct;
+    if (shot < 0 || shot >= (int)sizeof k_row || k_row[shot] < 0 || kind < 0x10 || kind > 0x3F) return NULL;
+    return k_damage[k_table[kind - 0x10]][k_row[shot]];
+}
+
+int pe_re_area_damage(int shot, int kind, int hit, int damage, int as) {
+    const short *row = damage_row(shot, kind);   /* the Sparkshot's and the rocket's are as strong at any range */
+    if (!row || hit == as || hit < PE_RE_AREA_DIRECT || as < PE_RE_AREA_DIRECT) return damage;
+    const int to = row[hit - PE_RE_AREA_DIRECT], from = row[as - PE_RE_AREA_DIRECT];
+    return from > 0 ? (damage * to + from - 1) / from : damage;
+}
+
+int pe_re_area_kills(int shot, int kind, int hit) {
+    /* EM10.C: Em10_life_flg40's most and the 15 more when few are about; Id 0x11 has 250 */
+    const short *row = kind <= 0x1F ? damage_row(shot, kind) : NULL;
+    return row && hit >= PE_RE_AREA_DIRECT && row[hit - PE_RE_AREA_DIRECT] >= (kind == 0x11 ? 250 : MOST_LIFE);
+}
+
+int pe_re_area_in_box(int kind, double ahead, double side, double reach) {
+    PeReAreaFoe foe = {.kind = kind, .ahead = ahead, .side = side};
+    Box box = {reach, reach, reach};
+    return box_hits(&box, 0, 0, &foe, 1, PE_RE_AREA_FAR, 1);
 }

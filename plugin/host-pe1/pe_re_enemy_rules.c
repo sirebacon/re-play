@@ -1443,6 +1443,9 @@ static int on_battle_update(void *ctx, void *user) {
     return 0;
 }
 
+static const void *s_spared;         /* an enemy the game's rocket is hitting, out of RE2's reach (area_hit) */
+static const void *s_target;         /* the enemy last picked: its render object, inside its actor */
+
 /* The battle is over: she is free, her poison gone */
 static int on_frame(void *ctx, void *user) {
     (void)ctx, (void)user;
@@ -1452,6 +1455,7 @@ static int on_frame(void *ctx, void *user) {
     memset(&s_re, 0, sizeof s_re);
     memset(s_foe, 0, sizeof s_foe);
     memset(&s_pace, 0, sizeof s_pace);
+    s_target = s_spared = NULL;
     finish_reset();
     return 0;
 }
@@ -1660,19 +1664,16 @@ static Foe *foe_of_actor(const void *actor) {
     return NULL;
 }
 
-/* An imported weapon's area (PE_RE_WEAPON_*), on the hit Aya aimed: the other foes it takes ride on that
- * one hit (PeHookEnemyDamage.spread), so no more ammo and no more hit hooks. That carries two at most: of
- * more, the two it hurts most. Distances are RE2 units. The grenade launcher and the Sparkshot follow
- * RE2's own rules (pe_re_area_re2.h). A close shell kills up to three zombies (RE2's retail shotgun):
- * the aimed one and others within reach of Aya, in a cone of 45 degrees either way. */
-#define SHELL_REACH 1800.0
-#define SHELL_COS2 0.5
-
-/* One shell is one shot: PE's shotguns hit several foes a command, a few frames apart. The command's
+/* An imported weapon's area, on the hit Aya aimed: who else RE2's own rules (pe_re_area_re2.h) have that
+ * shot hit, hurt here, so no more ammo and no more hit hooks. Distances are RE2 units.
+ *
+ * One shell is one shot: PE's shotguns hit several foes a command, a few frames apart. The command's
  * first hit, the aimed one, alone decides the area; its other hits keep their own damage. */
-enum { SHOT_FRAMES = 10 };
+enum { SHOT_FRAMES = 10, HURT_FRAMES = 15 };   /* HURT_FRAMES: Damage_cnt, before a weapon can hurt it again */
 static const void *s_shot_action;
 static int s_shot_frame = -1000;
+static int s_hurt_frame[FOES];       /* the last such hit on each foe */
+static int s_fire_damage;            /* the flame round's own damage, behind the fire it left */
 
 static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
 
@@ -1683,7 +1684,92 @@ static void hit_centre(const Foe *f, double at[2]) {
     at[1] = body ? f->box[0][2] : f->actor->pos_z / 65536.0;
 }
 
-static void area_hit(PeHookEnemyDamage *hit, const Foe *primary, const EnemyCombatant *core) {
+static EnemyCombatant *standing(const Foe *f) {
+    EnemyCombatant *core = f->used && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
+    if (!core || core->hpAlive <= 0) return NULL;
+    if (f->habit == &k_super_tyrant && s_battle.launcher >= LAUNCHER_WAITING && s_battle.launcher < LAUNCHER_FIRED)
+        return NULL;   /* it stays alive for the launcher */
+    return core;
+}
+
+/* As the game takes a hook's `spread` from another foe, which carries two at most: its life, and its hit
+ * reaction (Battle_ApplyDamage) */
+static void hurt(EnemyCombatant *core, int damage) {
+    core->hpAlive -= damage;
+    core->coreFlags = (core->coreFlags & ~0x6000) | 0x4000;
+}
+
+/* Pos_em_at_ck for a flame on the floor: the first foe in its box that can be hurt again */
+static int fire_burns(double x, double z, double up, int dir, int reach) {
+    const PeRePlayApi *api = re_api();
+    const double scale = api && api->units_per_pe_unit ? api->units_per_pe_unit() : 0, a = dir * PE_PI / 2048;
+    if (scale <= 0) return 0;
+    for (int i = 0; i < FOES; i++) {
+        const Foe *f = &s_foe[i];
+        EnemyCombatant *core = standing(f);
+        const PeBody *b = core ? body_of(f->kind) : NULL;
+        const int since = (int)g_BattleFrameCounter - s_hurt_frame[i];
+        if (!b || (since >= 0 && since < HURT_FRAMES)) continue;
+        double at[2];
+        hit_centre(f, at);
+        const double dx = (at[0] - x) * scale, dz = (at[1] - z) * scale;
+        const double centre = -f->box[0][1] * f->per;   /* above its floor */
+        if (fabs(up - centre) > b->box[0].h + 100 ||
+            !pe_re_area_in_box(f->kind, dx * cos(a) - dz * sin(a), dx * sin(a) + dz * cos(a), reach)) continue;
+        const int damage = pe_re_area_damage(PE_RE_SHOT_FLAME, f->kind, PE_RE_AREA_FAR, s_fire_damage, PE_RE_AREA_DIRECT);
+        s_hurt_frame[i] = (int)g_BattleFrameCounter;
+        pe_mod_log(MOD_ID, "battle: fire burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
+        hurt(core, damage);
+        return 1;
+    }
+    return 0;
+}
+
+/* Which of RE2's area rules the gun in hand has, or -1 */
+static int area_shot(const PeRePlayApi *api, const ItemDataRecord *gun) {
+    const int item = api->struct_size >= offsetof(PeRePlayApi, weapon_item) + sizeof api->weapon_item && api->weapon_item
+                         ? api->weapon_item(gun) : 0;
+    switch (api->weapon_role(gun)) {
+    case PE_RE_WEAPON_CLOSE_SHOTGUN: return item == 8 ? PE_RE_SHOT_CUSTOM_SHOTGUN : PE_RE_SHOT_SHOTGUN;
+    case PE_RE_WEAPON_SPARK_BEAM: return PE_RE_SHOT_SPARK;
+    case PE_RE_WEAPON_PIERCING: return PE_RE_SHOT_CUSTOM_MAGNUM;
+    case PE_RE_WEAPON_ROCKET: return PE_RE_SHOT_ROCKET;
+    case PE_RE_WEAPON_GRENADE_SPLASH: {
+        const char *round = pe_re_weapon_ammo_type(gun);
+        return round && !strcmp(round, "re2.flame") ? PE_RE_SHOT_FLAME
+             : round && !strcmp(round, "re2.acid") ? PE_RE_SHOT_ACID : PE_RE_SHOT_EXPLOSIVE;
+    }
+    default: return -1;
+    }
+}
+
+/* PE's rocket (action 6) hits every enemy on the field (Battle_ResolveHitOnTimer), the aimed one and the rest
+ * in the field's order; RE2's only those by where it bursts. The others' hits still to come are taken back,
+ * and `s_spared`'s own, under way, once the game has run it (on_enemy_hit_end). */
+enum { PE_ROCKET = 6, HIT_BITS = 0x6000, HIT_TO_COME = 0x2000 };
+static int on_target_preview(void *ctx, void *user) {
+    (void)user;
+    const PeHookTargetPreview *p = ctx;
+    if (p && p->object) s_target = p->object;
+    return 0;
+}
+static const Foe *foe_aimed_at(const Foe *struck) {
+    for (int i = 0; s_target && i < FOES; i++) {
+        const uintptr_t actor = (uintptr_t)s_foe[i].actor, at = (uintptr_t)s_target;
+        if (standing(&s_foe[i]) && at >= actor && at - actor < sizeof *s_foe[i].actor) return &s_foe[i];
+    }
+    return struck;
+}
+static int on_enemy_hit_end(void *ctx, void *user) {
+    (void)user;
+    const Foe *f = s_spared && ctx == s_spared ? foe_of_actor(ctx) : NULL;
+    if (f && f->actor->state) ((EnemyCombatant *)f->actor->state)->coreFlags &= ~HIT_BITS;
+    if (f) s_spared = NULL;
+    return 0;
+}
+
+static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyCombatant *core) {
+    const Foe *primary = struck;
     if (!hit->ordinary || !g_PlayerEntity || hit->source != g_PlayerEntity->state || !primary->actor) return;
     const Combatant *aya = hit->source;
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
@@ -1693,86 +1779,89 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *primary, const EnemyComb
     if (!api || api->struct_size < offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role || !api->weapon_role ||
         !api->units_per_pe_unit)
         return;
-    const int role = api->weapon_role(gun);
-    if (role != PE_RE_WEAPON_CLOSE_SHOTGUN && role != PE_RE_WEAPON_GRENADE_SPLASH && role != PE_RE_WEAPON_SPARK_BEAM) return;
-    const int since = (int)g_BattleFrameCounter - s_shot_frame;
+    const int shot = area_shot(api, gun);
+    if (shot < 0) return;
+    const int now = (int)g_BattleFrameCounter, since = now - s_shot_frame;
     if (aya->action == s_shot_action && since >= 0 && since < SHOT_FRAMES) return;
     s_shot_action = aya->action;
-    s_shot_frame = (int)g_BattleFrameCounter;
-    const int shell = role == PE_RE_WEAPON_CLOSE_SHOTGUN;
-    if (shell && !room_zombie(primary)) return;
+    s_shot_frame = now;
+    const int rocket = gun->kind == PE_ROCKET;
+    if (rocket) primary = foe_aimed_at(struck);
     const double scale = api->units_per_pe_unit();   /* RE2 units to a field unit */
     if (scale <= 0) return;
     const double me[2] = {g_PlayerEntity->pos_x / 65536.0, g_PlayerEntity->pos_z / 65536.0};
     double at[2];
     hit_centre(primary, at);
     const double dx = (at[0] - me[0]) * scale, dz = (at[1] - me[1]) * scale, distance = hypot(dx, dz);
-    if (distance <= 0 || (shell && distance > SHELL_REACH)) return;
+    if (distance <= 0) return;
 
-    int shot = PE_RE_SHOT_SPARK;
-    if (role == PE_RE_WEAPON_GRENADE_SPLASH) {
-        const char *round = pe_re_weapon_ammo_type(gun);
-        shot = round && !strcmp(round, "re2.flame") ? PE_RE_SHOT_FLAME
-             : round && !strcmp(round, "re2.acid") ? PE_RE_SHOT_ACID : PE_RE_SHOT_EXPLOSIVE;
-    }
     PeReAreaFoe foes[FOES];
     int index[FOES], count = 0, aimed = -1;
     for (int i = 0; i < FOES; i++) {
         const Foe *foe = &s_foe[i];
-        const EnemyCombatant *enemy = foe->used && foe->actor ? (const EnemyCombatant *)foe->actor->state : NULL;
-        if (!enemy || enemy->hpAlive <= 0) continue;
+        if (foe != primary && !standing(foe)) continue;
         hit_centre(foe, at);
         const double x = (at[0] - me[0]) * scale, z = (at[1] - me[1]) * scale;
+        const PeBody *body = body_of(foe->kind);
         if (foe == primary) aimed = count;
-        foes[count] = (PeReAreaFoe){foe->kind, (x * dx + z * dz) / distance, (z * dx - x * dz) / distance, 0};
+        foes[count] = (PeReAreaFoe){foe->kind, (x * dx + z * dz) / distance, (z * dx - x * dz) / distance,
+                                    body ? body->box[0].w : 0, 0};
         index[count++] = i;
     }
     if (aimed < 0) return;
-    if (!shell) pe_re_area_shot(shot, foes, count, aimed, rnd);
-    else *hit->damage = core->hpAlive;
+    PeReAreaBurst burst = {0, 0, 0};
+    pe_re_area_shot(shot, foes, count, aimed, rnd, &burst);
 
-    int extra[2] = {-1, -1}, most[2] = {0, 0};
-    double gap[2] = {0, 0};
+    /* The shotguns' near hit is death to RE2's zombies, which PE's shotgun isn't on its own */
+    const int shell = shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN, base = *hit->damage;
+    const int as = foes[aimed].hit ? foes[aimed].hit : PE_RE_AREA_DIRECT;
+    if (shell && room_zombie(primary) && pe_re_area_kills(shot, primary->kind, as) && base < core->hpAlive)
+        *hit->damage = core->hpAlive;
+    s_hurt_frame[index[aimed]] = now;
+
+    static const char *const k_shot[] = {"explosive round", "flame round", "acid round", "Sparkshot", "rocket",
+                                         "shotgun shell", "Custom Shotgun shell", "Custom Magnum round"};
+    char others[160] = "";
+    int hits = 1;
+    /* the Sparkshot's arcs, to the aimed foe and from it to the others */
+    const int bolts = shot == PE_RE_SHOT_SPARK &&
+                      api->struct_size >= offsetof(PeRePlayApi, battle_bolt) + sizeof api->battle_bolt && api->battle_bolt;
+    const double px = primary->actor->pos_x / 65536.0, pz = primary->actor->pos_z / 65536.0;
+    if (bolts) api->battle_bolt(me[0], me[1], px, pz, 18);
     for (int k = 0; k < count; k++) {
         const Foe *foe = &s_foe[index[k]];
-        if (k == aimed) continue;
-        if (foe->habit == &k_super_tyrant && s_battle.launcher >= LAUNCHER_WAITING && s_battle.launcher < LAUNCHER_FIRED)
-            continue;   /* it stays alive for the launcher */
-        double off;     /* the nearer first, of two hurt as much */
-        int damage;
-        if (shell) {
-            const double d2 = foes[k].ahead * foes[k].ahead + foes[k].side * foes[k].side;
-            off = sqrt(d2);
-            if (!room_zombie(foe) || off > SHELL_REACH || foes[k].ahead <= 0 ||
-                foes[k].ahead * foes[k].ahead < SHELL_COS2 * d2) continue;
-            damage = ((const EnemyCombatant *)foe->actor->state)->hpAlive;
-        } else {
-            if (!foes[k].hit) continue;
-            off = hypot(foes[k].ahead - foes[aimed].ahead, foes[k].side - foes[aimed].side);
-            damage = pe_re_area_damage(shot, foe->kind, foes[k].hit, *hit->damage);
+        EnemyCombatant *other = (EnemyCombatant *)foe->actor->state;
+        if (rocket && k != aimed && !foes[k].hit) {
+            if (foe == struck) *hit->damage = 0, s_spared = foe->actor;
+            else if ((other->coreFlags & HIT_BITS) == HIT_TO_COME) other->coreFlags &= ~HIT_BITS;
         }
-        const int weight = shell ? 1 : damage;   /* a shell kills all it reaches */
-        int slot = 2;
-        while (slot && (extra[slot - 1] < 0 || weight > most[slot - 1] || (weight == most[slot - 1] && off < gap[slot - 1]))) slot--;
-        if (slot > 1) continue;
-        if (!slot) hit->spread[1] = hit->spread[0], extra[1] = extra[0], most[1] = most[0], gap[1] = gap[0];
-        hit->spread[slot].target = (struct BattleEntity *)foe->actor;
-        hit->spread[slot].damage = damage;
-        extra[slot] = index[k], most[slot] = weight, gap[slot] = off;
+        if (k == aimed || !foes[k].hit) continue;
+        if (foe == struck || (rocket && (other->coreFlags & HIT_BITS) == HIT_TO_COME)) {   /* the game hurts it itself */
+            hits++, s_hurt_frame[index[k]] = now;
+            continue;
+        }
+        int damage = pe_re_area_damage(shot, foe->kind, foes[k].hit, base, as);
+        if (shell && room_zombie(foe) && pe_re_area_kills(shot, foe->kind, foes[k].hit) && damage < other->hpAlive)
+            damage = other->hpAlive;
+        const size_t n = strlen(others);
+        snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
+        hurt(other, damage);
+        s_hurt_frame[index[k]] = now, hits++;
+        if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
     }
-    /* the Sparkshot's arcs, to the aimed foe and from it to the others */
-    if (role == PE_RE_WEAPON_SPARK_BEAM &&
-        api->struct_size >= offsetof(PeRePlayApi, battle_bolt) + sizeof api->battle_bolt && api->battle_bolt) {
-        const double px = primary->actor->pos_x / 65536.0, pz = primary->actor->pos_z / 65536.0;
-        api->battle_bolt(me[0], me[1], px, pz, 18);
-        for (int k = 0; k < 2; k++)
-            if (extra[k] >= 0)
-                api->battle_bolt(px, pz, s_foe[extra[k]].actor->pos_x / 65536.0, s_foe[extra[k]].actor->pos_z / 65536.0, 18);
+    pe_mod_log(MOD_ID, "battle: %s hit %d (%s at %.0f, life %d, damage %d; others%s)", k_shot[shot], hits, primary->pack->name,
+               distance, primary == struck ? core->hpAlive : standing(primary)->hpAlive, primary == struck ? *hit->damage : base,
+               *others ? others : " none");
+
+    /* the flame round's burst and the fire it leaves */
+    if (shot == PE_RE_SHOT_FLAME &&
+        api->struct_size >= offsetof(PeRePlayApi, battle_fire) + sizeof api->battle_fire && api->battle_fire) {
+        const double c = dx / distance, s = dz / distance;
+        s_fire_damage = base;
+        if (api->battle_fire(me[0] + (burst.ahead * c - burst.side * s) / scale, me[1] + (burst.ahead * s + burst.side * c) / scale,
+                             burst.up, (int)lround(-atan2(dz, dx) * 2048 / PE_PI) & 4095, fire_burns))
+            pe_mod_log(MOD_ID, "battle: no fire from the flame round (no room for it, or no art)");
     }
-    static const char *const k_shot[] = {"explosive round", "flame round", "acid round", "Sparkshot"};
-    pe_mod_log(MOD_ID, "battle: %s hit %d (%s at %.0f, life %d, damage %d; others %d, %d for %d, %d)",
-               shell ? "close shotgun spread" : k_shot[shot], 1 + (extra[0] >= 0) + (extra[1] >= 0), primary->pack->name,
-               distance, core->hpAlive, *hit->damage, extra[0], extra[1], hit->spread[0].damage, hit->spread[1].damage);
 }
 
 /* A hit Aya lands on one of ours: RE-Play's headshot rule, an area weapon's other foes, the Alligator's
@@ -2263,6 +2352,8 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle_update, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_render, NULL, PE_PRIORITY_EARLY, MOD_ID);
+    pe_hook_add(PE_HOOK_TARGET_PREVIEW, on_target_preview, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_ENEMY_HIT_END, on_enemy_hit_end, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_PLAYER_DEFEAT, on_player_defeat, NULL, PE_PRIORITY_EARLY, MOD_ID);
     return 0;
