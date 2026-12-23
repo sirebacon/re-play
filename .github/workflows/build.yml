@@ -25,22 +25,17 @@ jobs:
         with:
           name: resident-evil
           path: build/resident-evil.pemod
-  # The readers' own tests (tests/game/), built by the game as its add-on loader runs them. PE_REF is the
-  # loader's branch until khasinski/parasite-eve-pc#410 is merged; then main.
+  # The readers' own tests (tests/game/), built by the game as its add-on loader runs them. The game is the one
+  # the plugin is built against (plugin/tools/pe_kit_checkout.sh): RE2's enemy moves need the kit's fields.
   game:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      PE_REF: feat/import-addons
     steps:
       - uses: actions/checkout@v4
         with:
           path: addon
-      - uses: actions/checkout@v4
-        with:
-          repository: khasinski/parasite-eve-pc
-          ref: ${{ env.PE_REF }}
-          path: parasite-eve-pc
+      - name: The game, with the kit
+        run: addon/plugin/tools/pe_kit_checkout.sh parasite-eve-pc
       - name: Install zig
         run: |
           pip install --user ziglang==0.15.1
@@ -52,11 +47,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libdecor-0-dev libvulkan-dev libxtst-dev libxinerama-dev wayland-protocols libdrm-dev libgbm-dev libgles2-mesa-dev
-      - name: Fetch PsyZ and SDL
-        working-directory: parasite-eve-pc
-        run: |
-          git submodule update --init third_party/psyz
-          git -C third_party/psyz submodule update --init external/SDL
       - run: addon/build.sh
       - name: Build the add-on's game tests
         run: |
