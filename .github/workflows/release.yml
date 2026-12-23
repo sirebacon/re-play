@@ -5,7 +5,10 @@ on:
 permissions:
   contents: write
 jobs:
+  plugin:
+    uses: ./.github/workflows/plugin.yml
   release:
+    needs: plugin
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -22,11 +25,16 @@ jobs:
       - run: ./build.sh
       - run: cmake -S . -B build/test && cmake --build build/test --parallel 4
       - run: ctest --test-dir build/test --output-on-failure --no-tests=error
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: re-play-*
+          path: build
+          merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd build
-          sha256sum resident-evil.pemod > resident-evil.pemod.sha256
+          sha256sum resident-evil.pemod re_play.so re_play.dll re_play.dylib > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-              resident-evil.pemod resident-evil.pemod.sha256 ../NOTICES.md
+              resident-evil.pemod re_play.so re_play.dll re_play.dylib SHA256SUMS ../NOTICES.md ../LICENSE

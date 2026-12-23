@@ -8,11 +8,18 @@ kit's services (`pe1.*` and `pe.*`, `mods/host/pe_kit_pe1.h` and `pe_kit_host.h`
 ## Building
 
 You need a checkout of the game that has the kit: K1 to K6b, or an integration branch of them.
+`tools/pe_kit_checkout.sh` makes the one CI uses.
 
 ```bash
-cmake -S plugin -B build/plugin -DPE_SOURCE=/path/to/parasite-eve-pc -DCMAKE_BUILD_TYPE=Release
+plugin/tools/pe_kit_checkout.sh ../pe-kit
+cmake -S plugin -B build/plugin -DPE_SOURCE=../pe-kit -DCMAKE_BUILD_TYPE=Release
 cmake --build build/plugin
+ctest --test-dir build/plugin -LE known-failing
 ```
+
+It builds as `re_play.so` on Linux, `re_play.dll` on Windows (CI cross-builds it with zig) and `re_play.dylib`
+on macOS. The tests in `tests/` are RE-Play's own from the game's repository, built on the runtime alone;
+`tests/CMakeLists.txt` says which are still to come over, and which two were already failing at the handoff.
 
 On Linux the build links with `--no-undefined`, so every name the plugin still takes from the game
 by link shows up as an error, and only `pe_plugin_entry` is exported.

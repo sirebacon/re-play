@@ -2,6 +2,8 @@
 
 No game data is included. The add-on reads the player's own discs.
 
+RE-Play's own code is under the MIT License (`LICENSE`). The parts below keep their own terms.
+
 **Written by** sirebacon and the Parasite Eve PC project (https://github.com/khasinski/parasite-eve-pc).
 
 **bio2-ds** (https://github.com/MeganGrass/bio2-ds) by MeganGrass, a decompilation of Resident Evil 2
