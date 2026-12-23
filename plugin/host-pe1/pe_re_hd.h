@@ -1,6 +1,6 @@
 #ifndef PE_RE_HD_H
 #define PE_RE_HD_H
-/* HD room pictures in the PE1 host (docs/HD_PACKS.md). When an installed HD pack has the shown room
+/* HD room pictures in the PE1 host (plugin/docs/HD_PACKS.md). When an installed HD pack has the shown room
  * camera's picture, the picture's quads (backdrop and foreground masks) are drawn as 16x16 pieces, each
  * with its HD tile selected on the GPU (pe_hd_tiles.h); every pixel whose native texel differs from the
  * picture that was installed shows the native pixel. With no pack, no GPU tiles, or a draw that isn't
@@ -10,6 +10,8 @@
 #include "pe1/render_packets.h"
 #include "pe1/render_prim.h"
 
+/* Whether this game can draw HD pictures at all. */
+int pe_re_hd_can_draw(void);
 /* The room camera's picture was put in texture memory at (vram_x, vram_y), w x h 15-bit texels:
  * find its HD version (room_id is the store's "<game>:room/<name>"), and in dump mode write the
  * original. */

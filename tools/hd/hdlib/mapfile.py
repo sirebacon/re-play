@@ -14,9 +14,10 @@ def _rows(path):
                 yield tuple(line.rstrip("\r\n").split("\t"))
 
 
-def write(project, items, out=None):
-    """Counts: mapped, kept (originals), waiting."""
-    out = out or os.path.join(project.folder, "map")
+def write(project, items, share=False):
+    """Counts: mapped, kept (originals), waiting. share: for other players, so without this one's folders: the game
+    looks for the pack in theirs."""
+    out = os.path.join(project.folder, "share" if share else "map")
     os.makedirs(out, exist_ok=True)
     rows, kept, waiting, seen = [], [], [], {}
     for item in items:
@@ -27,16 +28,16 @@ def write(project, items, out=None):
         elif path == ORIGINAL:
             kept.append(name)
         else:
-            rows.append((item["kind"], item["key"], path))
+            rows.append((item["kind"], item["key"], path, str(os.path.getsize(project.pack_path(path)))))
             seen[path] = (item["kind"], next(c["signature"] for c in item["candidates"] if c["path"] == path))
     info = project.info
-    # The base is where this player's pack is; a map given to others leaves it for them to set.
     manifest = {"format": 1, "id": info["id"], "name": info.get("name", info["id"]), "author": info.get("author", ""),
-                "version": info.get("version", ""), "games": [info["game"]], "layout": "map", "map": "map.tsv",
-                "base": project.pack.replace(os.sep, "/")}
+                "version": info.get("version", ""), "games": [info["game"]], "layout": "map", "map": "map.tsv"}
+    if not share:
+        manifest["base"] = project.pack.replace(os.sep, "/")
     write_text(os.path.join(out, "hd-pack.json"), json.dumps(manifest, indent=2) + "\n")
     write_text(os.path.join(out, "map.tsv"),
-               "# kind\tkey\tpath under base\n" + "".join("\t".join(r) + "\n" for r in sorted(rows)))
+               "# kind\tkey\tpath under base\tsize (tells two versions of a pack apart)\n" + "".join("\t".join(r) + "\n" for r in sorted(rows)))
     write_text(os.path.join(out, "signatures.tsv"), "# kind\tpath under base\tsignature\n" +
                "".join(f"{k}\t{p}\t{s}\n" for p, (k, s) in sorted(seen.items())))
     write_text(os.path.join(out, "report.txt"),
