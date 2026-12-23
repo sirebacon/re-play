@@ -7,7 +7,7 @@ kit's services (`pe1.*` and `pe.*`, `mods/host/pe_kit_pe1.h` and `pe_kit_host.h`
 
 ## Building
 
-You need a checkout of the game that has the kit: K1 to K6b, or an integration branch of them.
+You need a checkout of the game that has the kit: K1 to K9, or an integration branch of them.
 
 ```bash
 cmake -S plugin -B build/plugin -DPE_SOURCE=/path/to/parasite-eve-pc -DCMAKE_BUILD_TYPE=Release
@@ -32,7 +32,9 @@ Allow native mods. The setting takes effect at the next start.
 | `shim/` | The entry, PE's host functions forwarded to the table and kits, SDL's jump table, and `kit_names.h` (made by `tools/gen_kit_names.py`) |
 | `pe_import_sources.cmake` | The game's import library, compiled in from `PE_SOURCE` |
 
-`host-pe1/pe_re_enemy_rules.c` is RE2's enemies on `enemy_control`. RE-Play's save provider is
+`host-pe1/pe_re_enemy_rules.c` is RE2's enemies on `enemy_control`. `host-pe1/pe_re_ammo_types.c` and
+`host-pe1/pe_re_field_audio.c` are the `ammo_types` and `re_field_audio` services, which the game no
+longer has. RE-Play's save provider is
 `host-pe1/pe_re_card_saves.c`, on `imported_saves`.
 
 ## Needs PE pull requests not yet merged
@@ -49,14 +51,30 @@ merges them all):
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
 
+## Seen in the running game
+
+Headless, with a save of the game and both discs, on Linux:
+
+- Every RE2 room in the catalog (stages 1 to 7, Leon's scenario) loads, with no script instruction skipped.
+- The street battle in 1-00 and a Game Over in 2-09.
+- Room music plays and changes from room to room (listened to only as a recording's levels).
+- Each gun's own ammo; a save made while RE2 plays holds PE's own counts and none of the plugin's stacks.
+- Every kind of RE2 enemy except G's arms, one at a time on PE's Fights page: each lands its blows. The crow,
+  the Alligator, Mr. X and the Super Tyrant finish Aya.
+
+Install `resident-evil.pemod` as well, and scan the discs with it there: the plugin's readers and the
+library's have to be the same version.
+
 ## Not in this build yet
 
+- Not seen in the game: bosses in their own rooms, G's last form with its arms, the Alligator's canister, the
+  Super Tyrant's rocket launcher, the shotgun's spread, dialogue and door sounds, Claire's scenario.
+- RE2 rules left out of the enemies: G's arms have no body to bump into, and G's adult doesn't back off
+  from Aya when she is within 2000.
 - The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
   RE2's own weapon code isn't in the sources here to take them from.
-- None of the above has been seen in a running game yet.
-- **HD background packs** (`host-pe1/off/`), captions over the game, and the `ammo_types` and
-  `field_audio` services, which move into the plugin (no PE change needed). The game VRAM service was
+- **HD background packs** (`host-pe1/off/`) and captions over the game. The game VRAM service was
   diagnostics only and isn't coming back.
-- The plugin keeps its own copy of the import library's state. It registers RE2's enemy kinds into it
-  itself (`src/pe_src_re2/pe_src_re2_enemies.c`, as the add-on does into the game's).
+- The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
+  into it itself (`src/pe_src_re2/`, as the add-on does into the game's).
 - Builds on Linux only so far, with no CI.

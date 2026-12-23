@@ -157,9 +157,18 @@ static const PeHabit k_spider = {"spider", .reach = 1500, .blows = k_spider_blow
 static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, .blood = 0x191000};
 /* EM27.C: within 700, 10; a hit kills it with Esp_call(0x817D0) (Em27_die00) */
 static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0};
-/* EM28.C: within 2000, 30; a hit bleeds Esp_call(0x91FA0 + Rnd() * 8) (Em28_Damage) */
-static const PeHabit k_g_adult = {"G adult", .reach = 2000, .damage = 30, .bleed = 14, .blood = 0x91FA0,
-                                 .young = 0x27};
+/* EM28.C: its swipe (Em28_mv03, move 4) from within 3500, 30, landing with its hand (part 12) within 800
+ * of her or its forearm (part 10) within 1000 on frames 54 to 75; a hit bleeds
+ * Esp_call(0x91FA0 + Rnd() * 8) (Em28_Damage). Not here: it backs off (Em28_mv09) with her within 2000. */
+static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
+static int pe_g_adult_during(Foe *f, int move, int count, int dist, int bearing, int life);
+static void pe_g_adult_ended(Foe *f, int move);
+static const PeBlow k_g_adult_blows[] = {
+    {4, 30, .test = PE_TEST_NEAR, .part = 12, .part2 = 10, .from = 54, .to = 75, .near = 800, .near2 = 1000},
+    PE_BLOWS_END};
+static const PeHabit k_g_adult = {"G adult", .reach = 3500, .blows = k_g_adult_blows, .bleed = 14, .blood = 0x91FA0,
+                                 .young = 0x27, .choose = pe_g_adult_choose, .during = pe_g_adult_during,
+                                 .ended = pe_g_adult_ended};
 /* EM29.C: a roach clings (no life): its hold lasts 90 + Rnd()/16 frames, falling 1 a frame, 8 on a frame
  * any button is pressed */
 static const PeHabit k_roach = {"roaches", .damage = -1, .hold = 90, .hold_spread = 15, .hold_fall = 1, .hold_press = 7,
@@ -305,6 +314,52 @@ static const PeHabit *pe_habit_of(int kind) {
 }
 
 
+/* ---- the bodies ---- */
+
+/* RE2 keeps bodies apart (OBA.C Oba_ck_hit): a character is up to three upright cylinders, `w` wide each
+ * way and `h` high each way from a centre `y` up or down (-y up) and `x` out along its facing, and each
+ * frame, after its own move, it is put out of the others by as much as it is in them. Each enemy's as its
+ * routine sets them (EMxx.C, Atd[].At_w, At_h and Ofs), with hers Leon's and Claire's (PLAYER.C). A dog's
+ * width is the one it stores beside its first body: EM20.C writes it into the second by mistake.
+ * Not here: G's arms, whose bodies follow their tips only while they strike, and RE2's one case of a body
+ * that comes down through another's top. */
+enum { BODY_AT_FEET, BODY_AT_PART, BODY_AT_PART_XZ, BODY_ALONG_PART, BODIES = 3 };
+enum { GIVES_NEVER, GIVES_WALKING, GIVES };   /* whether it gives way to Aya, or she to it alone */
+typedef struct { signed char at, part; short x, y, w, h; } PeBodyBox;
+typedef struct { unsigned char first, last, gives; PeBodyBox box[BODIES]; } PeBody;
+static const PeBodyBox k_aya_body = {BODY_AT_FEET, 0, 0, -1530, PE_RE2_PLAYER_WIDTH, 1530};
+static const PeBody k_bodies[] = {
+    {0x10, 0x1F, GIVES, {{BODY_AT_FEET, 0, 0, -1500, 500, 1500}}},
+    {0x20, 0x20, GIVES, {{BODY_AT_FEET, 0, 500, -1000, 600, 1000}}},
+    {0x21, 0x21, GIVES, {{BODY_AT_FEET, 0, 0, -350, 350, 530}}},
+    {0x22, 0x22, GIVES, {{BODY_AT_PART, 0, 672, 0, 592, 600}, {BODY_AT_PART, 0, -96, -384, 384, 384}}},
+    {0x23, 0x23, GIVES_NEVER, {{BODY_ALONG_PART, 7, 3000, 0, 600, 2000}, {BODY_ALONG_PART, 7, 450, 0, 1450, 2000},
+                               {BODY_ALONG_PART, 7, 1900, 0, 950, 2000}}},
+    {0x24, 0x24, GIVES, {{BODY_AT_PART, 0, 672, 0, 592, 600}, {BODY_AT_PART, 0, -96, -384, 384, 384}}},
+    {0x25, 0x25, GIVES, {{BODY_AT_FEET, 0, 0, -1400, 1000, 1400}}},
+    {0x26, 0x26, GIVES, {{BODY_AT_FEET, 0, 0, -10, 10, 10}}},
+    {0x27, 0x27, GIVES_NEVER, {{BODY_AT_FEET, 0, 0, -200, 200, 200}}},
+    {0x28, 0x28, GIVES, {{BODY_AT_FEET, 0, 0, -1500, 1300, 1500}, {BODY_AT_PART_XZ, 3, 0, -1500, 800, 1500},
+                         {BODY_AT_PART_XZ, 18, 0, -1500, 800, 1500}}},
+    {0x29, 0x29, GIVES_NEVER, {{BODY_AT_FEET, 0, 0, 0, 1, 100}}},
+    {0x2A, 0x2A, GIVES, {{BODY_AT_FEET, 0, 0, -1700, 700, 1700}}},
+    {0x2B, 0x2B, GIVES, {{BODY_AT_FEET, 0, 0, -1800, 1000, 1800}}},
+    {0x2E, 0x2E, GIVES_WALKING, {{BODY_AT_FEET, 0, 800, -1500, 700, 1500}}},
+    {0x2F, 0x2F, GIVES, {{BODY_AT_FEET, 0, 0, -500, 500, 500}}},
+    {0x30, 0x30, GIVES, {{BODY_AT_FEET, 0, 0, -1500, 800, 1500}}},
+    {0x31, 0x31, GIVES, {{BODY_AT_FEET, 0, 0, -1500, 900, 1500}}},
+    {0x33, 0x33, GIVES, {{BODY_AT_FEET, 0, 0, -2000, 1100, 2000}}},
+    {0x34, 0x34, GIVES, {{BODY_AT_FEET, 0, 400, -2000, 1100, 2000}, {BODY_AT_PART_XZ, 26, 0, -2000, 1000, 2000}}},
+    {0x36, 0x36, GIVES, {{BODY_AT_FEET, 0, -2000, -1500, 6000, 1500}, {BODY_AT_FEET, 0, 2200, -1500, 1300, 1500}}},
+    {0x39, 0x39, GIVES_WALKING, {{BODY_AT_FEET, 0, 100, -1500, 1000, 1500}}},
+    {0x3A, 0x3A, GIVES, {{BODY_AT_FEET, 0, 0, -800, 800, 1000}}},
+};
+static const PeBody *body_of(int kind) {
+    for (unsigned i = 0; i < sizeof k_bodies / sizeof *k_bodies; i++)
+        if (kind >= k_bodies[i].first && kind <= k_bodies[i].last) return &k_bodies[i];
+    return NULL;
+}
+
 /* ---- one foe ---- */
 
 enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON };
@@ -344,6 +399,8 @@ struct Foe {
     int gone;                        /* released (beaten, or it left): its flecks still fall */
     int finish_last;                 /* its finishing clip was on its last frame at the think before */
     int enter_frames;                /* a room move it goes on with: frames left, 0 none */
+    double go_x, go_z;               /* how far it moves this think: asked for once, so the game checks all of it */
+    double box[BODIES][3];           /* its bodies' centres after its last think (field x, height, field z) */
 };
 
 /* Blood from a hit where RE2's own effect can't run: small red flecks thrown from the wound that fall
@@ -386,6 +443,9 @@ static struct {
 } s_fin = {.foe = -1};
 static void finish_reset(void) { memset(&s_fin, 0, sizeof s_fin), s_fin.foe = -1; }
 
+/* It moves by this much this frame */
+static void go(double dx, double dz) { s_foe[s_cur].go_x += dx, s_foe[s_cur].go_z += dz; }
+
 static double rnd(void) {            /* 0..1, a private sequence: the game's own isn't touched */
     s_seed = s_seed * 1664525u + 1013904223u;
     return (s_seed >> 8) / 16777216.0;
@@ -422,7 +482,7 @@ static void turn_by(Foe *f, int want, int step) {
 
 static void step_along(Foe *f, double step) {
     const double ang = f->facing * 2 * PE_PI / 4096.0;
-    s_ctl->move(s_cur, sin(ang) * step, cos(ang) * step);
+    go(sin(ang) * step, cos(ang) * step);
 }
 
 /* The clip's own travel since the last frame taken (pack v3), turned by its facing */
@@ -434,7 +494,7 @@ static void step_travel(Foe *f) {
     if (f->travel_at >= 0) dx -= an->travel[3 * f->travel_at], dz -= an->travel[3 * f->travel_at + 2];
     f->travel_at = k;
     const double yaw = ((f->facing + f->pack->yaw) & 0xFFF) * 2 * PE_PI / 4096.0, cy = cos(yaw), sy = sin(yaw);
-    s_ctl->move(s_cur, cy * dx + sy * dz, -sy * dx + cy * dz);
+    go(cy * dx + sy * dz, -sy * dx + cy * dz);
 }
 
 /* Where body part `part` (the pack's bone) stands now in the field (x, z), or the point `out_re2`
@@ -625,7 +685,7 @@ static int blow_test(Foe *f, const PeBlow *b, int count) {
         f->part_old[i][0] = now[0], f->part_old[i][1] = now[1];
         if (hit || f->blow_done || life200() <= 0 || !blow_window_now(f, b, count)) continue;
         if (b->test == PE_TEST_NEAR) {
-            hit = hypot(now[0] - ax, now[1] - az) * f->per <= b->near;
+            hit = hypot(now[0] - ax, now[1] - az) * f->per <= (i && b->near2 ? b->near2 : b->near);
             continue;
         }
         const double reach = (hypot(now[0] - bx, now[1] - bz) + hypot(old[0] - bx, old[1] - bz)) * f->per + 500 +
@@ -898,6 +958,31 @@ static void pe_mr_x_ended(Foe *f, int move) {
     if (move == 12) f->wait[X_SWING] = 50;
 }
 
+/* Em28_mv01_br: the swipe with her within 0x338 of its facing, unless she is reeling; wait[0] its At_timer */
+static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life) {
+    (void)life;
+    return abs(bearing) < 0x338 && dist < 3500 && !f->wait[0] && s_re.state != PE_RE_PLAYER_STRUCK ? 4 : -1;
+}
+
+/* Em28_mv03: frames 6 to 29 it turns to her by 8, and gives the swipe up with her past 4500 or 0x4C8 off
+ * its facing; all along it brings its side, 0x200 round, to her by 4, and by 32 more as it lands */
+static int pe_g_adult_during(Foe *f, int move, int count, int dist, int bearing, int life) {
+    (void)move, (void)life;
+    if (count > 5 && count < 30) {
+        turn_by(f, want_facing(), 8);
+        if (dist > 4500 || abs(bearing) > 0x4C8) return PE_STOP;
+    }
+    turn_by(f, want_facing() - 0x200, count >= 54 && count < 76 ? 36 : 4);
+    return PE_GO_ON;
+}
+
+/* The clip turns its body a quarter round: it faces that way after it */
+static void pe_g_adult_ended(Foe *f, int move) {
+    (void)move;
+    f->wait[0] = 15;
+    if (s_v->clip_done) f->facing = (f->facing + 0x400) & 0xFFF, s_ctl->face(s_cur, f->facing);
+}
+
 /* EM2B.C Em2b_walk, as the Super Tyrant chooses each frame: wait[0] its pause after a blow (At_wait, read
  * as a signed byte), `tally` the frames since it last hit Aya or was hit (Escape_cnt), `memo` her bearing
  * the frame before (Old_dir, read back as a signed byte as RE2 does). */
@@ -1087,7 +1172,7 @@ static int walk_clear(Foe *f, double step, double stop) {
             clear = pe_crowd_clear(s_v->x, s_v->z, sx, sz, o->x, o->z, gap);
         }
         if (!clear) continue;
-        s_ctl->move(s_cur, sx, sz);
+        go(sx, sz);
         return 1;
     }
     return 0;
@@ -1353,7 +1438,7 @@ static int ride(Foe *f) {
         return -1;
     }
     if (f->seat_at != (int)g_BattleFrameCounter) return 1;
-    s_ctl->move(s_cur, f->seat[0] - s_v->x, f->seat[1] - s_v->z);
+    go(f->seat[0] - s_v->x, f->seat[1] - s_v->z);
     s_ctl->set_lift(s_cur, (int)lround(f->seat[2]));
     const PeEnemyBattleApi *b = f->mount->unhurt ? battle_api() : NULL;   /* its source gives it no life to lose */
     if (b && s_v->hp > 0 && s_v->hp < s_v->hp_max) b->set_stats(s_cur, s_v->hp_max, f->pack->exp);
@@ -1395,7 +1480,7 @@ static int start_clip(Foe *f) {
     if (s_cur == s_battle.birth) {
         s_battle.birth = -1;
         const double out = s_battle.birth_out + f->pack->radius, a = s_battle.birth_angle * 2 * PE_PI / 4096.0;
-        s_ctl->move(s_cur, sin(a) * out, cos(a) * out);
+        go(sin(a) * out, cos(a) * out);
         return 0;
     }
     const PeReEnemyPlacement *e = placed_at(f->slot);
@@ -1784,7 +1869,7 @@ static void release(void *user, int foe) {
     if (foe >= 0 && foe < FOES && s_foe[foe].used) s_foe[foe].used = 0, s_foe[foe].gone = 1;
 }
 
-static int think(void *user, int foe, const PeEnemyFoeView *v) {
+static int step(void *user, int foe, const PeEnemyFoeView *v) {
     (void)user;
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
     Foe *f = &s_foe[foe];
@@ -1865,6 +1950,103 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     }
     if (!riding) walk(f);
     return PE_CONTROL_DONE;
+}
+
+/* Where the foe thinking now has its bodies, its move counted in */
+static void place_bodies(Foe *f, const PeBody *b) {
+    const double ang = f->facing * 2 * PE_PI / 4096.0;
+    for (int i = 0; i < BODIES && b->box[i].w; i++) {
+        const PeBodyBox *c = &b->box[i];
+        const int along = c->at == BODY_ALONG_PART;
+        const double local[3] = {along ? c->x / f->per : 0, 0, 0}, out = along ? 0 : c->x / f->per;
+        double at[3] = {s_v->x, 0, s_v->z}, p[3];
+        double y = -f->lift;
+        if (c->at != BODY_AT_FEET && !s_ctl->bone_point(s_cur, c->part, local, p)) {
+            at[0] = p[0], at[2] = p[2];
+            if (c->at != BODY_AT_PART_XZ && f->actor) y = p[1] - f->actor->pos_y / 65536.0;
+        }
+        f->box[i][0] = at[0] + f->go_x + sin(ang) * out;
+        f->box[i][1] = y + c->y / f->per;
+        f->box[i][2] = at[2] + f->go_z + cos(ang) * out;
+    }
+}
+
+/* Oba_ck_hit: how far body 2 is put out of body 1, straight away from its centre */
+static int body_push(const double a[3], double wa, double ha, const double b[3], double wb, double hb, double push[2]) {
+    const double x = b[0] - a[0], z = b[2] - a[2], d = sqrt(x * x + z * z), in = wa + wb - d;
+    if (in <= 0 || fabs(b[1] - a[1]) >= ha + hb || d <= 0) return 0;
+    push[0] = x * in / d, push[1] = z * in / d;
+    return 1;
+}
+
+/* RE2 units to a field unit for Aya herself: the played room's scale, else Leon's 3060 to her 530 (on
+ * PE's Fights page each pack has a size of its own) */
+static double aya_per(void) {
+    const PeRePlayApi *api = re_api();
+    const double per = api && api->units_per_pe_unit ? api->units_per_pe_unit() : 0;
+    return per > 0 ? per : 3060.0 / 530.0;
+}
+static void aya_box(double out[3], double per) {
+    out[0] = g_PlayerEntity->pos_x / 65536.0, out[1] = k_aya_body.y / per, out[2] = g_PlayerEntity->pos_z / 65536.0;
+}
+
+/* Bodies pass through each other while one holds the other or she is down (EM_BE_GRAPPLE_OK, _DYING) */
+static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 && !f->holding && f->per > 0; }
+
+/* Her own step is put out of it, where it still stands from its last think: RE2 moves her after them */
+static void push_aya(Foe *f, const PeBody *b) {
+    if (f->frames < 2 || !bodies_meet(f)) return;
+    double aya[3], push[2];
+    const double hers = aya_per();
+    aya_box(aya, hers);
+    for (int i = 0; i < BODIES && b->box[i].w; i++) {
+        if (!body_push(f->box[i], b->box[i].w / f->per, b->box[i].h / f->per, aya, k_aya_body.w / hers,
+                       k_aya_body.h / hers, push)) continue;
+        aya[0] += push[0], aya[2] += push[1];
+        g_PlayerEntity->pos_x += (s32)lround(push[0] * 65536);   /* the game checks her whole step for walls next */
+        g_PlayerEntity->pos_z += (s32)lround(push[1] * 65536);
+    }
+}
+
+/* Its step is put out of her and of the others */
+static void give_way(Foe *f, const PeBody *b) {
+    if (b->gives == GIVES_NEVER || f->state == ST_LEAP || f->per <= 0) return;   /* EM_BE_FALLING: a leap */
+    double aya[3], push[2];
+    const int her = bodies_meet(f) && (b->gives == GIVES || f->state == ST_WALK);
+    const double hers = aya_per();
+    if (her) aya_box(aya, hers);
+    for (int k = her ? -1 : 0; k < FOES; k++) {
+        const Foe *o = k < 0 ? NULL : &s_foe[k];
+        const PeBody *ob = o && o->used && o != f && o->frames && o->per > 0 && o->hp > 0 ? body_of(o->kind) : NULL;
+        if (o && !ob) continue;
+        for (int j = 0; j < (o ? BODIES : 1) && (!o || ob->box[j].w); j++) {
+            const PeBodyBox *c = o ? &ob->box[j] : &k_aya_body;
+            const double per = o ? o->per : hers;
+            for (int i = 0; i < BODIES && b->box[i].w; i++) {
+                if (!body_push(o ? o->box[j] : aya, c->w / per, c->h / per, f->box[i], b->box[i].w / f->per,
+                               b->box[i].h / f->per, push)) continue;
+                go(push[0], push[1]);
+                f->box[i][0] += push[0], f->box[i][2] += push[1];
+            }
+        }
+    }
+}
+
+/* A think: what she walked into, its own step, and that step put out of the other bodies */
+static int think(void *user, int foe, const PeEnemyFoeView *v) {
+    if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
+    Foe *f = &s_foe[foe];
+    s_cur = foe, s_v = v;
+    f->go_x = f->go_z = 0;
+    const PeBody *b = body_of(f->kind);
+    if (b && !f->mount) push_aya(f, b);
+    const int done = step(user, foe, v);
+    if (f->used && b && !f->mount && done == PE_CONTROL_DONE) {
+        b = body_of(f->kind);   /* a room's enemy learns its kind in its first step */
+        if (b) place_bodies(f, b), give_way(f, b);
+    }
+    if (f->go_x || f->go_z) s_ctl->move(foe, f->go_x, f->go_z);
+    return done;
 }
 
 static const PeEnemyController k_controller = {"RE2's enemies", NULL, claim, think, release};
