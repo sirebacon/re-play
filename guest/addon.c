@@ -63,10 +63,10 @@ static int row(const char *kind, const char *types, ...) {
     text("}");
     return s_json.bad ? -1 : 0;
 }
-static const char *ints(const void *p, size_t bytes) {       /* an all-int struct as [..]; two at a time */
-    static char out[2][8192];
+static const char *ints(const void *p, size_t bytes) {       /* an all-int struct as [..]; eight at a time, for one row's fields */
+    static char out[8][8192];
     static int turn;
-    char *o = out[turn ^= 1];
+    char *o = out[turn = (turn + 1) % 8];
     size_t at = 0;
     o[at++] = '[';
     for (size_t i = 0; i < bytes / sizeof(int); i++)

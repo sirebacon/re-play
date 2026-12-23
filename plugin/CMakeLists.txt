@@ -22,12 +22,13 @@ file(GLOB import_sources CONFIGURE_DEPENDS import/*.c)   # import code RE-Play n
 file(GLOB adapter_sources CONFIGURE_DEPENDS host-pe1/*.c)
 file(GLOB shim_sources CONFIGURE_DEPENDS shim/*.c)
 file(GLOB enemy_sources CONFIGURE_DEPENDS enemy/*.c)   # the blow and jump rules: game-neutral data and steps
-# RE2's enemy kinds, starts and move hints, as the add-on's reader gives the game's importer: the plugin's
-# own copy of the import library needs them too (the director's roster looks kinds up in it)
-list(APPEND enemy_sources ${CMAKE_CURRENT_SOURCE_DIR}/../src/pe_src_re2/pe_src_re2_enemies.c)
+# RE2's readers, enemy kinds and move hints, as the add-on gives them to the game's importer. The import
+# store keeps no extracted files: an asset is decoded from the disc by the reader its catalog entry names,
+# so the plugin's own copy of the import library needs them too.
+file(GLOB reader_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../src/pe_src_re2/*.c ${CMAKE_CURRENT_SOURCE_DIR}/../src/pe_src_re2/world/*.c)
 include(pe_import_sources.cmake OPTIONAL)   # the game's import library files compiled in (pe_import_sources)
 
-add_library(re_play MODULE ${runtime_sources} ${import_sources} ${adapter_sources} ${shim_sources} ${enemy_sources} ${pe_import_sources}
+add_library(re_play MODULE ${runtime_sources} ${import_sources} ${adapter_sources} ${shim_sources} ${enemy_sources} ${reader_sources} ${pe_import_sources}
     ${PE_SOURCE}/third_party/psyz/decomp/src/libgpu/prim.c)   # the GPU packet setters: CPU only, no state
 add_dependencies(re_play re-kit-names)
 set_target_properties(re_play PROPERTIES PREFIX "" OUTPUT_NAME "re_play" C_VISIBILITY_PRESET hidden)

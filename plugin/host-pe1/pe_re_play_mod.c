@@ -9,6 +9,8 @@
 #include "pe_mod_api.h"
 #include "pe_mod_menu.h"
 
+extern const PeMod pe_mod_pe_src_re2;   /* src/pe_src_re2/pe_src_re2.c */
+
 #define PAGE "Play imported games"
 #define PACKS "Your story packs"
 
@@ -22,7 +24,8 @@ static int init(void)
 {
     char store[1100];
     if (pe_mod_path(store, sizeof store, "import/store") || pe_re_play_init(store)) return 1;
-    if (pe_re2_enemies_register()) pe_mod_log("pe_re_play", "RE2's enemy kinds: some refused by the import library");
+    /* before anything reads the store: its assets are decoded from the disc by these readers */
+    if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
     if (pe_re_card_saves_install()) pe_mod_log("pe_re_play", "RE2's saves: the game has no imported_saves service; no RE2 save screen");
     if (pe_re_enemy_rules_install())
         pe_mod_log("pe_re_play", "RE2's enemies: the game has no enemy_control service; they fight by its own rules");

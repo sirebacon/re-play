@@ -8,5 +8,9 @@ void pe_re_hd_picture(const char *room_id, int camera, const uint16_t *pix, int 
 }
 void pe_re_hd_clear(void) {}
 int pe_re_hd_begin(int slot, int allowed) { (void)slot, (void)allowed; return 0; }
-void pe_re_hd_link(RenderNativeTag *entry, int slot, RenderTexturedQuad *quad) { (void)entry, (void)slot, (void)quad; }
+void pe_re_hd_link(RenderNativeTag *entry, int slot, RenderTexturedQuad *quad) {   /* the room's own quad, as the real one with no pack */
+    (void)slot;
+    quad->tag.address = entry->address;
+    entry->address = (uintptr_t)&quad->tag;
+}
 int pe_re_hd_ready(void) { return 0; }
