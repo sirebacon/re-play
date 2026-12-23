@@ -40,7 +40,7 @@ jobs:
           test -f build/plugin/${{ matrix.file }}
       - name: Test
         if: '!matrix.cross'
-        run: ctest --test-dir build/plugin --output-on-failure --no-tests=error -LE known-failing
+        run: ctest --test-dir build/plugin --output-on-failure --no-tests=error
       - uses: actions/upload-artifact@v4
         with:
           name: re-play-${{ matrix.name }}
