@@ -26,6 +26,8 @@
 #include "re_play_api.h"
 #include "pe_hooks.h"
 #include "pe_re_enemy_rules.h"
+#include "pe_re_area_re2.h"
+#include "pe_re_stage.h"
 #include "pe_crowd.h"
 #include "pe_re_director.h"
 #include "pe_enemy_battle_api.h"
@@ -1659,28 +1661,12 @@ static Foe *foe_of_actor(const void *actor) {
 }
 
 /* An imported weapon's area (PE_RE_WEAPON_*), on the hit Aya aimed: the other foes it takes ride on that
- * one hit (PeHookEnemyDamage.spread), so no more ammo and no more hit hooks. Distances are RE2 units. */
-typedef struct {
-    int role;
-    const char *name;
-    double range;          /* the aimed foe: at most this far from Aya (0: any distance) */
-    double reach;          /* others: at most this far from Aya (a cone) or from the aimed foe (a blast) */
-    int cone;              /* 1: others inside a half-cone from Aya (cos^2 of its half-angle); 0: a blast */
-    double cone_cos2;
-    int zombies_only;      /* only zombies take part, aimed and others */
-    int kill;              /* 1: the aimed and the others lose what life they have left */
-    int share_pct;         /* else the others take this share of the aimed hit */
-} AreaRule;
-static const AreaRule k_area_rules[] = {
-    /* a close shell kills up to three zombies (RE2's retail shotgun) */
-    {PE_RE_WEAPON_CLOSE_SHOTGUN, "close shotgun spread", 1800.0, 1800.0, 1, 0.5, 1, 1, 0},
-    /* explosive rounds: the aimed foe the full hit, up to two near it half. RE-Play's branch had these
-     * as provisional: the radius and share are not yet measured from the retail game. */
-    {PE_RE_WEAPON_GRENADE_SPLASH, "grenade splash", 0.0, 1500.0, 0, 0.0, 0, 0, 50},
-    /* the Sparkshot's short beam: the aimed foe within reach and up to two more in a 20-degree
-     * half-cone take the full hit (provisional on RE-Play's branch too) */
-    {PE_RE_WEAPON_SPARK_BEAM, "sparkshot beam", 2600.0, 2600.0, 1, 0.883, 0, 0, 100},
-};
+ * one hit (PeHookEnemyDamage.spread), so no more ammo and no more hit hooks. That carries two at most: of
+ * more, the two it hurts most. Distances are RE2 units. The grenade launcher and the Sparkshot follow
+ * RE2's own rules (pe_re_area_re2.h). A close shell kills up to three zombies (RE2's retail shotgun):
+ * the aimed one and others within reach of Aya, in a cone of 45 degrees either way. */
+#define SHELL_REACH 1800.0
+#define SHELL_COS2 0.5
 
 /* One shell is one shot: PE's shotguns hit several foes a command, a few frames apart. The command's
  * first hit, the aimed one, alone decides the area; its other hits keep their own damage. */
@@ -1689,6 +1675,13 @@ static const void *s_shot_action;
 static int s_shot_frame = -1000;
 
 static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
+
+/* Where RE2's weapons look for it: its first body's centre at its last think, else where it stands */
+static void hit_centre(const Foe *f, double at[2]) {
+    const int body = f->box[0][0] != 0 || f->box[0][2] != 0;
+    at[0] = body ? f->box[0][0] : f->actor->pos_x / 65536.0;
+    at[1] = body ? f->box[0][2] : f->actor->pos_z / 65536.0;
+}
 
 static void area_hit(PeHookEnemyDamage *hit, const Foe *primary, const EnemyCombatant *core) {
     if (!hit->ordinary || !g_PlayerEntity || hit->source != g_PlayerEntity->state || !primary->actor) return;
@@ -1701,66 +1694,85 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *primary, const EnemyComb
         !api->units_per_pe_unit)
         return;
     const int role = api->weapon_role(gun);
-    const AreaRule *rule = NULL;
-    for (unsigned i = 0; i < sizeof k_area_rules / sizeof *k_area_rules; i++)
-        if (k_area_rules[i].role == role) rule = &k_area_rules[i];
-    if (!rule) return;
+    if (role != PE_RE_WEAPON_CLOSE_SHOTGUN && role != PE_RE_WEAPON_GRENADE_SPLASH && role != PE_RE_WEAPON_SPARK_BEAM) return;
     const int since = (int)g_BattleFrameCounter - s_shot_frame;
     if (aya->action == s_shot_action && since >= 0 && since < SHOT_FRAMES) return;
     s_shot_action = aya->action;
     s_shot_frame = (int)g_BattleFrameCounter;
-    if (rule->zombies_only && !room_zombie(primary)) return;
-    const double scale = api->units_per_pe_unit() / 65536.0;
+    const int shell = role == PE_RE_WEAPON_CLOSE_SHOTGUN;
+    if (shell && !room_zombie(primary)) return;
+    const double scale = api->units_per_pe_unit();   /* RE2 units to a field unit */
     if (scale <= 0) return;
-    const FieldActor *me = g_PlayerEntity;
-    const double dx = ((double)primary->actor->pos_x - me->pos_x) * scale;
-    const double dz = ((double)primary->actor->pos_z - me->pos_z) * scale;
-    const double distance2 = dx * dx + dz * dz;
-    /* the Sparkshot's arc to the aimed foe, also when the beam can't reach it */
-    const int bolts = rule->role == PE_RE_WEAPON_SPARK_BEAM &&
-                      api->struct_size >= offsetof(PeRePlayApi, battle_bolt) + sizeof api->battle_bolt && api->battle_bolt;
-    if (bolts)
-        api->battle_bolt(me->pos_x / 65536.0, me->pos_z / 65536.0, primary->actor->pos_x / 65536.0,
-                         primary->actor->pos_z / 65536.0, 18);
-    if (rule->range > 0 && distance2 > rule->range * rule->range) {
-        pe_mod_log(MOD_ID, "battle: %s: %s at %.0f, out of range", rule->name, primary->pack->name, sqrt(distance2));
-        return;
+    const double me[2] = {g_PlayerEntity->pos_x / 65536.0, g_PlayerEntity->pos_z / 65536.0};
+    double at[2];
+    hit_centre(primary, at);
+    const double dx = (at[0] - me[0]) * scale, dz = (at[1] - me[1]) * scale, distance = hypot(dx, dz);
+    if (distance <= 0 || (shell && distance > SHELL_REACH)) return;
+
+    int shot = PE_RE_SHOT_SPARK;
+    if (role == PE_RE_WEAPON_GRENADE_SPLASH) {
+        const char *round = pe_re_weapon_ammo_type(gun);
+        shot = round && !strcmp(round, "re2.flame") ? PE_RE_SHOT_FLAME
+             : round && !strcmp(round, "re2.acid") ? PE_RE_SHOT_ACID : PE_RE_SHOT_EXPLOSIVE;
     }
-    if (rule->kill) *hit->damage = core->hpAlive;
-    const int share = rule->kill ? 0 : (*hit->damage * rule->share_pct + 99) / 100;
-    const double reach2 = rule->reach * rule->reach;
-    double nearest[2] = {reach2, reach2};
-    int extra[2] = {-1, -1};
+    PeReAreaFoe foes[FOES];
+    int index[FOES], count = 0, aimed = -1;
     for (int i = 0; i < FOES; i++) {
         const Foe *foe = &s_foe[i];
         const EnemyCombatant *enemy = foe->used && foe->actor ? (const EnemyCombatant *)foe->actor->state : NULL;
-        if (foe == primary || !enemy || enemy->hpAlive <= 0 || (rule->zombies_only && !room_zombie(foe))) continue;
+        if (!enemy || enemy->hpAlive <= 0) continue;
+        hit_centre(foe, at);
+        const double x = (at[0] - me[0]) * scale, z = (at[1] - me[1]) * scale;
+        if (foe == primary) aimed = count;
+        foes[count] = (PeReAreaFoe){foe->kind, (x * dx + z * dz) / distance, (z * dx - x * dz) / distance, 0};
+        index[count++] = i;
+    }
+    if (aimed < 0) return;
+    if (!shell) pe_re_area_shot(shot, foes, count, aimed, rnd);
+    else *hit->damage = core->hpAlive;
+
+    int extra[2] = {-1, -1}, most[2] = {0, 0};
+    double gap[2] = {0, 0};
+    for (int k = 0; k < count; k++) {
+        const Foe *foe = &s_foe[index[k]];
+        if (k == aimed) continue;
         if (foe->habit == &k_super_tyrant && s_battle.launcher >= LAUNCHER_WAITING && s_battle.launcher < LAUNCHER_FIRED)
             continue;   /* it stays alive for the launcher */
-        const double x = ((double)foe->actor->pos_x - me->pos_x) * scale;
-        const double z = ((double)foe->actor->pos_z - me->pos_z) * scale;
-        double d2;
-        if (rule->cone) {   /* from Aya, inside the half-cone around the aimed foe */
-            const double dot = dx * x + dz * z;
-            d2 = x * x + z * z;
-            if (distance2 <= 0 || dot <= 0 || dot * dot < rule->cone_cos2 * distance2 * d2) continue;
+        double off;     /* the nearer first, of two hurt as much */
+        int damage;
+        if (shell) {
+            const double d2 = foes[k].ahead * foes[k].ahead + foes[k].side * foes[k].side;
+            off = sqrt(d2);
+            if (!room_zombie(foe) || off > SHELL_REACH || foes[k].ahead <= 0 ||
+                foes[k].ahead * foes[k].ahead < SHELL_COS2 * d2) continue;
+            damage = ((const EnemyCombatant *)foe->actor->state)->hpAlive;
         } else {
-            d2 = (x - dx) * (x - dx) + (z - dz) * (z - dz);   /* from the aimed foe */
+            if (!foes[k].hit) continue;
+            off = hypot(foes[k].ahead - foes[aimed].ahead, foes[k].side - foes[aimed].side);
+            damage = pe_re_area_damage(shot, foe->kind, foes[k].hit, *hit->damage);
         }
-        if (d2 > nearest[1]) continue;
-        const int at = d2 < nearest[0] ? 0 : 1;
-        if (!at) hit->spread[1] = hit->spread[0], nearest[1] = nearest[0], extra[1] = extra[0];
-        hit->spread[at].target = (struct BattleEntity *)foe->actor;
-        hit->spread[at].damage = rule->kill ? enemy->hpAlive : (share > 0 ? share : 1);
-        nearest[at] = d2, extra[at] = i;
+        const int weight = shell ? 1 : damage;   /* a shell kills all it reaches */
+        int slot = 2;
+        while (slot && (extra[slot - 1] < 0 || weight > most[slot - 1] || (weight == most[slot - 1] && off < gap[slot - 1]))) slot--;
+        if (slot > 1) continue;
+        if (!slot) hit->spread[1] = hit->spread[0], extra[1] = extra[0], most[1] = most[0], gap[1] = gap[0];
+        hit->spread[slot].target = (struct BattleEntity *)foe->actor;
+        hit->spread[slot].damage = damage;
+        extra[slot] = index[k], most[slot] = weight, gap[slot] = off;
     }
-    for (int k = 0; bolts && k < 2; k++)   /* the beam's arcs to the others */
-        if (extra[k] >= 0)
-            api->battle_bolt(me->pos_x / 65536.0, me->pos_z / 65536.0, s_foe[extra[k]].actor->pos_x / 65536.0,
-                             s_foe[extra[k]].actor->pos_z / 65536.0, 18);
-    pe_mod_log(MOD_ID, "battle: %s hit %d (%s at %.0f, life %d, damage %d; others %d, %d for %d, %d)", rule->name,
-               1 + (extra[0] >= 0) + (extra[1] >= 0), primary->pack->name, sqrt(distance2), core->hpAlive, *hit->damage,
-               extra[0], extra[1], hit->spread[0].damage, hit->spread[1].damage);
+    /* the Sparkshot's arcs, to the aimed foe and from it to the others */
+    if (role == PE_RE_WEAPON_SPARK_BEAM &&
+        api->struct_size >= offsetof(PeRePlayApi, battle_bolt) + sizeof api->battle_bolt && api->battle_bolt) {
+        const double px = primary->actor->pos_x / 65536.0, pz = primary->actor->pos_z / 65536.0;
+        api->battle_bolt(me[0], me[1], px, pz, 18);
+        for (int k = 0; k < 2; k++)
+            if (extra[k] >= 0)
+                api->battle_bolt(px, pz, s_foe[extra[k]].actor->pos_x / 65536.0, s_foe[extra[k]].actor->pos_z / 65536.0, 18);
+    }
+    static const char *const k_shot[] = {"explosive round", "flame round", "acid round", "Sparkshot"};
+    pe_mod_log(MOD_ID, "battle: %s hit %d (%s at %.0f, life %d, damage %d; others %d, %d for %d, %d)",
+               shell ? "close shotgun spread" : k_shot[shot], 1 + (extra[0] >= 0) + (extra[1] >= 0), primary->pack->name,
+               distance, core->hpAlive, *hit->damage, extra[0], extra[1], hit->spread[0].damage, hit->spread[1].damage);
 }
 
 /* A hit Aya lands on one of ours: RE-Play's headshot rule, an area weapon's other foes, the Alligator's

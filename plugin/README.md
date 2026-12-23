@@ -84,6 +84,8 @@ Headless, with a save of the game and both discs, on Linux:
 - Each gun's own ammo; a save made while RE2 plays holds PE's own counts and none of the plugin's stacks.
 - Every kind of RE2 enemy, one at a time on PE's Fights page: each lands its blows. The crow, the Alligator,
   Mr. X and the Super Tyrant finish Aya. G's last form with its arms, in the train room (7-04).
+- The grenade launcher with each of its rounds, and the Sparkshot, fired into six zombies (a test build
+  handed Aya the guns and gathered the zombies).
 
 Install `resident-evil.pemod` as well, and scan the discs with it there: the plugin's readers and the
 library's have to be the same version.
@@ -92,8 +94,9 @@ library's have to be the same version.
 
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, the shotgun's spread, dialogue and door sounds, Claire's scenario.
-- The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
-  RE2's own weapon code isn't in the sources here to take them from.
+- The grenade launcher and Sparkshot hit others by RE2's own flight, boxes and damage
+  (`host-pe1/pe_re_area_re2.c`), but the game carries at most two others on one hit, so of more it
+  takes the two hurt most. The fire a flame round leaves on the floor isn't there yet.
 - **HD background packs** (`host-pe1/off/`) and captions over the game. The game VRAM service was
   diagnostics only and isn't coming back.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
