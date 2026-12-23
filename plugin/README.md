@@ -73,6 +73,7 @@ merges them all):
 | The close shotgun, grenade splash and Sparkshot hitting more than the aimed foe | `PeHookEnemyDamage.spread` | #415 (K3) |
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
+| A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
 
 ## Seen in the running game
 
@@ -97,8 +98,7 @@ library's have to be the same version.
 - The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
   RE2's own weapon code isn't in the sources here to take them from.
 - **HD packs**: found and read (`docs/HD_PACKS.md`), but the game has no way for a mod to draw them yet
-  (`host-pe1/off/`). Also captions over the game. The game VRAM service was
-  diagnostics only and isn't coming back.
+  (`host-pe1/off/`). The game VRAM service was diagnostics only and isn't coming back.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
   into it itself (`src/pe_src_re2/`, as the add-on does into the game's).
 - Run on Linux only so far. The Windows and macOS builds haven't been tried in the game.

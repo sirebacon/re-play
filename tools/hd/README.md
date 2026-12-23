@@ -6,7 +6,8 @@ and neither belongs in this repository.
 
 They are for any pack and any game: a game is a folder of its originals, a pack is a folder of files, and neither is
 named in `hdlib`. What is particular to a game is only in the small programs that write its originals and, where a
-pack's names can be worked out, its exact names. Resident Evil 2 has both; backgrounds are the only kind so far.
+pack's names can be worked out, its exact names. Resident Evil 2 has both, for
+backgrounds and for models' textures (`model_texture`: people, enemies, doors, room objects, held weapons).
 
 You need Python 3.9 or newer with Pillow, and the game imported in Parasite Eve (F1 > Import).
 
@@ -64,6 +65,27 @@ from the player's own copy of that game:
 cmake -S tools/hd/names -B build/hd-names && cmake --build build/hd-names
 build/hd-names/re2-pc-names "<RE2 PC>/Common/bin/ROOMCUT.BIN" ../hd-work/originals/re2/names.tsv
 ```
+
+and for its models' textures, after step 1 (the enemies' files are given by name because a stray copy of one is in the
+wrong folder):
+
+```
+build/hd-names/re2-pc-texture-names ../hd-work/originals/re2/model_texture \
+    ../hd-work/originals/re2/model_texture.pc.names.tsv \
+    "<RE2 PC>"/Pl0/emd0/[Ee][Mm]0* "<RE2 PC>"/Pl1/emd1/[Ee][Mm]1* "<RE2 PC>"/Pl0/pld/*.PL[DW] \
+    "<RE2 PC>"/Common/Door/* "<RE2 PC>"/Pl[01]/Rdu/*
+```
+
+Step 1 already writes `model_texture.names.tsv`, the names of the discs' own textures, so without the PC game many
+still match. The PC's differ a little for the rest. Give both, the discs' first: a list can be several files, and
+the first whose name the pack has is used.
+
+```json
+"names": {"model_texture": ["../originals/re2/model_texture.names.tsv", "../originals/re2/model_texture.pc.names.tsv"]}
+```
+
+A texture is matched in strips 128 wide, `enemy/em10/strip-0`, as the game keeps them. An HD strip takes the place of
+that strip of the model's texture; a weapon kept without its player has only the strip it uses, as `strip-0`.
 
 Only whoever makes a map needs that game. Another pack or game: another small program that writes such a list.
 

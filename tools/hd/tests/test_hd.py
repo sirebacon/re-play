@@ -169,6 +169,31 @@ class HdTest(unittest.TestCase):
         self.assertEqual([r[2] for r in self.rows()], ["bgd/AAA.png", "bgd/BBB_copy.png", "bgd/CCC.png"])
         self.assertEqual(mapfile.check(self.path("work", "map", "x")[:-2], p.pack, 1), (3, [], []))
 
+    def test_several_lists_of_names(self):
+        """Two versions of a game: the first list's name is used where the pack has it, else the second's."""
+        self.rooms()
+        self.names(c00="AAA", c01="GONE", c03="EEE")
+        with open(self.path("work", "more.tsv"), "w") as f:
+            f.write("background\troom/100/camera-00\tBBB\nbackground\troom/100/camera-01\tBBB\n"
+                    "background\troom/100/camera-02\tDDD\nbackground\troom/100/camera-05\tGONE\n")
+        with open(self.path("work", "project.json")) as f:
+            info = json.load(f)
+        with open(self.path("work", "project.json"), "w") as f:
+            json.dump({**info, "names": {"background": ["names.tsv", "more.tsv"]}}, f)
+        items = match.match(Project(self.path("work", "x")[:-2]), 1)
+        self.assertEqual([i["status"] for i in items], ["exact", "exact", "exact", "exact", "blank", "absent"])
+        self.assertEqual([i["candidates"][0]["path"] for i in items[:4]],
+                         ["bgd/AAA.png", "bgd/BBB.png", "bgd/DDD.png", "bgd/EEE.png"])
+
+    def test_model_textures(self):
+        im = room(7).resize((128, 256))
+        im.save(self.path("originals", "model_texture", "enemy", "em10", "strip-1.png"))
+        im.resize((512, 1024), Image.BICUBIC).save(self.path("pack", "skin", "X.webp"), lossless=True)
+        p = self.project({"model_texture": ["skin"]})
+        self.assertEqual(mapfile.write(p, match.match(p, 1)), (1, 0, 0))
+        self.assertEqual(self.rows(), [["model_texture", "enemy/em10/strip-1", "skin/X.webp"]])
+        self.assertEqual(kinds.get("model_texture").label("enemy/em10/strip-1"), "enemy/em10, part 2")
+
     def test_another_game(self):
         """Other keys, another shape, folders with the same names in them: nothing here is any one game's."""
         for i, (key, where) in enumerate((("area01/map_002", "town/001"), ("area02/map_002", "cave/001"),
@@ -255,6 +280,85 @@ class HdTest(unittest.TestCase):
             for _ in range(3):
                 hurt[r.randrange(slots * 4, slots * 4 + 200)] = r.randrange(256)
             self.assertIn(run(hurt), (0, 1))
+
+    @unittest.skipUnless(shutil.which("cc"), "no C compiler")
+    def test_pc_texture_names(self):
+        """Made-up files of every sort it reads, their names worked out again here."""
+        exe, src = self.path("pc", "names"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "names")
+        subprocess.run(["cc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-o", exe,
+                        os.path.join(src, "re2_pc_texture_names.c")], check=True)
+        r = random.Random(9)
+
+        def picture(w, h, rows):
+            pals = [[0, 0x8000, 0x001F] + [r.randrange(1, 0x8000) for _ in range(253)] for _ in range(rows)]
+            image = bytes(r.randrange(256) for _ in range(w * h))
+            tim = (struct.pack("<3I4H", 16, 9, 12 + 512 * rows, 0, 480, 256, rows) +
+                   b"".join(struct.pack("<256H", *p) for p in pals) + struct.pack("<I4H", 12 + w * h, 0, 0, w // 2, h) + image)
+            return pals, image, w, h, tim
+
+        def body(v):
+            if v & 0x7FFF == 0:
+                return b"\0\0\1\xff" if v else bytes(4)
+            return bytes(c << 3 | c >> 2 for c in (v >> 10 & 31, v >> 5 & 31, v & 31)) + b"\xff"
+
+        def loaded(v):
+            return bytes((c << 3 | 7) if c else 0 for c in (v >> 10 & 31, v >> 5 & 31, v & 31)) + (
+                b"\xff" if v & 0x7FFF else b"\0")
+
+        def strip(pic, s, colour):
+            pals, image, w, h, _ = pic
+            pal = [colour(v) for v in pals[min(s, len(pals) - 1)]]
+            return bytearray(b"".join(pal[image[y * w + x]] for y in range(h) for x in range(s * 128, s * 128 + 128)).ljust(
+                131072, b"\0"))
+
+        def code(pixels):
+            return f"{zlib.crc32(pixels):08X}"
+
+        def sections(tim):                                      # a player's or a weapon's file
+            return struct.pack("<I", 16 + len(tim)) + bytes(12) + tim + struct.pack("<4I", 4, 8, 12, 16)
+        enemy, player, gun, door, thing = (picture(256, 192, 2), picture(384, 256, 3), picture(56, 32, 1),
+                                           picture(128, 256, 1), picture(128, 256, 1))
+        sound = bytes(16) + b"pBAV" + bytes(8) + struct.pack("<I", 100)
+        section = 8 + 4 * 23
+        objects = section + 16
+        files = {"EM010.TIM": enemy[4], "em110.tim": door[4], "PL00.PLD": sections(player[4]), "PL00W02.PLW": sections(gun[4]),
+                 "PL00W00.PLW": sections(gun[4]), "DOOR0A.DO2": sound.ljust(2048, b"\0") + struct.pack("<2I", 8, 8) + door[4],
+                 "ROOM11C0.RDT": bytes([0, 0, 2]) + bytes(45) + struct.pack("<I", section) + bytes(section - 52) +
+                 struct.pack("<4I", 0, 0, objects, 8) + thing[4], "notes.txt": b"x"}
+        for name, data in files.items():
+            with open(self.path("pc", name), "wb") as f:
+                f.write(data)
+        there = ["enemy/em10/strip-0", "enemy/em10/strip-1", "enemy/em10-cdemd1/strip-0", "player/leon/strip-0",
+                 "player/leon/strip-1", "player/leon/strip-2", "weapon/pl00w02/strip-0", "weapon/pl00w00/strip-0",
+                 "weapon/pl00w00/strip-1", "doormodel/0a/strip-0", "object/11c-1/strip-0"]
+        for key in there:
+            with open(self.path("pc", "o", *(key + ".ppm").split("/")), "w"):
+                pass
+        held = strip(player, 1, body)
+        pal = [loaded(v) for v in gun[0][0]]
+        for y in range(32):
+            at = 4 * ((224 + y) * 128 + 72)
+            held[at:at + 4 * 56] = b"".join(pal[i] for i in gun[1][y * 56:y * 56 + 56])
+        out = self.path("pc", "names.tsv")
+
+        def run(names):
+            return subprocess.run([exe, self.path("pc", "o", "x")[:-2], out] + [self.path("pc", n) for n in names],
+                                  capture_output=True).returncode
+        self.assertEqual(run(files), 0)
+        with open(out) as f:
+            got = dict(line.rstrip("\n").split("\t")[1:] for line in f if line[0] != "#")
+        want = [code(strip(enemy, 0, body)), code(strip(enemy, 1, body)), code(strip(door, 0, body))]
+        want += [code(strip(player, s, body)) for s in range(3)]
+        want += [code(held), code(strip(player, 0, body)), code(held), code(strip(door, 0, loaded)), code(strip(thing, 0, loaded))]
+        self.assertEqual(got, dict(zip(there, want)))
+        for name in ("PL00.PLD", "DOOR0A.DO2", "ROOM11C0.RDT", "EM010.TIM"):
+            for i in range(40):                                 # damaged: refused or named, never a crash
+                hurt = bytearray(files[name])
+                for _ in range(3):
+                    hurt[r.choice((r.randrange(48), r.randrange(2048, 2090), section + r.randrange(40)))] = r.randrange(256)
+                with open(self.path("pc", name), "wb") as f:
+                    f.write(hurt if i % 2 else hurt[:r.randrange(len(hurt))])
+                self.assertIn(run([name]), (0, 1))
 
     def test_names(self):
         self.assertTrue(key_ok("room/10b/camera-02") and rel_ok("hires/bgd/A B.webp"))
