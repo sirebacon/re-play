@@ -38,9 +38,9 @@ main{padding:14px 16px;max-width:1700px;margin:auto}
 const $=id=>document.getElementById(id);
 const WHY={lookalike:"Two pictures are almost the same. Look for what changed in the room.",
  likely:"Probably right, but not certain.",weak:"May be the wrong picture. Keep the original if none fits.",
- sure:"Matched without asking.",none:"Nothing in the pack is close, so the original is kept.",blank:"The original is blank, so it is kept."};
+ sure:"Matched without asking.",exact:"Matched by the pack's own name for it.",absent:"The pack has no picture of this exact view, so the original is kept. Anything here is only similar.",none:"Nothing in the pack is close, so the original is kept.",blank:"The original is blank, so it is kept."};
 const FILTERS=[["waiting","Waiting for you"],["chosen","Chosen by you"],["lookalike","Look-alikes"],["likely","Likely"],
- ["weak","Weak"],["sure","Sure"],["none","No match"],["blank","Blank"],["all","Everything"]];
+ ["weak","Weak"],["exact","Exact"],["sure","Sure"],["absent","Not in the pack"],["none","No match"],["blank","Blank"],["all","Everything"]];
 let items=[],list=[],at=0,busy=false;
 const REVIEW=["lookalike","likely","weak"],waiting=i=>i.result===null;
 function show(f,i){return f==="all"||(f==="waiting"?waiting(i):f==="chosen"?i.decision!==null:i.status===f)}
@@ -48,7 +48,7 @@ function counts(){
  const f=$("filter").value||"waiting";
  $("filter").replaceChildren(...FILTERS.map(([v,t])=>new Option(`${t} (${items.filter(i=>show(v,i)).length})`,v,false,v===f)));
  const all=items.filter(i=>REVIEW.includes(i.status)),left=all.filter(waiting).length;
- $("progress").textContent=`${all.length-left} of ${all.length} reviewed`}
+ $("progress").textContent=all.length?`${all.length-left} of ${all.length} reviewed`:"Nothing needs review"}
 function refilter(){list=items.filter(i=>show($("filter").value,i));at=0;draw()}
 async function media(url,cls){
  const r=await fetch(url);if(!r.ok)throw Error((await r.json()).error);
@@ -62,8 +62,8 @@ function card(item,n){
  const c=n?item.candidates[n-1]:null,d=document.createElement("section"),v=document.createElement("div");
  d.className="card";v.className="view";const picked=item.result===(c?c.path:"");d.classList.toggle("picked",picked);
  const foot=document.createElement("div"),s=document.createElement("span"),t=document.createElement("b"),b=document.createElement("button");
- foot.className="foot";t.textContent=c?`Choice ${n}${n===1?" (suggested)":""}`:"Original";
- s.append(t,c?`${c.path.split("/").pop()} · ${Math.round(c.score*100)}% alike`:"From your disc");
+ foot.className="foot";t.textContent=c?`Choice ${n}${n>1||item.status==="absent"?"":item.status==="exact"?" (exact)":" (suggested)"}`:"Original";
+ s.append(t,c?`${c.path.split("/").pop()}${c.score===null?"":` · ${Math.round(c.score*100)}% alike`}`:"From your disc");
  b.textContent=picked?"Using this":c?`Use this (${n})`:"Keep original (0)";b.onclick=()=>choose(c?c.path:"");
  foot.append(s,b);d.append(v,foot);
  const base=`/file/${item.id}/`;

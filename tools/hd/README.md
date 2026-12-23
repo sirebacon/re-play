@@ -34,10 +34,35 @@ You need Python 3.9 or newer with Pillow, and the game imported in Parasite Eve 
 
 `python3 tools/hd/hd.py check <map> <pack>` says whether another copy or version of the pack fits a map.
 
+## Exact names
+
+Comparing pictures can't always tell two states of a room apart. Many packs name a file by a sum of the original it
+replaces, so if that sum can be worked out, there is nothing to judge. A list of such names, one original a line
+(`kind <tab> key <tab> file name without extension`), goes in `project.json`:
+
+```json
+"names": {"background": "../originals/re2/names.tsv"}
+```
+
+`match` then takes the named file, keeps the original where the pack has no file of that name, and compares only what
+the list leaves out. A list that disagrees with the clear matches is refused.
+
+`names/re2_pc_names.c` writes the list for packs made for the PC version of Resident Evil 2 with Classic REbirth,
+from the player's own copy of that game:
+
+```
+cmake -S tools/hd/names -B build/hd-names && cmake --build build/hd-names
+build/hd-names/re2-pc-names "<RE2 PC>/Common/bin/ROOMCUT.BIN" ../hd-work/originals/re2/names.tsv
+```
+
+Only whoever makes a map needs that game. Another pack or game: another small program that writes such a list.
+
 ## What a match can be
 
 | | |
 |---|---|
+| exact | the pack's own name says so: used as it is |
+| absent | by its names, the pack has nothing for it: the original is kept |
 | sure | used as it is |
 | lookalike | two files are nearly the same (a room before and after something changes): a person chooses |
 | likely, weak | not near enough to trust: a person chooses |

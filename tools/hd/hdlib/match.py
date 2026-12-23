@@ -81,9 +81,47 @@ def match_kind(project, kind, jobs=None):
     job = {"kind": kind, "originals": [(k, p, f) for (k, p), f in zip(originals, ofp)],
            "pack": [(rels[i], paths[i], f) for i, f in zip(keep, pfp) if f is not None]}
     with _pool(jobs, job) as p:
-        return p.map(_match_one, range(len(originals)), 8), bad, len(rels)
+        items = p.map(_match_one, range(len(originals)), 8)
+    names = project.exact_names(kind)
+    if names is not None:
+        prints = {digests[i]: f for i, f in zip(keep, pfp)}
+        by_path = dict(zip(rels, digests))
+        good = [r for r in rels if prints[by_path[r]] is not None]
+        use_names(kind, names, good, by_path, items, lambda r: kind.signature(prints[by_path[r]]))
+    return items, bad, len(rels)
 
 
+
+
+AGREE = 0.9                     # the least share of the sure matches the exact names must agree with
+
+
+def use_names(kind, names, rels, digests, items, signature):
+    """Settles items by the pack's own names. An original with a name and no file keeps its likenesses for a person
+    to look at, but isn't given one: the pack's makers made none for it. One with no name stays as it was matched."""
+    files = {}
+    for rel in sorted(rels, key=lambda r: kind.pack_exts.index(os.path.splitext(r)[1][1:].lower()), reverse=True):
+        files[os.path.splitext(rel)[0].split("/")[-1].lower()] = rel
+    agree = seen = 0
+    for item in items:
+        name = names.get(item["key"])
+        if name is None:
+            continue
+        rel = files.get(name)
+        if rel and item["status"] == "sure":
+            seen += 1
+            agree += digests[rel] == digests[item["candidates"][0]["path"]]
+        if rel:
+            likeness = [c for c in item["candidates"] if digests[c["path"]] == digests[rel]]
+            others = [c for c in item["candidates"] if digests[c["path"]] != digests[rel]]
+            first = {"path": rel, "score": likeness[0]["score"] if likeness else None,
+                     "signature": likeness[0]["signature"] if likeness else signature(rel)}
+            item["candidates"], item["status"] = ([first] + others)[:OFFERED], "exact"
+        elif item["status"] != "blank":
+            item["status"] = "absent"
+    if seen and agree < AGREE * seen:
+        raise ValueError(f"the exact {kind.name} names agree with only {agree} of {seen} sure matches: "
+                         "they are for another game version or pack")
 
 
 def match(project, jobs=None):

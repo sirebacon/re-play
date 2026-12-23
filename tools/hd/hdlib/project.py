@@ -3,6 +3,7 @@ player's own files). project.json is written by hand; the rest here:
 
   matches.json    what the matcher found
   decisions.json  what a person chose; survives matching again
+  names (in project.json) says where a pack's exact names are, a kind a file; without one, files are compared.
   map/            the map pack: hd-pack.json, map.tsv, signatures.tsv, report.txt"""
 import json
 import os
@@ -51,6 +52,10 @@ class Project:
         self.originals = self._folder("originals")
         self.pack = self._folder("pack")
         self.kinds = self.info["kinds"]             # kind: the folders of the pack to look in
+        self.names = self.info.get("names", {})     # kind: a list of the pack's exact names
+        for k in self.names:
+            if k not in self.kinds:
+                raise ValueError(f"project.json: names for {k!r}, which isn't in kinds")
         self.decisions = self._read("decisions.json", {})
 
     def _folder(self, key):
@@ -87,6 +92,23 @@ class Project:
             found.update(f"{folder}/{r}" for r in files_under(os.path.join(self.pack, folder), kind.pack_exts))
         return sorted(found)
 
+    def exact_names(self, kind):
+        """{key: the pack's name for it, no extension, in lower case}, or None: no list for the kind."""
+        if kind.name not in self.names:
+            return None
+        path, names = os.path.join(self.folder, self.names[kind.name]), {}
+        with open(path, encoding="utf-8") as f:
+            for n, line in enumerate(f, 1):
+                row = line.rstrip("\r\n").split("\t")
+                if line[0] == "#" or row[0] != kind.name:
+                    continue
+                if len(row) != 3 or not key_ok(row[1]) or not rel_ok(row[2]) or row[1] in names:
+                    raise ValueError(f"{path}: line {n} is no good")
+                names[row[1]] = row[2].lower()
+        if not names:
+            raise ValueError(f"{path}: no {kind.name} names")
+        return names
+
     def pack_path(self, rel):
         return os.path.join(self.pack, rel)
 
@@ -115,11 +137,13 @@ class Project:
         choice = self.decisions.get(f"{item['kind']}/{item['key']}")
         if choice == ORIGINAL or choice in [c["path"] for c in item["candidates"]]:
             return choice
-        if item["status"] == "sure":
+        if item["status"] in SURE:
             return item["candidates"][0]["path"]
         return None if item["status"] in REVIEW else ORIGINAL
 
 
-# What a match can be. "sure" is used as it is; the REVIEW ones wait for a person, the original showing till then.
+# What a match can be. The SURE ones are used as they are: "exact" by the pack's own name, "sure" by likeness. The
+# REVIEW ones wait for a person, the original showing till then. "absent": by its names, the pack has no file for it.
+SURE = ("exact", "sure")
 REVIEW = ("lookalike", "likely", "weak")
-STATUSES = ("sure",) + REVIEW + ("none", "blank")
+STATUSES = SURE + REVIEW + ("absent", "none", "blank")

@@ -2,12 +2,16 @@
 import json
 import os
 import random
+import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
+import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from PIL import Image, ImageDraw
@@ -135,6 +139,77 @@ class HdTest(unittest.TestCase):
         p = self.project({"test-words": ["w"]})
         self.assertEqual(mapfile.write(p, match.match(p, 1)), (1, 0, 0))
         self.assertEqual(self.rows(), [["test-words", "a", "w/X.txt"]])
+
+    def names(self, **rows):
+        with open(self.path("work", "names.tsv"), "w") as f:
+            f.write("# a comment\nother\tx\ty\n")
+            f.writelines(f"background\troom/100/camera-{k[1:]}\t{v}\n" for k, v in rows.items())
+        with open(self.path("work", "project.json")) as f:
+            info = json.load(f)
+        with open(self.path("work", "project.json"), "w") as f:
+            json.dump({**info, "names": {"background": "names.tsv"}}, f)
+        return Project(self.path("work", "x")[:-2])
+
+    def test_exact_names(self):
+        self.rooms()
+        p = self.names(c00="aaa", c01="BBB_copy", c02="CCC", c03="GONE", c04="GONE2")
+        items = match.match(p, 2)
+        self.assertEqual([i["status"] for i in items], ["exact", "exact", "exact", "absent", "blank", "none"])
+        self.assertEqual(mapfile.write(p, items), (3, 3, 0))
+        self.assertEqual([r[2] for r in self.rows()], ["bgd/AAA.png", "bgd/BBB_copy.png", "bgd/CCC.png"])
+        self.assertEqual(mapfile.check(self.path("work", "map", "x")[:-2], p.pack, 2), (3, [], []))
+
+    def test_names_for_something_else(self):
+        self.rooms()
+        with self.assertRaisesRegex(ValueError, "another game version or pack"):
+            match.match(self.names(c00="BBB", c01="AAA", c03="CCC"), 2)
+        for bad in ("../x", "a\tb", ""):
+            with self.assertRaises(ValueError):
+                match.match(self.names(c00=bad), 2)
+
+    @unittest.skipUnless(shutil.which("cc"), "no C compiler")
+    def test_pc_names(self):
+        """A made-up ROOMCUT.BIN: packed here by hand, unpacked and named by the program."""
+        exe, src = self.path("pc", "names"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "names")
+        subprocess.run(["cc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-o", exe,
+                        os.path.join(src, "re2_pc_names.c")], check=True)
+
+        def number(v):
+            return "0" * (v.bit_length() - 1) + f"{v:b}"
+        # Every one of the 512 tokens has a 9-bit code; the one distance code is 1: two bytes back, one pixel.
+        tables = ("0" * 9 + "1" + number(1) + "1" + number(1) + "0" * 5 + "1" + number(1) + "0" + number(511) +
+                  "0" + "1" + number(1) + "1" + number(1) + "0" * 13)
+        r = random.Random(5)
+        first = [r.randrange(0x8000) for _ in range(5000)]
+        tokens = [b for v in first for b in struct.pack("<H", v)]
+        stream = tables + "".join(f"{t:09b}" for t in tokens)
+        left, copies = 256 * 240 * 2 - len(tokens), 0
+        while left > 0:                                         # the last pixel over and over: 258 bytes a time
+            stream, left, copies = stream + "111111111" + "0", left - 258, copies + 1
+        blocks = "".join(f"{b:08b}" for b in struct.pack("<H", len(tokens) + copies))
+        bits = blocks + stream + "0" * 16
+        packed = b"head" + int(bits.ljust(-(-len(bits) // 8) * 8, "0"), 2).to_bytes(-(-len(bits) // 8), "big")
+        want = b"".join(bytes((v << 3 | v >> 2) for v in (p >> 10 & 31, p >> 5 & 31, p & 31)) + b"\xff"
+                        for p in first + [first[-1]] * (256 * 240 - 5000)) + bytes(256 * 4 * 16)
+        slots = 16 * 33
+        table = [slots * 4] * (slots - 15) + [slots * 4 + len(packed)] * 15          # stage 2's first room, camera 0
+        cut, out = self.path("pc", "ROOMCUT.BIN"), self.path("pc", "names.tsv")
+
+        def run(data):
+            with open(cut, "wb") as f:
+                f.write(data)
+            return subprocess.run([exe, cut, out], capture_output=True).returncode
+        good = struct.pack(f"<{slots}I", *table) + packed
+        self.assertEqual(run(good), 0)
+        with open(out) as f:
+            self.assertEqual(f.read().splitlines()[1:], [f"background\troom/200/camera-00\t{zlib.crc32(want):08X}"])
+        self.assertEqual(run(good[:-3000]), 1)
+        self.assertEqual(run(b""), 1)
+        for _ in range(150):                                    # damaged: refused or named, never a crash
+            hurt = bytearray(good)
+            for _ in range(3):
+                hurt[r.randrange(slots * 4, slots * 4 + 200)] = r.randrange(256)
+            self.assertIn(run(hurt), (0, 1))
 
     def test_names(self):
         self.assertTrue(key_ok("room/10b/camera-02") and rel_ok("hires/bgd/A B.webp"))
