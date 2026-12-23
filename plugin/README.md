@@ -73,7 +73,7 @@ merges them all):
 | The close shotgun, grenade splash and Sparkshot hitting more than the aimed foe | `PeHookEnemyDamage.spread` | #415 (K3) |
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
-| A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | none yet |
+| A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
 
 ## Seen in the running game
 
