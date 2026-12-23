@@ -132,7 +132,26 @@ int pe_imp_set_enemy_next_form(const char *g, unsigned k, unsigned next) { retur
 int pe_imp_set_enemy_body(const char *g, unsigned k, PeImpEnemyBody b) { return row("enemy_body", "sii", "game", g, "kind", (int)k, "body", (int)b); }
 int pe_imp_set_enemy_move_hints(const char *g, unsigned k, PeImpEnemyMoveHints h) {
     const int v[] = {h.attack, h.hurt, h.walk, h.die, (int)h.attack_frames, h.leap_height, h.leap_reach};
-    return row("enemy_moves", "sir", "game", g, "kind", (int)k, "moves", ints(v, sizeof v));
+    const int more[] = {h.more_attacks[0], h.more_attacks[1], h.more_attacks[2], h.hurt_back, h.hurt_alt, (int)h.idle_move_plus_one};
+    int windows[3 * PE_IMP_ENEMY_ATTACKS];
+    for (int i = 0; i < PE_IMP_ENEMY_ATTACKS; i++)
+        windows[3 * i] = h.hit_window[i].move, windows[3 * i + 1] = h.hit_window[i].from, windows[3 * i + 2] = h.hit_window[i].to;
+    /* the named clips: [{"name":..,"clip":[move,use,from,to]},..] */
+    static char named[1024];
+    size_t at = 0;
+    named[at++] = '[';
+    for (int i = 0; i < PE_IMP_ENEMY_NAMED && h.named[i].name; i++) {
+        for (const char *c = h.named[i].name; *c; c++) if (*c == '"' || *c == '\\' || (unsigned char)*c < 32) { s_failed = 1; return -1; }
+        at += (size_t)snprintf(named + at, sizeof named - at, "%s{\"name\":\"%s\",\"clip\":[%d,%d,%d,%d]}", i ? "," : "",
+                               h.named[i].name, h.named[i].move, h.named[i].use, h.named[i].from, h.named[i].to);
+        if (at + 2 > sizeof named) { s_failed = 1; return -1; }
+    }
+    named[at++] = ']', named[at] = 0;
+    if (h.bank)
+        return row("enemy_moves", "sirrrrrs", "game", g, "kind", (int)k, "moves", ints(v, sizeof v), "more", ints(more, sizeof more),
+                   "named", named, "windows", ints(windows, sizeof windows), "touch", ints(h.touch, sizeof h.touch), "bank", h.bank);
+    return row("enemy_moves", "sirrrrr", "game", g, "kind", (int)k, "moves", ints(v, sizeof v), "more", ints(more, sizeof more),
+               "named", named, "windows", ints(windows, sizeof windows), "touch", ints(h.touch, sizeof h.touch));
 }
 int pe_imp_set_enemy_starts(const char *g, unsigned k, const PeImpEnemyStart *s) {
     for (; s->name; s++) row("enemy_start", "sisiiii", "game", g, "kind", (int)k, "name", s->name, "mask", s->mask, "value", s->value, "move", s->move, "wake", s->wake_move);

@@ -86,24 +86,74 @@ int pe_re2_enemies_register(void) {
      * jumps to attack, and has a procedural defeat. EM3B crawls on pose 0 and
      * holds pose 1 before releasing its attack effect. The Ivy forms use
      * the same frontal heavy-hit move. EM2D uses move 4 for its retreat on
-     * damage or defeat. EM27/29/37 have no separate flinch. */
+     * damage or defeat. EM27/29/37 have no separate flinch. Every attack named here is one RE2's
+     * routines play (pe_enemy_battle.c's habits give each its damage): the lickers' claw and tongue,
+     * the spider's strike and spit, Mr. X's two punches, swing and move 3, the Super Tyrant's
+     * swings and dash, the plants' strike and catch, the vine's strike, and the G forms' blows (G2's move 9 is
+     * left out: EM31.C gives it both 15 and 30). G's last form attacks only with its mouth, a morph
+     * with no move of its own; its move 9 is the swallow that follows a kill. Mr. X flinches with
+     * move 4 or 5 from the front and 9 from behind (EM2A.C), the Super Tyrant with 6 or 7, and 5. Other
+     * flinches: the dog's move 17 (EM20.C), the lickers' 9 from the front, 10 from behind and their small
+     * one 8 (Em22_dm_lf/lb/s), the spider's 1, G1's 10 and 9, G2's 4 and 3, and G3's stagger 4 and
+     * roar 6 (Em33_Mv_yoro/ikaku). The lickers' leap is three clips by name (Em22_mv0a: moves 31, 32
+     * and 33; Em24's: 23, 24 and 25). Mr. X's swing at a weakened Aya (Em2a_att_c) is move 2, by name
+     * as his four attacks are taken; the Super Tyrant's dash is move 8 and its second swing move 9
+     * (Em2b_dash, Em2a_att_t2). Each named clip says what it is for: the crows' landing by and
+     * feeding on Aya, the Alligator's and Mr. X's and the Tyrant's kills play once she is dead; the
+     * Alligator's canister is its death; the lickers' bite on leap frames 11 to 14 (Em22_mv0a), Mr.
+     * X's swing on 0x38 to 0x3B (Em2a_att_c), and G4's bites on its wind-up's frames 16 to 19 and on
+     * any frame of its fall (Em34_mv05). The battle's own numbers for these (pe_enemy_jump_re2.c and
+     * its habits) are checked against these by the enemy guess test. */
     enum { A = PE_IMP_MOVE_GUESS, N = PE_IMP_MOVE_NONE };
     static const struct { unsigned kind; PeImpEnemyMoveHints hints; } moves[] = {
-        {0x21, {.attack = 5, .hurt = 9, .walk = A, .die = A}},
-        {0x23, {.attack = 4, .hurt = 10, .walk = 0, .die = A}},
+        {0x20, {.attack = A, .hurt = 17, .walk = A, .die = A}},
+        {0x21, {.attack = 5, .hurt = 9, .walk = A, .die = 11, .named = {{"land", 3, PE_IMP_CLIP_AFTER_KILL}, {"feed", 10, PE_IMP_CLIP_AFTER_KILL}}}},
+        {0x22, {.attack = 21, .hurt = 9, .walk = A, .die = A, .more_attacks = {7}, .hurt_back = 10, .hurt_alt = 8,
+                .named = {{"leap_start", 31, PE_IMP_CLIP_TRAVEL}, {"leap", 32, PE_IMP_CLIP_BLOW, 11, 14}, {"leap_land", 33, PE_IMP_CLIP_TRAVEL}}}},
+        {0x23, {.attack = 4, .hurt = 10, .walk = 0, .die = 8, .named = {{"finish", 5, PE_IMP_CLIP_AFTER_KILL}, {"canister", 9, PE_IMP_CLIP_DEATH}}}},
+        {0x24, {.attack = 15, .hurt = 9, .walk = A, .die = A, .more_attacks = {7}, .hurt_back = 10, .hurt_alt = 8,
+                .named = {{"leap_start", 23, PE_IMP_CLIP_TRAVEL}, {"leap", 24, PE_IMP_CLIP_BLOW, 11, 14}, {"leap_land", 25, PE_IMP_CLIP_TRAVEL}}}},
+        {0x25, {.attack = 7, .hurt = 1, .walk = A, .die = A, .more_attacks = {11}}},
         {0x26, {.attack = 0, .hurt = N, .walk = 0, .die = N,
                 .attack_frames = 16, .leap_height = 1100, .leap_reach = 1400}},
         {0x27, {.attack = 7, .hurt = N, .walk = 1, .die = 9}},
-        {0x28, {.attack = 4, .hurt = 9, .walk = A, .die = 14}},
+        /* EM28.C: the first adult G (Type 0) gives birth on move 5, its offspring an EM27 */
+        {0x28, {.attack = 4, .hurt = 9, .walk = A, .die = 14, .named = {{"summon", 5, PE_IMP_CLIP_TRAVEL}}}},
         {0x29, {.attack = 2, .hurt = N, .walk = A, .die = A}},
-        {0x2b, {.attack = A, .hurt = 6, .walk = 1, .die = 5}},
+        /* Mr. X has a single own pose and the combat motions in sub0.
+         * Using the merged list shifts every combat move by one. */
+        {0x2a, {.attack = 6, .hurt = 4, .walk = 8, .die = 10, .more_attacks = {7, 12, 3},
+                .hurt_back = 9, .hurt_alt = 5, .named = {{"grab", 2, PE_IMP_CLIP_BLOW, 0x38, 0x3B}, {"finish", 12, PE_IMP_CLIP_AFTER_KILL}}, .bank = "sub0", .idle_move_plus_one = 1}},
+        {0x2b, {.attack = 2, .hurt = 6, .walk = 1, .die = N, .more_attacks = {4, 8, 9}, .hurt_back = 5, .hurt_alt = 7,
+                .named = {{"finish", 10, PE_IMP_CLIP_AFTER_KILL}}}},
         {0x2d, {.attack = 5, .hurt = 4, .walk = N, .die = 4}},
-        {0x2e, {.attack = A, .hurt = 3, .walk = 1, .die = A}},
-        {0x2f, {.attack = 1, .hurt = 5, .walk = A, .die = 6}},
-        {0x36, {.attack = 9, .hurt = 8, .walk = 1, .die = 10}},
-        {0x37, {.attack = 2, .hurt = N, .walk = A, .die = A}},
-        {0x39, {.attack = A, .hurt = 3, .walk = 1, .die = A}},
-        {0x3a, {.attack = 4, .hurt = A, .walk = A, .die = A}},
+        {0x2e, {.attack = 2, .hurt = 3, .walk = 1, .die = A, .more_attacks = {9}}},
+        {0x2f, {.attack = 4, .hurt = 5, .walk = A, .die = 6}},
+        /* G's first form's catch (EM30 Em30_mv04: move 6, its hand on the frames the move marks) and the
+         * second form's grab (EM31 Em31_mv04: move 5, the same) are clips by name, as Mr. X's grab is. */
+        {0x30, {.attack = 2, .hurt = 10, .walk = A, .die = A, .more_attacks = {8}, .hurt_back = 9,
+                .named = {{"catch", 6, PE_IMP_CLIP_BLOW, 0, -1}}}},
+        {0x31, {.attack = 7, .hurt = 4, .walk = A, .die = A, .hurt_back = 3,
+                .named = {{"grab", 5, PE_IMP_CLIP_BLOW, 0, -1}}}},
+        {0x33, {.attack = 7, .hurt = 4, .walk = A, .die = A, .more_attacks = {9}, .hurt_alt = 6}},
+        /* G's fourth form (EM34.C Em34_mv05): moves 6, 13, 14 and 15 are its jump (the wind-up, the
+         * rise, the fall it holds until it lands, the landing), not attacks of their own; its blows in
+         * the jump are the battle's (a bite as it leaves the ground, one as it comes down). Its claws
+         * (Em34_mv02: moves 3 and 4, on the frames each marks) are attacks; its bite (Em34_mv0f: move
+         * 27) lands as it starts, so on its first frame. */
+        {0x34, {.attack = 0, .hurt = A, .walk = A, .die = A, .more_attacks = {26, 3, 4},
+                .named = {{"leap_start", 6, PE_IMP_CLIP_BLOW, 16, 19}, {"leap", 13, PE_IMP_CLIP_TRAVEL}, {"leap_fall", 14, PE_IMP_CLIP_BLOW, 0, -1},
+                           {"leap_land", 15, PE_IMP_CLIP_TRAVEL}, {"bite", 27, PE_IMP_CLIP_BLOW, 0, 0}}}},
+        {0x36, {.attack = N, .hurt = 8, .walk = 1, .die = 10}},
+        /* G's arm (EM37.C Em37_mv03): two swings, each with its own frames to land on. Its move 2 is one
+         * still pose the source stretches and turns by code, so it isn't a clip that can be played. */
+        /* They ride on G's last form (EM37.C EM_MAIN): their seats are in the plugin's enemy rules
+         * (pe_re_enemy_rules.c), with the rest of what RE2 does with them in a fight. */
+        {0x37, {.attack = 7, .hurt = N, .walk = A, .die = A, .more_attacks = {8},
+                .hit_window = {{7, 61, 69}, {8, 53, 59}}}},
+        {0x39, {.attack = 2, .hurt = 3, .walk = 1, .die = A, .more_attacks = {9}}},
+        /* the moth's flight (EM3A.C Bodyatck_ck): it lands by flying into her, on whichever frame */
+        {0x3a, {.attack = 4, .hurt = A, .walk = A, .die = A, .touch = {4}}},
         {0x3b, {.attack = 1, .hurt = N, .walk = 0, .die = N, .attack_frames = 30}}
     };
     for (unsigned i = 0; i < sizeof moves / sizeof moves[0]; i++)

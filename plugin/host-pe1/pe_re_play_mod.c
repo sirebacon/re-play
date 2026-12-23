@@ -3,6 +3,8 @@
 #include "pe_re_story_files.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_enemy_rules.h"
+#include "pe_re_director.h"
+#include "pe_src_re2.h"
 
 #include "pe_mod_api.h"
 #include "pe_mod_menu.h"
@@ -20,9 +22,12 @@ static int init(void)
 {
     char store[1100];
     if (pe_mod_path(store, sizeof store, "import/store") || pe_re_play_init(store)) return 1;
+    if (pe_re2_enemies_register()) pe_mod_log("pe_re_play", "RE2's enemy kinds: some refused by the import library");
     if (pe_re_card_saves_install()) pe_mod_log("pe_re_play", "RE2's saves: the game has no imported_saves service; no RE2 save screen");
     if (pe_re_enemy_rules_install())
         pe_mod_log("pe_re_play", "RE2's enemies: the game has no enemy_control service; they fight by its own rules");
+    const int battles = !pe_re_director_install();
+    if (!battles) pe_mod_log("pe_re_play", "RE2's battles: the game has no enemy_battle service; the room's enemies start none");
     const PeRePlayControls *controls = pe_re_play_controls();
     pe_re_story_files_load();
     pe_menu_begin(PAGE);
@@ -44,6 +49,10 @@ static int init(void)
                             controls->items_left, NULL);
     pe_menu_register_toggle(0, "Story packs", "Use the packs in the re_story folder: other people, messages and voices in an imported game. Off plays it as it was.",
                             controls->story, NULL);
+    if (battles) {
+        pe_menu_page("Battles", "When the room's enemies start a battle, and how long they leave you be after you run.", 4);
+        pe_re_director_menu("Battles");
+    }
     static const char *const k_off_on[] = {"Off", "On"};
     pe_menu_page(PACKS, "Choose which story packs to use, check them for mistakes, and list what a pack can change.", 5);
     pe_menu_register_info(PACKS, "Found", "What is in the re_story folder.", pe_re_story_files_text);

@@ -37,9 +37,23 @@ Allow native mods. The setting takes effect at the next start.
 
 ## Not in this build yet
 
-- HD background packs (`host-pe1/off/`), captions over the game, and the `ammo_types`,
-  `weapon_look` and `field_audio` services: the game's release has none of them.
-- The plugin keeps its own copy of the import library's state.
-- The room-battle director: when an RE2 room's battle starts and who joins it, on `enemy_battle`.
-- From the enemy rules: poison, blood effects, Aya's own RE2 hold clips, riders and summons, the
-  canister and the launcher, and keeping foes out of each other's way.
+These need the game to offer more (PE pull requests), unless noted:
+
+- **Up to 7 foes.** `enemy_battle` takes 3 at once (`PE_ENEMY_BATTLE_FOES`); RE2's rosters take 7,
+  and G's last form with its four arms takes 5.
+- **Ending a foe from its controller.** An unhurt rider should go with its parent (G's arms), and
+  the launcher's shot should end the Super Tyrant in RE2's blast. `enemy_control` has no action for
+  either; the launcher sets the Tyrant's life to 0, so it dies the game's way.
+- **A death clip of the controller's choice.** The Alligator's `canister` death, and the Tyrant's
+  pose held as its parts fly.
+- **Acting after Aya dies.** RE2's finishing moves (Mr. X, the Super Tyrant, the Alligator) and the
+  crows landing and feeding: `think` stops when battle time does.
+- **A zombie's room move.** One busy at something in the room (behaviour 10) can't bring that move
+  into the battle: `enemy_battle.add` has no way to load it into the pack.
+- **Area hits.** The close shotgun, grenade splash and Sparkshot need `PeHookEnemyDamage.spread`.
+  The grenade and Sparkshot rows were provisional in RE-Play too, pending a measurement.
+- **HD background packs** (`host-pe1/off/`), captions over the game, and the `ammo_types`,
+  `weapon_look`, `field_audio` and game VRAM services.
+- The plugin keeps its own copy of the import library's state. It registers RE2's enemy kinds into it
+  itself (`src/pe_src_re2/pe_src_re2_enemies.c`, as the add-on does into the game's).
+- Builds on Linux only so far, with no CI.
