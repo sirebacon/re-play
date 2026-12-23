@@ -2,6 +2,7 @@
  * (pe_plugin.h) and the host kit (pe_kit_host.h). The plugin has none of the game's code, only these. */
 #include <math.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include "pe_mod_api.h"
 #include "pe_mod_menu.h"
@@ -100,7 +101,12 @@ void pe_ui_gpu_hide(void) { re_draw->gpu_hide(); }
 int pe_ui_gpu_show_hud(const uint8_t *rgba, int w, int h, float aspect) { return re_draw->gpu_show_hud(rgba, w, h, aspect); }
 void pe_ui_gpu_hide_hud(void) { re_draw->gpu_hide_hud(); }
 
-/* The game's release can't put a subtitle over the game: RE-Play keeps its own captions off. */
-int pe_ui_gpu_show_caption(const uint8_t *rgba, int w, int h, int up) { (void)rgba, (void)w, (void)h, (void)up; return 0; }
-void pe_ui_gpu_hide_caption(void) {}
+/* The caption came to the table after the rest: a game without it shows none, and all else works. */
+static int has_caption(void) {
+    return re_draw->struct_size >= offsetof(PeDrawKit, gpu_hide_caption) + sizeof re_draw->gpu_hide_caption;
+}
+int pe_ui_gpu_show_caption(const uint8_t *rgba, int w, int h, int up) {
+    return has_caption() ? re_draw->gpu_show_caption(rgba, w, h, up) : 0;
+}
+void pe_ui_gpu_hide_caption(void) { if (has_caption()) re_draw->gpu_hide_caption(); }
 

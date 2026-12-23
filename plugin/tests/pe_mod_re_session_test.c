@@ -2968,6 +2968,7 @@ static void test_room_light_sampling(void) {
 
     /* Camera 0 base LIT at 100: ambient (40, 40, 40), light 0 rgb (100, 50, 0) at (1000, 0, 0) kido 2000 */
     uint8_t *c0 = rdt + 100;
+    c0[0] = 2, c0[2] = 1;                               /* Mag 2; light 1 a fixed direction */
     c0[4] = 100; c0[5] = 50; c0[6] = 0;
     c0[13] = 40; c0[14] = 40; c0[15] = 40;
     c0[16] = (uint8_t)(1000 & 0xFF); c0[17] = (uint8_t)(1000 >> 8);
@@ -3001,6 +3002,7 @@ static void test_room_light_sampling(void) {
     uint8_t rgb[3];
     /* Camera 0: base LIT + script colour override (200, 100, 0) at (1000, 0, 0) radius 2000 */
     CHECK(pe_re_scd_room_light(logic, &run, 0, &l0) && l0.active);
+    CHECK(l0.mag == 2 && l0.light[0].type == 0 && l0.light[1].type == 1);
     CHECK(l0.ambient[0] == 40 && l0.light[0].rgb[0] == 200 && l0.light[0].rgb[1] == 100 &&
           l0.light[0].pos[0] == 1000 && l0.light[0].kido == 2000);
     pe_re_light_sample(&l0, 1000.0, 0.0, 0.0, rgb);            /* at light: full ambient + colour */
@@ -3020,6 +3022,48 @@ static void test_room_light_sampling(void) {
     pe_re_light_sample(&none, 0.0, 0.0, 0.0, rgb);
     CHECK(rgb[0] == 255 && rgb[1] == 255 && rgb[2] == 255);
     free(logic);
+}
+
+/* SUB.C Set_light and gte_ncct: a light falls only on what faces it. The gun shop's camera 5, from the disc:
+ * a red neon sign (a point light), and a white light of a fixed direction (its direction made up here). */
+static void test_model_light(void) {
+    PeReRoomLight shop = {.active = 1, .ambient = {103, 103, 103}, .mag = 1};
+    shop.light[0] = (PeReRoomLightSource){.pos = {-14390, -1800, -15400}, .kido = 3700, .rgb = {248, 48, 48}};
+    shop.light[1] = (PeReRoomLightSource){.pos = {0, 0, -4096}, .kido = 6000, .rgb = {148, 148, 148}, .type = 1};
+    const uint8_t own[3] = {128, 128, 128};
+    const double to_sign[3] = {4096, 0, 0}, away[3] = {-4096, 0, 0}, front[3] = {0, 0, 4096}, back[3] = {0, 0, -4096};
+    PeReModelLight m;
+    uint8_t rgb[3];
+    /* 1850 from the sign on the floor plane, at its height: 115 of its 231 (in sixteenths) left */
+    pe_re_light_model(&shop, -16240, -1800, -15400, &m);
+    CHECK(m.on && m.dir[0][0] == 4096 && m.dir[0][1] == 0 && m.dir[0][2] == 0 && m.dir[1][2] == 4096);
+    CHECK(m.color[0][0] == (248 * 115 / 231) << 4 && m.color[0][1] == (48 * 115 / 231) << 4);
+    pe_re_light_corner(&m, away, own, rgb);                   /* the side turned from both: the ambient alone */
+    CHECK(rgb[0] == 51 && rgb[1] == 51 && rgb[2] == 51);
+    pe_re_light_corner(&m, back, own, rgb);
+    CHECK(rgb[0] == 51 && rgb[1] == 51 && rgb[2] == 51);
+    pe_re_light_corner(&m, to_sign, own, rgb);                /* the sign's side: red */
+    CHECK(rgb[0] > 110 && rgb[0] < 116 && rgb[1] == rgb[2] && rgb[1] < 65);
+    pe_re_light_corner(&m, front, own, rgb);                  /* the fixed light's side: grey, at full strength */
+    CHECK(rgb[0] == (103 + 148) / 2 && rgb[1] == rgb[0] && rgb[2] == rgb[0]);
+    /* a fixed light is the same anywhere; a point light ends at its reach, whatever the height */
+    pe_re_light_model(&shop, 20000, 0, 20000, &m);
+    CHECK(m.color[0][0] == 0 && m.color[1][0] == 148 << 4);
+    pe_re_light_model(&shop, -14390, 30000, -15400, &m);
+    CHECK(m.color[0][0] == 248 << 4 && m.dir[0][1] == -4096);
+    /* Mag 2: twice the fall, and the sum stops at 255 */
+    shop.mag = 2;
+    pe_re_light_model(&shop, -16240, -1800, -15400, &m);
+    CHECK(m.dir[1][2] == 8192);
+    pe_re_light_corner(&m, front, own, rgb);
+    CHECK(rgb[0] == (103 + 2 * 148) / 2);
+    const uint8_t bright[3] = {255, 255, 255};
+    pe_re_light_corner(&m, front, bright, rgb);
+    CHECK(rgb[0] == 255);
+    /* no light data: the model's own colour */
+    pe_re_light_model(NULL, 0, 0, 0, &m);
+    pe_re_light_corner(&m, front, own, rgb);
+    CHECK(!m.on && rgb[0] == 128 && rgb[1] == 128 && rgb[2] == 128);
 }
 
 /* RDT FLR section (section 11) + Flr_set overrides + the sound number Snd_se_walk makes of them. */
@@ -6404,6 +6448,7 @@ int main(int argc, char **argv) {
     test_new_game_modes();
     test_espr3d_effects();
     test_room_light_sampling();
+    test_model_light();
     test_floor_surface_footsteps();
     test_walk_sound();
     test_texture_slots();
