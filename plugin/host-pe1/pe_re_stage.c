@@ -244,18 +244,23 @@ static int s_placement_count;
 static RenderColorTrianglePacket s_marker_packets[2][PE_RE_ENEMIES_MAX][2];
 static RenderColorTrianglePacket s_placeholder_packets[2][PE_RE_ENEMIES_MAX][2];
 static RenderColorTrianglePacket s_mesh_packets[2][PE_RE_ENEMIES_MAX][FIELD_MESH_TRIANGLES];
+/* The PS1's POLY_GT3, as RE2 draws its models: a colour at each corner */
 typedef struct FieldTexturedTriangle {
     RenderNativeTag tag;
     RenderPacketColor color;
     uint16_t x0, y0;
     uint8_t u0, v0;
-    uint16_t clut, x1, y1;
+    uint16_t clut;
+    RenderPacketColor color1;
+    uint16_t x1, y1;
     uint8_t u1, v1;
-    uint16_t page, x2, y2;
+    uint16_t page;
+    RenderPacketColor color2;
+    uint16_t x2, y2;
     uint8_t u2, v2;
     uint16_t pad;
 } FieldTexturedTriangle;
-PE1_STATIC_ASSERT(PE1_OFFSETOF(FieldTexturedTriangle, pad) == sizeof(RenderNativeTag) + 26,
+PE1_STATIC_ASSERT(PE1_OFFSETOF(FieldTexturedTriangle, pad) == sizeof(RenderNativeTag) + 34,
                   field_textured_triangle_layout);
 static FieldTexturedTriangle s_tex_packets[2][PE_RE_ENEMIES_MAX][FIELD_MESH_TRIANGLES];
 /* Door_model_set's doors: each the room's object model, drawn rigid at its door's place. */
@@ -2941,6 +2946,34 @@ static int model_slot_swap_row(FieldModelSlot *m, const PeReSceneObject *o, unsi
     return (int)block < m->swap_rows ? (int)(model->pal_rows + block) : -1;
 }
 
+/* A face's corner colours under the room's lights: `rm` turns the model's normals into the room, `pose` its
+ * bone first (NULL: none) */
+static void light_face(const PeReModelLight *light, const PeImpFace *f, int corners, double rm[3][3],
+                       const FieldBonePose *pose, const uint8_t rgb[3], u8 out[4][3]) {
+    for (int k = 0; k < corners; k++) {
+        double n[3] = {f->n[k][0], f->n[k][1], f->n[k][2]}, world[3];
+        if (pose) {
+            const double m[3] = {n[0], n[1], n[2]};
+            for (int a = 0; a < 3; a++) n[a] = pose->r[a][0] * m[0] + pose->r[a][1] * m[1] + pose->r[a][2] * m[2];
+        }
+        for (int a = 0; a < 3; a++) world[a] = rm[a][0] * n[0] + rm[a][1] * n[1] + rm[a][2] * n[2];
+        pe_re_light_corner(light, world, rgb, out[k]);
+    }
+}
+#define CORNER_COLOURS(lit, v, code) \
+    .color.bytes = {(lit)[(v)[0]][0], (lit)[(v)[0]][1], (lit)[(v)[0]][2], (code)}, \
+    .color1.bytes = {(lit)[(v)[1]][0], (lit)[(v)[1]][1], (lit)[(v)[1]][2], 0}, \
+    .color2.bytes = {(lit)[(v)[2]][0], (lit)[(v)[2]][1], (lit)[(v)[2]][2], 0}
+
+/* A face with no texture is one colour: its corners' mean light */
+static void mean_light(const u8 lit[4][3], const int v[3], unsigned out[3]) {
+    for (int c = 0; c < 3; c++) out[c] = ((unsigned)lit[v[0]][c] + lit[v[1]][c] + lit[v[2]][c]) / 3u;
+}
+static u8 colour_lit(unsigned five_bits, unsigned light) {
+    const unsigned v = (five_bits & 31) * 8 * light / 128;
+    return (u8)(v > 255 ? 255 : v);
+}
+
 static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     for (int d = 0; d < s_door_count; d++) {
@@ -2952,10 +2985,9 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
         const int16_t angle[3] = {door->dir_x, door->dir_y, door->dir_z};
         PeM3 rm;
         re2_rotation(angle, rm);
-        uint8_t lit[3] = {255, 255, 255};
-        if (s_room_light.active) pe_re_light_sample(&s_room_light, door->x, door->y - 900.0, door->z, lit);
-        const u8 tr = (u8)((unsigned)lit[0] * shade / 255u), tg = (u8)((unsigned)lit[1] * shade / 255u),
-                 tb = (u8)((unsigned)lit[2] * shade / 255u);
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, door->x, door->y - 900.0, door->z, &light);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             const PeImpPart *part = &model->part[b];
@@ -2976,6 +3008,8 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
                         if (project_field_point(door->x + rx, door->y + ry, door->z + rz, screen[k])) visible |= 1 << k;
                     }
+                    u8 lit[4][3];
+                    if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < DOOR_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -2991,7 +3025,7 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                             const unsigned u_offset = place.u, v_offset = place.v;
                             FieldTexturedTriangle *packet = &s_door_tex_packets[slot][i][emitted++];
                             *packet = (FieldTexturedTriangle){
-                                .color.bytes = {tr, tg, tb, 0x24},
+                                CORNER_COLOURS(lit, v, 0x34),
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                                 .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                                 .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3000,17 +3034,18 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                                 .page = (uint16_t)place.page,
                                 .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
                             };
-                            packet->tag.length = 7;
+                            packet->tag.length = 9;
                             packet->tag.address = ordering[bucket].address;
                             ordering[bucket].address = (uintptr_t)packet;
                             continue;
                         }
                         const unsigned rgb = face_colour(model, f, v, s_door_mesh[i].first_page, s_door_mesh[i].first_palette);
                         if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
                         RenderColorTrianglePacket *packet = &s_door_packets[slot][i][emitted++];
                         *packet = (RenderColorTrianglePacket){
-                            .color.bytes = {(u8)((rgb & 31) * 8 * tr / 128), (u8)(((rgb >> 5) & 31) * 8 * tg / 128),
-                                            (u8)(((rgb >> 10) & 31) * 8 * tb / 128), 0x20},
+                            .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -3070,7 +3105,7 @@ static void object_point(const PeReSceneObject *o, const double v[3], double out
 /* One triangle of an object, its corners already on screen: textured from the model's page, else in
  * the face's colour; half see-through in the face's own page blend with `blend`. 1 when linked. */
 static int object_triangle(RenderNativeTag *ordering, int slot, int *used, FieldModelSlot *m, const PeImpFace *f,
-                           const int v[3], double screen[][3], const u8 tint[3], int blend, int index, int clut_row) {
+                           const int v[3], double screen[][3], const u8 lit[4][3], int blend, int index, int clut_row) {
     const double *a = screen[v[0]], *e = screen[v[1]], *c = screen[v[2]];
     if ((a[0] < 0 && e[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && e[0] >= PIC_W && c[0] >= PIC_W) ||
         (a[1] < 0 && e[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && e[1] >= FIELD_H && c[1] >= FIELD_H)) return 0;
@@ -3087,7 +3122,7 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, Field
         if (clut_row >= 0) clut = pe_tex_face_clut(&texture->hold.at, clut_row, 0);
         FieldTexturedTriangle *packet = &s_object_tex_packets[slot][(*used)++];
         *packet = (FieldTexturedTriangle){
-            .color.bytes = {tint[0], tint[1], tint[2], (u8)(blend ? 0x26 : 0x24)},
+            CORNER_COLOURS(lit, v, (u8)(blend ? 0x36 : 0x34)),
             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
             .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3096,17 +3131,19 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, Field
             .page = (uint16_t)(place.page | (blend ? (f->page & 0x60u) : 0u)),
             .u2 = place.u + (f->uv[v[2]][0] - u_shift) / 2, .v2 = place.v + f->uv[v[2]][1] / 2
         };
-        packet->tag.length = 7;
+        packet->tag.length = 9;
         packet->tag.address = ordering[bucket].address;
         ordering[bucket].address = (uintptr_t)packet;
         return 1;
     }
     const unsigned rgb = face_colour(&m->model, f, v, m->first_page, m->first_palette);
     if (!rgb) return 0;
+    unsigned mean[3];
+    mean_light(lit, v, mean);
     RenderColorTrianglePacket *packet = &s_object_packets[slot][(*used)++];
     *packet = (RenderColorTrianglePacket){
-        .color.bytes = {(u8)((rgb & 31) * 8 * tint[0] / 128), (u8)(((rgb >> 5) & 31) * 8 * tint[1] / 128),
-                        (u8)(((rgb >> 10) & 31) * 8 * tint[2] / 128), (u8)(blend ? 0x22 : 0x20)},
+        .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]),
+                        (u8)(blend ? 0x22 : 0x20)},
         .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
         .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
         .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -3143,14 +3180,16 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
         const PeReSceneObject *o = &s_objects[i];
         FieldModelSlot *m = object_slot(o, i);
         if (!m->loaded) continue;
-        uint8_t lit[3] = {255, 255, 255};
-        if (!(o->flags & PE_RE_SOBJ_UNLIT) && s_room_light.active)
-            pe_re_light_sample(&s_room_light, o->light_at[0], o->light_at[1], o->light_at[2], lit);
-        u8 tint[3];
+        PeReModelLight light = {0};
+        if (!(o->flags & PE_RE_SOBJ_UNLIT))
+            pe_re_light_model(&s_room_light, o->light_at[0], o->light_at[1], o->light_at[2], &light);
+        double turn[3][3];
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) turn[r][c] = o->rot[r][c] / 4096.0;
+        uint8_t own[3];
         const int burst = (o->flags & PE_RE_SOBJ_BURST) != 0;   /* breaking apart: at its burst colour */
         for (int k = 0; k < 3; k++) {
-            const unsigned t = (unsigned)lit[k] * shade / 255u * (burst ? o->burst_rgb[k] : o->rgb[k]) / 128u;
-            tint[k] = (u8)(t > 255 ? 255 : t);
+            const unsigned t = shade * (burst ? o->burst_rgb[k] : o->rgb[k]) / 128u;
+            own[k] = (uint8_t)(t > 255 ? 255 : t);
         }
         const int blend = (o->flags & PE_RE_SOBJ_BLEND) != 0;
         const int clut_row = (o->flags & PE_RE_SOBJ_SWAP_COLOURS) ? model_slot_swap_row(m, o, o->swap_block) : -1;
@@ -3180,9 +3219,11 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
                         object_point(o, local, world);
                         if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
                     }
+                    u8 lit[4][3];
+                    if (visible) light_face(&light, f, 3 + quad, turn, NULL, own, lit);
                     for (int t = 0; t <= quad; t++)
                         if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                            object_triangle(ordering, slot, &used, m, f, split[t], screen, tint, blend, (int)o->key, clut_row);
+                            object_triangle(ordering, slot, &used, m, f, split[t], screen, lit, blend, (int)o->key, clut_row);
                 }
             }
         }
@@ -3206,11 +3247,11 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
             object_point(o, local, world);
             if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
         }
-        u8 tint[3];
-        for (int k = 0; k < 3; k++) tint[k] = (u8)((unsigned)shade * p->rgb[k] / 128u);
+        u8 lit[4][3];
+        for (int k = 0; k < 4; k++) for (int c = 0; c < 3; c++) lit[k][c] = (u8)((unsigned)shade * p->rgb[c] / 128u);
         for (int t = 0; t < 2; t++)
             if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                object_triangle(ordering, slot, &used, m, &f, split[t], screen, tint, p->blend, (int)o->key, -1);
+                object_triangle(ordering, slot, &used, m, &f, split[t], screen, lit, p->blend, (int)o->key, -1);
     }
 }
 
@@ -3347,7 +3388,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                                 const double *t0 = uv[pr[0]][pq[0]], *t1 = uv[pr[1]][pq[1]], *t2 = uv[pr[2]][pq[2]];
                                 FieldTexturedTriangle *packet = &s_door_div_packets[slot][pieces++];
                                 *packet = (FieldTexturedTriangle){
-                                    .color.bytes = {tone, tone, tone, 0x24},
+                                    .color.bytes = {tone, tone, tone, 0x34}, .color1.bytes = {tone, tone, tone, 0}, .color2.bytes = {tone, tone, tone, 0},
                                     .x0 = (uint16_t)(int)lround(g0[0]), .y0 = (uint16_t)(int)lround(g0[1]),
                                     .x1 = (uint16_t)(int)lround(g1[0]), .y1 = (uint16_t)(int)lround(g1[1]),
                                     .x2 = (uint16_t)(int)lround(g2[0]), .y2 = (uint16_t)(int)lround(g2[1]),
@@ -3357,7 +3398,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                                     .page = (uint16_t)place.page,
                                     .u2 = u_offset + (unsigned)lround((t2[0] - u_shift) / 2), .v2 = v_offset + (unsigned)lround(t2[1] / 2)
                                 };
-                                packet->tag.length = 7;
+                                packet->tag.length = 9;
                                 s_door_tris[used].packet = (uintptr_t)packet, s_door_tris[used++].key = key;
                             }
                     emitted++;
@@ -3365,7 +3406,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                 }
                 FieldTexturedTriangle *packet = &s_door_tex_packets[slot][i][emitted++];
                 *packet = (FieldTexturedTriangle){
-                    .color.bytes = {tone, tone, tone, 0x24},
+                    .color.bytes = {tone, tone, tone, 0x34}, .color1.bytes = {tone, tone, tone, 0}, .color2.bytes = {tone, tone, tone, 0},
                     .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                     .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                     .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3374,7 +3415,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                     .page = (uint16_t)place.page,
                     .u2 = u_offset + (f->uv[2][0] - u_shift) / 2, .v2 = v_offset + f->uv[2][1] / 2
                 };
-                packet->tag.length = 7;
+                packet->tag.length = 9;
                 s_door_tris[used].packet = (uintptr_t)packet, s_door_tris[used++].key = key;
                 continue;
             }
@@ -3597,11 +3638,14 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             s_effect_pose[actor].bones = model->bones;
             memcpy(s_effect_pose[actor].pose, pose, model->bones * sizeof pose[0]);
         }
-        uint8_t lit[3] = {255, 255, 255};
-        if (s_room_light.active) pe_re_light_sample(&s_room_light, world_x, world_y - 900.0, world_z, lit);
-        const u8 tr = (u8)((unsigned)lit[0] * shade / 255u);
-        const u8 tg = (u8)((unsigned)lit[1] * shade / 255u);
-        const u8 tb = (u8)((unsigned)lit[2] * shade / 255u);
+        /* JOINT.C: lit where the root part is */
+        double root[3];
+        for (int a = 0; a < 3; a++) root[a] = animated ? pose[0].t[a] : model->bones ? model->pos[0][a] : 0;
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, world_x + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
+                          world_y + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
+                          world_z + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
@@ -3626,6 +3670,8 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
                         if (project_field_point(world_x + rx, world_y + ry, world_z + rz, screen[k])) visible |= 1 << k;
                     }
+                    u8 lit[4][3];
+                    if (visible) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -3645,7 +3691,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                             const unsigned u_offset = place.u, v_offset = place.v;
                             FieldTexturedTriangle *packet = &s_tex_packets[slot][i][emitted++];
                             *packet = (FieldTexturedTriangle){
-                                .color.bytes = {tr, tg, tb, 0x24},
+                                CORNER_COLOURS(lit, v, 0x34),
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                                 .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                                 .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3654,7 +3700,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                                 .page = (uint16_t)place.page,
                                 .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
                             };
-                            packet->tag.length = 7;
+                            packet->tag.length = 9;
                             packet->tag.address = ordering[bucket].address;
                             ordering[bucket].address = (uintptr_t)packet;
                             continue;
@@ -3669,10 +3715,11 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         }
                         const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
                         if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
                         RenderColorTrianglePacket *packet = &s_mesh_packets[slot][i][emitted++];
                         *packet = (RenderColorTrianglePacket){
-                            .color.bytes = {(u8)((rgb & 31) * 8 * tr / 128), (u8)(((rgb >> 5) & 31) * 8 * tg / 128),
-                                            (u8)(((rgb >> 10) & 31) * 8 * tb / 128), 0x20},
+                            .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -3780,16 +3827,14 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
         const double ry = pf->rot[1] * FIELD_TURN_RADIANS;
         const double rz = pf->rot[2] * FIELD_TURN_RADIANS;
         const double sx = sin(rx), cx = cos(rx), sy = sin(ry), cy = cos(ry), sz = sin(rz), cz = cos(rz);
-        const double rm[3][3] = {
+        double rm[3][3] = {
             {cz * cy, -sz * cy, sy},
             {sz * cx + cz * sy * sx, cz * cx - sz * sy * sx, -cy * sx},
             {sz * sx - cz * sy * cx, cz * sx + sz * sy * cx, cy * cx}
         };
-        uint8_t lit[3] = {255, 255, 255};
-        if (s_room_light.active) pe_re_light_sample(&s_room_light, pf->x, pf->y, pf->z, lit);
-        const u8 tr = (u8)((unsigned)lit[0] * shade / 255u);
-        const u8 tg = (u8)((unsigned)lit[1] * shade / 255u);
-        const u8 tb = (u8)((unsigned)lit[2] * shade / 255u);
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, pf->x, pf->y, pf->z, &light);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         const unsigned first_page = s_field_mesh[pf->kind].first_page;
         const unsigned first_palette = s_field_mesh[pf->kind].first_palette;
         if (field_texture_of(s_texture_by_kind[pf->kind]) && !field_texture_ready(&s_texture_by_kind[pf->kind]))
@@ -3810,6 +3855,8 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                     const double wz = pf->z + rm[2][0] * mx + rm[2][1] * my + rm[2][2] * mz;
                     if (project_field_point(wx, wy, wz, screen[k])) visible |= 1 << k;
                 }
+                u8 lit[4][3];
+                if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
                 for (int t = 0; t <= quad && emitted < PART_FX_TRIANGLES; t++) {
                     const int *v = split[t];
                     if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -3824,7 +3871,7 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                         const unsigned u_offset = place.u, v_offset = place.v;
                         FieldTexturedTriangle *pkt = &s_part_tex_packets[slot][i][emitted++];
                         *pkt = (FieldTexturedTriangle){
-                            .color.bytes = {tr, tg, tb, 0x24},
+                            CORNER_COLOURS(lit, v, 0x34),
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3833,17 +3880,18 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                             .page = (uint16_t)place.page,
                             .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
                         };
-                        pkt->tag.length = 7;
+                        pkt->tag.length = 9;
                         pkt->tag.address = ordering[bucket].address;
                         ordering[bucket].address = (uintptr_t)pkt;
                         continue;
                     }
                     const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
                     if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
                     RenderColorTrianglePacket *pkt = &s_part_color_packets[slot][i][emitted++];
                     *pkt = (RenderColorTrianglePacket){
-                        .color.bytes = {(u8)((rgb & 31) * 8 * tr / 128), (u8)(((rgb >> 5) & 31) * 8 * tg / 128),
-                                        (u8)(((rgb >> 10) & 31) * 8 * tb / 128), 0x20},
+                        .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
                         .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                         .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                         .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
