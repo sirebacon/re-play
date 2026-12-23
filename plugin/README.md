@@ -18,8 +18,25 @@ ctest --test-dir build/plugin -LE known-failing
 ```
 
 It builds as `re_play.so` on Linux, `re_play.dll` on Windows (CI cross-builds it with zig) and `re_play.dylib`
-on macOS. The tests in `tests/` are RE-Play's own from the game's repository, built on the runtime alone;
-`tests/CMakeLists.txt` says which are still to come over, and which two were already failing at the handoff.
+on macOS.
+
+## Tests
+
+The tests in `tests/` are RE-Play's own from the game's repository. They run without the game, and none needs a
+disc. With one, three of them check far more. Set `PE_TEST_RE2_DISC` to your Resident Evil 2 disc image (the
+`.bin` of track 1; disc 1 is Leon's, disc 2 Claire's):
+
+```bash
+PE_TEST_RE2_DISC="/path/to/disc1.bin" ctest --test-dir build/plugin -R "re-session|re-route|re-ui-draw" --output-on-failure
+```
+
+- `re-route` plays the story as a player would, from the first room to the ending, and says where it gets stuck.
+  It takes up to 10 minutes, and is skipped without a disc. `PE_TEST_RE_SCENARIO_B=1` plays the B scenario.
+- `re-session` walks every room and its scripts.
+- `re-ui-draw` draws RE2's menus with the disc's own pictures.
+
+They have no picture or sound of the game itself, and battles are only counted as won, not fought.
+`tests/CMakeLists.txt` says which two tests were already failing at the handoff.
 
 On Linux the build links with `--no-undefined`, so every name the plugin still takes from the game
 by link shows up as an error, and only `pe_plugin_entry` is exported.
