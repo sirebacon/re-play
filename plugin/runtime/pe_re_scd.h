@@ -759,20 +759,37 @@ typedef struct PeReRoomLightSource {
     int16_t pos[3];             /* world position (x, y, z) in RE room units */
     uint16_t kido;              /* luminosity / falloff radius (0 = off) */
     uint8_t rgb[3];             /* light colour (0-255) */
-    uint8_t type;               /* 0 = point light */
+    uint8_t type;               /* RE2's Mode: 0 = a point light, else a fixed direction (pos) at full colour */
 } PeReRoomLightSource;
 
 typedef struct PeReRoomLight {
     int active;                 /* 1 when base LIT data or script edits apply to this camera */
     uint8_t ambient[3];         /* ambient RGB (0-255) */
+    uint8_t mag;                /* how strongly the lights fall on a model (RE2's Mag, 1 or 2) */
     PeReRoomLightSource light[3];
 } PeReRoomLight;
+
+/* The room's lights as they fall on one model (SUB.C Set_light): each light's direction towards the model's
+ * surfaces and its colour there, in the GTE's 4096ths. */
+typedef struct PeReModelLight {
+    int on;                     /* 0: no light data for this camera, a model keeps its own colour */
+    int16_t dir[3][3];          /* LIGHTMATRIX: light, axis */
+    int32_t color[3][3];        /* COLORMATRIX: light, channel */
+    int32_t back[3];            /* the ambient colour (SetBackColor) */
+} PeReModelLight;
 
 /* Resolve lighting for `camera` from `logic`'s RDT LIT section (section 9) overlaid with `run->looks.light`.
  * Returns 1 if active lighting was found, 0 if none (out->active == 0). */
 int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int camera, PeReRoomLight *out);
 
-/* Evaluate room light at room point (x, y, z) into 0-255 RGB (neutral 255,255,255 when inactive). */
+/* The lights on a model whose root stands at (x, y, z), as RE2 sets them before drawing it. */
+void pe_re_light_model(const PeReRoomLight *light, double x, double y, double z, PeReModelLight *out);
+/* One corner's colour (gte_ncct): `normal` in the room, 4096 long, `rgb` the model's own (128: its texture as
+ * it is). A surface turned away from a light gets none of it. */
+void pe_re_light_corner(const PeReModelLight *light, const double normal[3], const uint8_t rgb[3], uint8_t out[3]);
+
+/* The room's light at (x, y, z) as one colour, 0-255 (255 each with no light data): for Aya, whom the host
+ * lights itself with a single tint. What the mod draws takes pe_re_light_model. */
 void pe_re_light_sample(const PeReRoomLight *light, double x, double y, double z, uint8_t rgb[3]);
 
 /* What the scripts ask of the game. */

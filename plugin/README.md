@@ -97,6 +97,8 @@ library's have to be the same version.
   from Aya when she is within 2000.
 - The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
   RE2's own weapon code isn't in the sources here to take them from.
+- Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
+  takes RE2's lights as RE2 does, side by side.
 - **HD packs**: found and read (`docs/HD_PACKS.md`), but the game has no way for a mod to draw them yet
   (`host-pe1/off/`). The game VRAM service was diagnostics only and isn't coming back.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
