@@ -27,8 +27,13 @@ static int floor_div64(int value)
 int pe_imp_spu_decode(const uint8_t *src, uint32_t bytes, int16_t *dst)
 {
     static const int filter[][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
-    int prev = 0, prev2 = 0;
+    int prev = 0, prev2 = 0, ended = 0;
     for (uint32_t block = 0; block < bytes; block += PE_IMP_SPU_BLOCK) {
+        if (ended) {
+            memset(dst, 0, PE_IMP_SPU_FRAMES * sizeof *dst);
+            dst += PE_IMP_SPU_FRAMES;
+            continue;
+        }
         unsigned predictor = src[block] >> 4;
         unsigned shift = src[block] & 15;
         if (predictor >= sizeof filter / sizeof filter[0] || shift > 12) return -1;
@@ -44,6 +49,7 @@ int pe_imp_spu_decode(const uint8_t *src, uint32_t bytes, int16_t *dst)
             prev2 = prev;
             prev = sample;
         }
+        ended = src[block + 1] & 1;   /* loop end: the SPU stops (one-shot) or jumps back (repeat), never goes on */
     }
     return 0;
 }
