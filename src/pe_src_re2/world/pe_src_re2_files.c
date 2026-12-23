@@ -3,8 +3,10 @@
  * then its 4-bit text pages, in the game's file order: document k is item 0x68 + k (Chris's diary to
  * the second hint file, as in biohazard-utils' item list), so DOCS names each by its item. Read only. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "pe_bytes.h"
 #include "pe_imp_pictures.h"
 #include "pe_imp_rdt.h"
 #include "../pe_src_re2.h"
@@ -46,34 +48,41 @@ const PeImpReader g_re2_files_ps1 = {
     .tags = "files", .read = read_files
 };
 
-/* COMMON/DATA/MAPS.PIX: the 20 map pages, 256 x 256 at 4 bits a pixel, without a palette. Their
- * colours are in COMMON/DATA/TEX.TIM's palette (19 rows of 32 = 38 palettes of 16, the map screen's
- * room colours: blue, red, green and highlighted versions). The pages get palette 16 (rooms blue on
- * black, found by eye); all 38 are kept as PALS. Without TEX.TIM: a grey placeholder (GREY). */
-static int find_tex(PeImpDisc *d, const char *path) {
+/* COMMON/DATA/MAPS.PIX: the 20 map pages, 256 x 256 at 4 bits a pixel, without a palette. Their colours
+ * are in COMMON/DATA/ST0.TIM, the status screen's art: its second TIM's 21 palettes of 16, which the game
+ * loads at CLUT rows 0x1EA to 0x1FE (ST_SUB00.C St_disp_map picks a room's by its state: 0x1F5 been to, 0x1F6
+ * the player's, 0x1F2 only on the map). The pages get 0x1F5's; all 21 are kept as PALS. The same TIM's top rows,
+ * the player's arrow in 8 directions (12 x 12) and the floor arrows, are "maps/marks" in palette 0x1EC.
+ * Without ST0.TIM: a grey placeholder (GREY) and no marks. */
+static int find_status(PeImpDisc *d, const char *path) {
     char sibling[PE_IMP_PATH_MAX];
     const char *slash = strrchr(path, '/');
-    if (!slash || snprintf(sibling, sizeof sibling, "%.*s/TEX.TIM", (int)(slash - path), path) >= (int)sizeof sibling)
+    if (!slash || snprintf(sibling, sizeof sibling, "%.*s/ST0.TIM", (int)(slash - path), path) >= (int)sizeof sibling)
         return -1;
     return pe_imp_disc_find(d, sibling);
 }
 
-static int read_maps(const uint8_t *data, uint32_t size, const uint8_t *tex, uint32_t tex_size, const char *path,
+static int read_maps(const uint8_t *data, uint32_t size, const uint8_t *st, uint32_t st_size, const char *path,
                      PeImpSink *sink, char *why, size_t n) {
     (void)path;
-    enum { MAP_PALETTE = 16 };
-    uint32_t cw = tex && tex_size >= 20 ? (uint32_t)(tex[16] | tex[17] << 8) : 0, ch = tex && tex_size >= 20 ? (uint32_t)(tex[18] | tex[19] << 8) : 0;
-    if (!tex || tex[0] != 0x10 || tex[4] != 8 || cw != 32 || ch * 2 <= MAP_PALETTE || tex_size < 20 + 2 * cw * ch)
-        return pe_imp_emit_pages4(sink, "maps/all", "Maps", data, size, why, n);     /* not the palette we know */
-    const uint8_t *pals = tex + 20;
-    return pe_imp_emit_pages4_palette(sink, "maps/all", "Maps", data, size, pals + 32 * MAP_PALETTE, pals, ch * 2, why, n);
+    enum { ROW0 = 0x1EA, ROWS = 21, WIDE = 256, MARKS_H = 24, HEAD = 8 + 12 };
+    const uint32_t at = st ? pe_imp_tim_size(st, st_size) : 0, pixels = at + HEAD + 32 * ROWS + 12;
+    if (!at || st_size < pixels + WIDE / 2 * MARKS_H || pe_le32(st + at) != 0x10 || pe_le32(st + at + 4) != 8 ||
+        pe_le16(st + at + 16) != 16 || pe_le16(st + at + 18) != ROWS || pe_le16(st + pixels - 4) != WIDE / 4)
+        return pe_imp_emit_pages4(sink, "maps/all", "Maps", data, size, why, n);     /* not the palettes we know */
+    const uint8_t *pals = st + at + HEAD;
+    if (pe_imp_emit_pages4_palette(sink, "maps/all", "Maps", data, size, pals + 32 * (0x1F5 - ROW0), pals, ROWS, why, n)) return -1;
+    uint8_t marks[32 + WIDE / 2 * MARKS_H];
+    memcpy(marks, pals + 32 * (0x1EC - ROW0), 32);
+    memcpy(marks + 32, st + pixels, sizeof marks - 32);
+    return pe_imp_emit_pix4(sink, "maps/marks", "Map marks", marks, sizeof marks, 32, WIDE, MARKS_H, why, n);
 }
 
 const PeImpReader g_re2_maps_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "maps",
-    .version = 2, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/MAPS.PIX",
-    .tags = "maps", .read_pair = read_maps, .find_companion = find_tex
+    .version = 3, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/MAPS.PIX",
+    .tags = "maps", .read_pair = read_maps, .find_companion = find_status
 };
 
 /* Effects (biohazard-utils' EmbeddedEffect, MIT, Ted John: an effect is an id, its EFF data and its
@@ -147,4 +156,97 @@ const PeImpReader g_re2_core_effects_ps1 = {
     .game = "re2", .platform = "ps1", .format = "core-effects",
     .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/CORE01.TIM",
     .tags = "effects", .read = read_core_effects
+};
+
+/* COMMON/DATA/TYPE00.PIX: the memory card screen's background (MEM_CARD.C, Cardaccess_init's "MEMORY
+ * CARD BG"), 320 x 240 raw 15-bit pixels with no header: "card/bg", a 16-bit TIM. */
+static int read_card_bg(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    (void)path;
+    return pe_imp_emit_pix16(sink, "card/bg", "Memory card background", data, size, 320, 240, why, n);
+}
+
+const PeImpReader g_re2_card_bg_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "card-bg",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/TYPE00.PIX",
+    .tags = "card", .read = read_card_bg
+};
+
+/* COMMON/DATA/ST1_FONT.TIM: the message font's kanji page (ROOM.C loads ST<n>_FONT.TIM for each stage),
+ * a 4-bit TIM of 14 x 14 glyphs, 18 a row. The letters aren't in it: they are the left 256 columns of
+ * TEX.TIM (g_re2_core_palette_ps1). Kept as stored: "font/st1". */
+static int read_font(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    (void)path;
+    return pe_imp_emit_tims(sink, "font/st1", "Message font", data, size, 0, why, n);
+}
+
+const PeImpReader g_re2_font_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "font",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/ST1_FONT.TIM",
+    .tags = "card", .read = read_font
+};
+
+/* COMMON/DATA/CONFIG.TIM: the option screen's letters and pictures (CONFIG.C), an 8-bit 256 x 256 TIM
+ * whose one palette row is the words' (CLUT 0x7F80). The pictures behind the pages take a second
+ * palette (CLUT 0x7FC0), the 256 colours stored right after the TIM in the same file. Kept as one TIM
+ * with both rows, palette 0 and palette 1: "config/ui". */
+static int read_config(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    (void)path;
+    const uint32_t tim = pe_imp_tim_size(data, size);
+    if (!tim || size < 20 || data[4] != 9 || (data[8] | data[9] << 8) != 12 + 2 * 256 || (data[16] | data[17] << 8) != 256 ||
+        (data[18] | data[19] << 8) != 1) {
+        snprintf(why, n, "CONFIG.TIM: not an 8-bit TIM with one palette row");
+        return -1;
+    }
+    if (size < tim + 512)                                       /* no second palette: as stored */
+        return pe_imp_emit_tims(sink, "config/ui", "Option screen", data, tim, 0, why, n);
+    uint8_t *two = malloc((size_t)tim + 512);
+    if (!two) { snprintf(why, n, "out of memory"); return -1; }
+    const uint32_t clut_end = 8 + 12 + 512;
+    memcpy(two, data, clut_end);
+    memcpy(two + clut_end, data + tim, 512);                    /* the second row */
+    memcpy(two + clut_end + 512, data + clut_end, tim - clut_end);
+    const uint32_t len = 12 + 2 * 512;
+    two[8] = (uint8_t)len, two[9] = (uint8_t)(len >> 8), two[10] = two[11] = 0;
+    two[18] = 2, two[19] = 0;                                   /* two rows */
+    const int r = pe_imp_emit_tims(sink, "config/ui", "Option screen", two, tim + 512, 0, why, n);
+    free(two);
+    return r;
+}
+
+const PeImpReader g_re2_config_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "config-ui",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/CONFIG.TIM",
+    .tags = "title", .read = read_config
+};
+
+/* COMMON/DATA/PADDU.TIM, PADDDSU.TIM and COLOR.TIM: the pictures CONFIG.C's Config_lrgb puts behind the
+ * key config page (the digital pad, or the DUAL SHOCK when the pad is analog) and the monitor adjust
+ * page. Despite the name each is 320 x 240 raw 15-bit pixels with no header (153,600 bytes, FILE_LOC.H):
+ * "config/pad", "config/pad_ds" and "config/color", 16-bit TIMs. */
+static int read_config_page(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why,
+                            size_t n) {
+    const char *base = path ? strrchr(path, '/') : NULL;
+    base = base ? base + 1 : path ? path : "";
+    if (!strncmp(base, "PADDDSU", 7))
+        return pe_imp_emit_pix16(sink, "config/pad_ds", "Option screen: DUAL SHOCK", data, size, 320, 240, why, n);
+    if (!strncmp(base, "PADDU", 5))
+        return pe_imp_emit_pix16(sink, "config/pad", "Option screen: controller", data, size, 320, 240, why, n);
+    return pe_imp_emit_pix16(sink, "config/color", "Option screen: monitor adjust", data, size, 320, 240, why, n);
+}
+
+const PeImpReader g_re2_config_pad_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "config-pad",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/PADD*.TIM",
+    .tags = "title", .read = read_config_page
+};
+
+const PeImpReader g_re2_config_color_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "config-color",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/COLOR.TIM",
+    .tags = "title", .read = read_config_page
 };

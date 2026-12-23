@@ -20,18 +20,17 @@
 #include <string.h>
 
 #include "pe_src_re2.h"
+#include "pe_bytes.h"
 
-static uint32_t le32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
-
-static int is_tim8(const uint8_t *p, uint32_t avail) { return avail >= 20 && le32(p) == 0x10 && le32(p + 4) == 9; }
+static int is_tim8(const uint8_t *p, uint32_t avail) { return avail >= 20 && pe_le32(p) == 0x10 && pe_le32(p + 4) == 9; }
 
 /* an EMD at `at`: its 8 section offsets (absolute), else 0 */
 static int emd_at(const uint8_t *b, uint32_t size, uint32_t at, uint32_t sec[9]) {
     if (at + 8 > size) return 0;
-    uint32_t dir = le32(b + at);
+    uint32_t dir = pe_le32(b + at);
     if (dir < 64 || dir > 0x100000 || at + dir + 32 > size) return 0;
     for (int i = 0; i < 8; i++) {
-        uint32_t o = le32(b + at + dir + 4 * (uint32_t)i);
+        uint32_t o = pe_le32(b + at + dir + 4 * (uint32_t)i);
         if (o < 8 || o >= dir || (i && o < sec[i - 1] - at)) return 0;
         sec[i] = at + o;
     }
@@ -39,21 +38,103 @@ static int emd_at(const uint8_t *b, uint32_t size, uint32_t at, uint32_t sec[9])
     return 1;
 }
 
-/* set s's moves (0 own, 1 sub bank 0, 2 sub bank 1), else NULL (empty, or not `bones` bones) */
-static PeImpAnimation *set_moves(const uint8_t *b, uint32_t size, const uint32_t sec[9], uint32_t bones, int s) {
+/* Parts the skeleton (the first EMR) doesn't link: RE2 gives every mesh part a joint (JOINT.C
+ * PartsWork_set counts parts from the mesh), and parts past the EMR's links hang free until the
+ * enemy's own code links them. G5 (EM36.C Em36_init) hangs parts 2 and 3 on part 0 and parts 4 to 6
+ * on part 2; part 2 is where G's arms sit (EM37.C), so without these joints its arms have no seat
+ * and those parts don't follow its body. Offsets are the source's units, as an EMR's. */
+typedef struct { uint32_t em, part; int16_t parent; int32_t rel[3]; } LoosePart;
+static const LoosePart k_loose_parts[] = {
+    {0x36, 2, 0, {1800, 4500, 0}},    {0x36, 3, 0, {800, 500, 0}},
+    {0x36, 4, 2, {1698, -1398, 0}},   {0x36, 5, 2, {1432, -2691, 1023}}, {0x36, 6, 2, {1430, -2284, -2078}},
+};
+
+/* Joints for `em`'s loose parts (above), so every part has one: the new bone count, or the old one
+ * (nothing to add, or out of memory: the model is left as it was). */
+static uint32_t link_loose_parts(PeImpModel *m, uint32_t em) {
+    uint32_t bones = m->bones;
+    for (size_t i = 0; i < sizeof k_loose_parts / sizeof *k_loose_parts; i++)
+        if (k_loose_parts[i].em == em && k_loose_parts[i].part >= bones && k_loose_parts[i].part < m->parts)
+            bones = k_loose_parts[i].part + 1 > bones ? k_loose_parts[i].part + 1 : bones;
+    if (bones == m->bones) return bones;
+    int16_t *parent = malloc(bones * sizeof *parent);
+    int32_t (*rel)[3] = calloc(bones, sizeof *rel), (*pos)[3] = calloc(bones, sizeof *pos);
+    if (!parent || !rel || !pos) { free(parent), free(rel), free(pos); return m->bones; }
+    for (uint32_t b = 0; b < bones; b++) parent[b] = b < m->bones ? m->parent[b] : 0;   /* unlisted: on the root */
+    memcpy(rel, m->rel, m->bones * sizeof *rel);
+    for (size_t i = 0; i < sizeof k_loose_parts / sizeof *k_loose_parts; i++) {
+        const LoosePart *l = &k_loose_parts[i];
+        if (l->em != em || l->part < m->bones || l->part >= bones || l->parent < 0 || (uint32_t)l->parent >= l->part) continue;
+        parent[l->part] = l->parent;
+        memcpy(rel[l->part], l->rel, sizeof rel[l->part]);
+    }
+    for (uint32_t b = 0; b < bones; b++)
+        for (int c = 0; c < 3; c++) pos[b][c] = (parent[b] >= 0 ? pos[parent[b]][c] : 0) + rel[b][c];
+    free(m->parent), free(m->rel), free(m->pos);
+    m->parent = parent, m->rel = rel, m->pos = pos, m->bones = bones;
+    return bones;
+}
+
+/* `a` widened to `bones` bones: the added ones keep their rest angles (0) in every frame, as the
+ * enemy's code, not its moves, turns them. 0, or -1 (out of memory: `a` unchanged). */
+static int widen_moves(PeImpAnimation *a, uint32_t bones) {
+    if (!a || a->bones >= bones) return 0;
+    const size_t was = 3 + 3 * (size_t)a->bones, now = 3 + 3 * (size_t)bones;
+    for (uint32_t i = 0; i < a->moves; i++) {
+        PeImpMove *mv = &a->move[i];
+        if (!mv->frames) continue;
+        int16_t *data = calloc((size_t)mv->frames * now, sizeof *data);
+        if (!data) return -1;
+        for (uint32_t f = 0; f < mv->frames; f++) memcpy(data + f * now, mv->data + f * was, was * sizeof *data);
+        free(mv->data);
+        mv->data = data;
+    }
+    a->bones = bones;
+    return 0;
+}
+
+/* Frames an enemy's own code tests for a blow landing: RE2 keeps these marks in the high bits of each
+ * frame's word in a move's EDD, which the enemy's routine reads as it plays (`pNow_seq`); each kind
+ * gives its own bits their meaning. These are the moves whose landing RE-Play's battle tests on the
+ * marked frames (PeBlow.marked): G's first form's catch (EM30, own move 6, its hand on frames with
+ * 0x30000), the second form's grab (EM31, own move 5, 0x30000) and the fourth form's claws (EM34, own
+ * moves 3 and 4, 0x10000). Numbers only; the code that reads them is the game's. */
+typedef struct { uint32_t em; uint32_t move, mask; } BlowMarks;
+static const BlowMarks k_blow_marks[] = {
+    {0x30, 6, 0x30000}, {0x31, 5, 0x30000}, {0x34, 3, 0x10000}, {0x34, 4, 0x10000},
+};
+
+/* PE_IMP_EVENT_HIT on the frames of own-set moves that `em`'s code tests for a blow (k_blow_marks) */
+static void mark_blows(const uint8_t *b, uint32_t size, uint32_t edd, PeImpAnimation *a, uint32_t em) {
+    for (size_t i = 0; a && i < sizeof k_blow_marks / sizeof *k_blow_marks; i++) {
+        const BlowMarks *k = &k_blow_marks[i];
+        if (k->em != em || k->move >= a->moves || (uint64_t)edd + 4 * k->move + 4 > size) continue;
+        PeImpMove *m = &a->move[k->move];
+        const uint32_t frames = pe_le16(b + edd + 4 * k->move), at = edd + pe_le16(b + edd + 4 * k->move + 2);
+        if (!m->event || frames != m->frames || (uint64_t)at + 4ull * frames > size) continue;
+        for (uint32_t f = 0; f < frames; f++)
+            if (pe_le32(b + at + 4 * f) & k->mask) m->event[f] |= PE_IMP_EVENT_HIT;
+    }
+}
+
+/* set s's moves (0 own, 1 sub bank 0, 2 sub bank 1), else NULL (empty, or not `bones` bones); the own
+ * set's blows marked for enemy `em` (0: not known) */
+static PeImpAnimation *set_moves(const uint8_t *b, uint32_t size, const uint32_t sec[9], uint32_t bones, int s,
+                                 uint32_t em) {
     uint32_t edd = sec[1 + 2 * s], emr = sec[2 + 2 * s], next = sec[3 + 2 * s];
     if (emr - edd < 4 || next - emr < 8) return NULL;                   /* an empty set */
     PeImpAnimation *a = re2_moves(b, size, emr, edd, emr, next);
     if (a && a->bones != bones) pe_imp_animation_free(a), free(a), a = NULL;
+    if (a && s == 0 && em) mark_blows(b, size, edd, a, em);
     return a;
 }
 
 /* the three sets' moves, back to back */
-static PeImpAnimation *moves(const uint8_t *b, uint32_t size, const uint32_t sec[9], uint32_t bones) {
+static PeImpAnimation *moves(const uint8_t *b, uint32_t size, const uint32_t sec[9], uint32_t bones, uint32_t em) {
     PeImpAnimation *set[3] = {0};
     uint32_t total = 0;
     for (int s = 0; s < 3; s++) {
-        set[s] = set_moves(b, size, sec, bones, s);
+        set[s] = set_moves(b, size, sec, bones, s, em);
         if (set[s]) total += set[s]->moves;
     }
     PeImpAnimation *a = total && total <= PE_IMP_ANIM_MOVES_MAX ? calloc(1, sizeof *a) : NULL;
@@ -71,7 +152,7 @@ static PeImpAnimation *moves(const uint8_t *b, uint32_t size, const uint32_t sec
 
 #define TABLE_ROWS 0x70
 static int is_record(const uint8_t *exe, uint32_t exe_size, uint64_t at, uint32_t t, uint32_t e) {
-    return at + 32 <= exe_size && le32(exe + at + 16) == t && le32(exe + at + 24) == e && le32(exe + at + 20) && le32(exe + at + 28);
+    return at + 32 <= exe_size && pe_le32(exe + at + 16) == t && pe_le32(exe + at + 24) == e && pe_le32(exe + at + 20) && pe_le32(exe + at + 28);
 }
 
 /* the archive's table in the executable: of the places the first pair's record sits (the executable
@@ -133,11 +214,11 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
         if (!m) { snprintf(why, n, "out of memory"); return -1; }
         char quiet[160], id[40], mid[PE_IMP_ID_MAX], name[48], alias[48] = "";
         if (re2_skeleton_mesh(data, size, sec[2], sec[7], tim, m, quiet, sizeof quiet)) { free(m); continue; }
-        uint32_t bones = m->bones;                                      /* a scan's emit frees the Model */
-        PeImpAnimation *a = moves(data, size, sec, bones);
+        const uint32_t bones = m->bones;                                /* m is the sink's once emitted: an index-only scan frees it there */
         uint32_t em = 0;
         for (uint32_t j = 0; table >= 0 && !em && j < TABLE_ROWS; j++)
             if (is_record(exe, exe_size, (uint64_t)table + 32 * j, tim / 2048, at / 2048)) em = 0x10 + j;
+        PeImpAnimation *a = moves(data, size, sec, bones, em);
         if (em && main_archive) {
             snprintf(id, sizeof id, "enemy/em%02x", em);
             snprintf(name, sizeof name, "EM%02X", em);
@@ -150,6 +231,8 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
             snprintf(name, sizeof name, "%s enemy %u", stem, (unsigned)made);
         }
         made++;
+        const uint32_t skeleton = bones, joints = em ? link_loose_parts(m, em) : bones;
+        if (widen_moves(a, joints)) { pe_imp_animation_free(a), free(a), a = NULL; }
         if (pe_imp_emit(sink, PE_IMP_MODEL, id, name, m)) {
             if (a) pe_imp_animation_free(a), free(a);
             snprintf(why, n, "could not catalog %s", id);
@@ -170,7 +253,8 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
         }
         static const char *const k_set[3] = {"own", "sub0", "sub1"};
         for (int s = 0; s < 3; s++) {
-            PeImpAnimation *one = set_moves(data, size, sec, bones, s);
+            PeImpAnimation *one = set_moves(data, size, sec, skeleton, s, em);
+            if (one && widen_moves(one, joints)) { pe_imp_animation_free(one), free(one), one = NULL; }
             if (!one) continue;
             char set_name[64];
             snprintf(mid, sizeof mid, "%s/%s", id, k_set[s]);
@@ -188,7 +272,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
 const PeImpReader g_re2_emd_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "ems",
-    .version = 6, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: numbered right */
+    .version = 7, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints */
     .tags = "enemy", .read_pair = read_ems, .find_companion = find_exe
 };
 
@@ -197,15 +281,12 @@ const PeImpReader g_re2_emd_ps1 = {
  * player model's part 11 (the right hand, here in RE2's part order), and its 56 x 32 picture goes into
  * page 1 of the player's texture at (72, 224), each colour the nearest in palette row 1 (TimExtensions
  * .WithWeaponTexture). */
-static uint32_t w_le32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
-static unsigned w_le16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
-
 static int weapon_texture(PeImpModel *m, const uint8_t *t, uint32_t size) {
-    if (size < 20 || w_le32(t) != 0x10 || (w_le32(t + 4) & 3) != 1 || !(w_le32(t + 4) & 8) || w_le16(t + 16) != 256) return -1;
-    uint32_t ln = w_le32(t + 8);
+    if (size < 20 || pe_le32(t) != 0x10 || (pe_le32(t + 4) & 3) != 1 || !(pe_le32(t + 4) & 8) || pe_le16(t + 16) != 256) return -1;
+    uint32_t ln = pe_le32(t + 8);
     if (ln < 12 + 512 || 8ull + ln + 12 > size) return -1;
     const uint8_t *img = t + 8 + ln;
-    uint32_t w = 2u * w_le16(img + 8), h = w_le16(img + 10);
+    uint32_t w = 2u * pe_le16(img + 8), h = pe_le16(img + 10);
     if (w != 56 || h != 32 || 8ull + ln + 12 + (uint64_t)w * h > size) return -1;
     if (m->w < 256 || m->h < 256 || m->pal_rows < 2) return -1;
     int16_t best[256];
@@ -214,7 +295,7 @@ static int weapon_texture(PeImpModel *m, const uint8_t *t, uint32_t size) {
         for (uint32_t x = 0; x < w; x++) {
             unsigned idx = img[12 + y * w + x];
             if (best[idx] < 0) {
-                unsigned c = w_le16(t + 20 + 2 * idx);
+                unsigned c = pe_le16(t + 20 + 2 * idx);
                 long bd = -1;
                 for (int k = 0; k < 256; k++) {
                     unsigned p = m->pal[1][k];
@@ -293,10 +374,11 @@ static int emit_weapon(const uint8_t *data, uint32_t size, const uint8_t *pld, u
     for (const char *c = base; *c && *c != '.' && k + 1 < sizeof stem; c++, k++) stem[k] = *c, low[k] = (char)(*c >= 'A' && *c <= 'Z' ? *c + 32 : *c);
     stem[k] = low[k] = 0;
     int weapon = strchr(base, '.') && !strcmp(strchr(base, '.'), ".PLW");
+    if (size < 8) return 0;
     if (size < 16) return 0;
-    uint32_t dir = le32(data);
+    uint32_t dir = pe_le32(data);
     if (dir < 16 || dir > size - 16) return 0;
-    uint32_t edd = le32(data + dir), emr = le32(data + dir + 4), md1 = le32(data + dir + 8), tim = le32(data + dir + 12);
+    uint32_t edd = pe_le32(data + dir), emr = pe_le32(data + dir + 4), md1 = pe_le32(data + dir + 8), tim = pe_le32(data + dir + 12);
     if (!(edd < emr && emr < md1 && md1 < tim && tim < dir)) return 0;
     PeImpAnimation *a = re2_moves(data, size, emr, edd, emr, md1);
     if (weapon && pld) {

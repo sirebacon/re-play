@@ -25,3 +25,44 @@ jobs:
         with:
           name: resident-evil
           path: build/resident-evil.pemod
+  # The readers' own tests (tests/game/), built by the game as its add-on loader runs them. PE_REF is the
+  # loader's branch until khasinski/parasite-eve-pc#410 is merged; then main.
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PE_REF: feat/import-addons
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: addon
+      - uses: actions/checkout@v4
+        with:
+          repository: khasinski/parasite-eve-pc
+          ref: ${{ env.PE_REF }}
+          path: parasite-eve-pc
+      - name: Install zig
+        run: |
+          pip install --user ziglang==0.15.1
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > "$HOME/.local/bin/zig"
+          chmod +x "$HOME/.local/bin/zig"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install the game's Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libdecor-0-dev libvulkan-dev libxtst-dev libxinerama-dev wayland-protocols libdrm-dev libgbm-dev libgles2-mesa-dev
+      - name: Fetch PsyZ and SDL
+        working-directory: parasite-eve-pc
+        run: |
+          git submodule update --init third_party/psyz
+          git -C third_party/psyz submodule update --init external/SDL
+      - run: addon/build.sh
+      - name: Build the add-on's game tests
+        run: |
+          cmake -S parasite-eve-pc -B build-game -G Ninja -DPE_MODS=ON -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
+            -DPE_DESKTOP_MOD_DOWNLOADS=OFF "-DPE_TEST_ADDON_SOURCE=$GITHUB_WORKSPACE/addon"
+          targets=""
+          for t in import re1 re3 re3-enemy dc1 seq xa mdec rdt; do targets="$targets test-mod-addon-$t"; done
+          cmake --build build-game --parallel 4 --target $targets
+      - run: ctest --test-dir build-game -R '^mod-addon-' --output-on-failure --no-tests=error
