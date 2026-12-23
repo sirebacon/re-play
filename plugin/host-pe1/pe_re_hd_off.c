@@ -1,7 +1,9 @@
-/* HD room pictures, off: they load through the game's HD packs (pe_hd_host.h), which are on RE-Play's
- * old branch of the game but not in a release, and not in the kit. Rooms draw their own pictures.
- * host-pe1/off/pe_re_hd.c is the real one, for when the game has HD packs again. */
+/* HD room pictures, off: RE-Play finds them itself (pe_hd_host.h), but the game has no way for a mod to
+ * draw them yet. Rooms draw their own pictures. host-pe1/off/pe_re_hd.c is the real one, as it was on
+ * RE-Play's old branch of the game, for when it does. */
 #include "pe_re_hd.h"
+
+int pe_re_hd_can_draw(void) { return 0; }
 
 void pe_re_hd_picture(const char *room_id, int camera, const uint16_t *pix, int w, int h, int vram_x, int vram_y) {
     (void)room_id, (void)camera, (void)pix, (void)w, (void)h, (void)vram_x, (void)vram_y;

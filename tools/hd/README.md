@@ -38,7 +38,9 @@ PPM files, `<originals>/<kind>/<key>.png`; the keys are then that game's own (lo
 3. `python3 tools/hd/hd.py match <project>` finds each original's file.
 4. `python3 tools/hd/hd.py review <project>` opens a page, on this computer only, to choose the unsure ones.
    Choices are saved at once in `decisions.json` and survive matching again.
-5. `python3 tools/hd/hd.py map <project>` writes `<project>/map`.
+5. `python3 tools/hd/hd.py map <project>` writes `<project>/map`. With `--share` it writes `<project>/share`, the
+   same map for other players: it doesn't say where your pack is, and the game looks for theirs
+   (`plugin/docs/HD_PACKS.md`).
 
 `python3 tools/hd/hd.py check <map> <pack>` says whether another copy or version of the pack fits a map.
 
