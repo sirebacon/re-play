@@ -104,7 +104,10 @@ class HdTest(unittest.TestCase):
 
     def rows(self):
         with open(self.path("work", "map", "map.tsv")) as f:
-            return [l.rstrip("\n").split("\t") for l in f if l[0] != "#"]
+            rows = [l.rstrip("\n").split("\t") for l in f if l[0] != "#"]
+        for r in rows:
+            self.assertEqual(int(r.pop()), os.path.getsize(self.path("pack", *r[2].split("/"))))
+        return rows
 
     def test_choices_and_map(self):
         p = self.rooms()
@@ -122,6 +125,13 @@ class HdTest(unittest.TestCase):
         self.assertEqual(mapfile.write(p, items), (3, 3, 0))
         p.decide(items[0], None)
         self.assertEqual(mapfile.write(p, items), (4, 2, 0))
+
+    def test_a_map_to_share(self):
+        p = self.rooms()
+        self.assertEqual(mapfile.write(p, match.match(p, 1), share=True), (3, 2, 1))
+        for name in os.listdir(self.path("work", "share", "x")[:-2]):
+            with open(self.path("work", "share", name)) as f:
+                self.assertNotIn(self.root, f.read())
 
     def test_another_version(self):
         p = self.rooms()

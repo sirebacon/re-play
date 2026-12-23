@@ -56,6 +56,21 @@ target_compile_definitions(test-re-story PRIVATE
     PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt"
     PE_RE_STORY_GUIDE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/RE_STORY_GUIDE.md")
 
+# HD packs: the lookup on made-up folders, then the host's side with real files. PE_TEST_HD_PACKS=<a folder of
+# packs> also checks every file a player's own pack names.
+add_executable(test-hd-pack pe_hd_pack_test.c)
+target_link_libraries(test-hd-pack PRIVATE re-play-core)
+add_executable(test-hd-host pe_hd_host_test.c ../host-pe1/pe_hd_host.c)
+target_link_libraries(test-hd-host PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-hd-host PRIVATE ../host-pe1)
+add_executable(test-re-hd pe_re_hd_test.c ../host-pe1/pe_re_hd.c)
+target_link_libraries(test-re-hd PRIVATE re-play-core)
+target_include_directories(test-re-hd PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd)
+    target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+    add_test(NAME ${name} COMMAND test-${name})
+endforeach()
+
 # RE-Play's script tables against the RE2 decompilation's (runtime/pe_re2_decomp.h): it reads the sources.
 add_executable(test-re2-decomp pe_re2_decomp_test.c)
 target_include_directories(test-re2-decomp PRIVATE ../runtime)
@@ -66,7 +81,8 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 # made-up data. re-route: a scripted run of a game's story as a player would do it. PE_TEST_RE2_DISC names a
 # Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
-    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c ${reader_sources})
+    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
+    ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c ${reader_sources})
 add_executable(test-re-session pe_mod_re_session_test.c ${headless_sources})
 add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
     pe_re_route_trace.c pe_frame_cost.c ${headless_sources})

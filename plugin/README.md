@@ -101,7 +101,8 @@ library's have to be the same version.
   aren't looked at.
 - Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
   takes RE2's lights as RE2 does, side by side.
-- **HD background packs** (`host-pe1/off/`). The game VRAM service was diagnostics only and isn't coming back.
+- **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in
+  HD yet, nor is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
   into it itself (`src/pe_src_re2/`, as the add-on does into the game's).
 - Run on Linux only so far. The Windows and macOS builds haven't been tried in the game.

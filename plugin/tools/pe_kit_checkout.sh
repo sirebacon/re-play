@@ -6,7 +6,7 @@
 set -eu
 dest=${1:?usage: pe_kit_checkout.sh <folder>}
 repo=${PE_REPO:-https://github.com/sirebacon/parasite-eve-pc.git}
-kit=${PE_KIT:-3f8f34f6f834686d0306382f58a8aceea5486429}   # re-play/kit-integration
+kit=${PE_KIT:-ae48c1180daeff59f367dcb6f52e34e9f0245f09}   # feat/hd-pictures, on re-play/kit-integration
 git init -q "$dest"
 cd "$dest"
 git fetch -q --depth 1 "$repo" "$kit"
