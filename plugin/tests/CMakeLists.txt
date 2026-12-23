@@ -28,11 +28,10 @@ endforeach()
 target_sources(test-re-audio PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
-# Failing already at the handoff, with the same code and tests; CI leaves them out with -LE known-failing until
-# they're fixed. re-card: the test wants 'A' (0x1D) drawn {1, 0x0D}, the table has {0, 0x0E}; one of them is off
-# from RE2's msg_space. re-audio: the sound audit wants pe_imp_spu_decode to stop at a sound's loop end, which
-# RE-Play's old branch of the game did and the game's import library doesn't yet.
-set_tests_properties(re-card re-audio PROPERTIES LABELS known-failing)
+# Failing already at the handoff, with the same code and test; CI leaves it out with -LE known-failing until it's
+# fixed. re-card: the test wants 'A' (0x1D) drawn {1, 0x0D}, the table has {0, 0x0E}; one of them is off from
+# RE2's msg_space.
+set_tests_properties(re-card PROPERTIES LABELS known-failing)
 
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
