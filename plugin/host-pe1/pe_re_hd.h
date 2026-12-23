@@ -2,9 +2,10 @@
 #define PE_RE_HD_H
 /* HD room pictures in the PE1 host (plugin/docs/HD_PACKS.md). When an installed HD pack has the shown room
  * camera's picture, the picture's quads (backdrop and foreground masks) are drawn as 16x16 pieces, each
- * with its HD tile selected on the GPU (pe_hd_tiles.h); every pixel whose native texel differs from the
- * picture that was installed shows the native pixel. With no pack, no GPU tiles, or a draw that isn't
- * a plain piece of the picture, the native quad is linked unchanged. Display only. */
+ * with its HD tile selected on the GPU by the game's pe.hd service; every pixel whose native texel differs
+ * from the picture that was installed shows the native pixel. With no pack, a game without the service, or
+ * a draw that isn't a plain piece of the picture, the native quad is linked unchanged. Display only. */
+#include <stddef.h>
 #include <stdint.h>
 
 #include "pe1/render_packets.h"
@@ -12,10 +13,16 @@
 
 /* Whether this game can draw HD pictures at all. */
 int pe_re_hd_can_draw(void);
+/* 1 when one would show now, or 0 and why not. */
+int pe_re_hd_why_not(char *why, size_t n);
+/* Once, before the packs are used: the game's WebP reader. */
+void pe_re_hd_start(void);
 /* The room camera's picture was put in texture memory at (vram_x, vram_y), w x h 15-bit texels:
- * find its HD version (room_id is the store's "<game>:room/<name>"), and in dump mode write the
- * original. */
+ * find its HD version (room_id is the store's "<game>:room/<name>"). `pix` stays there until the next
+ * picture or pe_re_hd_clear. */
 void pe_re_hd_picture(const char *room_id, int camera, const uint16_t *pix, int w, int h, int vram_x, int vram_y);
+/* The packs or the switch changed: look for the shown picture's HD version again. */
+void pe_re_hd_again(void);
 /* The picture went away (another picture, a movie, the room hidden). */
 void pe_re_hd_clear(void);
 /* Start a frame's drawing in `slot` (0 or 1); `allowed` 0 when this frame draws other texels where the
