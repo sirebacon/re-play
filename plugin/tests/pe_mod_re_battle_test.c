@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "pe_re_battle.h"
+#include "pe_re_mount.h"
 #include "pe_re_tuning.h"
 #include "pe_re_melee.h"
 #include "pe_re_shop.h"
@@ -14,8 +15,6 @@
 #include "re_host.h"
 
 const ReHost *re_host(void) { return NULL; }
-int pe_imp_enemy_mount_seat(const char *game, unsigned rider_kind, unsigned behaviour, int rider_slot,
-                            unsigned parent_kind, int parent_slot);   /* import/re_mount.c */
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); exit(1); } } while (0)
 
@@ -629,7 +628,7 @@ static void test_boss_rules(void) {
     free(s.logic);
 }
 
-/* T0-8: what rides on the boss (pe_imp_enemy_mount_seat: RE2's G arms on its last form, by the importer's
+/* T0-8: what rides on the boss (pe_re_mount_seat: RE2's G arms on its last form, by the importer's
  * mount hints) joins its fight wherever the room parks it; past the seats, or another type, it doesn't. */
 static void test_boss_riders(void) {
     enum { count = 7, record_size = 22 };
@@ -663,9 +662,9 @@ static void test_boss_riders(void) {
     PeReBossFight fight;
     CHECK(rules->boss(&s, &fight) && fight.lead.kind == 0x36 && fight.lead.slot == 0);
     PeReBattle b;
-    CHECK(pe_imp_enemy_mount_seat("re2", 0x37, 0, 1, 0x36, 0) == 0 && pe_imp_enemy_mount_seat("re2", 0x37, 0, 4, 0x36, 0) == 3);
-    CHECK(pe_imp_enemy_mount_seat("re2", 0x37, 0, 5, 0x36, 0) < 0 && pe_imp_enemy_mount_seat("re2", 0x37, 1, 2, 0x36, 0) < 0);
-    CHECK(pe_imp_enemy_mount_seat("re2", 0x37, 0, 1, 0x28, 0) < 0 && pe_imp_enemy_mount_seat("re2", 0x37, 0, 0, 0x36, 0) < 0);
+    CHECK(pe_re_mount_seat("re2", 0x37, 0, 1, 0x36, 0) == 0 && pe_re_mount_seat("re2", 0x37, 0, 4, 0x36, 0) == 3);
+    CHECK(pe_re_mount_seat("re2", 0x37, 0, 5, 0x36, 0) < 0 && pe_re_mount_seat("re2", 0x37, 1, 2, 0x36, 0) < 0);
+    CHECK(pe_re_mount_seat("re2", 0x37, 0, 1, 0x28, 0) < 0 && pe_re_mount_seat("re2", 0x37, 0, 0, 0x36, 0) < 0);
     pe_re_battle_init(&b);
     CHECK(!pe_re_battle_begin(&b, &s, rules, &fight.lead, view));
     CHECK(b.boss_fight && b.initial_count == 5 && b.initial_slots[0] == 0);

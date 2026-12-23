@@ -3,8 +3,7 @@
 #include <string.h>
 
 #include "pe_imp_enemy.h"
-int pe_imp_enemy_mount_seat(const char *game, unsigned rider_kind, unsigned behaviour, int rider_slot,
-                            unsigned parent_kind, int parent_slot);   /* import/re_mount.c */
+#include "pe_re_mount.h"
 #include "pe_re_battle.h"
 #include "pe_re_tuning.h"
 #include "pe_re_game_pack.h"
@@ -27,7 +26,7 @@ const PeReBattleRules *pe_re_battle_lookup(const PeReBattleRules *const *provide
 /* A foe the source keeps on the lead's body (its mount hints name the lead's kind, as RE2's G arms
  * on G's last form) fights with the lead wherever its own placement stands: the battle seats it. */
 static int rides_on_lead(const PeReBattleRules *rules, const PeReBossFight *fight, const PeReEnemyPlacement *foe) {
-    return pe_imp_enemy_mount_seat(rules->game, foe->kind, foe->behaviour, foe->slot, fight->lead.kind,
+    return pe_re_mount_seat(rules->game, foe->kind, foe->behaviour, foe->slot, fight->lead.kind,
                                    fight->lead.slot) >= 0;
 }
 

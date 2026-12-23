@@ -17,7 +17,7 @@ unsigned pe_trip_session(const PeRePlayApi *api) {
            api->session_id() : 0;
 }
 
-/* The rider (pe_imp_enemy_mount_seat) a kept foe carries: it comes with it, even where the game's rules
+/* The rider (pe_re_mount_seat) a kept foe carries: it comes with it, even where the game's rules
  * keep it out of fights on its own (RE2's parked G arms). */
 static int rides_on_kept(const PeReRoomEvent *room, const PeReEnemyPlacement *e, const PeTripResult *t,
                          const uint8_t *kinds) {

@@ -66,3 +66,34 @@ add_executable(test-re2-decomp pe_re2_decomp_test.c)
 target_include_directories(test-re2-decomp PRIVATE ../runtime)
 target_compile_definitions(test-re2-decomp PRIVATE PE_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..")
+
+# The whole runtime on a second, headless host. re-session: rooms, doors, items, saves, movies and scenes on
+# made-up data. re-route: a scripted run of a game's story as a player would do it. PE_TEST_RE2_DISC names a
+# Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
+set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
+    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c ${reader_sources})
+add_executable(test-re-session pe_mod_re_session_test.c ${headless_sources})
+add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
+    pe_re_route_trace.c pe_frame_cost.c ${headless_sources})
+foreach(name re-session re-route)
+    target_link_libraries(test-${name} PRIVATE re-play-core SDL3::SDL3-static)
+    target_include_directories(test-${name} PRIVATE ../host-pe1 ../../src/pe_src_re2)
+    target_compile_definitions(test-${name} PRIVATE PE_INTERFACE_TEXT_FALLBACK=1)
+    target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+    add_test(NAME ${name} COMMAND test-${name})
+endforeach()
+set_tests_properties(re-session PROPERTIES TIMEOUT 600)
+set_tests_properties(re-route PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)   # 77: no disc set
+
+# RE2's menus drawn into a picture, no window; PE_TEST_RE2_DISC adds the disc's own item icons.
+if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
+    add_executable(test-re-ui-draw pe_re_ui_draw_test.c ../host-pe1/pe_re_ui_draw.c ../shim/re_ui_image.c
+        ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c ../../src/pe_src_re2/world/pe_src_re2_items.c
+        ../../src/pe_src_re2/world/pe_src_re2_files.c ../../src/pe_src_re2/world/pe_src_re2_exe.c)
+    target_link_libraries(test-re-ui-draw PRIVATE re-play-core SDL3::SDL3-static)
+    target_include_directories(test-re-ui-draw PRIVATE ../host-pe1 ../../src/pe_src_re2 ${PE_SOURCE}/src/main)
+    target_compile_definitions(test-re-ui-draw PRIVATE PE_INTERFACE_TEXT_FALLBACK=1
+        PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt")
+    target_compile_options(test-re-ui-draw PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+    add_test(NAME re-ui-draw COMMAND test-re-ui-draw)
+endif()

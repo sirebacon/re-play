@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "pe_re_ui_draw.h"
+#include "pe_ui_extra.h"
 #include "pe_re_item_rules.h"
 
 static PeColor cat_color(uint8_t cat) {
