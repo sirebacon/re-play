@@ -1,11 +1,17 @@
 #include "pe_re_play_runtime.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
+#include "pe_re_ammo_types.h"
 #include "pe_re_card_saves.h"
+#include "pe_re_field_audio.h"
 #include "pe_re_enemy_rules.h"
+#include "pe_re_director.h"
+#include "pe_src_re2.h"
 
 #include "pe_mod_api.h"
 #include "pe_mod_menu.h"
+
+extern const PeMod pe_mod_pe_src_re2;   /* src/pe_src_re2/pe_src_re2.c */
 
 #define PAGE "Play imported games"
 #define PACKS "Your story packs"
@@ -19,10 +25,16 @@ static void open_title(void)
 static int init(void)
 {
     char store[1100];
+    pe_re_ammo_types_install();
+    if (pe_re_field_audio_install()) pe_mod_log("pe_re_play", "RE2's music and voices: refused by the game");
     if (pe_mod_path(store, sizeof store, "import/store") || pe_re_play_init(store)) return 1;
+    /* before anything reads the store: its assets are decoded from the disc by these readers */
+    if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
     if (pe_re_card_saves_install()) pe_mod_log("pe_re_play", "RE2's saves: the game has no imported_saves service; no RE2 save screen");
     if (pe_re_enemy_rules_install())
         pe_mod_log("pe_re_play", "RE2's enemies: the game has no enemy_control service; they fight by its own rules");
+    const int battles = !pe_re_director_install();
+    if (!battles) pe_mod_log("pe_re_play", "RE2's battles: the game has no enemy_battle service; the room's enemies start none");
     const PeRePlayControls *controls = pe_re_play_controls();
     pe_re_story_files_load();
     pe_menu_begin(PAGE);
@@ -44,6 +56,11 @@ static int init(void)
                             controls->items_left, NULL);
     pe_menu_register_toggle(0, "Story packs", "Use the packs in the re_story folder: other people, messages and voices in an imported game. Off plays it as it was.",
                             controls->story, NULL);
+    if (battles) {
+        pe_menu_page("Battles", "When the room's enemies start a battle, and how long they leave you be after you run.", 4);
+        pe_re_director_menu("Battles");
+    }
+    pe_re_ammo_types_menu("Ammo");
     static const char *const k_off_on[] = {"Off", "On"};
     pe_menu_page(PACKS, "Choose which story packs to use, check them for mistakes, and list what a pack can change.", 5);
     pe_menu_register_info(PACKS, "Found", "What is in the re_story folder.", pe_re_story_files_text);
@@ -105,4 +122,10 @@ static int init(void)
     return 0;
 }
 
-const PeMod pe_mod_pe_re_play = {"pe_re_play", PAGE, "0.1", NULL, init, pe_re_play_shutdown};
+static void shutdown(void)
+{
+    pe_re_play_shutdown();
+    pe_re_field_audio_shutdown();
+}
+
+const PeMod pe_mod_pe_re_play = {"pe_re_play", PAGE, "0.1", NULL, init, shutdown};

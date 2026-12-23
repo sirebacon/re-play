@@ -9,11 +9,11 @@ RE-Play is a mod. It isn't part of Parasite Eve PC, and it isn't made or approve
 **State:** RE-Play is moving here from Parasite Eve PC's repository, where it was built until December 2026. It
 isn't playable from this repository yet:
 
-- The plugin builds for Linux, Windows and macOS and loads into the game. Its RE2 enemy rules are being ported.
+- The plugin builds for Linux, Windows and macOS. On Linux it runs in the game: RE2's rooms, battles, music, items
+  and saves.
 - It needs a build of the game that has the mod kit, which is still under review (see
   [Compatibility](#compatibility)).
-- Still to come: the room-battle director, the rest of the enemy rules, and the parts the game's kit doesn't offer
-  yet. [`plugin/README.md`](plugin/README.md) lists them.
+- [`plugin/README.md`](plugin/README.md) lists what has been seen working and what is still to come.
 
 ## What is in it
 
@@ -29,7 +29,7 @@ plays Resident Evil 2 only.
 
 ## Compatibility
 
-The plugin needs the game's mod kit: khasinski/parasite-eve-pc pull requests #413 to #420 (K1 to K6b). Until they
+The plugin needs the game's mod kit: khasinski/parasite-eve-pc pull requests #413 to #423 (K1 to K9). Until they
 are merged, it's built against their integration branch, `re-play/kit-integration` on
 [sirebacon/parasite-eve-pc](https://github.com/sirebacon/parasite-eve-pc). `plugin/tools/pe_kit_checkout.sh` pins
 the exact commit. A release of RE-Play says which build of the game it is for. A game without the kit doesn't load

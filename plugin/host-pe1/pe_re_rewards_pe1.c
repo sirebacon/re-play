@@ -1,7 +1,7 @@
 /* RE-Play's battle rewards on PE1 (inventory design 11): a fight gives EXP, BP and, if Aya is really
  * lucky, a few bullets (pe_re_drops.h), and nothing else.
  *   - reward_rules (pe_services.h): while a game is played, its preset says whether PE's extra battle
- *     Junk and rare cascade run (pe_rewards) and whether Requisition shows (pe_shops). RE2's presets say
+ *     Junk and rare cascade run (pe_rewards) and whether Requisition is open (pe_shops). RE2's presets say
  *     no to both. Junk Aya already holds stays in her wallet.
  *   - The reward filter (PE_HOOK_BATTLE_REWARDS, ahead of every other handler): PE's items found (its
  *     drop roll's items and vanilla Junk) come off the list, so nothing of PE's drops in an RE-Play fight.
@@ -13,7 +13,6 @@
 #include "pe_mod_host.h"
 #include "pe_hooks.h"
 #include "pe_services.h"
-#include "pe_reward_rules.h"
 #include "pe_game.h"
 #include "pe1/battle.h"
 
