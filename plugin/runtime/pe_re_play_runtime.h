@@ -25,6 +25,8 @@ typedef struct PeRePlayControls {
     void (*give_use_here)(void);
     void (*to_typewriter)(void);
     void (*give_ribbon)(void);
+    int *all_weapons;                  /* cheat: a new game starts with every weapon: 1, or not */
+    void (*give_weapons)(void);        /* the same, in the game being played */
     void (*to_item_box)(void);
     void (*to_event)(void);
     int *jump_stage;

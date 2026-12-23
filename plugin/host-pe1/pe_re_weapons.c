@@ -433,7 +433,9 @@ int pe_re_weapon_pickup(const char *game, uint16_t item, unsigned count) {
     if (!progress || strcmp(game, game_id)) return -1;
     unsigned slot = PE_RE_OWNED_WEAPONS;
     for (unsigned i = 0; i < PE_RE_OWNED_WEAPONS; i++) {
-        if (progress->weapons[i].item == item) return -1;
+        if (progress->weapons[i].item == item)       /* a second one: its rounds are worth having, if they fit */
+            return !endless_item(game, item, count) && rule->ammo_item && count &&
+                   pe_re_ammo_pickup(game, rule->ammo_item, count) == 1 ? 1 : -1;
         if (!progress->weapons[i].item && slot == PE_RE_OWNED_WEAPONS) slot = i;
     }
     if (slot == PE_RE_OWNED_WEAPONS) return -1;

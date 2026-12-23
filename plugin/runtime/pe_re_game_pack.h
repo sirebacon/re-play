@@ -78,6 +78,9 @@ typedef struct PeReGamePack {
     int (*extra_scenario)(PeReSession *s, const char *store, char *why, size_t n);
     /* the title's Easy and Arrange kits, after the flags are set */
     void (*new_game_kit)(PeReSession *s, unsigned mode);
+    /* every weapon the host can use, with the rounds each comes loaded with (the all weapons cheat) */
+    const PeReHeld *all_weapons;
+    unsigned all_weapon_count;
     /* an enemy's life on Easy, as a percent of Normal's */
     int (*easy_life_percent)(unsigned kind);
     /* how far an enemy walks a tick when it chases on foot (0: it doesn't), by its zombie mode

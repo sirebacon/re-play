@@ -1779,6 +1779,9 @@ static void advance_start(void) {
     start_room();
 }
 
+static int s_all_weapons;                       /* the menu's cheat: a new game starts with every weapon */
+static int s_carry_weapons;                     /* take them out of the box once the host's inventory is there */
+
 static unsigned s_new_game_mode;                /* PE_RE_MODE_*: the title's choice, for the next start_game */
 
 static void start_game(const PeReGame *game, unsigned player, int scenario_b, const unsigned *opening_movies)
@@ -1792,6 +1795,7 @@ static void start_game(const PeReGame *game, unsigned player, int scenario_b, co
         pe_re_session_start(&s_session, s_store, game, player, why, sizeof why);
     const unsigned mode = s_new_game_mode;
     s_new_game_mode = 0;
+    s_carry_weapons = 0;
     if (error) {
         snprintf(s_status, sizeof s_status, "Couldn't start: %s.", why);
         pe_toast(s_status);
@@ -1799,6 +1803,10 @@ static void start_game(const PeReGame *game, unsigned player, int scenario_b, co
     }
     pe_re_session_new_game_mode(&s_session, mode);         /* Normal too: the pack's kit for every new game */
     pe_mod_log(MOD_ID, "new game: %s", (mode & PE_RE_MODE_ARRANGE) ? "Arrange" : mode ? "Easy" : "Normal");
+    if (s_all_weapons && pe_re_session_all_weapons(&s_session) >= 0) {
+        s_carry_weapons = 1;
+        pe_mod_log(MOD_ID, "cheat: all weapons");
+    }
     s_start_pending = 1;
     s_opening_movies = opening_movies;
     if (s_session.game) {
@@ -1850,6 +1858,7 @@ static void resume(void) {
         return;
     }
     stop();
+    s_carry_weapons = 0;
     if (pe_re_session_resume(&s_session, s_store, &saved, why, sizeof why)) {
         snprintf(s_status, sizeof s_status, "Couldn't continue: %s.", why);
         return;
@@ -2181,6 +2190,13 @@ static int on_frame(void *ctx, void *user) {
     }
     if (RE_HOST_HAS(music_host, weapon_loadout) && music_host->field_free())
         music_host->weapon_loadout(s_session.game->game, &s_session.progress);
+    if (s_carry_weapons && s_session.pickup_weapon && RE_HOST_HAS(music_host, weapon_loadout) && music_host->field_free()) {
+        s_carry_weapons = 0;
+        const int carried = pe_re_session_carry_weapons(&s_session);
+        pe_re_inv_touch(&s_inv);
+        pe_mod_log(MOD_ID, "cheat: %d weapons in the bag, %d things in the item box", carried, pe_re_box_total_used(&s_session.progress));
+        pe_toast("All weapons: what the bag can't hold is in the item box.");
+    }
     if (s_typing == TYPE_OPEN && re_host()->room_active() && !re_host()->dialogue_busy() && re_host()->field_free()) {
         /* Sync Aya's exact position/facing at the typewriter before encoding the card save. */
         re_host()->player_pose(&s_session.x, &s_session.z, &s_session.facing);
@@ -2586,6 +2602,13 @@ static void give_ribbon(void) {
     else if (pe_re_give(&s_session.progress, save_token(), 1)) snprintf(s_status, sizeof s_status, "No room for an %s.", save_token_name());
     else snprintf(s_status, sizeof s_status, "Given an %s.", save_token_name());
 }
+static void give_weapons(void) {
+    if (!s_playing || s_battle_paused) return;
+    const int added = pe_re_session_all_weapons(&s_session);
+    if (added < 0) { snprintf(s_status, sizeof s_status, "This game has no list of weapons."); return; }
+    s_carry_weapons = 1;
+    snprintf(s_status, sizeof s_status, "Given %d weapons.", added);
+}
 static void give_use_here(void) {           /* the item the last place to use one wants */
     char name[48];
     if (!s_playing || !s_use_here) { snprintf(s_status, sizeof s_status, "Go to a place to use an item first."); return; }
@@ -2847,6 +2870,8 @@ const PeRePlayControls *pe_re_play_controls(void)
         .give_use_here = give_use_here,
         .to_typewriter = to_typewriter,
         .give_ribbon = give_ribbon,
+        .all_weapons = &s_all_weapons,
+        .give_weapons = give_weapons,
         .to_item_box = to_item_box,
         .to_event = to_event,
         .jump_stage = &s_jump_stage,
