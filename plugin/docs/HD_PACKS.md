@@ -4,8 +4,8 @@ An HD pack replaces an imported game's pictures with larger ones. The game, its 
 are: a pack is looked for when something is shown, so it can be added, changed or taken away at any time, before or
 after importing.
 
-**So far RE-Play finds packs and reads them. Parasite Eve has no way yet for a mod to draw their pictures, so the
-game's own show.**
+**So far only room pictures are drawn in HD**, on a version of Parasite Eve with the `pe.hd` service, with internal
+resolution at 2x or more (F1 > Graphics). Otherwise the game's own show, and the menu page says why.
 
 No pack, and no picture from one, is in this repository.
 
@@ -49,9 +49,9 @@ between two folders that have the same files. Paths can't leave the base. `tools
 | `runtime/pe_hd_pack.*` | packs, layouts, lookup; no game's name, no SDL, no drawing |
 | `host-pe1/pe_hd_host.*` | the folders, reading pictures, the switch: `pe_hd_host_picture(game, kind, key, &image)` |
 | `host-pe1/pe_re_hd_menu.*` | the page in the menu |
-| `host-pe1/pe_re_hd_off.c` | what drawing is now: none |
+| `host-pe1/pe_re_hd.*` | drawing the room picture and its foreground in HD, through the game's `pe.hd` |
 
-WebP needs the game's reader (`pe_hd_host_set_webp`); SDL reads PNG and BMP.
+SDL reads PNG and BMP. WebP is read by the game (`pe.hd`), as the plugin has no reader of its own.
 
-Tests: `hd-pack` and `hd-host`. With `PE_TEST_HD_PACKS=<folder>` the second also checks that every file a real map
+Tests: `hd-pack`, `hd-host` and `re-hd`. With `PE_TEST_HD_PACKS=<folder>` `hd-host` also checks that every file a real map
 names is there.

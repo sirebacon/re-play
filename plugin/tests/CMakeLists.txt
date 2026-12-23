@@ -62,7 +62,10 @@ target_link_libraries(test-hd-pack PRIVATE re-play-core)
 add_executable(test-hd-host pe_hd_host_test.c ../host-pe1/pe_hd_host.c)
 target_link_libraries(test-hd-host PRIVATE re-play-core SDL3::SDL3-static)
 target_include_directories(test-hd-host PRIVATE ../host-pe1)
-foreach(name hd-pack hd-host)
+add_executable(test-re-hd pe_re_hd_test.c ../host-pe1/pe_re_hd.c)
+target_link_libraries(test-re-hd PRIVATE re-play-core)
+target_include_directories(test-re-hd PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()
@@ -78,7 +81,7 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 # Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
     ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
-    ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd_off.c ${reader_sources})
+    ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c ${reader_sources})
 add_executable(test-re-session pe_mod_re_session_test.c ${headless_sources})
 add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
     pe_re_route_trace.c pe_frame_cost.c ${headless_sources})

@@ -97,8 +97,8 @@ library's have to be the same version.
   from Aya when she is within 2000.
 - The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
   RE2's own weapon code isn't in the sources here to take them from.
-- **HD packs**: found and read (`docs/HD_PACKS.md`), but the game has no way for a mod to draw them yet
-  (`host-pe1/off/`). The game VRAM service was diagnostics only and isn't coming back.
+- **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in
+  HD yet, nor is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
   into it itself (`src/pe_src_re2/`, as the add-on does into the game's).
 - Run on Linux only so far. The Windows and macOS builds haven't been tried in the game.
