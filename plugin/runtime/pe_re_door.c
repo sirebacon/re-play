@@ -9,6 +9,7 @@
 #include "re_host.h"
 #include "pe_mod_api.h"
 #include "re_field_audio.h"
+#include "pe_re_field_audio.h"
 #include "pe_re_game_pack.h"
 
 #define FADE_OUT 12                       /* frames: the fallback's fade to black */
@@ -59,7 +60,7 @@ static const PeFieldAudioApi *field_audio(void) {
 }
 
 static void release(void) {
-    const PeAssetsApi *a = pe_service_get("assets", 1);
+    const PeAssetsApi *a = pe_service_get(RE_ASSETS_SERVICE, 1);
     for (int i = 0; i < 2; i++) {
         if (a && s_wave[i]) a->release(s_wave[i]);
         s_wave[i] = 0, s_played[i] = 0;
@@ -72,7 +73,7 @@ static void release(void) {
 
 /* The door's sound `wave` (from 1): started now, or as soon as it's ready. */
 static void cue(unsigned wave) {
-    const PeAssetsApi *a = pe_service_get("assets", 1);
+    const PeAssetsApi *a = pe_service_get(RE_ASSETS_SERVICE, 1);
     char id[PE_IMP_ID_MAX];
     if (!a) return;
     for (int i = 0; i < CUES; i++) {
@@ -102,7 +103,7 @@ static void cue_se(unsigned se) {
 }
 
 static void play_cues(void) {
-    const PeAssetsApi *a = pe_service_get("assets", 1);
+    const PeAssetsApi *a = pe_service_get(RE_ASSETS_SERVICE, 1);
     const PeFieldAudioApi *audio = field_audio();
     for (int i = 0; i < CUES; i++) {
         if (!s_cue[i].h) continue;
@@ -149,7 +150,7 @@ static int scene_begin(const char *store) {
 }
 
 void pe_re_door_begin(const char *game, const char *store, const PeImpDoor *door, PeReFlags *flags) {
-    const PeAssetsApi *a = pe_service_get("assets", 1);
+    const PeAssetsApi *a = pe_service_get(RE_ASSETS_SERVICE, 1);
     char id[PE_IMP_ID_MAX];
     pe_re_door_cancel();
     snprintf(s.game, sizeof s.game, "%s", game ? game : "");

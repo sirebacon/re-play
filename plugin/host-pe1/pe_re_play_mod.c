@@ -1,7 +1,9 @@
 #include "pe_re_play_runtime.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
+#include "pe_re_ammo_types.h"
 #include "pe_re_card_saves.h"
+#include "pe_re_field_audio.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_director.h"
 #include "pe_src_re2.h"
@@ -23,6 +25,8 @@ static void open_title(void)
 static int init(void)
 {
     char store[1100];
+    pe_re_ammo_types_install();
+    if (pe_re_field_audio_install()) pe_mod_log("pe_re_play", "RE2's music and voices: refused by the game");
     if (pe_mod_path(store, sizeof store, "import/store") || pe_re_play_init(store)) return 1;
     /* before anything reads the store: its assets are decoded from the disc by these readers */
     if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
@@ -56,6 +60,7 @@ static int init(void)
         pe_menu_page("Battles", "When the room's enemies start a battle, and how long they leave you be after you run.", 4);
         pe_re_director_menu("Battles");
     }
+    pe_re_ammo_types_menu("Ammo");
     static const char *const k_off_on[] = {"Off", "On"};
     pe_menu_page(PACKS, "Choose which story packs to use, check them for mistakes, and list what a pack can change.", 5);
     pe_menu_register_info(PACKS, "Found", "What is in the re_story folder.", pe_re_story_files_text);
@@ -117,4 +122,10 @@ static int init(void)
     return 0;
 }
 
-const PeMod pe_mod_pe_re_play = {"pe_re_play", PAGE, "0.1", NULL, init, pe_re_play_shutdown};
+static void shutdown(void)
+{
+    pe_re_play_shutdown();
+    pe_re_field_audio_shutdown();
+}
+
+const PeMod pe_mod_pe_re_play = {"pe_re_play", PAGE, "0.1", NULL, init, shutdown};

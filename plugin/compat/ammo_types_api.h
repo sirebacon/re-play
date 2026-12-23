@@ -1,7 +1,7 @@
 #ifndef AMMO_TYPES_API_H
 #define AMMO_TYPES_API_H
 
-/* "ammo_types" v1 (pe_ammo_types): separate ammo per weapon type.
+/* "ammo_types" v1 (host-pe1/pe_re_ammo_types.c): separate ammo per weapon type.
  *
  * Parasite Eve gives every ordinary gun the same Bullets. A game played through Parasite Eve (an
  * imported Resident Evil, or a mod's own rules) can register a scheme: a list of ammo types, each
@@ -13,7 +13,7 @@
  * The scheme in force follows what is being played: request() sets it, and an imported game being
  * played through RE play asks for the scheme with its game id ("re2"). Switching only happens in
  * the free field; leaving a scheme merges its pools back into the native ones and remembers the
- * split, entering it splits them again. F1 > Ammo turns the whole thing on and off. */
+ * split, entering it splits them again. F1 > Play imported games > Ammo turns the whole thing on and off. */
 
 #include <stddef.h>
 #include <stdint.h>

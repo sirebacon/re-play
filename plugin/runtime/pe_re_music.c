@@ -6,6 +6,7 @@
 
 #include "pe_mod_api.h"
 #include "re_field_audio.h"
+#include "pe_re_field_audio.h"
 #include "re_host.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_story.h"
@@ -238,7 +239,7 @@ void pe_re_music_suspend(void)
 void pe_re_music_stop(void)
 {
     const PeFieldAudioApi *audio = audio_api();
-    const PeAssetsApi *assets = pe_service_get("assets", 1);
+    const PeAssetsApi *assets = pe_service_get(RE_ASSETS_SERVICE, 1);
     for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) clear_slot(slot, audio, assets);
     clear_scene_audio(audio, assets);
     mute_native(0);
@@ -277,7 +278,7 @@ static void select_room(const PeReSession *session, unsigned scenario)
 
 static const PeAssetsApi *song_assets(void)
 {
-    const PeAssetsApi *assets = pe_service_get("assets", 1);
+    const PeAssetsApi *assets = pe_service_get(RE_ASSETS_SERVICE, 1);
     return assets && assets->struct_size >= offsetof(PeAssetsApi, acquire_song) + sizeof assets->acquire_song &&
         assets->acquire_song && assets->release ? assets : NULL;
 }
@@ -313,7 +314,8 @@ static void poll_slot(unsigned slot, const PeFieldAudioApi *audio, const PeAsset
     const unsigned sequence = slot == PE_FIELD_MUSIC_SUB_SECOND;
     const int status = audio->play_song(slot, song->handle, sequence, song->loops);
     if (!status) return;
-    if (status > 0) pe_mod_log("pe_re_play", "%s music: %s sequence %u", context, song->id, sequence);
+    pe_mod_log("pe_re_play", "%s music: %s sequence %u%s", context, song->id, sequence,
+               status > 0 ? "" : ": can't be played");
     assets->release(song->handle);
     song->handle = 0;
 }
