@@ -179,11 +179,12 @@ void pe_re_ui_pe1_caption_show(const char *text) {
     }
     if (!strcmp(s_caption, text) && w == s_caption_win_w && h == s_caption_win_h) return;
     const float sc = (float)h / 540.0f;
-    if (pe_re_ui_draw_caption(&s_caption_surf, text, w, sc) &&
-        pe_ui_gpu_show_caption(s_caption_surf.pixels, s_caption_surf.w, s_caption_surf.h, (int)(30.0f * sc))) {
-        snprintf(s_caption, sizeof s_caption, "%s", text);
-        s_caption_win_w = w, s_caption_win_h = h;
-    }
+    /* drawn once for these words and this window, also where it can't be shown: not again every frame */
+    snprintf(s_caption, sizeof s_caption, "%s", text);
+    s_caption_win_w = w, s_caption_win_h = h;
+    if (!pe_re_ui_draw_caption(&s_caption_surf, text, w, sc) ||
+        !pe_ui_gpu_show_caption(s_caption_surf.pixels, s_caption_surf.w, s_caption_surf.h, (int)(30.0f * sc)))
+        pe_ui_gpu_hide_caption();
 }
 
 /* Capture PS1 pad before field logic while rich UI is open (anti-bleed). */

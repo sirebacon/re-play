@@ -1,5 +1,6 @@
 /* RE-Play as a native plugin (the game's mods/host/pe_plugin.h): its entry, and the kit's tables that
  * kit_names.h reads the game's names from. */
+#include <stddef.h>
 #include <string.h>
 #include "pe_plugin.h"
 #include "kit_names.h"
@@ -22,11 +23,13 @@ extern const PeMod pe_mod_pe_re_play;   /* host-pe1/pe_re_play_mod.c */
 int re_sdl_bind(void);                   /* re_sdl.c */
 
 #define TABLE(var, name, version) (var = re_pe_host->service_get(name, version)) && var->struct_size >= sizeof *var
+/* pe.draw up to its colours: the caption after them is optional (re_plugin_host.c). */
+#define DRAW_NEEDED offsetof(PeDrawKit, gpu_show_caption)
 static int kits(void) {
     return TABLE(pe1_field, PE1_FIELD_KIT, PE1_KIT_VERSION) && TABLE(pe1_render, PE1_RENDER_KIT, PE1_KIT_VERSION) &&
            TABLE(pe1_ui, PE1_UI_KIT, PE1_KIT_VERSION) && TABLE(pe1_inventory, PE1_INVENTORY_KIT, PE1_KIT_VERSION) &&
            TABLE(pe1_battle, PE1_BATTLE_KIT, PE1_KIT_VERSION) && TABLE(pe1_stats, PE1_STATS_KIT, PE1_KIT_VERSION) &&
-           TABLE(re_draw, PE_DRAW_KIT, PE_HOST_KIT_VERSION) && TABLE(re_game, PE_GAME_KIT, PE_HOST_KIT_VERSION) &&
+           (re_draw = re_pe_host->service_get(PE_DRAW_KIT, PE_HOST_KIT_VERSION)) && re_draw->struct_size >= DRAW_NEEDED && TABLE(re_game, PE_GAME_KIT, PE_HOST_KIT_VERSION) &&
            TABLE(re_model, PE_MODEL_KIT, PE_HOST_KIT_VERSION) && TABLE(re_extension, PE_EXTENSION_KIT, PE_HOST_KIT_VERSION) &&
            TABLE(re_menu, PE_MENU_KIT, PE_HOST_KIT_VERSION);
 }

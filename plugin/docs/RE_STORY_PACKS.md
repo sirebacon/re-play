@@ -1,6 +1,6 @@
 # Story packs for Resident Evil (design)
 
-**Status, 2026-12-22: R0 (the list), R1 (one person, message and voice), R2 (notes), R3 (everybody, and recordings) and R4 (the menu, the check and the guide) are built. Notes were checked as pictures, on all 25 of RE2's, not yet in the running game. Barry has been seen in Kendo's place in the running game, without a window or sound; the subtitles and the silenced voices haven't been tried with both.**
+**Status, 2026-12-22: R0 (the list), R1 (one person, message and voice), R2 (notes), R3 (everybody, and recordings) and R4 (the menu, the check and the guide) are built. Notes were checked as pictures, on all 25 of RE2's, not yet in the running game. Barry has been seen in Kendo's place in the running game, without a window or sound. The subtitles were seen in the game's window, in the gun shop's scene; the silenced voices haven't been listened to.**
 
 A story pack is a folder of text files (and optional sound recordings) that changes who is in a Resident Evil
 game and what they say, write and do. It is one system for RE1, RE2 and RE3.
