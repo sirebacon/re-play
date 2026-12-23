@@ -340,6 +340,10 @@ struct Foe {
     double seat[3];                  /* there: x, z, and its lift */
     int parent;                      /* the foe it rides on, -1 none */
     const FieldActor *actor;         /* its actor, as the game's damage hook names it */
+    double radius;                   /* its pack's, kept for its flecks once it is gone */
+    int gone;                        /* released (beaten, or it left): its flecks still fall */
+    int finish_last;                 /* its finishing clip was on its last frame at the think before */
+    int enter_frames;                /* a room move it goes on with: frames left, 0 none */
 };
 
 /* Blood from a hit where RE2's own effect can't run: small red flecks thrown from the wound that fall
@@ -369,6 +373,18 @@ static struct {
     int pin_x, pin_z;                /* where she stood as it struck (16.16): kept while she is knocked about */
     int poisoned, poison_frames;     /* RE2's poison on her */
 } s_re;
+
+/* RE2's finishing moves, once Aya is down: the crows (EM21) land on her and feed, the Alligator (EM23),
+ * Mr. X's move 2 (EM2A) and the Super Tyrant's move 4 (EM2B) play their "finish" on her. They run while
+ * the game asks the defeat to wait (PE_HOOK_PLAYER_DEFEAT), at most 300 frames. */
+static struct {
+    int foe;                         /* the one that took the last of her life, if it finishes her; -1 none */
+    int crow;                        /* it is a crow: the flock near her comes down with it */
+    int decided;                     /* who it is was worked out (at the first think with her down) */
+    int asked;                       /* the frames the game has asked the defeat to wait so far */
+    int over;                        /* done: the defeat goes on */
+} s_fin = {.foe = -1};
+static void finish_reset(void) { memset(&s_fin, 0, sizeof s_fin), s_fin.foe = -1; }
 
 static double rnd(void) {            /* 0..1, a private sequence: the game's own isn't touched */
     s_seed = s_seed * 1664525u + 1013904223u;
@@ -544,9 +560,9 @@ static int on_actor_render(void *ctx, void *user) {
     int best = -1;
     double near = 0;
     for (int i = 0; i < FOES; i++) {
-        if (!s_foe[i].used) continue;
+        if (!s_foe[i].used && !s_foe[i].gone) continue;
         const double dist = hypot(s_foe[i].x - x, s_foe[i].z - z);
-        if (dist <= s_foe[i].pack->radius * 2 && (best < 0 || dist < near)) best = i, near = dist;
+        if (dist <= s_foe[i].radius * 2 && (best < 0 || dist < near)) best = i, near = dist;
     }
     if (best >= 0) draw_flecks(best, (const GteMatrix *)d->view, x, a->pos_y / 65536.0, z);
     return 0;   /* PE draws the body */
@@ -1207,6 +1223,14 @@ static int on_battle_update(void *ctx, void *user) {
     if (!s_re.active || !ayc) return 0;
     step_poison(ayc);
     step_reaction(aya, ayc);
+    if (ayc->curHP) finish_reset();   /* alive, or revived */
+    for (int i = 0; i < FOES; i++) {
+        if (!s_foe[i].gone) continue;
+        step_flecks(i);
+        int live = 0;
+        for (int k = 0; k < BLOOD_MAX; k++) live |= s_fleck[i][k].life > 0;
+        s_foe[i].gone = live;
+    }
     return 0;
 }
 
@@ -1219,6 +1243,7 @@ static int on_frame(void *ctx, void *user) {
     memset(&s_re, 0, sizeof s_re);
     memset(s_foe, 0, sizeof s_foe);
     memset(&s_pace, 0, sizeof s_pace);
+    finish_reset();
     return 0;
 }
 
@@ -1317,17 +1342,15 @@ static void place_riders(Foe *f) {
 }
 
 /* A rider at its seat; when its parent is beaten an unhurt one goes with it, as nothing to beat. 1 while
- * it rides (it doesn't walk). */
+ * it rides (it doesn't walk), -1 once it has left. */
 static int ride(Foe *f) {
     if (!f->mount || f->parent < 0) return 0;
     const Foe *p = &s_foe[f->parent];
     if (!p->used || p->hp <= 0) {
-        if (f->mount->unhurt && f->seat_at != -2) {
-            f->seat_at = -2;
-            pe_mod_log(MOD_ID, "battle: room slot %d should go with room slot %d (the game's enemy_control can't send one away)",
-                       f->slot, p->slot);
-        }
-        return f->mount->unhurt;
+        if (!f->mount->unhurt) return 0;
+        pe_mod_log(MOD_ID, "battle: room slot %d goes with room slot %d", f->slot, p->slot);   /* EM37.C */
+        s_ctl->leave(s_cur);
+        return -1;
     }
     if (f->seat_at != (int)g_BattleFrameCounter) return 1;
     s_ctl->move(s_cur, f->seat[0] - s_v->x, f->seat[1] - s_v->z);
@@ -1378,6 +1401,21 @@ static int start_clip(Foe *f) {
     const PeReEnemyPlacement *e = placed_at(f->slot);
     char asset[PE_IMP_ID_MAX];
     if (!e || pe_imp_enemy_kind_asset("re2", e->kind, asset, sizeof asset)) return 0;
+    /* a zombie busy at something in the room (the director loaded it: "feeding_<move>") goes on with it,
+     * 90 frames or until it's hit */
+    const PeRePlayApi *api = re_api();
+    char move[PE_IMP_ID_MAX], name[24];
+    if (f->habit == &k_zombie && (e->behaviour & 0x3f) == 10 && api &&
+        api->struct_size >= offsetof(PeRePlayApi, enemy_room_move) + sizeof api->enemy_room_move && api->enemy_room_move &&
+        !api->enemy_room_move(e->slot, move, sizeof move) && strrchr(move, '/')) {
+        snprintf(name, sizeof name, "feeding_%s", strrchr(move, '/') + 1);
+        const int busy = pack_anim(f->pack, name);
+        if (busy >= 0) {
+            f->state = ST_ENTER, f->enter_frames = 90;
+            restart(f, busy, 1);
+            return 1;
+        }
+    }
     const PeImpEnemyStart *start = pe_imp_enemy_starts(asset);
     while (start && start->name && (e->behaviour & start->mask) != start->value) start++;
     const int clip = start && start->name ? pack_anim(f->pack, start->name) : -1;
@@ -1433,8 +1471,113 @@ static Foe *foe_of_actor(const void *actor) {
     return NULL;
 }
 
-/* A hit Aya lands on one of ours: RE-Play's headshot rule, the Alligator's canister, and the Super
- * Tyrant kept alive for the launcher */
+/* An imported weapon's area (PE_RE_WEAPON_*), on the hit Aya aimed: the other foes it takes ride on that
+ * one hit (PeHookEnemyDamage.spread), so no more ammo and no more hit hooks. Distances are RE2 units. */
+typedef struct {
+    int role;
+    const char *name;
+    double range;          /* the aimed foe: at most this far from Aya (0: any distance) */
+    double reach;          /* others: at most this far from Aya (a cone) or from the aimed foe (a blast) */
+    int cone;              /* 1: others inside a half-cone from Aya (cos^2 of its half-angle); 0: a blast */
+    double cone_cos2;
+    int zombies_only;      /* only zombies take part, aimed and others */
+    int kill;              /* 1: the aimed and the others lose what life they have left */
+    int share_pct;         /* else the others take this share of the aimed hit */
+} AreaRule;
+static const AreaRule k_area_rules[] = {
+    /* a close shell kills up to three zombies (RE2's retail shotgun) */
+    {PE_RE_WEAPON_CLOSE_SHOTGUN, "close shotgun spread", 1800.0, 1800.0, 1, 0.5, 1, 1, 0},
+    /* explosive rounds: the aimed foe the full hit, up to two near it half. RE-Play's branch had these
+     * as provisional: the radius and share are not yet measured from the retail game. */
+    {PE_RE_WEAPON_GRENADE_SPLASH, "grenade splash", 0.0, 1500.0, 0, 0.0, 0, 0, 50},
+    /* the Sparkshot's short beam: the aimed foe within reach and up to two more in a 20-degree
+     * half-cone take the full hit (provisional on RE-Play's branch too) */
+    {PE_RE_WEAPON_SPARK_BEAM, "sparkshot beam", 2600.0, 2600.0, 1, 0.883, 0, 0, 100},
+};
+
+/* One shell is one shot: PE's shotguns hit several foes a command, a few frames apart. The command's
+ * first hit, the aimed one, alone decides the area; its other hits keep their own damage. */
+enum { SHOT_FRAMES = 10 };
+static const void *s_shot_action;
+static int s_shot_frame = -1000;
+
+static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
+
+static void area_hit(PeHookEnemyDamage *hit, const Foe *primary, const EnemyCombatant *core) {
+    if (!hit->ordinary || !g_PlayerEntity || hit->source != g_PlayerEntity->state || !primary->actor) return;
+    const Combatant *aya = hit->source;
+    const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
+    /* a shot from the gun in hand: Aya's action id is the fired weapon's kind (2 shotgun, 5 launcher) */
+    if (!gun || !aya->action || aya->action->actionCode.actionId != gun->kind) return;
+    const PeRePlayApi *api = re_api();
+    if (!api || api->struct_size < offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role || !api->weapon_role ||
+        !api->units_per_pe_unit)
+        return;
+    const int role = api->weapon_role(gun);
+    const AreaRule *rule = NULL;
+    for (unsigned i = 0; i < sizeof k_area_rules / sizeof *k_area_rules; i++)
+        if (k_area_rules[i].role == role) rule = &k_area_rules[i];
+    if (!rule) return;
+    const int since = (int)g_BattleFrameCounter - s_shot_frame;
+    if (aya->action == s_shot_action && since >= 0 && since < SHOT_FRAMES) return;
+    s_shot_action = aya->action;
+    s_shot_frame = (int)g_BattleFrameCounter;
+    if (rule->zombies_only && !room_zombie(primary)) return;
+    const double scale = api->units_per_pe_unit() / 65536.0;
+    if (scale <= 0) return;
+    const FieldActor *me = g_PlayerEntity;
+    const double dx = ((double)primary->actor->pos_x - me->pos_x) * scale;
+    const double dz = ((double)primary->actor->pos_z - me->pos_z) * scale;
+    const double distance2 = dx * dx + dz * dz;
+    /* the Sparkshot's arc to the aimed foe, also when the beam can't reach it */
+    const int bolts = rule->role == PE_RE_WEAPON_SPARK_BEAM &&
+                      api->struct_size >= offsetof(PeRePlayApi, battle_bolt) + sizeof api->battle_bolt && api->battle_bolt;
+    if (bolts)
+        api->battle_bolt(me->pos_x / 65536.0, me->pos_z / 65536.0, primary->actor->pos_x / 65536.0,
+                         primary->actor->pos_z / 65536.0, 18);
+    if (rule->range > 0 && distance2 > rule->range * rule->range) {
+        pe_mod_log(MOD_ID, "battle: %s: %s at %.0f, out of range", rule->name, primary->pack->name, sqrt(distance2));
+        return;
+    }
+    if (rule->kill) *hit->damage = core->hpAlive;
+    const int share = rule->kill ? 0 : (*hit->damage * rule->share_pct + 99) / 100;
+    const double reach2 = rule->reach * rule->reach;
+    double nearest[2] = {reach2, reach2};
+    int extra[2] = {-1, -1};
+    for (int i = 0; i < FOES; i++) {
+        const Foe *foe = &s_foe[i];
+        const EnemyCombatant *enemy = foe->used && foe->actor ? (const EnemyCombatant *)foe->actor->state : NULL;
+        if (foe == primary || !enemy || enemy->hpAlive <= 0 || (rule->zombies_only && !room_zombie(foe))) continue;
+        if (foe->habit == &k_super_tyrant && s_battle.launcher >= LAUNCHER_WAITING && s_battle.launcher < LAUNCHER_FIRED)
+            continue;   /* it stays alive for the launcher */
+        const double x = ((double)foe->actor->pos_x - me->pos_x) * scale;
+        const double z = ((double)foe->actor->pos_z - me->pos_z) * scale;
+        double d2;
+        if (rule->cone) {   /* from Aya, inside the half-cone around the aimed foe */
+            const double dot = dx * x + dz * z;
+            d2 = x * x + z * z;
+            if (distance2 <= 0 || dot <= 0 || dot * dot < rule->cone_cos2 * distance2 * d2) continue;
+        } else {
+            d2 = (x - dx) * (x - dx) + (z - dz) * (z - dz);   /* from the aimed foe */
+        }
+        if (d2 > nearest[1]) continue;
+        const int at = d2 < nearest[0] ? 0 : 1;
+        if (!at) hit->spread[1] = hit->spread[0], nearest[1] = nearest[0], extra[1] = extra[0];
+        hit->spread[at].target = (struct BattleEntity *)foe->actor;
+        hit->spread[at].damage = rule->kill ? enemy->hpAlive : (share > 0 ? share : 1);
+        nearest[at] = d2, extra[at] = i;
+    }
+    for (int k = 0; bolts && k < 2; k++)   /* the beam's arcs to the others */
+        if (extra[k] >= 0)
+            api->battle_bolt(me->pos_x / 65536.0, me->pos_z / 65536.0, s_foe[extra[k]].actor->pos_x / 65536.0,
+                             s_foe[extra[k]].actor->pos_z / 65536.0, 18);
+    pe_mod_log(MOD_ID, "battle: %s hit %d (%s at %.0f, life %d, damage %d; others %d, %d for %d, %d)", rule->name,
+               1 + (extra[0] >= 0) + (extra[1] >= 0), primary->pack->name, sqrt(distance2), core->hpAlive, *hit->damage,
+               extra[0], extra[1], hit->spread[0].damage, hit->spread[1].damage);
+}
+
+/* A hit Aya lands on one of ours: RE-Play's headshot rule, an area weapon's other foes, the Alligator's
+ * canister, and the Super Tyrant kept alive for the launcher */
 static int on_enemy_damage(void *ctx, void *user) {
     (void)user;
     PeHookEnemyDamage *hit = ctx;
@@ -1457,6 +1600,7 @@ static int on_enemy_damage(void *ctx, void *user) {
             pe_toast(decap ? "Headshot! Decapitated!" : "Headshot!");
         }
     }
+    area_hit(hit, f, core);
     if (f->habit == &k_super_tyrant && s_battle.launcher >= LAUNCHER_WAITING && s_battle.launcher < LAUNCHER_FIRED) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too) */
         core->coreFlags &= ~0x400u;
@@ -1467,27 +1611,29 @@ static int on_enemy_damage(void *ctx, void *user) {
         ((const Combatant *)hit->source)->action && ((const Combatant *)hit->source)->action->actionCode.actionId != 8) {
         if (*hit->damage < core->hpAlive) *hit->damage = core->hpAlive;
         s_battle.canister = 0, s_battle.detonated = 1;
+        const int blast = pack_anim(f->pack, "canister");   /* its head blown apart, its own death */
+        if (blast >= 0) s_ctl->set_death((int)(f - s_foe), blast);
         pe_toast("The gas canister exploded.");
-        pe_mod_log(MOD_ID, "battle: Aya shot the Alligator's gas canister (its \"canister\" death clip isn't the game's to play yet)");
+        pe_mod_log(MOD_ID, "battle: Aya shot the Alligator's gas canister%s", blast >= 0 ? "" : " (its pack has no \"canister\" clip)");
     }
     return 0;
 }
 
 /* EM2B.C: below half its life the Super Tyrant drops the rocket launcher; Square picks it up, and at a
  * full time bar Square fires it, the Tyrant's end */
-static void step_launcher(Foe *f) {
-    if (f->habit != &k_super_tyrant || s_battle.launcher < LAUNCHER_WAITING || s_battle.launcher >= LAUNCHER_FIRED) return;
+static int step_launcher(Foe *f) {
+    if (f->habit != &k_super_tyrant || s_battle.launcher < LAUNCHER_WAITING || s_battle.launcher >= LAUNCHER_FIRED) return 0;
     EnemyCombatant *core = f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     Combatant *aya = g_PlayerEntity ? (Combatant *)g_PlayerEntity->state : NULL;
-    if (!core || core->hpAlive <= 0 || !aya || !aya->curHP) return;
+    if (!core || core->hpAlive <= 0 || !aya || !aya->curHP) return 0;
     if (s_battle.launcher == LAUNCHER_WAITING) {
-        if (core->hpAlive > core->maxHp / 2) return;
+        if (core->hpAlive > core->maxHp / 2) return 0;
         s_battle.launcher = LAUNCHER_DROPPED;
         pe_toast("Rocket launcher dropped. Square to pick it up.");
         pe_mod_log(MOD_ID, "battle: the Tyrant's rocket launcher dropped");
-        return;
+        return 0;
     }
-    if (g_BattleModeState != 0 || (g_GameStateFlags & 0x100) || !(g_FieldPadPressed & BATTLE_SQUARE)) return;
+    if (g_BattleModeState != 0 || (g_GameStateFlags & 0x100) || !(g_FieldPadPressed & BATTLE_SQUARE)) return 0;
     g_FieldPadPressed &= ~BATTLE_SQUARE;
     if (s_battle.launcher == LAUNCHER_DROPPED) {
         s_battle.launcher = LAUNCHER_HELD;
@@ -1496,12 +1642,106 @@ static void step_launcher(Foe *f) {
     } else if (aya->atb >= CHARGE_FULL) {
         s_battle.launcher = LAUNCHER_FIRED;
         aya->atb = 0;
-        core->hpAlive = 0;
+        /* blown apart: the pose it was hit in holds while its parts fly, 16 frames, then the fade */
+        s_ctl->set_death_pose(s_cur, 16);
+        bleed(f, 16);
+        blood(f);
+        s_ctl->defeat(s_cur);
         pe_toast("Rocket hit the Tyrant.");
-        pe_mod_log(MOD_ID, "battle: Aya fired the rocket launcher (the Tyrant's blast isn't the game's to show yet)");
+        pe_mod_log(MOD_ID, "battle: Aya fired the rocket launcher");
+        return 1;
     } else {
         pe_toast("Wait for full ATB, then press Square to fire.");
     }
+    return 0;
+}
+
+/* A kind that finishes her, by the move that took the last of her life */
+static int finisher_kind(const Foe *f) {
+    return f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_mr_x || f->habit == &k_super_tyrant;
+}
+static int finishes(const Foe *f, int move) {
+    return f->habit == &k_crow || f->habit == &k_alligator || (f->habit == &k_mr_x && move == 2) ||
+           (f->habit == &k_super_tyrant && move == 4);
+}
+
+static void lift_toward(Foe *f, int target, int step) {
+    const int delta = target - f->lift;
+    s_ctl->set_lift(s_cur, f->lift + (delta < -step ? -step : delta > step ? step : delta));
+}
+
+/* Its think with Aya down: PE_CONTROL_DONE, or -1 while its own rules go on (her fall plays, or it isn't
+ * one finishing her; once the game stops the battle's time, that one stands). The game asks the defeat
+ * to wait after its own step, so the finish's frame `age` is the one it asked for the frame before. */
+static int finish(Foe *f) {
+    if (!s_fin.decided) {
+        s_fin.decided = 1;
+        /* the blow that took the last of her life: known as it landed, else the foe that landed last */
+        const int k = s_re.killer >= 0 ? s_re.killer : s_re.last;
+        const int move = s_re.killer >= 0 ? s_re.killer_blow : s_re.last_blow;
+        if (k >= 0 && k < FOES && s_foe[k].used && finishes(&s_foe[k], move)) {
+            s_fin.foe = k, s_fin.crow = s_foe[k].habit == &k_crow;
+            pe_mod_log(MOD_ID, "battle: %s finishes Aya (move %d)", s_foe[k].pack->name, move);
+        }
+    }
+    const int in = s_fin.foe == s_cur ||
+                   (s_fin.foe >= 0 && s_fin.crow && f->habit == &k_crow && f->per > 0 && s_v->aya_dist * f->per < 1800);
+    if (!in || s_fin.over) {
+        s_ctl->think_after_aya(s_cur, 0);
+        return -1;
+    }
+    if (!s_fin.asked) return -1;
+    step_flecks(s_cur);
+    const PeEnemyPack *p = f->pack;
+    const int age = s_fin.asked - 1;
+    if (s_fin.crow && age < 120) {   /* EM21: the flock waits 120 frames before landing near the body */
+        lift_toward(f, p->altitude, 12);
+        turn_by(f, want_facing(), 0x90);
+        if (f->anim != p->role[PE_ANIM_WALK]) play(f, p->role[PE_ANIM_WALK], 1);
+        return PE_CONTROL_DONE;
+    }
+    if (s_fin.crow) lift_toward(f, 0, 30);
+    const int land = s_fin.crow ? pack_anim(p, "land") : -1;
+    const int landing = land >= 0 && age - 120 < p->anim[land].frames * 30.0 / p->fps;
+    const int clip = landing ? land : pack_anim(p, s_fin.crow ? "feed" : "finish");
+    if (clip < 0) {   /* nothing to play: the killer's finish is over; another stands */
+        if (s_fin.foe == s_cur) s_fin.over = 1;
+        else s_ctl->think_after_aya(s_cur, 0);
+        return PE_CONTROL_DONE;
+    }
+    if (f->anim != clip) {
+        play(f, clip, s_fin.crow);   /* a crow's land and feed go round; a finish plays once */
+        f->finish_last = 0;
+        return PE_CONTROL_DONE;
+    }
+    if (!s_fin.crow && f->finish_last) {   /* its last frame was shown: the defeat goes on */
+        s_fin.over = 1;
+        return PE_CONTROL_DONE;
+    }
+    f->finish_last = s_v->clip_done;
+    if (!s_fin.crow) {
+        step_travel(f);
+        double pos[2];
+        FieldActor *aya = g_PlayerEntity;
+        if (aya && f->habit != &k_alligator && !part_xz(f, f->habit == &k_mr_x ? 12 : 10, 0, pos)) {
+            aya->pos_x = (s32)lround(pos[0] * 65536);   /* she goes where its hand has her */
+            aya->pos_z = (s32)lround(pos[1] * 65536);
+        }
+    }
+    return PE_CONTROL_DONE;
+}
+
+/* The game asks whether the defeat waits: while a finish plays */
+static int on_player_defeat(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    if (s_fin.foe < 0 || s_fin.over) return 0;
+    const Foe *f = &s_foe[s_fin.foe];
+    if (!f->used || f->hp <= 0 || s_fin.asked >= 300) {
+        s_fin.over = 1;
+        return 0;
+    }
+    s_fin.asked++;
+    return 1;
 }
 
 /* ---- the controller ---- */
@@ -1541,7 +1781,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
 
 static void release(void *user, int foe) {
     (void)user;
-    if (foe >= 0 && foe < FOES) s_foe[foe].used = 0;
+    if (foe >= 0 && foe < FOES && s_foe[foe].used) s_foe[foe].used = 0, s_foe[foe].gone = 1;
 }
 
 static int think(void *user, int foe, const PeEnemyFoeView *v) {
@@ -1560,14 +1800,21 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     f->pack = v->pack, f->anim = v->anim, f->frame = v->frame, f->facing = v->facing;
     f->x = v->x, f->z = v->z, f->slot = v->slot, f->lift = v->lift, f->hp = v->hp;
     f->actor = actor_at(v->x, v->z);   /* the view's place is its actor's */
+    f->radius = v->pack->radius;
+    if (v->aya_hp > 0 && finisher_kind(f)) s_ctl->think_after_aya(s_cur, 1);   /* it may finish her */
     if (f->frames == 1) {
         tune_life(f);
         if (f->habit == &k_alligator && s_battle.canister) pe_toast("The Alligator has the canister. Shoot it.");
         if (start_clip(f)) return PE_CONTROL_DONE;
     }
-    step_launcher(f);
+    if (v->aya_hp <= 0) {
+        const int r = finish(f);
+        if (r >= 0) return r;
+    }
+    if (step_launcher(f)) return PE_CONTROL_DONE;
     place_riders(f);
     const int riding = ride(f);
+    if (riding < 0) return PE_CONTROL_DONE;   /* it left with its parent */
     step_flecks(foe);
     if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
     for (int i = 0; i < 4; i++) if (f->wait[i] > 0) f->wait[i]--;
@@ -1594,7 +1841,8 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
         break;
     case ST_LEAP: step_leap(f); return PE_CONTROL_DONE;
     case ST_ENTER:
-        if (!v->clip_done) return PE_CONTROL_DONE;
+        if (f->enter_frames ? !v->hurt && --f->enter_frames > 0 : !v->clip_done) return PE_CONTROL_DONE;
+        f->enter_frames = 0;
         idle(f);
         break;
     case ST_SUMMON: step_summon(f); return PE_CONTROL_DONE;
@@ -1629,5 +1877,6 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_render, NULL, PE_PRIORITY_EARLY, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_PLAYER_DEFEAT, on_player_defeat, NULL, PE_PRIORITY_EARLY, MOD_ID);
     return 0;
 }

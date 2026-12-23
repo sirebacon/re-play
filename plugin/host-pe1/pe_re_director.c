@@ -209,11 +209,12 @@ typedef struct {
     char packs[FOES][64];
     int count;
     double units, x, z;             /* the room's units per field unit, and Aya's room position: starts */
+    int added;                      /* the roster number of the enemy added last */
 } RoomPacks;
 
 /* The roster's next enemy from the pack `asset` builds into (built first when it isn't current). 1, or 0 */
 static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
-                    const RoomPacks *p, char pack[64]) {
+                    RoomPacks *p, char pack[64]) {
     char why[200] = "";
     if (pack_name(asset, pack, 64)) return 0;
     if (quiet && (!b || b->struct_size < sizeof *b)) return 0;
@@ -223,27 +224,36 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
     }
     /* it opens where it stood beside Aya in the room, as the battle's backdrop draws the room around her */
     const int placed = p->units > 0;
-    return s_eb->add(pack, e->slot, placed, placed ? (e->x - p->x) / p->units : 0, placed ? (e->z - p->z) / p->units : 0,
-                     1) >= 0;
+    p->added = s_eb->add(pack, e->slot, placed, placed ? (e->x - p->x) / p->units : 0, placed ? (e->z - p->z) / p->units : 0, 1);
+    return p->added >= 0;
+}
+
+/* A zombie busy at something in the room (behaviour 10) goes on with it in the battle: RE-Play names the
+ * move's animation, loaded into its pack as "feeding_<name>" for the enemy rules to play */
+static void room_move(const RoomPacks *p, const char *asset, const PeReEnemyPlacement *e) {
+    char move[PE_IMP_ID_MAX], name[24];
+    if (strncmp(asset, "re2:enemy/em1", 13) || (e->behaviour & 0x3f) != 10 || !HAS(p->play, enemy_room_move) ||
+        p->play->enemy_room_move(e->slot, move, sizeof move) || !strrchr(move, '/'))
+        return;
+    snprintf(name, sizeof name, "feeding_%s", strrchr(move, '/') + 1);
+    if (s_eb->add_clip(p->added, move, 0, name) < 0)
+        pe_mod_log(MOD_ID, "the room's slot %u: its room move %s couldn't be loaded", e->slot, move);
 }
 
 static int add_room_pack(const char *asset, int already_selected, const char *entrance, const PeReEnemyPlacement *e,
                          void *ctx) {
     RoomPacks *p = ctx;
-    char move[PE_IMP_ID_MAX];
     (void)entrance;   /* the enemy rules play it (pe_re_enemy_rules.c) */
-    /* a zombie busy at something in the room (behaviour 10) goes on with it in the battle: RE-Play names
-     * the move, and the game's roster has no way yet to load it into the pack */
-    if (!strncmp(asset, "re2:enemy/em1", 13) && (e->behaviour & 0x3f) == 10 && HAS(p->play, enemy_room_move) &&
-        !p->play->enemy_room_move(e->slot, move, sizeof move))
-        pe_mod_log(MOD_ID, "the room's slot %u: its room move %s isn't loaded (the game's roster can't yet)", e->slot, move);
     if (already_selected)
         for (int i = 0; i < p->count; i++)
             if (!strcmp(p->assets[i], asset)) {
                 char pack[64];
                 snprintf(pack, sizeof pack, "%s", p->packs[i]);
-                return s_eb->add(pack, e->slot, p->units > 0, p->units > 0 ? (e->x - p->x) / p->units : 0,
-                                 p->units > 0 ? (e->z - p->z) / p->units : 0, 1) >= 0;
+                p->added = s_eb->add(pack, e->slot, p->units > 0, p->units > 0 ? (e->x - p->x) / p->units : 0,
+                                     p->units > 0 ? (e->z - p->z) / p->units : 0, 1);
+                if (p->added < 0) return 0;
+                room_move(p, asset, e);
+                return 1;
             }
     if (p->count >= FOES) return 0;
     char variant[PE_IMP_ID_MAX];
@@ -259,6 +269,7 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
             }
     }
     if (selected == asset && !try_pack(p->build, asset, 0, e, p, pack)) return 0;
+    room_move(p, asset, e);
     snprintf(p->assets[p->count++], PE_IMP_ID_MAX, "%s", asset);
     pe_mod_log(MOD_ID, "battle: room slot %u fights as %s (pack %s)", e->slot, selected, pack);
     return 1;
@@ -373,9 +384,6 @@ static int roster(const PeRePlayApi *api) {
         }
         if (!count && api->battle_end) api->battle_end(0);
     }
-    if (count > PE_ENEMY_BATTLE_FOES)
-        pe_mod_log(MOD_ID, "battle: %d of the room's enemies are in it; the game's battle takes %d at once", count,
-                   PE_ENEMY_BATTLE_FOES);
     paces(api);
     s_pack_count = 0;
     for (int i = 0; i < packs.count && i < FOES; i++, s_pack_count++) {
