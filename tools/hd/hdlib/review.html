@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HD pack review</title>
+<style>
+:root{color-scheme:dark;--bg:#15171a;--panel:#1e2125;--line:#343940;--text:#e6e8ea;--dim:#a0a7af;--pick:#6cc490;--focus:#8ab8ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0}h2{font-size:18px;margin:0}
+#progress{color:var(--dim);margin-right:auto}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--dim)}:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+main{padding:14px 16px;max-width:1700px;margin:auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
+#why{color:var(--dim);flex:1 1 260px}
+#cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.card.picked{border-color:var(--pick)}
+.view{position:relative;background:#000;aspect-ratio:4/3}
+.view img,.view video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.view .over{opacity:0}.peek .view .over{opacity:1}.diff .view .over{opacity:1;mix-blend-mode:difference}.diff .view{filter:brightness(2.5)}
+.foot{display:flex;gap:10px;align-items:center;padding:8px 10px}.foot span{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--dim);font-size:13px}
+.foot b{display:block;color:var(--text);font-size:14px}
+#say{min-height:1.4em;color:var(--dim)}
+</style></head><body>
+<header><h1 id="name">HD pack review</h1><span id="progress"></span>
+<label>Show <select id="filter"></select></label><button id="map">Write the map</button></header>
+<main>
+<div class="bar"><h2 id="key"></h2><span id="why"></span>
+<button id="prev">Back</button><button id="next">Skip</button><button id="undo">Undo choice</button>
+<button id="diff" aria-pressed="false">Differences (D)</button></div>
+<div id="cards"></div>
+<p id="say" role="status"></p>
+<p style="color:var(--dim)">Keys: 1–4 use that one, 0 keeps the original, arrows move. Hold Space to lay the original over each choice.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const WHY={lookalike:"Two files are almost the same. Look for what changed.",
+ likely:"Probably right, but not certain.",weak:"May be the wrong one. Keep the original if none fits.",
+ sure:"Matched without asking.",exact:"Matched by the pack's own name for it.",absent:"The pack has nothing for exactly this one, so the original is kept. Anything here is only similar.",none:"Nothing in the pack is close, so the original is kept.",blank:"The original is blank, so it is kept."};
+const FILTERS=[["waiting","Waiting for you"],["chosen","Chosen by you"],["lookalike","Look-alikes"],["likely","Likely"],
+ ["weak","Weak"],["exact","Exact"],["sure","Sure"],["absent","Not in the pack"],["none","No match"],["blank","Blank"],["all","Everything"]];
+let items=[],list=[],at=0,busy=false;
+const REVIEW=["lookalike","likely","weak"],waiting=i=>i.result===null;
+function show(f,i){return f==="all"||(f==="waiting"?waiting(i):f==="chosen"?i.decision!==null:i.status===f)}
+function counts(){
+ const f=$("filter").value||"waiting";
+ $("filter").replaceChildren(...FILTERS.map(([v,t])=>new Option(`${t} (${items.filter(i=>show(v,i)).length})`,v,false,v===f)));
+ const all=items.filter(i=>REVIEW.includes(i.status)),left=all.filter(waiting).length;
+ $("progress").textContent=all.length?`${all.length-left} of ${all.length} reviewed`:"Nothing needs review"}
+function refilter(){list=items.filter(i=>show($("filter").value,i));at=0;draw()}
+async function media(url,cls){
+ const r=await fetch(url);if(!r.ok)throw Error((await r.json()).error);
+ const b=await r.blob();let e;
+ if(b.type.startsWith("image/")){e=new Image();e.alt=""}
+ else if(b.type.startsWith("video/")||b.type.startsWith("audio/")){e=document.createElement("video");e.controls=!cls;e.muted=e.loop=e.autoplay=true}
+ else{e=document.createElement("a");e.textContent="Open this file";e.download=""}
+ const u=URL.createObjectURL(b);e[e.tagName==="A"?"href":"src"]=u;e.className=cls||"";
+ const free=()=>URL.revokeObjectURL(u);if(e.tagName==="IMG")e.onload=free;return e}
+function card(item,n){
+ const c=n?item.candidates[n-1]:null,d=document.createElement("section"),v=document.createElement("div");
+ d.className="card";v.className="view";const picked=item.result===(c?c.path:"");d.classList.toggle("picked",picked);
+ const foot=document.createElement("div"),s=document.createElement("span"),t=document.createElement("b"),b=document.createElement("button");
+ foot.className="foot";t.textContent=c?`Choice ${n}${n>1||item.status==="absent"?"":item.status==="exact"?" (exact)":" (suggested)"}`:"Original";
+ s.append(t,c?`${c.path.split("/").pop()}${c.score===null?"":` · ${Math.round(c.score*100)}% alike`}`:"From your game");
+ b.textContent=picked?"Using this":c?`Use this (${n})`:"Keep original (0)";b.onclick=()=>choose(c?c.path:"");
+ foot.append(s,b);d.append(v,foot);
+ const base=`/file/${item.id}/`;
+ media(base+(c?n-1:"original")).then(e=>v.prepend(e)).catch(e=>v.textContent=e.message);
+ if(c)media(base+"original","over").then(e=>v.append(e)).catch(()=>{});
+ return d}
+function draw(){
+ const i=list[at];$("prev").disabled=at<=0;$("next").disabled=at>=list.length-1;$("undo").disabled=!i||i.decision===null;
+ if(!i){$("key").textContent="Nothing left here";$("why").textContent="";$("cards").replaceChildren();return}
+ $("key").textContent=i.label;
+ $("why").textContent=`${at+1} of ${list.length}. ${WHY[i.status]}`;
+ $("cards").replaceChildren(...[null,...i.candidates].map((_,n)=>card(i,n)))}
+async function post(path,body){
+ const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),j=await r.json();
+ if(!r.ok)throw Error(j.error);return j}
+async function choose(choice){
+ const i=list[at];if(!i||busy)return;busy=true;
+ try{Object.assign(i,await post("/decide",{id:i.id,choice}));$("say").textContent=choice===null?"Choice undone.":"Saved.";
+  counts();if(choice!==null&&at<list.length-1)at++;draw()}
+ catch(e){$("say").textContent=`Not saved: ${e.message}`}finally{busy=false}}
+function move(n){if(list[at+n]){at+=n;draw()}}
+function diff(){const on=document.body.classList.toggle("diff");$("diff").setAttribute("aria-pressed",on)}
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("undo").onclick=()=>choose(null);$("diff").onclick=diff;
+$("filter").onchange=refilter;
+$("map").onclick=async()=>{try{const m=await post("/map",{});$("say").textContent=`Map written: ${m.mapped} HD, ${m.kept} originals kept, ${m.waiting} still waiting (they show the original).`}catch(e){$("say").textContent=e.message}};
+addEventListener("keydown",e=>{
+ if(e.target.tagName==="SELECT"||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code==="Space"){e.preventDefault();document.body.classList.add("peek")}
+ else if(e.repeat)return;
+ else if(e.key==="ArrowLeft")move(-1);else if(e.key==="ArrowRight")move(1);
+ else if(e.key==="d"||e.key==="D")diff();
+ else if(/^[0-9]$/.test(e.key)&&list[at]){const n=+e.key,c=list[at].candidates[n-1];if(!n)choose("");else if(c)choose(c.path)}});
+addEventListener("keyup",e=>{if(e.code==="Space"){e.preventDefault();document.body.classList.remove("peek")}});
+fetch("/items").then(r=>r.json()).then(j=>{items=j.items;$("name").textContent=j.name;document.title=j.name+" review";counts();refilter()});
+</script></body></html>
