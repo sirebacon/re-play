@@ -1,0 +1,16 @@
+name: Tools
+on:
+  push:
+    branches: [main]
+    paths: [tools/**, .github/workflows/tools.yml]
+  pull_request:
+    paths: [tools/**, .github/workflows/tools.yml]
+permissions:
+  contents: read
+jobs:
+  hd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --user --break-system-packages pillow
+      - run: python3 -m unittest discover -s tools/hd/tests
