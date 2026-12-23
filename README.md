@@ -59,7 +59,7 @@ The plugin needs CMake, Python 3, a C compiler and a checkout of the game with t
 ```sh
 plugin/tools/pe_kit_checkout.sh ../pe-kit
 cmake -S plugin -B build/plugin -DPE_SOURCE=../pe-kit -DCMAKE_BUILD_TYPE=Release
-cmake --build build/plugin && ctest --test-dir build/plugin -LE known-failing
+cmake --build build/plugin && ctest --test-dir build/plugin
 ```
 
 The readers' own tests on made-up files are in `tests/game/`. They are built by the game:
