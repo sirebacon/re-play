@@ -1,0 +1,47 @@
+name: plugin
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  # RE-Play's native plugin, built against the game with the kit (plugin/tools/pe_kit_checkout.sh pins which).
+  # Linux builds and runs the tests; Windows is cross-built with zig; macOS builds on Apple's own tools.
+  plugin:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, file: re_play.so }
+          - { name: windows, os: ubuntu-24.04, file: re_play.dll, cross: x86_64-windows-gnu }
+          - { name: macos, os: macos-latest, file: re_play.dylib }
+    name: plugin (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: The game, with the kit
+        run: plugin/tools/pe_kit_checkout.sh "$RUNNER_TEMP/pe"
+      - name: Install zig
+        if: matrix.cross
+        run: |
+          pip install --user ziglang==0.15.1
+          zig="$(python3 -c 'import ziglang, os; print(os.path.join(os.path.dirname(ziglang.__file__), "zig"))')"
+          printf '#!/bin/sh\nexec "%s" cc -target %s "$@"\n' "$zig" "${{ matrix.cross }}" > "$RUNNER_TEMP/zig-cc"
+          printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$zig" > "$RUNNER_TEMP/zig-ar"
+          chmod +x "$RUNNER_TEMP/zig-cc" "$RUNNER_TEMP/zig-ar"
+          echo "CROSS=-DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=$RUNNER_TEMP/zig-cc -DCMAKE_AR=$RUNNER_TEMP/zig-ar -DBUILD_TESTING=OFF" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          cmake -S plugin -B build/plugin -DPE_SOURCE="$RUNNER_TEMP/pe" -DCMAKE_BUILD_TYPE=Release $CROSS
+          cmake --build build/plugin --parallel 4
+          test -f build/plugin/${{ matrix.file }}
+      - name: Test
+        if: '!matrix.cross'
+        run: ctest --test-dir build/plugin --output-on-failure --no-tests=error -LE known-failing
+      - uses: actions/upload-artifact@v4
+        with:
+          name: re-play-${{ matrix.name }}
+          path: build/plugin/${{ matrix.file }}

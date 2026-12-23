@@ -42,9 +42,20 @@ if(NOT MSVC)
     target_compile_options(re_play PRIVATE -fno-strict-aliasing -Wno-unused-parameter)
 endif()
 set_source_files_properties(${adapter_sources} PROPERTIES COMPILE_OPTIONS "-include;re_kit_pre.h")
+if(APPLE)
+    # Apple's headers make memcpy and its kind macros (_FORTIFY_SOURCE), which break SDL's function list
+    set_source_files_properties(shim/re_sdl.c PROPERTIES COMPILE_OPTIONS "-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=0")
+    set_target_properties(re_play PROPERTIES SUFFIX ".dylib")   # the game looks for *.dylib
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(re_play PRIVATE _DEFAULT_SOURCE)   # glibc's names that C11 hides (GCC)
     target_link_options(re_play PRIVATE -Wl,--no-undefined)
     target_link_libraries(re_play PRIVATE m)
 endif()
 set_source_files_properties(${PE_SOURCE}/third_party/psyz/decomp/src/libgpu/prim.c PROPERTIES
     COMPILE_OPTIONS "-include;string.h")   # psyz's own build gets string.h by its compiler flags
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in RE-Play doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Say which room, if you know.
+    validations:
+      required: true
+  - type: input
+    id: re-play
+    attributes:
+      label: RE-Play version
+      description: The release, or the commit if you built it.
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Parasite Eve PC build
+      description: The release or commit of the game, and whether it has the kit.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Linux, Windows, macOS, Other]
+    validations:
+      required: true
+  - type: input
+    id: disc
+    attributes:
+      label: Resident Evil 2 disc
+      description: Region and disc, for example "USA, Leon (Disc 1)" or "Japan, Claire".
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: pe_mods.log
+      description: From beside the game's settings. Please don't attach game files or saves.
+      render: text
