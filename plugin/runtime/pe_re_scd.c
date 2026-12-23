@@ -3196,6 +3196,14 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
     return slot == 0xFF ? -1 : (int)slot;
 }
 
+int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                          const int16_t pos[3], int dir) {
+    Vm vm;
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return -1;
+    const PeReEspHost h = esp_host(&vm);
+    return pe_re_esp_flame_burst(&run->esp, &h, pos, dir);
+}
+
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;

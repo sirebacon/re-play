@@ -890,6 +890,9 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
  * Not done: the sound for standing on an object (pOn_om, number 6), which the session doesn't track. */
 int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                          const int32_t pos[3], int floor, int running, int tofu);
+/* A flame round's burst there (pe_re_esp_flame_burst): 0, or -1 */
+int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                          const int16_t pos[3], int dir);
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run);
 /* The partner's life (SaveData Dummy[0]) and whether she's poisoned (Dummy1[1] bit 0). */
 int pe_re_scd_partner_life(const PeReFlags *flags);

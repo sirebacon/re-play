@@ -50,6 +50,13 @@ static int fake_matrix(void *ctx, PeReEspMat mat, PeReEspMatrix *out) {
     return 0;
 }
 
+static int s_asked, s_burnt;
+static int burns(const int32_t pos[3], int dir, int reach) {
+    s_asked++;
+    CHECK(pos[0] == 100 && dir == 0 && reach == 600);
+    return s_burnt;
+}
+
 int main(void) {
     static PeReEspPool pool;
     const PeReEspHost host = {.data = fake_data, .matrix = fake_matrix};
@@ -105,6 +112,24 @@ int main(void) {
     CHECK(p->Be_flg);
     pe_re_esp_kill2(&pool, 0);
     CHECK(!p->Be_flg);
+
+    /* a flame on the floor (Esp_13) burns once it has stood 16 frames, while it's big enough, and stops at a foe */
+    pe_re_esp_on_fire(burns);
+    CHECK(pe_re_esp_call(&pool, &host, PE_RE_ESP_CALL, 0x30010000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);
+    pool.slot[95].Pos_x = 100, pool.slot[95].Padd2 = 1, pool.slot[95].Padd0 = 3, pool.slot[95].Padd1 = 90;
+    pool.slot[95].Routine0 = 0x13, pool.slot[95].Transx = 0x2000;
+    for (int i = 0; i < 16; i++) pe_re_esp_move(&pool, &host, 0);
+    CHECK(!s_asked);
+    pe_re_esp_move(&pool, &host, 0);
+    CHECK(s_asked == 1);
+    s_burnt = 1, pool.slot[95].Speed_x = 0;
+    pe_re_esp_move(&pool, &host, 0);
+    CHECK(s_asked == 2 && pool.slot[95].Free0 == 0x40);
+    pool.slot[95].Transx = 0x1000;
+    pe_re_esp_move(&pool, &host, 0);
+    CHECK(s_asked == 2);
+    pe_re_esp_on_fire(NULL);
+    pe_re_esp_kill_all(&pool);
 
     /* Stop_flg's pause holds all but a few ids */
     CHECK(pe_re_esp_call(&pool, &host, PE_RE_ESP_CALL, 0x30000000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);

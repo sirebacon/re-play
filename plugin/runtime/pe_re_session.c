@@ -1299,6 +1299,12 @@ int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const
     return pe_re_scd_effect_start(s->logic, &s->progress.flags, &host, &s->run, bit, dir, pos) < 0 ? -1 : 0;
 }
 
+int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    return pe_re_scd_flame_burst(s->logic, &s->progress.flags, &host, &s->run, pos, dir);
+}
+
 void pe_re_session_effects_step(PeReSession *s) {
     if (!s->game || !s->logic) return;
     const PeReScdHost host = host_of(s);

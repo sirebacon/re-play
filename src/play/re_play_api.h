@@ -45,7 +45,8 @@ typedef struct PeReRoomEvent {
 } PeReRoomEvent;
 
 enum { PE_RE_BOSS_WAIT = -1, PE_RE_BOSS_STANDARD, PE_RE_BOSS_CANISTER, PE_RE_BOSS_LAUNCHER };
-enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SPLASH, PE_RE_WEAPON_SPARK_BEAM };
+enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SPLASH, PE_RE_WEAPON_SPARK_BEAM,
+       PE_RE_WEAPON_PIERCING, PE_RE_WEAPON_ROCKET };
 
 /* Native combat reports source-room slots, independent of the host's actor IDs.
  * A loss with no defeated slots needs only resume_after_battle(). */
@@ -194,6 +195,13 @@ typedef struct PeRePlayApi {
      * Continue, the last room). A battle belongs to the session it began in; once this changes, the
      * battle's calls are ignored and its result (pe_trip_report) isn't applied to the new session. */
     unsigned (*session_id)(void);
+    /* Optional. A flame round's burst in the battle, as battle_effect starts one: its flames fly out along
+     * `dir`, burn on the floor and are drawn there. `burns` is asked each frame of each flame hot enough:
+     * whether it burns a foe within `reach` room units of it (ahead, behind and to each side of `dir`, the
+     * foe's own width more), at that host place `up` room units above the player's floor; it hurts that foe
+     * itself. 0, or -1. */
+    int (*battle_fire)(double x, double z, double up, int dir,
+                       int (*burns)(double x, double z, double up, int dir, int reach));
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

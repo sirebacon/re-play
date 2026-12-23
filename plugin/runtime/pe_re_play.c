@@ -439,13 +439,33 @@ static void report_effects(void) {
 
 /* PeRePlayApi.battle_effect: an enemy's effect (its blood) started in the held room's pool, at the
  * battle's host point taken to the room, `up` above the player's floor (y grows downward) */
-static int api_battle_effect(double x, double z, double up, uint32_t bit, int dir) {
+static int effect_place(double x, double z, double up, int16_t pos[3]) {
     double rx, rz;
     if (!battle_current() || !s_battle_paused || api_battle_point(1, x, z, &rx, &rz)) return -1;
     const double y = s_session.run.works[0][PE_RE_MEMBER_POS_Y] - up;
-    const int16_t pos[3] = {(int16_t)fmax(-32768, fmin(32767, lround(rx))), (int16_t)fmax(-32768, fmin(32767, lround(y))),
-                            (int16_t)fmax(-32768, fmin(32767, lround(rz)))};
+    const double at[3] = {rx, y, rz};
+    for (int k = 0; k < 3; k++) pos[k] = (int16_t)fmax(-32768, fmin(32767, lround(at[k])));
+    return 0;
+}
+static int api_battle_effect(double x, double z, double up, uint32_t bit, int dir) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
     return pe_re_session_effect_start(&s_session, bit, (uint32_t)dir & 4095u, pos);
+}
+
+static int (*s_burns)(double x, double z, double up, int dir, int reach);
+static int flame_burns(const int32_t pos[3], int dir, int reach) {
+    double x, z;
+    if (!s_burns || !battle_current() || api_battle_point(0, pos[0], pos[2], &x, &z)) return 0;
+    return s_burns(x, z, s_session.run.works[0][PE_RE_MEMBER_POS_Y] - pos[1], dir, reach);
+}
+static int api_battle_fire(double x, double z, double up, int dir,
+                           int (*burns)(double x, double z, double up, int dir, int reach)) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
+    s_burns = burns;
+    pe_re_esp_on_fire(flame_burns);
+    return pe_re_session_flame_burst(&s_session, pos, dir & 4095);
 }
 
 static void api_battle_foe_moved(uint8_t slot, double x, double z) {
@@ -730,7 +750,7 @@ static const PeRePlayApi s_api = {
     api_battle_target_order, api_battle_encounter_allowed_for, api_battle_settings, api_battle_point,
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
-    api_battle_foe_tuning, api_battle_headshot, api_session_id
+    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

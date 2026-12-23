@@ -383,6 +383,7 @@ int pe_re_session_walk_sound(PeReSession *s, double x, double z, int running);
 /* The room's effect pool while a battle holds the room (pe_re_scd_effect_start, pe_re_scd_effects_step);
  * the start gives 0, or -1 */
 int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
+int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir);
 void pe_re_session_effects_step(PeReSession *s);
 /* Sound effect `se` of enemy bank `bank` (the game's own number): its waves' sound ids, up to 8 into
  * out, the count; 0 when the bank or its table isn't imported */

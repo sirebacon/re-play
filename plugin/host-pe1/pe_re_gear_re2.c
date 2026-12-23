@@ -50,7 +50,7 @@ static const ReWeapon k_weapons[] = {
     {0x02, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x03, 0x14, ITEM_P228, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x04, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CUSTOM_HANDGUN},
-    {0x06, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CUSTOM_MAGNUM},
+    {0x06, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_PIERCING, NULL, 0, CUSTOM_MAGNUM},
     {0x08, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0, CUSTOM_SHOTGUN},
     {0x09, 0x18, ITEM_M203_5, NULL, PE_RE_WEAPON_GRENADE_SPLASH, k_re2_launcher_rounds,
      sizeof k_re2_launcher_rounds / sizeof *k_re2_launcher_rounds},
@@ -59,7 +59,7 @@ static const ReWeapon k_weapons[] = {
     {0x0F, 0x1B, ITEM_MP5K, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
     /* the arrange box's: the Rocket Launcher on PE's, with its Rockets, and the Gatling Gun on PE's
      * strongest machine gun. Neither has rounds to pick up in RE2. */
-    {0x11, 0, ITEM_AT4, "re2.rocket", PE_RE_WEAPON_DEFAULT, NULL, 0},
+    {0x11, 0, ITEM_AT4, "re2.rocket", PE_RE_WEAPON_ROCKET, NULL, 0},
     {0x12, 0, ITEM_P90, "re2.smg", PE_RE_WEAPON_DEFAULT, NULL, 0},
 };
 
