@@ -14,8 +14,8 @@ static const PeAmmoType k_re2_types[] = {
     {"re2.rocket", "Rockets", PE_AMMO_POOL_ROCKETS, PE_AMMO_KIND_ROCKET},
     {"re2.bolts", "Bowgun Bolts", PE_AMMO_POOL_BULLETS, 0},
     {"re2.spark", "Sparkshot Charges", PE_AMMO_POOL_BULLETS, 0},
-    /* Appended (never reorder: the saved split follows this order). Fuel waits for the Flamethrower;
-     * flame and acid rounds load in the launcher (pe_re_weapon_next_round). */
+    /* Appended (never reorder: the saved split follows this order).
+     * Flame and acid rounds load in the launcher (pe_re_weapon_next_round). */
     {"re2.fuel", "Fuel", PE_AMMO_POOL_BULLETS, 0},
     {"re2.flame", "Flame Rounds", PE_AMMO_POOL_BULLETS, 0},
     {"re2.acid", "Acid Rounds", PE_AMMO_POOL_BULLETS, 0},
@@ -25,7 +25,7 @@ static const PeAmmoScheme k_ammo = {"re2", "Resident Evil 2", sizeof k_re2_types
 static const ReAmmoPickup k_pickups[] = {
     {0x14, "re2.handgun"}, {0x15, "re2.shotgun"}, {0x16, "re2.magnum"},
     {0x18, "re2.grenade"}, {0x19, "re2.flame"}, {0x1A, "re2.acid"},
-    {0x1B, "re2.smg"}, {0x1C, "re2.spark"}, {0x1D, "re2.bolts"},
+    {0x17, "re2.fuel"}, {0x1B, "re2.smg"}, {0x1C, "re2.spark"}, {0x1D, "re2.bolts"},
 };
 
 /* Rounds a weapon can load (RE2's launcher): the source ammo item, its ammo type and the native PE
@@ -57,6 +57,9 @@ static const ReWeapon k_weapons[] = {
     {0x0C, 0x1D, ITEM_MP5K, "re2.bolts", PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x0E, 0x1C, ITEM_MP5A5, "re2.spark", PE_RE_WEAPON_SPARK_BEAM, NULL, 0},
     {0x0F, 0x1B, ITEM_MP5K, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
+    /* its flames meet a zombie up to 4500 of RE2's units off (1080 to the nozzle, 2720 of flight, and the
+     * boxes): Range 27, PE's reach being 150 times its root and RE-Play's scale 5.7 */
+    {0x10, 0x17, ITEM_MP5A5, "re2.fuel", PE_RE_WEAPON_FLAMES, NULL, 0, .range = 27},
     /* the arrange box's: the Rocket Launcher on PE's, with its Rockets, and the Gatling Gun on PE's
      * strongest machine gun. Neither has rounds to pick up in RE2. */
     {0x11, 0, ITEM_AT4, "re2.rocket", PE_RE_WEAPON_ROCKET, NULL, 0},

@@ -26,6 +26,16 @@ void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (
 int pe_re_area_damage(int shot, int kind, int hit, int damage, int as);
 /* Pos_em_at_ck's box: whether a foe `ahead` and `side` of its middle is within `reach` and its own width */
 int pe_re_area_in_box(int kind, double ahead, double side, double reach);
+/* The Flamethrower (weapon 0x10, Esp_46): whether a flame meets a foe `ahead` and `side` of it, and how many
+ * frames that foe is safe after one does. A unit of fuel lasts PE_RE_FUEL_FRAMES of flames. */
+enum { PE_RE_FUEL_FRAMES = 8, PE_RE_FLAME_EVERY = 3 };
+int pe_re_area_in_flame(int kind, double ahead, double side);
+int pe_re_area_flame_safe(int kind);
+/* What each flame does to a foe, so that it takes from the burst what the aimed one does: `damage` a unit of fuel */
+int pe_re_area_flame_damage(int kind, int damage);
+/* The nozzle in Leon's three firing poses, level first, and how the barrel climbs (its sine, in 4096ths) */
+typedef struct { int ahead, side, up, rise; } PeReFlameNozzle;
+extern const PeReFlameNozzle pe_re_flame_nozzle[3];
 /* Whether such a hit takes at least the most life RE2 gives a zombie of this kind */
 int pe_re_area_kills(int shot, int kind, int hit);
 #endif

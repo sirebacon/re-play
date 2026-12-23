@@ -86,7 +86,7 @@ Headless, with a save of the game and both discs, on Linux:
 - Every kind of RE2 enemy, one at a time on PE's Fights page: each lands its blows. The crow, the Alligator,
   Mr. X and the Super Tyrant finish Aya. G's last form with its arms, in the train room (7-04).
 - The grenade launcher with each of its rounds and the fire a flame round leaves, the Sparkshot, both shotguns,
-  the Custom Magnum and the Rocket Launcher, fired into six zombies (a test build handed Aya the guns and
+  the Custom Magnum, the Rocket Launcher and the Flamethrower, fired into six zombies (a test build handed Aya the guns and
   gathered the zombies).
 
 Install `resident-evil.pemod` as well, and scan the discs with it there: the plugin's readers and the
@@ -96,9 +96,9 @@ library's have to be the same version.
 
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.
-- RE2's Flamethrower isn't among the guns (its Fuel is listed for it). The guns with an area hit by RE2's own
-  boxes and damage (`host-pe1/pe_re_area_re2.c`), as for a level shot: foes' heights and walls in the way
-  aren't looked at.
+- The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
+  Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
+- The Flamethrower sits on a PE machine gun, so PE's own shot is seen and heard along with its flames.
 - Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
   takes RE2's lights as RE2 does, side by side.
 - **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in

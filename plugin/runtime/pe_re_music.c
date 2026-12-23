@@ -119,53 +119,10 @@ static void clear_scene_audio(const PeFieldAudioApi *audio, const PeAssetsApi *a
     memset(s_effects, 0, sizeof s_effects);
 }
 
-static void script_audio(PeReSession *session, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+/* The sounds the scripts and effects have asked for since the last time, and those still being read */
+static void play_effects(PeReSession *session, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
 {
     PeReScdRun *run = &session->run;
-    run->voice_managed = 1;
-    if (run->voice_pending) {
-        run->voice_pending = 0;
-        if (s_voice) assets->release(s_voice);
-        audio->stop_song(VOICE_SLOT);
-        char id[40];
-        snprintf(id, sizeof id, "%s:voice/%u/%u/%u", game_of(session), session->player,
-                 run->voice_mode ? 0 : session->stage + 1, run->voice_track);
-        s_voice = assets->acquire_song(id);
-        PeReStoryVoice told = {0, "", NULL};
-        const int changed = !pe_re_story_voice(id, &told);
-        s_voice_mute = told.mute;
-        snprintf(s_recording, sizeof s_recording, "%s", told.recording ? told.recording : "");
-        pe_re_caption_start(&session->caption, told.subtitle);
-        pe_mod_log("pe_re_play", "script voice cue %s%s", id, changed ? ", changed by a story pack" : "");
-    }
-    if (s_recording[0]) {                         /* one that can't be played leaves the line as it was */
-        const int there = audio->struct_size >= offsetof(PeFieldAudioApi, play_file) + sizeof audio->play_file && audio->play_file;
-        if (there && audio->play_file(VOICE_SLOT, s_recording, 1.0f) > 0) {
-            pe_mod_log("pe_re_play", "script voice playing from %s", s_recording);
-            if (s_voice) assets->release(s_voice);
-            s_voice = 0;
-        }
-        s_recording[0] = 0;
-    }
-    if (s_voice) {
-        /* a silenced line still plays, unheard: the scripts wait for it to end */
-        const int silent = s_voice_mute && audio->struct_size >= offsetof(PeFieldAudioApi, play_song_at) +
-                           sizeof audio->play_song_at && audio->play_song_at;
-        const int status = silent ? audio->play_song_at(VOICE_SLOT, s_voice, 0, 1, 0.0f)
-                                  : audio->play_song(VOICE_SLOT, s_voice, 0, 1);
-        if (status) {
-            pe_mod_log("pe_re_play", "script voice %s", status > 0 ? "playing" : "unavailable");
-            assets->release(s_voice);
-            s_voice = 0;
-        }
-    }
-    if (audio->struct_size >= offsetof(PeFieldAudioApi, set_song_gain) + sizeof audio->set_song_gain &&
-        audio->song_active && audio->set_song_gain) {
-        run->voice_busy = s_voice || audio->song_active(VOICE_SLOT);
-        if (run->voice_busy && (run->voice_volume_set || s_voice_mute))
-            audio->set_song_gain(VOICE_SLOT, s_voice_mute ? 0.0f : run->voice_volume / 127.0f);
-    } else run->voice_busy = s_voice != 0;
-    pe_re_caption_tick(&session->caption, run->voice_busy);
     if (audio->struct_size >= offsetof(PeFieldAudioApi, play_clip) + sizeof audio->play_clip &&
         audio->play_clip && assets->acquire_sound) {
         unsigned free_slot = 0;
@@ -225,6 +182,56 @@ static void script_audio(PeReSession *session, const PeFieldAudioApi *audio, con
     }
     run->sound_count = 0;
     run->em_se_count = 0;
+}
+
+static void script_audio(PeReSession *session, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+{
+    PeReScdRun *run = &session->run;
+    run->voice_managed = 1;
+    if (run->voice_pending) {
+        run->voice_pending = 0;
+        if (s_voice) assets->release(s_voice);
+        audio->stop_song(VOICE_SLOT);
+        char id[40];
+        snprintf(id, sizeof id, "%s:voice/%u/%u/%u", game_of(session), session->player,
+                 run->voice_mode ? 0 : session->stage + 1, run->voice_track);
+        s_voice = assets->acquire_song(id);
+        PeReStoryVoice told = {0, "", NULL};
+        const int changed = !pe_re_story_voice(id, &told);
+        s_voice_mute = told.mute;
+        snprintf(s_recording, sizeof s_recording, "%s", told.recording ? told.recording : "");
+        pe_re_caption_start(&session->caption, told.subtitle);
+        pe_mod_log("pe_re_play", "script voice cue %s%s", id, changed ? ", changed by a story pack" : "");
+    }
+    if (s_recording[0]) {                         /* one that can't be played leaves the line as it was */
+        const int there = audio->struct_size >= offsetof(PeFieldAudioApi, play_file) + sizeof audio->play_file && audio->play_file;
+        if (there && audio->play_file(VOICE_SLOT, s_recording, 1.0f) > 0) {
+            pe_mod_log("pe_re_play", "script voice playing from %s", s_recording);
+            if (s_voice) assets->release(s_voice);
+            s_voice = 0;
+        }
+        s_recording[0] = 0;
+    }
+    if (s_voice) {
+        /* a silenced line still plays, unheard: the scripts wait for it to end */
+        const int silent = s_voice_mute && audio->struct_size >= offsetof(PeFieldAudioApi, play_song_at) +
+                           sizeof audio->play_song_at && audio->play_song_at;
+        const int status = silent ? audio->play_song_at(VOICE_SLOT, s_voice, 0, 1, 0.0f)
+                                  : audio->play_song(VOICE_SLOT, s_voice, 0, 1);
+        if (status) {
+            pe_mod_log("pe_re_play", "script voice %s", status > 0 ? "playing" : "unavailable");
+            assets->release(s_voice);
+            s_voice = 0;
+        }
+    }
+    if (audio->struct_size >= offsetof(PeFieldAudioApi, set_song_gain) + sizeof audio->set_song_gain &&
+        audio->song_active && audio->set_song_gain) {
+        run->voice_busy = s_voice || audio->song_active(VOICE_SLOT);
+        if (run->voice_busy && (run->voice_volume_set || s_voice_mute))
+            audio->set_song_gain(VOICE_SLOT, s_voice_mute ? 0.0f : run->voice_volume / 127.0f);
+    } else run->voice_busy = s_voice != 0;
+    pe_re_caption_tick(&session->caption, run->voice_busy);
+    play_effects(session, audio, assets);
 }
 
 void pe_re_music_suspend(void)
@@ -429,6 +436,14 @@ void pe_re_music_sfx(const char *sound_id)
         }
     }
     assets->release(h);
+}
+
+/* While a battle holds the room its music waits, but its effects' sounds play */
+void pe_re_music_battle_effects(PeReSession *session)
+{
+    const PeFieldAudioApi *audio = audio_api();
+    const PeAssetsApi *assets = song_assets();
+    if (session && audio && assets) play_effects(session, audio, assets);
 }
 
 void pe_re_music_update(PeReSession *session)

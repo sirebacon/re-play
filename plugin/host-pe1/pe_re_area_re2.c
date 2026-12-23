@@ -210,3 +210,26 @@ int pe_re_area_in_box(int kind, double ahead, double side, double reach) {
     Box box = {reach, reach, reach};
     return box_hits(&box, 0, 0, &foe, 1, PE_RE_AREA_FAR, 1);
 }
+
+int pe_re_area_in_flame(int kind, double ahead, double side) {
+    PeReAreaFoe foe = {.kind = kind, .ahead = ahead, .side = side};
+    Box box = {1400, 200, 800};   /* Esp_aw_46 */
+    return box_hits(&box, 0, 0, &foe, 1, PE_RE_AREA_DIRECT, 1);
+}
+
+/* The Damage_cnt of the Flamethrower's row in each kind's table */
+int pe_re_area_flame_safe(int kind) {
+    static const unsigned char k_safe[] = {5, 5, 5, 15, 7, 10, 7, 5, 1, 1, 15, 15, 15, 7, 3, 2, 2, 4, 2, 2, 5, 5};
+    return kind < 0x10 || kind > 0x3F ? 5 : k_safe[k_table[kind - 0x10]];
+}
+
+int pe_re_area_flame_damage(int kind, int damage) {
+    const int safe = pe_re_area_flame_safe(kind);
+    const int apart = (safe + PE_RE_FLAME_EVERY - 1) / PE_RE_FLAME_EVERY * PE_RE_FLAME_EVERY;   /* one flame to the next that can */
+    const int each = (damage * apart + PE_RE_FUEL_FRAMES / 2) / PE_RE_FUEL_FRAMES;
+    return each > 0 ? each : 1;
+}
+
+/* PL00W10.PLW's clips 10 (level), 16 (down) and 13 (up), first frame, on PL00.PLD's skeleton: the flames
+ * start 150, 1200, 0 from his hand (part 11) */
+const PeReFlameNozzle pe_re_flame_nozzle[3] = {{1080, -422, 1944, 0}, {932, -384, 1404, -2400}, {844, -394, 2631, 2191}};

@@ -90,6 +90,14 @@ int main(void) {
     assert(pe_re_area_kills(PE_RE_SHOT_SHOTGUN, 0x10, PE_RE_AREA_DIRECT) && !pe_re_area_kills(PE_RE_SHOT_SHOTGUN, 0x11, PE_RE_AREA_DIRECT));
     assert(!pe_re_area_kills(PE_RE_SHOT_SHOTGUN, 0x15, PE_RE_AREA_DIRECT) && !pe_re_area_kills(PE_RE_SHOT_SHOTGUN, 0x10, PE_RE_AREA_BLAST) &&
            pe_re_area_kills(PE_RE_SHOT_CUSTOM_SHOTGUN, 0x11, PE_RE_AREA_DIRECT) && !pe_re_area_kills(PE_RE_SHOT_SHOTGUN, 0x22, PE_RE_AREA_DIRECT));
+    /* the Flamethrower: its flame's box, a zombie safe for 5 frames, and what each does for 100 a unit of fuel */
+    assert(pe_re_area_in_flame(0x10, 600, 0) && !pe_re_area_in_flame(0x10, 800, 0) && pe_re_area_in_flame(0x10, -1300, 1200) &&
+           !pe_re_area_in_flame(0x10, -1500, 0) && !pe_re_area_in_flame(0x10, 0, 1400));
+    assert(pe_re_area_flame_safe(0x10) == 5 && pe_re_area_flame_safe(0x21) == 15 && pe_re_area_flame_safe(0x2A) == 15 &&
+           pe_re_area_flame_safe(0x30) == 2);
+    assert(pe_re_area_flame_damage(0x10, 100) == 75 && pe_re_area_flame_damage(0x30, 100) == 38 &&
+           pe_re_area_flame_damage(0x10, 1) == 1);
+
     puts("ok");
     return 0;
 }

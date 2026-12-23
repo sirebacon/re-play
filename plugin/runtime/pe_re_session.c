@@ -231,9 +231,9 @@ static const uint8_t k_core_file[24] = {0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00
 static const uint8_t k_arms_file[20] = {0x01, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
                                         0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13};
 
-/* PeReScdHost.bank_waves: Snd bank 4 is the player's core bank, 1 the weapon in hand's (the first
+/* PeReScdHost.bank_tones: Snd bank 4 is the player's core bank, 1 the weapon in hand's (the first
  * weapon bank with none) */
-static unsigned bank_waves(void *ctx, unsigned bank, unsigned se, uint8_t out[8], uint8_t *code) {
+static unsigned bank_tones(void *ctx, unsigned bank, unsigned se, PeReSeTone out[8], uint8_t *code) {
     PeReSession *s = ctx;
     if (!s->store || !s->game || (bank != 1 && bank != 4)) return 0;
     const int k = bank == 4 ? 0 : 1;
@@ -256,7 +256,7 @@ static unsigned bank_waves(void *ctx, unsigned bank, unsigned se, uint8_t out[8]
     const uint8_t *vh = pe_imp_logic_section(s->sound_table[k], PE_IMP_SOUND_VAB0, NULL, &vl);
     if (!edt || !vh) return 0;
     *code = (uint8_t)((k == 0 ? PE_RE_SOUND_CORE : PE_RE_SOUND_ARMS) | file);
-    return pe_re_se_waves(edt, el, se, vh, vl, out);
+    return pe_re_se_tones(edt, el, se, vh, vl, out);
 }
 
 unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]) {
@@ -442,7 +442,7 @@ static PeReScdHost host_of(PeReSession *s) {
     h.map_hint = session_map_hint;
     h.clip_frames = session_clip_frames;
     h.clip_speed = session_clip_speed;
-    h.bank_waves = bank_waves;
+    h.bank_tones = bank_tones;
     h.part_matrix = session_part_matrix;
     h.exe_tables = session_exe_tables;
     h.camera_view = session_camera_view;
@@ -1303,6 +1303,12 @@ int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir) {
     if (!s->game || !s->logic) return -1;
     const PeReScdHost host = host_of(s);
     return pe_re_scd_flame_burst(s->logic, &s->progress.flags, &host, &s->run, pos, dir);
+}
+
+int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    return pe_re_scd_flamethrower(s->logic, &s->progress.flags, &host, &s->run, frame, pos, dir, rise);
 }
 
 void pe_re_session_effects_step(PeReSession *s) {

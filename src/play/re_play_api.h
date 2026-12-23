@@ -46,7 +46,7 @@ typedef struct PeReRoomEvent {
 
 enum { PE_RE_BOSS_WAIT = -1, PE_RE_BOSS_STANDARD, PE_RE_BOSS_CANISTER, PE_RE_BOSS_LAUNCHER };
 enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SPLASH, PE_RE_WEAPON_SPARK_BEAM,
-       PE_RE_WEAPON_PIERCING, PE_RE_WEAPON_ROCKET };
+       PE_RE_WEAPON_PIERCING, PE_RE_WEAPON_ROCKET, PE_RE_WEAPON_FLAMES };
 
 /* Native combat reports source-room slots, independent of the host's actor IDs.
  * A loss with no defeated slots needs only resume_after_battle(). */
@@ -202,6 +202,12 @@ typedef struct PeRePlayApi {
      * itself. 0, or -1. */
     int (*battle_fire)(double x, double z, double up, int dir,
                        int (*burns)(double x, double z, double up, int dir, int reach));
+    /* Optional. One frame of the Flamethrower's burst in the battle, `frame` from 1: its flames start at
+     * that nozzle, fly out along `dir` climbing by `rise` (its sine, in 4096ths), and are drawn there, with
+     * its sounds. `burns` is asked each frame of each flame in flight whether it burns a foe there, as
+     * battle_fire's is; that flame then ends. 0, or -1. */
+    int (*battle_flames)(int frame, double x, double z, double up, int dir, int rise,
+                         int (*burns)(double x, double z, double up, int dir));
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

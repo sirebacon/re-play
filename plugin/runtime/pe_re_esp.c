@@ -128,13 +128,16 @@ static VOID Snd_se_stad(ULONG code, const VECTOR *v) {
     S.host->sound(S.host->ctx, code, pos);
 }
 /* HOST: hits. The host runs the battles, so the effects strike nothing but with the fire a flame round
- * leaves (Esp_28: its damage's far column, one foe a check). */
-enum { FIRE_HIT = 0x2002000A };
+ * leaves (Esp_28: its damage's far column, one foe a check) and the Flamethrower's flames (Esp_46). */
+enum { FIRE_HIT = 0x2002000A, FLAME_HIT = 0x20010 };
+static PeReEspFlame s_flame;
+void pe_re_esp_on_flame(PeReEspFlame flame) { s_flame = flame; }
 static PeReEspFire s_fire;
 void pe_re_esp_on_fire(PeReEspFire fire) { s_fire = fire; }
 static LONGPTR Pos_em_at_ck(const VECTOR *v, LONG dir, const ATTACK_WORK *aw, LONG flg) {
-    if (flg != FIRE_HIT || !s_fire) return 0;
     const int32_t pos[3] = {v->vx, v->vy, v->vz};
+    if (flg == FLAME_HIT) return s_flame && s_flame(pos, dir & 0xFFF);
+    if (flg != FIRE_HIT || !s_fire) return 0;
     return s_fire(pos, dir & 0xFFF, aw->Half_R_z * 4) != 0;   /* as far ahead, behind and to each side */
 }
 static void *Pos_pl_at_ck(const VECTOR *v, LONG r, LONG flg) {
@@ -3170,4 +3173,25 @@ int pe_re_esp_shown(const PeReEspPool *pool, unsigned i) {
     const PeReEspWork *e = &pool->slot[i];
     if ((e->Be_flg & 0xA000) != 0xA000 || !e->anm || e->Anm_cnt >= e->anm_count) return 0;
     return e->anm[e->Anm_cnt * 8 + 1] != 0;
+}
+
+int pe_re_esp_flamethrower(PeReEspPool *pool, const PeReEspHost *host, int frame, const int16_t pos[3], int dir, int rise) {
+    enum { CLIP = 21 };   /* its firing clip (PL00W10.PLW's 10, 13 and 16), which goes round while it fires */
+    const int32_t at[3] = {pos[0], pos[1], pos[2]};
+    const int count = frame % CLIP;
+    if (host->sound && count == 1) host->sound(host->ctx, 0x1000001, at);
+    if (host->sound && count == 11) host->sound(host->ctx, 0x10B0001, at);
+    if (count % 3 != 1) return 0;
+    static const int16_t none[3];
+    const unsigned slot = pe_re_esp_call(pool, host, PE_RE_ESP_CALL, 0x31D1200, (uint32_t)dir & 0xFFF,
+                                         pe_re_esp_mat(0, 0), none, NULL);
+    if (slot >= PE_RE_ESP_SLOTS) return -1;
+    /* it flies along its matrix's y, which in the game is the hand's: the barrel */
+    PeReEspWork *e = &pool->slot[slot];
+    const double turn = dir * 3.14159265358979323846 / 2048, level = sqrt(4096.0 * 4096.0 - (double)rise * rise);
+    memset(e->m, 0, sizeof e->m);
+    e->m[0][1] = (int16_t)lround(level * cos(turn)), e->m[1][1] = (int16_t)-rise, e->m[2][1] = (int16_t)lround(-level * sin(turn));
+    for (int k = 0; k < 3; k++) e->t[k] = pos[k];
+    e->Pos_x = pos[0], e->Pos_y = pos[1], e->Pos_z = pos[2];
+    return 0;
 }

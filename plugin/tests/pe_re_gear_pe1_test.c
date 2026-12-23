@@ -28,6 +28,11 @@ static void test_boost(void) {
     uint8_t c[3] = {250, 0, 254};
     pe_re_gear_boost(&custom, c);
     CHECK(c[0] == 255 && c[2] == 255);                     /* kept within a byte */
+    const ReWeapon near = {.range = 27};
+    uint8_t d[3] = {67, 48, 28}, e[3] = {67, 20, 28};
+    pe_re_gear_boost(&near, d);
+    pe_re_gear_boost(&near, e);
+    CHECK(d[0] == 67 && d[1] == 27 && d[2] == 28 && e[1] == 20);   /* no further than its own reach */
 }
 
 static void test_upgrades_have_gear(void) {

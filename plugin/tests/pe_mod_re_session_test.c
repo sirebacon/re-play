@@ -4239,10 +4239,10 @@ static void test_message_stop(void) {
 /* Se_on in the room's bank finds its waves as SND.C Snd_se_stad does: the EDT entry (RDT section 0)
  * names a program, a tone and how many tones follow, and each tone's VagAtr in the VAB header
  * (section 1) its wave; an entry of 0xFF bytes and one past the table play nothing */
-static unsigned test_script_bank(void *ctx, unsigned bank, unsigned se, uint8_t waves[8], uint8_t *code) {
+static unsigned test_script_bank(void *ctx, unsigned bank, unsigned se, PeReSeTone tones[8], uint8_t *code) {
     (void)ctx;
     *code = bank == 4 ? PE_RE_SOUND_CORE : PE_RE_SOUND_ARMS;
-    waves[0] = (uint8_t)se;
+    tones[0] = (PeReSeTone){(uint8_t)se, 100, -12};
     return 1;
 }
 
@@ -4281,10 +4281,11 @@ static void test_room_se_waves(void) {
     if (!logic) return;
     static PeReScdRun run;
     PeReFlags flags = {0};
-    const PeReScdHost host = {.bank_waves = test_script_bank};
+    const PeReScdHost host = {.bank_tones = test_script_bank};
     pe_re_scd_run(logic, &flags, &host, &run);
     CHECK(!run.skipped && run.sound_bank[3] == PE_RE_SOUND_ARMS && run.sound_cues[3] == 5);
     CHECK(run.sound_bank[4] == PE_RE_SOUND_CORE && run.sound_cues[4] == 6);
+    CHECK(run.sound_semis[3] == -12 && run.sound_left[4] == 100);   /* each at its tone's note and volume */
     CHECK(run.sound_count == 5 && run.sound_cues[0] == 7 && run.sound_cues[1] == 8 && run.sound_cues[2] == 3);
     free(logic);
     printf("ok: Se_on plays the waves its EDT entry names\n");

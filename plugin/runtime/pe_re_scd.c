@@ -959,13 +959,15 @@ static void esp_sound(void *ctx, uint32_t code, const int32_t pos[3]) {
         }
         return;
     }
-    uint8_t waves[8], cue = PE_RE_SOUND_ROOM;
-    unsigned nw = 0;
-    if ((bank == 1 || bank == 4) && vm->host && vm->host->bank_waves)
-        nw = vm->host->bank_waves(vm->host->ctx, bank, se, waves, &cue);
-    if (nw > 8) nw = 8;
-    sound_sides(vm, bank, flag, at, 0x7F, &l, &r);          /* the host's banks don't give their tones' volume */
-    for (unsigned k = 0; k < nw; k++) cue_tone(vm, cue, waves[k], l, r, 0);
+    PeReSeTone t[8];
+    uint8_t cue = PE_RE_SOUND_ROOM;
+    unsigned nt = 0;
+    if ((bank == 1 || bank == 4) && vm->host && vm->host->bank_tones)
+        nt = vm->host->bank_tones(vm->host->ctx, bank, se, t, &cue);
+    for (unsigned k = 0; k < nt && k < 8; k++) {
+        sound_sides(vm, bank, flag, at, t[k].vol, &l, &r);
+        cue_tone(vm, cue, t[k].wave, l, r, t[k].semis);
+    }
 }
 
 /* SCE_AT.C Water_ck: the surface y of the room's water zone at (x, z), 0 for none */
@@ -3204,6 +3206,14 @@ int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReS
     return pe_re_esp_flame_burst(&run->esp, &h, pos, dir);
 }
 
+int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                           int frame, const int16_t pos[3], int dir, int rise) {
+    Vm vm;
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return -1;
+    const PeReEspHost h = esp_host(&vm);
+    return pe_re_esp_flamethrower(&run->esp, &h, frame, pos, dir, rise);
+}
+
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
@@ -3957,11 +3967,12 @@ int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
     if (!run->ran || !setup(&vm, l, flags, host, run)) return 0;
     uint8_t left, right;
     if (tofu && !run->player_water) {
-        uint8_t waves[8], code = 0;
+        PeReSeTone t[8];
+        uint8_t code = 0;
         const unsigned se = PE_RE_WALK_TOFU + (running ? 1u : 0u);
-        if (!host || !host->bank_waves || !host->bank_waves(host->ctx, 4, se, waves, &code)) return 0;
-        sound_sides(&vm, 4, 1, pos, 0x7F, &left, &right);
-        cue_tone(&vm, code, waves[0], left, right, 0);
+        if (!host || !host->bank_tones || !host->bank_tones(host->ctx, 4, se, t, &code)) return 0;
+        sound_sides(&vm, 4, 1, pos, t[0].vol, &left, &right);
+        cue_tone(&vm, code, t[0].wave, left, right, t[0].semis);
         return 1;
     }
     const unsigned se = pe_re_scd_walk_se(l, run, pos[0], pos[2], floor, run->player_water, running);

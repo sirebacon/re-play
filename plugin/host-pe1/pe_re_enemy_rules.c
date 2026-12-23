@@ -1424,6 +1424,14 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     s_re.frames++;
 }
 
+/* the Flamethrower's burst (step_flames) */
+static struct {
+    int left, frame;                 /* frames of flames to come; the burst's own count */
+    int damage;                      /* what a unit of fuel does, from PE's last hit with it */
+    const void *aimed;               /* that hit's actor */
+} s_flames;
+static void step_flames(const FieldActor *aya);
+
 /* After the battle's enemies have thought (PE's handler runs early) */
 static int on_battle_update(void *ctx, void *user) {
     (void)ctx, (void)user;
@@ -1432,6 +1440,7 @@ static int on_battle_update(void *ctx, void *user) {
     if (!s_re.active || !ayc) return 0;
     step_poison(ayc);
     step_reaction(aya, ayc);
+    step_flames(aya);
     if (ayc->curHP) finish_reset();   /* alive, or revived */
     for (int i = 0; i < FOES; i++) {
         if (!s_foe[i].gone) continue;
@@ -1456,6 +1465,7 @@ static int on_frame(void *ctx, void *user) {
     memset(s_foe, 0, sizeof s_foe);
     memset(&s_pace, 0, sizeof s_pace);
     s_target = s_spared = NULL;
+    memset(&s_flames, 0, sizeof s_flames);
     finish_reset();
     return 0;
 }
@@ -1643,7 +1653,8 @@ static void tune_life(Foe *f) {
 
 /* RE-Play's weapon class for a headshot: its own bowgun, else by the gun's kind */
 static int headshot_class(const PeRePlayApi *api, const ItemDataRecord *gun) {
-    if (!gun) return -1;
+    if (!gun || (api->struct_size >= offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role && api->weapon_role &&
+                 api->weapon_role(gun) == PE_RE_WEAPON_FLAMES)) return -1;   /* flames take no heads off */
     if (api->struct_size >= offsetof(PeRePlayApi, weapon_item) + sizeof api->weapon_item && api->weapon_item &&
         api->weapon_item(gun) == 0x0C) return 7;   /* PE_RE_WCLASS_BOWGUN */
     switch (gun->kind) {
@@ -1669,10 +1680,15 @@ static Foe *foe_of_actor(const void *actor) {
  *
  * One shell is one shot: PE's shotguns hit several foes a command, a few frames apart. The command's
  * first hit, the aimed one, alone decides the area; its other hits keep their own damage. */
-enum { SHOT_FRAMES = 10, HURT_FRAMES = 15 };   /* HURT_FRAMES: Damage_cnt, before a weapon can hurt it again */
+enum { SHOT_FRAMES = 10, HURT_FRAMES = 15 };   /* HURT_FRAMES: Damage_cnt, before a weapon can hurt it again (most) */
 static const void *s_shot_action;
 static int s_shot_frame = -1000;
-static int s_hurt_frame[FOES];       /* the last such hit on each foe */
+static struct { int frame, safe; } s_hurt[FOES];   /* the last such hit on each foe, and how long it is safe after */
+static void hurt_now(int i, int safe) { s_hurt[i].frame = (int)g_BattleFrameCounter, s_hurt[i].safe = safe; }
+static int still_safe(int i) {
+    const int since = (int)g_BattleFrameCounter - s_hurt[i].frame;
+    return since >= 0 && since < s_hurt[i].safe;
+}
 static int s_fire_damage;            /* the flame round's own damage, behind the fire it left */
 
 static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
@@ -1699,30 +1715,110 @@ static void hurt(EnemyCombatant *core, int damage) {
     core->coreFlags = (core->coreFlags & ~0x6000) | 0x4000;
 }
 
-/* Pos_em_at_ck for a flame on the floor: the first foe in its box that can be hurt again */
-static int fire_burns(double x, double z, double up, int dir, int reach) {
+/* Pos_em_at_ck for a flame there: the first foe in its box that can be hurt again, or -1. `reach` is a floor
+ * fire's box; 0 the Flamethrower's */
+static int foe_in_flame(double x, double z, double up, int dir, int reach) {
     const PeRePlayApi *api = re_api();
     const double scale = api && api->units_per_pe_unit ? api->units_per_pe_unit() : 0, a = dir * PE_PI / 2048;
-    if (scale <= 0) return 0;
+    if (scale <= 0) return -1;
     for (int i = 0; i < FOES; i++) {
         const Foe *f = &s_foe[i];
-        EnemyCombatant *core = standing(f);
-        const PeBody *b = core ? body_of(f->kind) : NULL;
-        const int since = (int)g_BattleFrameCounter - s_hurt_frame[i];
-        if (!b || (since >= 0 && since < HURT_FRAMES)) continue;
+        const PeBody *b = standing(f) ? body_of(f->kind) : NULL;
+        if (!b || still_safe(i)) continue;
         double at[2];
         hit_centre(f, at);
         const double dx = (at[0] - x) * scale, dz = (at[1] - z) * scale;
         const double centre = -f->box[0][1] * f->per;   /* above its floor */
-        if (fabs(up - centre) > b->box[0].h + 100 ||
-            !pe_re_area_in_box(f->kind, dx * cos(a) - dz * sin(a), dx * sin(a) + dz * cos(a), reach)) continue;
-        const int damage = pe_re_area_damage(PE_RE_SHOT_FLAME, f->kind, PE_RE_AREA_FAR, s_fire_damage, PE_RE_AREA_DIRECT);
-        s_hurt_frame[i] = (int)g_BattleFrameCounter;
-        pe_mod_log(MOD_ID, "battle: fire burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
-        hurt(core, damage);
-        return 1;
+        const double ahead = dx * cos(a) - dz * sin(a), side = dx * sin(a) + dz * cos(a);
+        if (fabs(up - centre) <= b->box[0].h + 100 &&
+            (reach ? pe_re_area_in_box(f->kind, ahead, side, reach) : pe_re_area_in_flame(f->kind, ahead, side))) return i;
     }
+    return -1;
+}
+
+static int fire_burns(double x, double z, double up, int dir, int reach) {
+    const int i = foe_in_flame(x, z, up, dir, reach);
+    if (i < 0) return 0;
+    const Foe *f = &s_foe[i];
+    EnemyCombatant *core = standing(f);
+    const int damage = pe_re_area_damage(PE_RE_SHOT_FLAME, f->kind, PE_RE_AREA_FAR, s_fire_damage, PE_RE_AREA_DIRECT);
+    hurt_now(i, HURT_FRAMES);
+    pe_mod_log(MOD_ID, "battle: fire burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
+    hurt(core, damage);
+    return 1;
+}
+
+/* The Flamethrower: each round PE's gun fires is a unit of fuel, PE_RE_FUEL_FRAMES of RE2's flames. PE's own
+ * hit hurts the aimed foe; the flames hurt the others they meet, as much for as long. */
+
+static int flames_in_hand(const PeRePlayApi *api, const ItemDataRecord *gun) {
+    return gun && api && api->struct_size >= offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role &&
+           api->weapon_role && api->weapon_role(gun) == PE_RE_WEAPON_FLAMES;
+}
+
+static int flame_burns(double x, double z, double up, int dir) {
+    const int i = foe_in_flame(x, z, up, dir, 0);
+    if (i < 0) return 0;
+    const Foe *f = &s_foe[i];
+    hurt_now(i, pe_re_area_flame_safe(f->kind));
+    if (f->actor == s_flames.aimed || !s_flames.damage) return 1;
+    EnemyCombatant *core = standing(f);
+    const int damage = pe_re_area_flame_damage(f->kind, s_flames.damage);
+    pe_mod_log(MOD_ID, "battle: flame burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
+    hurt(core, damage);
+    return 1;
+}
+
+static const Foe *foe_aimed_at(const Foe *struck) {
+    for (int i = 0; s_target && i < FOES; i++) {
+        const uintptr_t actor = (uintptr_t)s_foe[i].actor, at = (uintptr_t)s_target;
+        if (standing(&s_foe[i]) && at >= actor && at - actor < sizeof *s_foe[i].actor) return &s_foe[i];
+    }
+    return struck;
+}
+
+static int on_weapon_fired(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    if (s_re.active && flames_in_hand(re_api(), Inv_EquippedWeaponRecord())) s_flames.left += PE_RE_FUEL_FRAMES;
     return 0;
+}
+
+/* A frame of the burst, from where Aya stands to the foe she aims at, level if that is high enough */
+static void step_flames(const FieldActor *aya) {
+    if (s_flames.left <= 0 || g_BattleModeState != 0 || (g_GameStateFlags & (4 | 0x100))) return;
+    const PeRePlayApi *api = re_api();
+    const double scale = api && api->units_per_pe_unit ? api->units_per_pe_unit() : 0;
+    if (scale <= 0 || api->struct_size < offsetof(PeRePlayApi, battle_flames) + sizeof api->battle_flames || !api->battle_flames) {
+        s_flames.left = 0;
+        return;
+    }
+    const double x = aya->pos_x / 65536.0, z = aya->pos_z / 65536.0;
+    const Foe *foe = foe_aimed_at(foe_of_actor(s_flames.aimed));
+    const PeReFlameNozzle *n = pe_re_flame_nozzle;
+    double c = 0, s = 0;
+    if (foe && foe->actor) {
+        double at[2];
+        hit_centre(foe, at);
+        const double dx = at[0] - x, dz = at[1] - z, d = hypot(dx, dz);
+        if (d > 0) c = dx / d, s = dz / d;
+        const PeBody *b = body_of(foe->kind);
+        const double centre = -foe->box[0][1] * foe->per;
+        for (int k = 0; b && k < 3; k++) {
+            const PeReFlameNozzle *m = &pe_re_flame_nozzle[k];
+            const double on = d * scale - m->ahead;
+            const double up = m->up + (on > 0 ? on * m->rise / sqrt(4096.0 * 4096.0 - (double)m->rise * m->rise) : 0);
+            if (fabs(up - centre) <= b->box[0].h + 100) { n = m; break; }
+        }
+    }
+    if (!c && !s) {
+        s_flames.left = 0;
+        return;
+    }
+    s_flames.left--;
+    if (api->battle_flames(++s_flames.frame, x + (n->ahead * c - n->side * s) / scale, z + (n->ahead * s + n->side * c) / scale,
+                           n->up, (int)lround(-atan2(s, c) * 2048 / PE_PI) & 4095, n->rise, flame_burns) && s_flames.frame == 1)
+        pe_mod_log(MOD_ID, "battle: no flames from the Flamethrower (no room for them, or no art)");
+    if (!s_flames.left) s_flames.frame = 0;
 }
 
 /* Which of RE2's area rules the gun in hand has, or -1 */
@@ -1752,13 +1848,6 @@ static int on_target_preview(void *ctx, void *user) {
     const PeHookTargetPreview *p = ctx;
     if (p && p->object) s_target = p->object;
     return 0;
-}
-static const Foe *foe_aimed_at(const Foe *struck) {
-    for (int i = 0; s_target && i < FOES; i++) {
-        const uintptr_t actor = (uintptr_t)s_foe[i].actor, at = (uintptr_t)s_target;
-        if (standing(&s_foe[i]) && at >= actor && at - actor < sizeof *s_foe[i].actor) return &s_foe[i];
-    }
-    return struck;
 }
 static int on_enemy_hit_end(void *ctx, void *user) {
     (void)user;
@@ -1817,7 +1906,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
     const int as = foes[aimed].hit ? foes[aimed].hit : PE_RE_AREA_DIRECT;
     if (shell && room_zombie(primary) && pe_re_area_kills(shot, primary->kind, as) && base < core->hpAlive)
         *hit->damage = core->hpAlive;
-    s_hurt_frame[index[aimed]] = now;
+    hurt_now(index[aimed], HURT_FRAMES);
 
     static const char *const k_shot[] = {"explosive round", "flame round", "acid round", "Sparkshot", "rocket",
                                          "shotgun shell", "Custom Shotgun shell", "Custom Magnum round"};
@@ -1837,7 +1926,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         }
         if (k == aimed || !foes[k].hit) continue;
         if (foe == struck || (rocket && (other->coreFlags & HIT_BITS) == HIT_TO_COME)) {   /* the game hurts it itself */
-            hits++, s_hurt_frame[index[k]] = now;
+            hits++, hurt_now(index[k], HURT_FRAMES);
             continue;
         }
         int damage = pe_re_area_damage(shot, foe->kind, foes[k].hit, base, as);
@@ -1846,7 +1935,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         hurt(other, damage);
-        s_hurt_frame[index[k]] = now, hits++;
+        hurt_now(index[k], HURT_FRAMES), hits++;
         if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
     }
     pe_mod_log(MOD_ID, "battle: %s hit %d (%s at %.0f, life %d, damage %d; others%s)", k_shot[shot], hits, primary->pack->name,
@@ -1888,6 +1977,7 @@ static int on_enemy_damage(void *ctx, void *user) {
             pe_toast(decap ? "Headshot! Decapitated!" : "Headshot!");
         }
     }
+    if (aya && hit->ordinary && flames_in_hand(api, gun)) s_flames.damage = *hit->damage, s_flames.aimed = f->actor;
     area_hit(hit, f, core);
     if (f->habit == &k_super_tyrant && s_battle.launcher >= LAUNCHER_WAITING && s_battle.launcher < LAUNCHER_FIRED) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too) */
@@ -2352,6 +2442,7 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle_update, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_render, NULL, PE_PRIORITY_EARLY, MOD_ID);
+    pe_hook_add(PE_HOOK_WEAPON_FIRED, on_weapon_fired, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_TARGET_PREVIEW, on_target_preview, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_HIT_END, on_enemy_hit_end, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);

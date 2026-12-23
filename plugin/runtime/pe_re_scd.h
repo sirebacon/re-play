@@ -838,9 +838,9 @@ struct PeReScdHost {
      * the model's frame). 1 when known; NULL, or 0: the stand-ins don't move the body by its moves. */
     int (*clip_speed)(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, int16_t out[3]);
     /* SND.C Snd_se_stad for the banks the room file doesn't hold: sound `se` of Snd bank `bank` (1 the
-     * player's weapon, 4 the player's core bank) as its waves; *code is that bank's PE_RE_SOUND_* code.
-     * How many waves; NULL, or 0: not played. */
-    unsigned (*bank_waves)(void *ctx, unsigned bank, unsigned se, uint8_t out[8], uint8_t *code);
+     * player's weapon, 4 the player's core bank) as its tones; *code is that bank's PE_RE_SOUND_* code.
+     * How many tones; NULL, or 0: not played. */
+    unsigned (*bank_tones)(void *ctx, unsigned bank, unsigned se, PeReSeTone out[8], uint8_t *code);
     /* A body part's world matrix (RE2's pSin_parts_ptr[part].Workm), for works that Super_set or
      * Super_on put on a part (Sup_no bit 7): part `part` (RE2's own part numbering) of work `work`'s body
      * (0 the player, 1 the partner, 2 + n enemy n), as the frame now drawn poses it. m is its rotation in
@@ -890,6 +890,9 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
  * Not done: the sound for standing on an object (pOn_om, number 6), which the session doesn't track. */
 int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                          const int32_t pos[3], int floor, int running, int tofu);
+/* A frame of the Flamethrower's burst there (pe_re_esp_flamethrower): 0, or -1 */
+int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                           int frame, const int16_t pos[3], int dir, int rise);
 /* A flame round's burst there (pe_re_esp_flame_burst): 0, or -1 */
 int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                           const int16_t pos[3], int dir);

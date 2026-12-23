@@ -401,6 +401,7 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
     if (s_battle_paused && time_runs) {   /* the room's effects (an enemy's blood) run with the battle's clock */
         pe_re_session_effects_step(&s_session);
         report_effects();
+        pe_re_music_battle_effects(&s_session);
     }
     const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
                                     max < PE_RE_ENEMIES_MAX ? max : PE_RE_ENEMIES_MAX);
@@ -466,6 +467,21 @@ static int api_battle_fire(double x, double z, double up, int dir,
     s_burns = burns;
     pe_re_esp_on_fire(flame_burns);
     return pe_re_session_flame_burst(&s_session, pos, dir & 4095);
+}
+
+static int (*s_flame_burns)(double x, double z, double up, int dir);
+static int thrown_burns(const int32_t pos[3], int dir) {
+    double x, z;
+    if (!s_flame_burns || !battle_current() || api_battle_point(0, pos[0], pos[2], &x, &z)) return 0;
+    return s_flame_burns(x, z, s_session.run.works[0][PE_RE_MEMBER_POS_Y] - pos[1], dir);
+}
+static int api_battle_flames(int frame, double x, double z, double up, int dir, int rise,
+                             int (*burns)(double x, double z, double up, int dir)) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
+    s_flame_burns = burns;
+    pe_re_esp_on_flame(thrown_burns);
+    return pe_re_session_flamethrower(&s_session, frame, pos, dir & 4095, rise);
 }
 
 static void api_battle_foe_moved(uint8_t slot, double x, double z) {
@@ -750,7 +766,7 @@ static const PeRePlayApi s_api = {
     api_battle_target_order, api_battle_encounter_allowed_for, api_battle_settings, api_battle_point,
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
-    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire
+    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

@@ -57,6 +57,35 @@ static int burns(const int32_t pos[3], int dir, int reach) {
     return s_burnt;
 }
 
+/* effect 3's type 5 as CORE00.ESP has it: Esp_01 to Be_flg 0xB403, then Esp_46 with Speed_y and Add_y 20 */
+static const uint8_t s_flame_block[8 + 14 * 8] = {
+    14, 0, 1, 0, 0x40, 0x01, 0x3e, 0, 0, 1, 4, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0, 0, 0, 0, 0, 1, 4,
+    [8 + 4 * 8 + 1] = 1, [8 + 4 * 8 + 2] = 4, [8 + 12 * 8 + 1] = 1, [8 + 12 * 8 + 2] = 4, [8 + 13 * 8 + 2] = 0xff,
+};
+static const uint8_t s_flame_moves[] = {
+    4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0,
+    1, 0, 0, 0,
+    2, 0, 0, 0, STEP(1, 0, 1, 0, 0, 0, 0xB403),
+    0, 0x46, 10, 0, 0x00, 0x10, 0x00, 0x10, 0, 20, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+};
+static int flame_data(void *ctx, unsigned id, unsigned type, PeReEspData *out) {
+    (void)ctx, (void)type;
+    if (id != 3) return -1;
+    *out = (PeReEspData){s_flame_block + 8, 14, s_flame_moves, sizeof s_flame_moves, 0x0140, 0x3e, 7};
+    return 0;
+}
+static uint32_t s_heard[8];
+static int s_nheard, s_met, s_meets;
+static void heard(void *ctx, uint32_t code, const int32_t pos[3]) {
+    (void)ctx;
+    if (s_nheard < 8 && pos) s_heard[s_nheard++] = code;
+}
+static int met(const int32_t pos[3], int dir) {
+    s_met++;
+    CHECK(pos[0] == 1000 && dir == 0x400);
+    return s_meets;
+}
+
 int main(void) {
     static PeReEspPool pool;
     const PeReEspHost host = {.data = fake_data, .matrix = fake_matrix};
@@ -130,6 +159,31 @@ int main(void) {
     CHECK(s_asked == 2);
     pe_re_esp_on_fire(NULL);
     pe_re_esp_kill_all(&pool);
+
+    /* the Flamethrower: a flame every third frame, its two sounds a turn of its clip, along the barrel */
+    {
+        PeReEspHost flames = host;
+        flames.data = flame_data, flames.sound = heard;
+        const int16_t nozzle[3] = {1000, -1900, 500};
+        for (int f = 1; f <= 21; f++) CHECK(!pe_re_esp_flamethrower(&pool, &flames, f, nozzle, 0x400, 0));
+        int live = 0;
+        for (int i = 0; i < PE_RE_ESP_SLOTS; i++) live += pool.slot[i].Be_flg != 0;
+        CHECK(live == 7 && s_heard[0] == 0x1000001 && s_heard[1] == 0x10B0001 && s_nheard == 2);
+        pe_re_esp_kill_all(&pool);
+        pe_re_esp_on_flame(met);
+        CHECK(!pe_re_esp_flamethrower(&pool, &flames, 1, nozzle, 0x400, 0));
+        for (int i = 0; i < 6; i++) pe_re_esp_move(&pool, &flames, 0);
+        const PeReEspWork *e = &pool.slot[95];
+        CHECK(s_met && e->Pos_x == 1000 && e->Pos_y == -1900 && e->Pos_z < 500 && !e->Free1);
+        s_meets = 1;
+        pe_re_esp_move(&pool, &flames, 0);
+        CHECK(e->Free1 == 1);                      /* it ends at a foe */
+        const int asked = s_met;
+        pe_re_esp_move(&pool, &flames, 0);
+        CHECK(s_met == asked);
+        pe_re_esp_on_flame(NULL);
+        pe_re_esp_kill_all(&pool);
+    }
 
     /* Stop_flg's pause holds all but a few ids */
     CHECK(pe_re_esp_call(&pool, &host, PE_RE_ESP_CALL, 0x30000000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);

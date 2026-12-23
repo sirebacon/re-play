@@ -18,6 +18,8 @@ typedef struct PeReMusicRules {
 } PeReMusicRules;
 
 void pe_re_music_update(PeReSession *session);
+/* The same for the room's effects alone, each frame of a battle that holds the room */
+void pe_re_music_battle_effects(PeReSession *session);
 void pe_re_music_title(const char *song_id);
 void pe_re_music_title_silent(void);
 void pe_re_music_title_gain(float gain);
