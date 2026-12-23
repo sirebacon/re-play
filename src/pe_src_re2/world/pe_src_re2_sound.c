@@ -1,11 +1,33 @@
 #include <stdio.h>
 #include <string.h>
 #include "pe_imp_spu.h"
-
-static unsigned read16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
+#include "pe_imp_logic.h"
+#include "pe_imp_room.h"                          /* PE_IMP_RE2 */
+#include "pe_bytes.h"
 
 /* ENEMSE stores each sound set as sector-aligned EDT/VAB header and sample blocks.
  * Consulted bio2-ds SND.C for the section layout and checked it against both US discs. */
+/* A bank's EDT table and VAB header (programs and tones, no samples) as soundtable/<bank>, sections EDT0
+ * and VAB0 (pe_imp_logic.h), as read_bank keeps the core and weapon banks', so a sound effect's number
+ * turns into its waves as the game does */
+static int enemy_table(PeImpSink *sink, const char *bank, const uint8_t *edt, unsigned edt_len,
+                       const uint8_t *vh, unsigned vh_len, char *why, size_t n) {
+    char id[48], label[48];
+    PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    pe_imp_logic_add(b, PE_IMP_SOUND_EDT0, edt_len / 4, edt, edt_len);
+    pe_imp_logic_add(b, PE_IMP_SOUND_VAB0, 0, vh, vh_len);
+    PeImpRoomLogic *l = pe_imp_logic_finish(b);
+    if (!l) return 0;
+    snprintf(id, sizeof id, "soundtable/%s", bank);
+    snprintf(label, sizeof label, "Sound table %s", bank);
+    for (char *c = label + 12; *c; ++c) if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
+    if (pe_imp_emit(sink, PE_IMP_ROOMLOGIC, id, label, l)) {
+        snprintf(why, n, "couldn't catalog %s", id);
+        return -1;
+    }
+    return 0;
+}
+
 static int read_enemy_banks(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink,
                             char *why, size_t n) {
     (void)path;
@@ -15,19 +37,20 @@ static int read_enemy_banks(const uint8_t *data, uint32_t size, const char *path
         if (size - at < EDT + VAB_FIXED) break;
         const uint8_t *header = data + at + EDT;
         if (memcmp(header, "pBAV", 4)) break;
-        const unsigned programs = read16(header + 18), waves = read16(header + 22);
+        const unsigned programs = pe_le16(header + 18), waves = pe_le16(header + 22);
         if (!programs || programs > 128 || !waves || waves > 254) break;
         const unsigned table = VAB_FIXED + programs * 512, length = table + 512;
         const unsigned body = (EDT + length + SECTOR - 1) & ~(SECTOR - 1u);
         if (body > size - at) break;
         unsigned samples = 0;
-        for (unsigned i = 1; i <= waves; ++i) samples += 8u * read16(header + table + 2 * i);
+        for (unsigned i = 1; i <= waves; ++i) samples += 8u * pe_le16(header + table + 2 * i);
         if (!samples || samples > size - at - body) break;
         const unsigned next = body + ((samples + SECTOR - 1) & ~(SECTOR - 1u));
         if (next > size - at) break;
         char name[24];
         snprintf(name, sizeof name, "enemy%02u", bank);
         if (pe_imp_vab_read(sink, name, header, length, data + at + body, samples, why, n)) return -1;
+        if (enemy_table(sink, name, data + at, EDT, header, length, why, n)) return -1;
         at += next;
         if (at == size) return 0;
     }
@@ -35,16 +58,50 @@ static int read_enemy_banks(const uint8_t *data, uint32_t size, const char *path
     return -1;
 }
 
+/* COMMON/SOUND/<bank>.EDH: the bank's EDT table, then its VAB header (SND.C Snd_sys_core_set: pEdt_adr[4] is
+ * the file's start, pVh_tbl[4] the header). Besides the waves, the table and the header (programs and
+ * tones, no samples) are kept as soundtable/<bank>, sections EDT0 and VAB0 (pe_imp_logic.h), so a sound
+ * effect's number can be turned into its waves as the game does. */
+static int read_bank(const uint8_t *header, uint32_t header_size, const uint8_t *body, uint32_t body_size,
+                     const char *path, PeImpSink *sink, char *why, size_t n) {
+    if (pe_imp_vab_pair(header, header_size, body, body_size, path, sink, why, n)) return -1;
+    static const unsigned offsets[] = {8, 64, 128, 192};
+    char bank[24], id[48], label[48];
+    if (pe_imp_sound_bank_name(path, bank)) return 0;
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        const unsigned at = offsets[i];
+        if (header_size < at + 32 || memcmp(header + at, "pBAV", 4)) continue;
+        const unsigned programs = pe_le16(header + at + 18);
+        uint32_t vh = 32 + 2048 + programs * 512 + 512;
+        if (programs > 128) return 0;
+        if (vh > header_size - at) vh = header_size - at;
+        PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+        pe_imp_logic_add(b, PE_IMP_SOUND_EDT0, at / 4, header, at);
+        pe_imp_logic_add(b, PE_IMP_SOUND_VAB0, 0, header + at, vh);
+        PeImpRoomLogic *l = pe_imp_logic_finish(b);
+        if (!l) return 0;
+        snprintf(id, sizeof id, "soundtable/%s", bank);
+        snprintf(label, sizeof label, "Sound table %s", bank);
+        for (char *c = label + 12; *c; ++c) if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 32);
+        if (pe_imp_emit(sink, PE_IMP_ROOMLOGIC, id, label, l)) {
+            snprintf(why, n, "couldn't catalog %s", id);
+            return -1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
 const PeImpReader g_re2_sound_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "vab",
-    .version = 1, .produces = PE_IMP_SOUND, .match = "COMMON/SOUND/*.EDH",
-    .tags = "sound sample", .companion = ".VB", .read_pair = pe_imp_vab_pair
+    .version = 2, .produces = PE_IMP_SOUND | PE_IMP_ROOMLOGIC, .match = "COMMON/SOUND/*.EDH",
+    .tags = "sound sample", .companion = ".VB", .read_pair = read_bank
 };
 
 const PeImpReader g_re2_enemy_sound_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)}, .game = "re2", .platform = "ps1",
-    .format = "enemy-vbs", .version = 2, .produces = PE_IMP_SOUND, .match = "COMMON/SOUND/ENEMSE.VBS",
+    .format = "enemy-vbs", .version = 2, .produces = PE_IMP_SOUND | PE_IMP_ROOMLOGIC, .match = "COMMON/SOUND/ENEMSE.VBS",
     .tags = "enemy sound", .read = read_enemy_banks
 };
 

@@ -119,14 +119,44 @@ int pe_imp_catalog_roomlogic(const char *root, const char *asset_id, PeImpRoomLo
  * its sounds), in the same sectioned container, stored as doorscene.bin. `room` is the door's
  * number, `stage` its stage (RE3 keeps doors per stage; else 0), `player` 0. Sections:
  *   VAB0  the door's sound bank (RE2: a VAB, header then samples)
+ *   EDT0  RE2: the 16 bytes before the VAB, as stored. The PS1 file starts the same place with its
+ *         DOOR_SND_HEAD (DOOR.H: the EDT table, then Vh_offset, the VAB's offset from the start); the
+ *         PC's is taken to be that block cut down to fit, read by the runtime only where it checks out
  *   SCN0  the scene as stored (RE2: the block after the sounds; RE1, RE3: the whole file)
  * A per-game door module in the runtime reads SCN0; the sounds are also cataloged as Sounds. */
 #define PE_IMP_DOORSCENE_VERSION 1
-enum { PE_IMP_DOOR_VAB0 = PE_IMP_LOGIC_TAG('V', 'A', 'B', '0'), PE_IMP_DOOR_SCN0 = PE_IMP_LOGIC_TAG('S', 'C', 'N', '0') };
+enum { PE_IMP_DOOR_VAB0 = PE_IMP_LOGIC_TAG('V', 'A', 'B', '0'), PE_IMP_DOOR_SCN0 = PE_IMP_LOGIC_TAG('S', 'C', 'N', '0'),
+       PE_IMP_DOOR_EDT0 = PE_IMP_LOGIC_TAG('E', 'D', 'T', '0') };
 int pe_imp_door_save(const PeImpRoomLogic *l, const char *folder, char *why, size_t n);
 int pe_imp_door_load(const char *folder, PeImpRoomLogic **l, char *why, size_t n);
 int pe_imp_catalog_doorscene(const char *root, const char *asset_id, PeImpRoomLogic **l, char *why, size_t n);
 
+/* SoundTable: a sound bank's effect table, stored as a RoomLogic record "soundtable/<bank>" next to the
+ * bank's waves (sound/<bank>/waveNN). `game` as above, the rest 0. Sections (the same tags as a
+ * DoorScene's):
+ *   EDT0  the EDT table as stored: 4-byte entries (id_check, pan_prog, tone_pri, monopoly), one per
+ *         sound effect number; records = entries
+ *   VAB0  the bank's VAB header without samples (programs and tones: each tone's wave at +22)
+ * The runtime turns an effect number into its waves as SND.C Snd_se_stad does (pe_re_se_waves). */
+enum { PE_IMP_SOUND_EDT0 = PE_IMP_LOGIC_TAG('E', 'D', 'T', '0'), PE_IMP_SOUND_VAB0 = PE_IMP_LOGIC_TAG('V', 'A', 'B', '0') };
+
+/* ExeTables: number tables the game keeps in its executable, found there by their fingerprint (each
+ * table's length, byte sum and 64-bit FNV-1a hash) so no copy of them is carried, stored as the
+ * RoomLogic record PE_IMP_EXE_TABLES_ID. `game` as above, the rest 0. Sections, each present only when found:
+ *   LRVT  RE2 SND.C LRVT: the far side's volume by angle (128 bytes, then the byte after it, which
+ *         Snd_se_3D reads at the edge)
+ *   PANV  RE2 SND.C PANVT: what distance takes off both sides (128 bytes)
+ *   DIVP  RE2 MIZU_SYS.C Div_prim_coord: the water ripple's 13 pieces, 8 bytes each (104 bytes)
+ *   MAPR  RE2 ST_SUB04.C's map tables as stored: every map page's rooms (Map_stage1_0 to Map_stage7_1, 137
+ *         of 16 bytes), then Map_info (20 of 8 bytes: a pointer into them, how many, ...). Discs differ
+ *   MAPK  RE2 ST_SUB00.C's locked-door marks, right after map_down_floor (14 of 8 bytes: Key_flg bit, map
+ *         page, who sees it, which picture, x, y) */
+#define PE_IMP_EXE_TABLES_ID "tables/exe"      /* as emitted; "<game>:" goes before it to look it up */
+enum { PE_IMP_EXE_LRVT = PE_IMP_LOGIC_TAG('L', 'R', 'V', 'T'), PE_IMP_EXE_PANV = PE_IMP_LOGIC_TAG('P', 'A', 'N', 'V'),
+       PE_IMP_EXE_DIVP = PE_IMP_LOGIC_TAG('D', 'I', 'V', 'P'), PE_IMP_EXE_MAPR = PE_IMP_LOGIC_TAG('M', 'A', 'P', 'R'),
+       PE_IMP_EXE_MAPK = PE_IMP_LOGIC_TAG('M', 'A', 'P', 'K') };
+enum { PE_IMP_EXE_MAP_ROOMS = 137, PE_IMP_EXE_MAP_PAGES = 20, PE_IMP_EXE_MAP_LOCKS = 14,
+       PE_IMP_EXE_MAP_SIZE = 16 * PE_IMP_EXE_MAP_ROOMS + 8 * PE_IMP_EXE_MAP_PAGES };
 /* ItemTable: a game's items, in the same sectioned container, stored as itemtable.bin. `game` as
  * above, the rest 0. Sections:
  *   NAME  48-byte records: u16 item number (as pickups and scripts use it), u16 icon (index into
