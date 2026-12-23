@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "rebirth_name.h"
 
 enum { WIDTH = 256, ROWS = 240, NEED = WIDTH * ROWS * 2, WINDOW = 0x4000, NODES = 512 * 16 };
 
@@ -133,28 +134,16 @@ static int unpack(const uint8_t *data, size_t size, uint8_t *out) {
     return 0;
 }
 
-static uint32_t crc(uint32_t c, const uint8_t *p, size_t n) {
-    static uint32_t table[256];
-    if (!table[1])
-        for (uint32_t i = 0; i < 256; i++) {
-            uint32_t v = i;
-            for (int j = 0; j < 8; j++) v = v >> 1 ^ (v & 1 ? 0xEDB88320u : 0);
-            table[i] = v;
-        }
-    for (c = ~c; n--; p++) c = c >> 8 ^ table[(c ^ *p) & 255];
-    return ~c;
-}
-
 static uint32_t name_of(const uint8_t *raw) {
     static const uint8_t zeros[WIDTH * 4 * 16];
     uint32_t c = 0;
     for (int i = 0; i < WIDTH * ROWS; i++) {
         const unsigned v = raw[2 * i] | (unsigned)raw[2 * i + 1] << 8;
-        const unsigned r = v & 31, g = v >> 5 & 31, b = v >> 10 & 31;
-        const uint8_t px[4] = {(uint8_t)(b << 3 | b >> 2), (uint8_t)(g << 3 | g >> 2), (uint8_t)(r << 3 | r >> 2), 255};
-        c = crc(c, px, 4);
+        uint8_t px[4];
+        rebirth_pixel(px, v);
+        c = rebirth_crc(c, px, 4);
     }
-    return crc(c, zeros, sizeof zeros);
+    return rebirth_crc(c, zeros, sizeof zeros);
 }
 
 static uint32_t u32(const uint8_t *p) {

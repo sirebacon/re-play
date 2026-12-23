@@ -31,4 +31,4 @@ static int write_room(const char *store, const char *asset, const char *local, c
     return written;
 }
 
-const HdExporter g_export_background = {"background", "room/", write_room};
+const HdExporter g_export_background = {"background", "ImageSet", {"room/"}, write_room, 0};

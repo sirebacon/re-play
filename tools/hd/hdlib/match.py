@@ -132,10 +132,9 @@ def use_names(kind, names, rels, digests, items, signature):
         return files[next(iter(paths))] if paths else None
     agree = seen = 0
     for item in items:
-        name = names.get(item["key"])
-        if name is None:
+        if item["key"] not in names:
             continue
-        rel = named(name)
+        rel = next(filter(None, map(named, names[item["key"]])), None)
         if rel and item["status"] == "sure":
             seen += 1
             agree += digests[rel] == digests[item["candidates"][0]["path"]]
