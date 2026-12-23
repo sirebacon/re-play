@@ -16,7 +16,7 @@ jobs:
         include:
           - { name: linux, os: ubuntu-24.04, file: re_play.so }
           - { name: windows, os: ubuntu-24.04, file: re_play.dll, cross: x86_64-windows-gnu }
-          - { name: macos, os: macos-14, file: re_play.dylib }
+          - { name: macos, os: macos-latest, file: re_play.dylib }
     name: plugin (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
