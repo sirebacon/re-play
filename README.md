@@ -80,5 +80,11 @@ the game's repository.
 
 ## Credits
 
-See [NOTICES.md](NOTICES.md). Most of the readers are by sirebacon. Parts of the Resident Evil 2 data come from
-MeganGrass's bio2-ds, with permission.
+See [NOTICES.md](NOTICES.md).
+
+- **sirebacon**: most of the readers, and RE-Play itself (`plugin/`).
+- **Chris Hasinski (khasinski)**: Parasite Eve PC, its mod host and kit, and this add-on template.
+- **FeverDreams420**: the imported-enemy engine RE-Play's enemy rules grew from.
+- **MeganGrass**: bio2-ds, the Resident Evil 2 decompilation that parts of the RE2 data and numbers come from.
+- **Ted John**: biohazard-utils and BioRand (MIT), whose tables and layouts are adapted here.
+- **Patrice Mandin**: the reevengi notes, consulted.

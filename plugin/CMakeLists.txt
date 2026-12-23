@@ -1,0 +1,46 @@
+# RE-Play as a native plugin for Parasite Eve PC (the game's docs/NATIVE_PLUGINS.md): a library in the
+# game's mods folder. It's built against the game's source, for its headers and its import library:
+#   cmake -S plugin -B build/plugin -DPE_SOURCE=../parasite-eve-pc && cmake --build build/plugin
+cmake_minimum_required(VERSION 3.16)
+project(re_play_plugin C)
+set(CMAKE_C_STANDARD 11)
+set(PE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../parasite-eve-pc" CACHE PATH "the game's source, at the release this is for")
+get_filename_component(PE_SOURCE "${PE_SOURCE}" ABSOLUTE)
+if(NOT EXISTS "${PE_SOURCE}/mods/host/pe_plugin.h")
+    message(FATAL_ERROR "PE_SOURCE (${PE_SOURCE}) has no mods/host/pe_plugin.h: a game with native plugins is needed")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+# the game's names, as the kit's fields
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/kit_names.h
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_kit_names.py ${PE_SOURCE} ${CMAKE_CURRENT_BINARY_DIR}/kit_names.h
+    DEPENDS tools/gen_kit_names.py ${PE_SOURCE}/mods/host/pe_kit_pe1.c ${PE_SOURCE}/mods/host/pe_kit_pe1.h)
+add_custom_target(re-kit-names DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/kit_names.h)
+
+file(GLOB runtime_sources CONFIGURE_DEPENDS runtime/*.c)
+file(GLOB import_sources CONFIGURE_DEPENDS import/*.c)   # import code RE-Play needs that the game lacks
+file(GLOB adapter_sources CONFIGURE_DEPENDS host-pe1/*.c)
+file(GLOB shim_sources CONFIGURE_DEPENDS shim/*.c)
+file(GLOB enemy_sources CONFIGURE_DEPENDS enemy/*.c)   # the blow and jump rules: game-neutral data and steps
+include(pe_import_sources.cmake OPTIONAL)   # the game's import library files compiled in (pe_import_sources)
+
+add_library(re_play MODULE ${runtime_sources} ${import_sources} ${adapter_sources} ${shim_sources} ${enemy_sources} ${pe_import_sources}
+    ${PE_SOURCE}/third_party/psyz/decomp/src/libgpu/prim.c)   # the GPU packet setters: CPU only, no state
+add_dependencies(re_play re-kit-names)
+set_target_properties(re_play PROPERTIES PREFIX "" OUTPUT_NAME "re_play" C_VISIBILITY_PRESET hidden)
+target_include_directories(re_play PRIVATE runtime host-pe1 import compat shim enemy ${CMAKE_CURRENT_BINARY_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/play
+    ${PE_SOURCE}/include ${PE_SOURCE}/mods/host ${PE_SOURCE}/mods/pe_enemy_import ${PE_SOURCE}/mods/import/core ${PE_SOURCE}/mods/import/targets/pe1
+    ${PE_SOURCE}/third_party/psyz/external/SDL/include ${PE_SOURCE}/third_party/psyz/psyz/include
+    ${PE_SOURCE}/third_party/psyz/decomp/include ${PE_SOURCE}/third_party/psyz/external/SDL/src)
+target_compile_definitions(re_play PRIVATE __psyz PE_MODS=1 PE_COMBAT_PRESETS=1 PE_RE_PLUGIN=1 PE_IMPORT_WORLD=1 "SDL_DECLSPEC=")
+if(NOT MSVC)
+    target_compile_options(re_play PRIVATE -fno-strict-aliasing -Wno-unused-parameter)
+endif()
+set_source_files_properties(${adapter_sources} PROPERTIES COMPILE_OPTIONS "-include;re_kit_pre.h")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(re_play PRIVATE -Wl,--no-undefined)
+    target_link_libraries(re_play PRIVATE m)
+endif()
+set_source_files_properties(${PE_SOURCE}/third_party/psyz/decomp/src/libgpu/prim.c PROPERTIES
+    COMPILE_OPTIONS "-include;string.h")   # psyz's own build gets string.h by its compiler flags
