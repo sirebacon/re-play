@@ -117,8 +117,9 @@ int pe_re2_enemies_register(void) {
         {0x26, {.attack = 0, .hurt = N, .walk = 0, .die = N,
                 .attack_frames = 16, .leap_height = 1100, .leap_reach = 1400}},
         {0x27, {.attack = 7, .hurt = N, .walk = 1, .die = 9}},
-        /* EM28.C: the first adult G (Type 0) gives birth on move 5, its offspring an EM27 */
-        {0x28, {.attack = 4, .hurt = 9, .walk = A, .die = 14, .named = {{"summon", 5, PE_IMP_CLIP_TRAVEL}}}},
+        /* EM28.C: the first adult G (Type 0) gives birth on move 5, its offspring an EM27; it walks on
+         * move 1 (Em28_mv01), forwards and, backing off, in reverse */
+        {0x28, {.attack = 4, .hurt = 9, .walk = 1, .die = 14, .named = {{"summon", 5, PE_IMP_CLIP_TRAVEL}}}},
         {0x29, {.attack = 2, .hurt = N, .walk = A, .die = A}},
         /* Mr. X has a single own pose and the combat motions in sub0.
          * Using the merged list shifts every combat move by one. */

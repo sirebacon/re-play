@@ -159,7 +159,8 @@ static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, 
 static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0};
 /* EM28.C: its swipe (Em28_mv03, move 4) from within 3500, 30, landing with its hand (part 12) within 800
  * of her or its forearm (part 10) within 1000 on frames 54 to 75; a hit bleeds
- * Esp_call(0x91FA0 + Rnd() * 8) (Em28_Damage). Not here: it backs off (Em28_mv09) with her within 2000. */
+ * Esp_call(0x91FA0 + Rnd() * 8) (Em28_Damage). With her within 2000 it
+ * backs off (g_adult_back_off). */
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
 static int pe_g_adult_during(Foe *f, int move, int count, int dist, int bearing, int life);
 static void pe_g_adult_ended(Foe *f, int move);
@@ -266,14 +267,12 @@ static const unsigned char k_g5_flinch[18] = {5, 5, 5, 5, 14, 20, 14, 20, 14, 14
 static const PeHabit k_g5 = {"G last form", .bleed = 14, .blood = 0x11FA0,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g5_flinch, .flinch_need = 15, .flinch_decay = 15,
                              .still = {.reach = 6000, .cone = 0x80, .land = 3700 + 1500, .damage = 40}};
-/* EM37.C Em37_mv03: G's arm rears up, then whips down; either swing takes 15 once, on frames 61 to 69 (move
- * 7) or 53 to 59 (move 8), with Aya touching one of the boxes along it (Em37_ob_at1). Tested here: the tip
- * (part 3) and the first joint (part 1), which between them cover the arm's length, within 600 (the smaller
- * boxes' half-width) plus her own 450. It doesn't turn once it has begun, so she can step out of the way.
- * `reach` is this port's own: how far off the tip can still touch her in those frames. */
+/* EM37.C Em37_mv03 (step_arm): G's arm sweeps and takes 15 once, on frames 61 to 69 (move 7) or 53 to 59
+ * (move 8), with Aya touching one of the boxes along it (Em37_ob_at1: its bodies, below). It doesn't aim
+ * at her, so she can step out of the way. `reach`: for one on its own, which RE2 hasn't: how far its tip goes. */
 static const PeBlow k_g_arm_blows[] = {
-    {7, 15, .reach = 7500, .test = PE_TEST_NEAR, .part = 3, .part2 = 1, .from = 61, .to = 69, .near = 1050},
-    {8, 15, .reach = 6800, .test = PE_TEST_NEAR, .part = 3, .part2 = 1, .from = 53, .to = 59, .near = 1050},
+    {7, 15, .reach = 7300, .test = PE_TEST_BODY, .from = 61, .to = 69},
+    {8, 15, .reach = 7000, .test = PE_TEST_BODY, .from = 53, .to = 59},
     PE_BLOWS_END};
 static const PeHabit k_g_arm = {"G's arm", .blows = k_g_arm_blows, .bleed = 6};
 /* EM3A.C Bodyatck_ck: its flight (move 4) takes 20 once a pass when its body comes within 0x73A of Aya
@@ -321,9 +320,10 @@ static const PeHabit *pe_habit_of(int kind) {
  * frame, after its own move, it is put out of the others by as much as it is in them. Each enemy's as its
  * routine sets them (EMxx.C, Atd[].At_w, At_h and Ofs), with hers Leon's and Claire's (PLAYER.C). A dog's
  * width is the one it stores beside its first body: EM20.C writes it into the second by mistake.
- * Not here: G's arms, whose bodies follow their tips only while they strike, and RE2's one case of a body
- * that comes down through another's top. */
-enum { BODY_AT_FEET, BODY_AT_PART, BODY_AT_PART_XZ, BODY_ALONG_PART, BODIES = 3 };
+ * G's arms have theirs at their joints (EM37.C Em37_ob_at1, the enemy of Type 8 each arm makes for them):
+ * she is put out of them, and nothing else meets them. Not here: RE2's one case of a body that comes down
+ * through another's top. BODY_MID_PART is half way from its part to the next. */
+enum { BODY_AT_FEET, BODY_AT_PART, BODY_AT_PART_XZ, BODY_ALONG_PART, BODY_MID_PART, BODIES = 4 };
 enum { GIVES_NEVER, GIVES_WALKING, GIVES };   /* whether it gives way to Aya, or she to it alone */
 typedef struct { signed char at, part; short x, y, w, h; } PeBodyBox;
 typedef struct { unsigned char first, last, gives; PeBodyBox box[BODIES]; } PeBody;
@@ -351,6 +351,8 @@ static const PeBody k_bodies[] = {
     {0x33, 0x33, GIVES, {{BODY_AT_FEET, 0, 0, -2000, 1100, 2000}}},
     {0x34, 0x34, GIVES, {{BODY_AT_FEET, 0, 400, -2000, 1100, 2000}, {BODY_AT_PART_XZ, 26, 0, -2000, 1000, 2000}}},
     {0x36, 0x36, GIVES, {{BODY_AT_FEET, 0, -2000, -1500, 6000, 1500}, {BODY_AT_FEET, 0, 2200, -1500, 1300, 1500}}},
+    {0x37, 0x37, GIVES_NEVER, {{BODY_AT_PART, 3, 0, 0, 800, 500}, {BODY_AT_PART, 2, 0, 0, 600, 500},
+                               {BODY_AT_PART, 1, 0, 0, 600, 500}, {BODY_MID_PART, 1, 0, 0, 600, 500}}},
     {0x39, 0x39, GIVES_WALKING, {{BODY_AT_FEET, 0, 100, -1500, 1000, 1500}}},
     {0x3A, 0x3A, GIVES, {{BODY_AT_FEET, 0, 0, -800, 800, 1000}}},
 };
@@ -362,7 +364,8 @@ static const PeBody *body_of(int kind) {
 
 /* ---- one foe ---- */
 
-enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON };
+enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON, ST_BACK_OFF, ST_ABOUT };
+enum { ARM_IN, ARM_OUT, ARM_SWEEP, ARM_BACK };   /* G's arm */
 #define ATTACK_NAMED 100            /* Foe.attack for a named clip (PeBlow.clip) */
 
 struct Foe {
@@ -400,6 +403,11 @@ struct Foe {
     int finish_last;                 /* its finishing clip was on its last frame at the think before */
     int enter_frames;                /* a room move it goes on with: frames left, 0 none */
     double go_x, go_z;               /* how far it moves this think: asked for once, so the game checks all of it */
+    int touched;                     /* Aya was in one of its bodies as this think began, and was put out */
+    int back_left, back_count;       /* backing off: frames left, and gone by */
+    int aside;                       /* how long she has been to its side or behind it (Re_timer) */
+    /* G's arm (step_arm): what it's doing, how far it is out (0x1000: all of it), and its tilt */
+    int arm, arm_reach, arm_size, arm_pitch, arm_roll, arm_seat;
     double box[BODIES][3];           /* its bodies' centres after its last think (field x, height, field z) */
 };
 
@@ -611,9 +619,46 @@ static void draw_flecks(int foe, const GteMatrix *view, double x, double y, doub
 }
 
 /* An imported enemy's actor is drawn: its flecks with it. Ours is the one standing nearest the actor. */
+/* What tilts and lengthens G's arm about its seat, in the field: RotMatrix's X by Z (Cdir_y stays 0, G's
+ * own way), after its length (Size_x), all turned as PE turns the pack */
+static void arm_matrix(const Foe *f, double w[3][3]) {
+    const double a = f->arm_roll * 2 * PE_PI / 4096.0, b = f->arm_pitch * 2 * PE_PI / 4096.0, len = f->arm_size / 4096.0;
+    const double y = ((f->facing + f->pack->yaw) & 0xFFF) * 2 * PE_PI / 4096.0;
+    const double ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b), cy = cos(y), sy = sin(y);
+    const double t[3][3] = {{cb * len, -sb, 0}, {ca * sb * len, ca * cb, -sa}, {sa * sb * len, sa * cb, ca}};
+    const double r[3][3] = {{cy, 0, sy}, {0, 1, 0}, {-sy, 0, cy}};
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            w[i][j] = 0;
+            for (int k = 0; k < 3; k++)
+                for (int n = 0; n < 3; n++) w[i][j] += r[i][k] * t[k][n] * r[j][n];
+        }
+}
+
+/* PE draws the arm with this view in place of the room's: tilted about its seat, or as nothing while in */
+static void tilt_arm(PeHookActorDraw *d, const Foe *f, const FieldActor *a) {
+    static struct { GteMatrix m; u32 distance; } s_view;
+    const GteMatrix *v = d->view;
+    const double at[3] = {a->pos_x / 65536.0, a->pos_y / 65536.0 - f->lift, a->pos_z / 65536.0};
+    double w[3][3] = {{0}};
+    if (f->arm_size > 0) arm_matrix(f, w);
+    s_view.distance = ((const u32 *)d->view)[8];
+    for (int r = 0; r < 3; r++) {
+        double t = v->t[r];
+        for (int c = 0; c < 3; c++) {
+            double e = 0;
+            for (int k = 0; k < 3; k++) e += v->m[r][k] * w[k][c];
+            s_view.m.m[r][c] = (s16)lrint(e);
+            t += (v->m[r][c] - s_view.m.m[r][c]) * at[c] / 4096.0;
+        }
+        s_view.m.t[r] = (s32)lrint(t);
+    }
+    d->view = &s_view;
+}
+
 static int on_actor_render(void *ctx, void *user) {
     (void)user;
-    const PeHookActorDraw *d = ctx;
+    PeHookActorDraw *d = ctx;
     const FieldActor *a = d ? d->actor : NULL;
     if (!a || a->type_id != 0xEE) return 0;   /* PE's imported enemies' actor type */
     const double x = a->pos_x / 65536.0, z = a->pos_z / 65536.0;
@@ -625,6 +670,11 @@ static int on_actor_render(void *ctx, void *user) {
         if (dist <= s_foe[i].radius * 2 && (best < 0 || dist < near)) best = i, near = dist;
     }
     if (best >= 0) draw_flecks(best, (const GteMatrix *)d->view, x, a->pos_y / 65536.0, z);
+    for (int i = 0; i < FOES; i++)
+        if (s_foe[i].used && s_foe[i].habit == &k_g_arm && s_foe[i].actor == a && s_foe[i].pack) {
+            tilt_arm(d, &s_foe[i], a);
+            break;
+        }
     return 0;   /* PE draws the body */
 }
 
@@ -677,6 +727,7 @@ static int blow_test(Foe *f, const PeBlow *b, int count) {
     if (b->test == PE_TEST_TOUCH)
         return !f->blow_done && life200() > 0 && blow_window_now(f, b, count) && dist * f->per < b->near &&
                abs(s_v->aya_bearing) <= b->cone;
+    if (b->test == PE_TEST_BODY) return !f->blow_done && life200() > 0 && blow_window_now(f, b, count) && f->touched;
     for (int i = 0; i < 2 && (i == 0 || b->part2); i++) {
         double now[2], old[2];
         if (part_xz(f, parts[i], 0, now)) return 0;
@@ -981,6 +1032,77 @@ static void pe_g_adult_ended(Foe *f, int move) {
     (void)move;
     f->wait[0] = 15;
     if (s_v->clip_done) f->facing = (f->facing + 0x400) & 0xFFF, s_ctl->face(s_cur, f->facing);
+}
+
+/* Em28_mv02: it turns about, on move 8, unless its pack hasn't the clip */
+static int g_adult_about(Foe *f) {
+    int c = 0;
+    while (c < f->pack->attacks && f->pack->attack[c].move != 8) c++;
+    if (c == f->pack->attacks) return 0;
+    f->state = ST_ABOUT, f->aside = 0;
+    restart(f, f->pack->attack[c].anim, 0);
+    pe_mod_log(MOD_ID, "battle: %s turns about", f->pack->name);
+    return 1;
+}
+
+/* Em28_mv09, and what comes before its other choices in Em28_mv01_br: with Aya within 2000 and 0x338 of
+ * its facing it walks backwards, 10 a frame and without turning, for 130 to 161 frames or until she is
+ * past 3500. It may swipe in the last 30 of them, and turns about with her behind it for long enough
+ * (Em28_mv09_br). `may`: an attack may start now. 1 while it does this, 2 as it starts a swipe. */
+static int g_adult_back_off(Foe *f, int may) {
+    const PeEnemyPack *pack = f->pack;
+    const int dist = (int)(s_v->aya_dist * f->per), b = abs(s_v->aya_bearing), walk = pack->role[PE_ANIM_WALK];
+    if (f->state == ST_ABOUT) {
+        if (s_v->clip_done) {
+            f->facing = (f->facing + 0x800) & 0xFFF, s_ctl->face(s_cur, f->facing);
+            f->state = ST_IDLE;
+            return 1;
+        }
+        turn_by(f, want_facing() + 0x800, 32);
+        step_travel(f);
+        return 1;
+    }
+    if (f->state != ST_BACK_OFF) {
+        if (walk < 0 || b >= 0x338 || dist >= 2000) return 0;
+        f->state = ST_BACK_OFF, f->back_left = 130 + (int)(rnd() * 32), f->back_count = 0;
+        restart(f, walk, 1);
+        pe_mod_log(MOD_ID, "battle: %s backs off (Aya at %d)", pack->name, dist);
+    } else {
+        if (b >= 0x400) f->aside += 2;
+        if (dist > 3500) {
+            f->state = ST_IDLE;
+            return 0;
+        }
+        if (may && f->back_left < 30 && pe_g_adult_choose(f, dist, s_v->aya_bearing, life200()) == 4 && start_move(f, 4))
+            return 2;
+        if (b >= 0x5F4 && dist < 5000 && f->aside > 90 && g_adult_about(f)) return 1;
+    }
+    const int frames = pack->anim[walk].frames, at = (int)(f->back_count++ * pack->fps / 30.0) % frames;
+    s_ctl->set_frame(s_cur, frames - 1 - at);
+    step_along(f, -10 / f->per);
+    if (f->back_left-- <= 0) f->state = ST_IDLE;   /* next frame it chooses again */
+    return 1;
+}
+
+/* Em28_mv01: it never stands still. It walks as its clip does, turning by up to 8 a frame where the clip
+ * moves 11 or more and 16 where it moves 16 or more, and turns about once she has been to its side or
+ * behind it for 60 frames. Not here: it hurries by 50 a frame while RE2's camera doesn't show it. */
+static void g_adult_walk(Foe *f) {
+    const int walk = f->pack->role[PE_ANIM_WALK], b = abs(s_v->aya_bearing);
+    if (walk < 0) { f->state = ST_IDLE; return; }
+    if (b >= 0x400) f->aside++;
+    if (b >= 0x4C8 && s_v->aya_dist * f->per < 6000 && f->aside > 60 && g_adult_about(f)) return;
+    if (f->state != ST_WALK) restart(f, walk, 1);   /* from its first frame after anything else */
+    f->state = ST_WALK;
+    const PeEnemyAnim *an = &f->pack->anim[walk];
+    const int k = (int)f->frame, a = k > 2 ? k - 2 : 0, z = k + 2 < an->frames ? k + 2 : an->frames - 1;
+    if (k < f->travel_at) f->travel_at = -1;   /* the clip went round */
+    if (an->travel && a < z) {   /* over a few frames: the pack keeps travel in whole units */
+        const double step = hypot(an->travel[3 * z] - an->travel[3 * a], an->travel[3 * z + 2] - an->travel[3 * a + 2]) *
+                            f->per / (z - a);
+        turn_by(f, want_facing(), step >= 16 ? 16 : step >= 11 ? 8 : 0);
+    }
+    step_travel(f);
 }
 
 /* EM2B.C Em2b_walk, as the Super Tyrant chooses each frame: wait[0] its pause after a blow (At_wait, read
@@ -1401,7 +1523,7 @@ static void place_riders(Foe *f) {
         double p[3];
         if (s_ctl->bone_point(s_cur, r->mount->part, local, p)) continue;
         r->seat[0] = p[0], r->seat[1] = p[2], r->seat[2] = a->pos_y / 65536.0 - p[1];   /* y grows down */
-        r->seat_at = (int)g_BattleFrameCounter, r->parent = s_cur;
+        r->seat_at = (int)g_BattleFrameCounter, r->parent = s_cur, r->arm_seat = seat;
     }
 }
 
@@ -1418,7 +1540,8 @@ static int ride(Foe *f) {
     }
     if (f->seat_at != (int)g_BattleFrameCounter) return 1;
     go(f->seat[0] - s_v->x, f->seat[1] - s_v->z);
-    s_ctl->set_lift(s_cur, (int)lround(f->seat[2]));
+    f->lift = (int)lround(f->seat[2]);
+    s_ctl->set_lift(s_cur, f->lift);
     const PeEnemyBattleApi *b = f->mount->unhurt ? battle_api() : NULL;   /* its source gives it no life to lose */
     if (b && s_v->hp > 0 && s_v->hp < s_v->hp_max) b->set_stats(s_cur, s_v->hp_max, f->pack->exp);
     return 1;
@@ -1848,6 +1971,76 @@ static void release(void *user, int foe) {
     if (foe >= 0 && foe < FOES && s_foe[foe].used) s_foe[foe].used = 0, s_foe[foe].gone = 1;
 }
 
+/* Em36_mv00: every 16 frames, with Aya within 10000, G sends out one of its arms that are in, at random */
+static int arm_sent(const Foe *f) {
+    static int at = -1, pick;
+    const int now = (int)g_BattleFrameCounter;
+    if (f->parent < 0) return 1;   /* on its own */
+    if (now & 0xF) return 0;
+    if (at != now) {
+        int in[FOES], n = 0;
+        for (int i = 0; i < FOES; i++)
+            if (s_foe[i].used && s_foe[i].habit == &k_g_arm && s_foe[i].parent == f->parent && !s_foe[i].arm) in[n++] = i;
+        pick = n ? in[(int)(rnd() * n) % n] : -1, at = now;
+    }
+    return pick == s_cur;
+}
+
+/* EM37.C Em37_mv03. The arm is in, and not shown, until G sends it out. It grows, reared back, for 48
+ * frames, then sweeps (move 7 or 8, at random) at its seat's own tilt (Em37_mv03_dir_tbl), and draws back
+ * in. It points where G does. One on its own, which RE2 hasn't, stays out. 1 as it is sent. */
+static int step_arm(Foe *f, int may) {
+    static const short roll[4] = {896, 1088, 2976, 3200};
+    static const unsigned char dips[2][4] = {{30, 55, 60, 70}, {38, 50, 52, 60}};
+    const PeEnemyPack *pack = f->pack;
+    const int alone = f->parent < 0;
+    if (!alone && s_foe[f->parent].used) f->facing = s_foe[f->parent].facing, s_ctl->face(s_cur, f->facing);
+    switch (f->arm) {
+    case ARM_IN: {
+        f->arm_size = alone ? 0x1000 : 0, f->arm_pitch = f->arm_roll = 0;
+        if (!may || s_v->aya_hp <= 0 || s_v->aya_dist * f->per > (alone ? k_g_arm_blows[1].reach : 10000) || !arm_sent(f)) return 0;
+        f->arm = ARM_OUT, f->arm_pitch = -0x240, f->arm_roll = roll[f->arm_seat & 3];
+        f->state = ST_IDLE, f->blow = NULL, f->blow_done = 0;
+        restart(f, pack->role[PE_ANIM_IDLE], 1);
+        s_ctl->spend_turn(s_cur);
+        return 1;
+    }
+    case ARM_OUT:
+        f->arm_reach += 0x40;
+        if (f->arm_reach > 2024) f->arm_pitch = f->arm_pitch + 32 > 32 ? 32 : f->arm_pitch + 32;
+        if (f->arm_reach > 0xC00) {
+            int first = rnd() < 0.5 ? 0 : 1;
+            for (int k = 0; k < 2 && f->arm == ARM_OUT; k++, first ^= 1)
+                for (int c = 0; c < pack->attacks; c++) {
+                    if (pack->attack[c].move != k_g_arm_blows[first].move) continue;
+                    f->arm = ARM_SWEEP, f->attack = c + 1, f->blow = &k_g_arm_blows[first], f->move = f->blow->move;
+                    f->attacks_started++;
+                    restart(f, pack->attack[c].anim, 0);
+                    pe_mod_log(MOD_ID, "battle: %s uses its move %d", pack->name, f->move);
+                    break;
+                }
+            if (f->arm == ARM_OUT) f->arm = ARM_BACK;   /* its pack has neither */
+        }
+        break;
+    case ARM_SWEEP: {
+        const int count = (int)(f->frame * 30.0 / pack->fps);   /* RE2's Move_cnt */
+        const unsigned char *dip = dips[f->move == 8];
+        if (f->arm_reach < 0x1000) f->arm_reach += 0x40;
+        if (dip[0] < count && count < dip[1]) f->arm_pitch += 8;
+        if (dip[2] < count && count < dip[3]) f->arm_pitch += 4;
+        if (blow_test(f, f->blow, count)) f->blow_done = 1, hit_with(f, pack->attack[f->attack - 1].power);
+        if (s_v->clip_done) f->arm = ARM_BACK, restart(f, pack->role[PE_ANIM_IDLE], 1);
+        break;
+    }
+    case ARM_BACK:
+        f->arm_reach -= 0x40;
+        if (f->arm_reach < 0) f->arm = ARM_IN, f->arm_reach = 0;
+        break;
+    }
+    f->arm_size = alone ? 0x1000 : f->arm_reach;
+    return 0;
+}
+
 static int step(void *user, int foe, const PeEnemyFoeView *v) {
     (void)user;
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
@@ -1891,7 +2084,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->tally = 0;   /* (the Super Tyrant's Escape_cnt starts again when it's hit) */
         if (f->pack->stagger && f->pack->role[PE_ANIM_HURT] >= 0) {
             const int c = flinch(f);
-            if (c >= 0 && f->state != ST_ATTACK && f->state != ST_STILL && f->state != ST_LEAP) {
+            if (c >= 0 && f->state != ST_ATTACK && f->state != ST_STILL && f->state != ST_LEAP && f->state != ST_ABOUT && !f->arm) {
                 f->state = ST_STAGGER;
                 restart(f, c, 0);
                 return PE_CONTROL_DONE;
@@ -1916,18 +2109,27 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (step_attack(f)) return PE_CONTROL_DONE;
         break;
     }
-    if (!riding) turn_by(f, want_facing(), TURN_STEP);   /* a rider turns as its seat does */
-    if (summon_starts(f)) return PE_CONTROL_DONE;
     /* RE-Play's room enemies keep its gap between one attack starting and the next */
     const PeRePlayApi *api = re_api();
     s_pace.gap = v->slot >= 0 && api && api->struct_size >= offsetof(PeRePlayApi, battle_attack_gap) + sizeof api->battle_attack_gap &&
                  api->battle_attack_gap ? api->battle_attack_gap() : 0;
     const unsigned now = (unsigned)g_BattleFrameCounter;
-    if (v->ready && pe_attack_ready(&s_pace, now) && !grab_busy(f) && choose_attack(f)) {
+    const int may = v->ready && pe_attack_ready(&s_pace, now) && !grab_busy(f);
+    if (f->habit == &k_g_arm) {
+        if (step_arm(f, may)) pe_attack_started(&s_pace, now);
+        if (riding || f->arm) return PE_CONTROL_DONE;
+    }
+    const int adult = f->habit == &k_g_adult && v->aya_hp > 0, back = adult ? g_adult_back_off(f, may) : 0;
+    if (back == 2) pe_attack_started(&s_pace, now);
+    if (back) return PE_CONTROL_DONE;
+    if (!riding && !adult) turn_by(f, want_facing(), TURN_STEP);   /* a rider turns as its seat does */
+    if (summon_starts(f)) return PE_CONTROL_DONE;
+    if (may && f->habit != &k_g_arm && choose_attack(f)) {
         pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
     }
-    if (!riding) walk(f);
+    if (adult) g_adult_walk(f);
+    else if (!riding) walk(f);
     return PE_CONTROL_DONE;
 }
 
@@ -1936,11 +2138,20 @@ static void place_bodies(Foe *f, const PeBody *b) {
     const double ang = f->facing * 2 * PE_PI / 4096.0;
     for (int i = 0; i < BODIES && b->box[i].w; i++) {
         const PeBodyBox *c = &b->box[i];
-        const int along = c->at == BODY_ALONG_PART;
+        const int along = c->at == BODY_ALONG_PART, mid = c->at == BODY_MID_PART;
         const double local[3] = {along ? c->x / f->per : 0, 0, 0}, out = along ? 0 : c->x / f->per;
-        double at[3] = {s_v->x, 0, s_v->z}, p[3];
+        double at[3] = {s_v->x, 0, s_v->z}, p[3], q[3];
         double y = -f->lift;
-        if (c->at != BODY_AT_FEET && !s_ctl->bone_point(s_cur, c->part, local, p)) {
+        if (c->at != BODY_AT_FEET && !s_ctl->bone_point(s_cur, c->part, local, p) &&
+            (!mid || !s_ctl->bone_point(s_cur, c->part + 1, local, q))) {
+            for (int k = 0; mid && k < 3; k++) p[k] = (p[k] + q[k]) / 2;
+            if (f->habit == &k_g_arm && f->actor) {   /* as it's drawn (tilt_arm) */
+                const double seat[3] = {f->actor->pos_x / 65536.0, f->actor->pos_y / 65536.0 - f->lift, f->actor->pos_z / 65536.0};
+                double w[3][3], from[3];
+                arm_matrix(f, w);
+                for (int k = 0; k < 3; k++) from[k] = p[k] - seat[k];
+                for (int k = 0; k < 3; k++) p[k] = seat[k] + w[k][0] * from[0] + w[k][1] * from[1] + w[k][2] * from[2];
+            }
             at[0] = p[0], at[2] = p[2];
             if (c->at != BODY_AT_PART_XZ && f->actor) y = p[1] - f->actor->pos_y / 65536.0;
         }
@@ -1974,6 +2185,8 @@ static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 
 
 /* Her own step is put out of it, where it still stands from its last think: RE2 moves her after them */
 static void push_aya(Foe *f, const PeBody *b) {
+    f->touched = 0;
+    if (f->habit == &k_g_arm && !f->arm_size) return;   /* in: it isn't there */
     if (f->frames < 2 || !bodies_meet(f)) return;
     double aya[3], push[2];
     const double hers = aya_per();
@@ -1981,6 +2194,7 @@ static void push_aya(Foe *f, const PeBody *b) {
     for (int i = 0; i < BODIES && b->box[i].w; i++) {
         if (!body_push(f->box[i], b->box[i].w / f->per, b->box[i].h / f->per, aya, k_aya_body.w / hers,
                        k_aya_body.h / hers, push)) continue;
+        f->touched = 1;
         aya[0] += push[0], aya[2] += push[1];
         g_PlayerEntity->pos_x += (s32)lround(push[0] * 65536);   /* the game checks her whole step for walls next */
         g_PlayerEntity->pos_z += (s32)lround(push[1] * 65536);
@@ -1996,7 +2210,7 @@ static void give_way(Foe *f, const PeBody *b) {
     if (her) aya_box(aya, hers);
     for (int k = her ? -1 : 0; k < FOES; k++) {
         const Foe *o = k < 0 ? NULL : &s_foe[k];
-        const PeBody *ob = o && o->used && o != f && o->frames && o->per > 0 && o->hp > 0 ? body_of(o->kind) : NULL;
+        const PeBody *ob = o && o->used && o != f && !o->mount && o->frames && o->per > 0 && o->hp > 0 ? body_of(o->kind) : NULL;
         if (o && !ob) continue;
         for (int j = 0; j < (o ? BODIES : 1) && (!o || ob->box[j].w); j++) {
             const PeBodyBox *c = o ? &ob->box[j] : &k_aya_body;
@@ -2018,9 +2232,9 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     s_cur = foe, s_v = v;
     f->go_x = f->go_z = 0;
     const PeBody *b = body_of(f->kind);
-    if (b && !f->mount) push_aya(f, b);
+    if (b) push_aya(f, b);
     const int done = step(user, foe, v);
-    if (f->used && b && !f->mount && done == PE_CONTROL_DONE) {
+    if (f->used && b && done == PE_CONTROL_DONE) {
         b = body_of(f->kind);   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);
     }

@@ -82,18 +82,16 @@ Headless, with a save of the game and both discs, on Linux:
 - The street battle in 1-00 and a Game Over in 2-09.
 - Room music plays and changes from room to room (listened to only as a recording's levels).
 - Each gun's own ammo; a save made while RE2 plays holds PE's own counts and none of the plugin's stacks.
-- Every kind of RE2 enemy except G's arms, one at a time on PE's Fights page: each lands its blows. The crow,
-  the Alligator, Mr. X and the Super Tyrant finish Aya.
+- Every kind of RE2 enemy, one at a time on PE's Fights page: each lands its blows. The crow, the Alligator,
+  Mr. X and the Super Tyrant finish Aya. G's last form with its arms, in the train room (7-04).
 
 Install `resident-evil.pemod` as well, and scan the discs with it there: the plugin's readers and the
 library's have to be the same version.
 
 ## Not in this build yet
 
-- Not seen in the game: bosses in their own rooms, G's last form with its arms, the Alligator's canister, the
+- Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, the shotgun's spread, dialogue and door sounds, Claire's scenario.
-- RE2 rules left out of the enemies: G's arms have no body to bump into, and G's adult doesn't back off
-  from Aya when she is within 2000.
 - The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
   RE2's own weapon code isn't in the sources here to take them from.
 - **HD background packs** (`host-pe1/off/`) and captions over the game. The game VRAM service was
