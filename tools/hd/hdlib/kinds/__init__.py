@@ -42,6 +42,10 @@ class Kind:
     def signature_near(self, a, b):
         return a == b
 
+    def label(self, key):
+        """A key as the review page says it."""
+        return key
+
     def preview(self, path):
         """(mime type, bytes) a browser can show: image/*, video/*, audio/* or model/gltf-binary."""
         raise NotImplementedError

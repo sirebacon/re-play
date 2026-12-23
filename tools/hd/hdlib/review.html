@@ -36,9 +36,9 @@ main{padding:14px 16px;max-width:1700px;margin:auto}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const WHY={lookalike:"Two pictures are almost the same. Look for what changed in the room.",
- likely:"Probably right, but not certain.",weak:"May be the wrong picture. Keep the original if none fits.",
- sure:"Matched without asking.",exact:"Matched by the pack's own name for it.",absent:"The pack has no picture of this exact view, so the original is kept. Anything here is only similar.",none:"Nothing in the pack is close, so the original is kept.",blank:"The original is blank, so it is kept."};
+const WHY={lookalike:"Two files are almost the same. Look for what changed.",
+ likely:"Probably right, but not certain.",weak:"May be the wrong one. Keep the original if none fits.",
+ sure:"Matched without asking.",exact:"Matched by the pack's own name for it.",absent:"The pack has nothing for exactly this one, so the original is kept. Anything here is only similar.",none:"Nothing in the pack is close, so the original is kept.",blank:"The original is blank, so it is kept."};
 const FILTERS=[["waiting","Waiting for you"],["chosen","Chosen by you"],["lookalike","Look-alikes"],["likely","Likely"],
  ["weak","Weak"],["exact","Exact"],["sure","Sure"],["absent","Not in the pack"],["none","No match"],["blank","Blank"],["all","Everything"]];
 let items=[],list=[],at=0,busy=false;
@@ -63,7 +63,7 @@ function card(item,n){
  d.className="card";v.className="view";const picked=item.result===(c?c.path:"");d.classList.toggle("picked",picked);
  const foot=document.createElement("div"),s=document.createElement("span"),t=document.createElement("b"),b=document.createElement("button");
  foot.className="foot";t.textContent=c?`Choice ${n}${n>1||item.status==="absent"?"":item.status==="exact"?" (exact)":" (suggested)"}`:"Original";
- s.append(t,c?`${c.path.split("/").pop()}${c.score===null?"":` · ${Math.round(c.score*100)}% alike`}`:"From your disc");
+ s.append(t,c?`${c.path.split("/").pop()}${c.score===null?"":` · ${Math.round(c.score*100)}% alike`}`:"From your game");
  b.textContent=picked?"Using this":c?`Use this (${n})`:"Keep original (0)";b.onclick=()=>choose(c?c.path:"");
  foot.append(s,b);d.append(v,foot);
  const base=`/file/${item.id}/`;
@@ -73,7 +73,7 @@ function card(item,n){
 function draw(){
  const i=list[at];$("prev").disabled=at<=0;$("next").disabled=at>=list.length-1;$("undo").disabled=!i||i.decision===null;
  if(!i){$("key").textContent="Nothing left here";$("why").textContent="";$("cards").replaceChildren();return}
- $("key").textContent=i.key.replace(/^room\/([^/]+)\/camera-(\d+)$/,(m,r,c)=>`Room ${r.toUpperCase()}, camera ${+c}`);
+ $("key").textContent=i.label;
  $("why").textContent=`${at+1} of ${list.length}. ${WHY[i.status]}`;
  $("cards").replaceChildren(...[null,...i.candidates].map((_,n)=>card(i,n)))}
 async function post(path,body){

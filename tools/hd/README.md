@@ -4,9 +4,17 @@ These tools match an HD pack a player already has to the game's original assets,
 saying which pack file replaces which original. The pack's art and the game's art are never copied into the map,
 and neither belongs in this repository.
 
+They are for any pack and any game: a game is a folder of its originals, a pack is a folder of files, and neither is
+named in `hdlib`. What is particular to a game is only in the small programs that write its originals and, where a
+pack's names can be worked out, its exact names. Resident Evil 2 has both; backgrounds are the only kind so far.
+
 You need Python 3.9 or newer with Pillow, and the game imported in Parasite Eve (F1 > Import).
 
 ## Steps
+
+Step 1 is for the games this repository reads. For another, any program will do that writes the originals as PNG or
+PPM files, `<originals>/<kind>/<key>.png`; the keys are then that game's own (lower case letters, digits, `_`, `-`,
+`.`, and `/` between parts).
 
 1. **Write the originals** from your disc, into a work folder outside the repository:
 
@@ -38,7 +46,7 @@ You need Python 3.9 or newer with Pillow, and the game imported in Parasite Eve 
 
 Comparing pictures can't always tell two states of a room apart. Many packs name a file by a sum of the original it
 replaces, so if that sum can be worked out, there is nothing to judge. A list of such names, one original a line
-(`kind <tab> key <tab> file name without extension`), goes in `project.json`:
+(`kind <tab> key <tab> file name without extension`, with its folders under the pack if the name alone isn't enough), goes in `project.json`:
 
 ```json
 "names": {"background": "../originals/re2/names.tsv"}

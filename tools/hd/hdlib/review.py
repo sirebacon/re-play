@@ -17,7 +17,7 @@ def make_server(project, port=0):
     def row(i):
         item = items[i]
         choice = project.decisions.get(f"{item['kind']}/{item['key']}")
-        return {**item, "id": i, "decision": choice, "result": project.result(item)}
+        return {**item, "id": i, "label": kinds.get(item["kind"]).label(item["key"]), "decision": choice, "result": project.result(item)}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):

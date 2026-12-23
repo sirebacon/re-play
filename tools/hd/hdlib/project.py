@@ -5,6 +5,7 @@ player's own files). project.json is written by hand; the rest here:
   decisions.json  what a person chose; survives matching again
   names (in project.json) says where a pack's exact names are, a kind a file; without one, files are compared.
   map/            the map pack: hd-pack.json, map.tsv, signatures.tsv, report.txt"""
+import collections
 import json
 import os
 import re
@@ -91,6 +92,12 @@ class Project:
                 raise ValueError(f"project.json: folder {folder!r} isn't inside the pack")
             found.update(f"{folder}/{r}" for r in files_under(os.path.join(self.pack, folder), kind.pack_exts))
         return sorted(found)
+
+    def other_files(self, kind):
+        """What a kind's folders hold instead, for a message: "120 .dds, 3 .txt"."""
+        count = collections.Counter(os.path.splitext(n)[1].lower() or "no extension" for folder in self.kinds[kind.name]
+                                    for _, _, names in os.walk(os.path.join(self.pack, folder)) for n in names)
+        return ", ".join(f"{n} {ext}" for ext, n in count.most_common(5))
 
     def exact_names(self, kind):
         """{key: the pack's name for it, no extension, in lower case}, or None: no list for the kind."""

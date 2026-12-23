@@ -108,14 +108,14 @@ class HdTest(unittest.TestCase):
 
     def test_choices_and_map(self):
         p = self.rooms()
-        items = match.match(p, 2)
+        items = match.match(p, 1)
         self.assertEqual(mapfile.write(p, items), (3, 2, 1))
         self.assertNotIn("room/100/camera-02", [r[1] for r in self.rows()])
         p.decide(items[2], "bgd/CCC.png")
         with self.assertRaises(ValueError):
             p.decide(items[2], "../../secret")
         p = Project(p.folder)                                  # a choice survives reopening and matching again
-        items = match.match(p, 2)
+        items = match.match(p, 1)
         self.assertEqual(mapfile.write(p, items), (4, 2, 0))
         self.assertIn(["background", "room/100/camera-02", "bgd/CCC.png"], self.rows())
         p.decide(items[0], "")
@@ -125,7 +125,7 @@ class HdTest(unittest.TestCase):
 
     def test_another_version(self):
         p = self.rooms()
-        mapfile.write(p, match.match(p, 2))
+        mapfile.write(p, match.match(p, 1))
         self.hd("AAA", room(0), "pack2")
         self.hd("BBB", room(50), "pack2")
         got = mapfile.check(self.path("work", "map", "x")[:-2], self.path("pack2", "x")[:-2], 2)
@@ -153,19 +153,54 @@ class HdTest(unittest.TestCase):
     def test_exact_names(self):
         self.rooms()
         p = self.names(c00="aaa", c01="BBB_copy", c02="CCC", c03="GONE", c04="GONE2")
-        items = match.match(p, 2)
+        items = match.match(p, 1)
         self.assertEqual([i["status"] for i in items], ["exact", "exact", "exact", "absent", "blank", "none"])
         self.assertEqual(mapfile.write(p, items), (3, 3, 0))
         self.assertEqual([r[2] for r in self.rows()], ["bgd/AAA.png", "bgd/BBB_copy.png", "bgd/CCC.png"])
-        self.assertEqual(mapfile.check(self.path("work", "map", "x")[:-2], p.pack, 2), (3, [], []))
+        self.assertEqual(mapfile.check(self.path("work", "map", "x")[:-2], p.pack, 1), (3, [], []))
+
+    def test_another_game(self):
+        """Other keys, another shape, folders with the same names in them: nothing here is any one game's."""
+        for i, (key, where) in enumerate((("area01/map_002", "town/001"), ("area02/map_002", "cave/001"),
+                                          ("title", "menu/title"))):
+            im = room(i + 20).resize((512, 224))
+            im.save(self.path("originals", "background", *(key + ".png").split("/")))
+            im.resize((1536, 672)).save(self.path("pack", "textures", *(where + ".webp").split("/")), lossless=True)
+        p = self.project({"background": ["textures"]})
+        want = [["background", "area01/map_002", "textures/town/001.webp"],
+                ["background", "area02/map_002", "textures/cave/001.webp"],
+                ["background", "title", "textures/menu/title.webp"]]
+        self.assertEqual(mapfile.write(p, match.match(p, 1)), (3, 0, 0))
+        self.assertEqual(self.rows(), want)
+        self.assertEqual(kinds.get("background").label("area01/map_002"), "area01/map_002")
+        with open(self.path("work", "project.json")) as f:
+            info = json.load(f)
+        with open(self.path("work", "project.json"), "w") as f:
+            json.dump({**info, "names": {"background": "names.tsv"}}, f)
+
+        def exact(first):
+            with open(self.path("work", "names.tsv"), "w") as f:
+                f.write(f"background\tarea01/map_002\t{first}\nbackground\tarea02/map_002\ttextures/cave/001\n"
+                        "background\ttitle\ttitle\n")
+            return match.match(Project(p.folder), 1)
+        self.assertEqual([i["status"] for i in exact("textures/town/001")], ["exact"] * 3)
+        with self.assertRaisesRegex(ValueError, "give its folder too"):
+            exact("001")
+
+    def test_a_pack_in_another_format(self):
+        self.original(0, room(0))
+        with open(self.path("pack", "bgd", "a.dds"), "w") as f:
+            f.write("DDS")
+        with self.assertRaisesRegex(ValueError, "1 .dds"):
+            match.match(self.project(), 1)
 
     def test_names_for_something_else(self):
         self.rooms()
         with self.assertRaisesRegex(ValueError, "another game version or pack"):
-            match.match(self.names(c00="BBB", c01="AAA", c03="CCC"), 2)
+            match.match(self.names(c00="BBB", c01="AAA", c03="CCC"), 1)
         for bad in ("../x", "a\tb", ""):
             with self.assertRaises(ValueError):
-                match.match(self.names(c00=bad), 2)
+                match.match(self.names(c00=bad), 1)
 
     @unittest.skipUnless(shutil.which("cc"), "no C compiler")
     def test_pc_names(self):
@@ -220,7 +255,7 @@ class HdTest(unittest.TestCase):
 
     def test_page(self):
         p = self.rooms()
-        match.match(p, 2)
+        match.match(p, 1)
         server = review.make_server(p)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)

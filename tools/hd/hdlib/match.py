@@ -52,7 +52,22 @@ def _match_one(i):
     return item
 
 
+class _Here:
+    """One job: the same calls with no other process, which take longer to start than a small pack to match."""
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        _job.clear()
+
+    def map(self, call, rows, _=None):
+        return [call(r) for r in rows]
+
+
 def _pool(jobs, job):
+    if jobs == 1:
+        _init(job)
+        return _Here()
     return multiprocessing.Pool(jobs or max(1, (os.cpu_count() or 2) - 1), _init, (job,))
 
 
@@ -67,6 +82,9 @@ def match_kind(project, kind, jobs=None):
     originals, rels = project.original_files(kind), project.pack_files(kind)
     if not originals:
         raise ValueError(f"no {kind.name} originals in {project.originals}")
+    if not rels:
+        raise ValueError(f"no {kind.name} files the game can read ({', '.join(kind.pack_exts)}) in "
+                         f"{', '.join(project.kinds[kind.name])}; there: {project.other_files(kind) or 'nothing'}")
     paths = [project.pack_path(r) for r in rels]
     with _pool(jobs, {"kind": kind}) as p:
         ofp = p.map(_fingerprint, [o[1] for o in originals], 8)
@@ -99,15 +117,25 @@ AGREE = 0.9                     # the least share of the sure matches the exact 
 def use_names(kind, names, rels, digests, items, signature):
     """Settles items by the pack's own names. An original with a name and no file keeps its likenesses for a person
     to look at, but isn't given one: the pack's makers made none for it. One with no name stays as it was matched."""
-    files = {}
+    files, folders = {}, {}         # by path under the pack; and by name alone, where only one folder has it
     for rel in sorted(rels, key=lambda r: kind.pack_exts.index(os.path.splitext(r)[1][1:].lower()), reverse=True):
-        files[os.path.splitext(rel)[0].split("/")[-1].lower()] = rel
+        path = os.path.splitext(rel)[0].lower()
+        files[path] = rel
+        folders.setdefault(path.split("/")[-1], set()).add(path)
+
+    def named(name):
+        if name in files or "/" in name:
+            return files.get(name)
+        paths = folders.get(name, ())
+        if len(paths) > 1:
+            raise ValueError(f"the name {name} fits {', '.join(sorted(paths))}: give its folder too")
+        return files[next(iter(paths))] if paths else None
     agree = seen = 0
     for item in items:
         name = names.get(item["key"])
         if name is None:
             continue
-        rel = files.get(name)
+        rel = named(name)
         if rel and item["status"] == "sure":
             seen += 1
             agree += digests[rel] == digests[item["candidates"][0]["path"]]

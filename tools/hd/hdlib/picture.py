@@ -60,7 +60,7 @@ class PictureKind(Kind):
         return _dot(a["vector"], b["vector"])
 
     def prefer(self, original, first, second):
-        """Look only where the two candidates differ most: that is where the room changed."""
+        """Look only where the two candidates differ most: that is where the scene changed."""
         o, a, b = (_normal(_grey(p, FINE)) for p in (original, first, second))
         gaps = [abs(x - y) for x, y in zip(a, b)]
         cut = sorted(gaps)[-len(gaps) // 50]
