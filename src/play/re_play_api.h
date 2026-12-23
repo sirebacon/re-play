@@ -56,6 +56,25 @@ typedef struct PeReBattleResult {
     uint16_t canister_slots;  /* subset of defeated_slots with an authored canister finish */
 } PeReBattleResult;
 
+/* How the player stands in a battle (battle_player_state): free, held by an enemy, just let go, killed
+ * while held, killed any other way, or struck by a blow she lives through (knocked about, knocked down,
+ * thrown: the game's rules say which). */
+enum { PE_RE_PLAYER_FREE, PE_RE_PLAYER_HELD, PE_RE_PLAYER_LET_GO, PE_RE_PLAYER_DIED_HELD, PE_RE_PLAYER_DIED,
+       PE_RE_PLAYER_STRUCK };
+
+typedef struct PeRePlayerState {
+    uint32_t struct_size;
+    int state;                     /* PE_RE_PLAYER_* */
+    int foe_slot;                  /* the room slot of the enemy holding (or killing) the player, -1: none */
+    int behind;                    /* 1: held from behind */
+    unsigned frames;               /* the battle's frames since this state began (the game's own frames) */
+    /* Later fields; a reader checks struct_size before reading them. */
+    int blow;                      /* the enemy's own move for the blow that struck or killed her, -1: not known */
+    unsigned hits;                 /* blows landed on her in this battle so far (bites in a hold too) */
+    int life;                      /* her life now, in thousandths of her most */
+    unsigned presses;              /* frames since this state began on which she pressed a struggle key */
+} PeRePlayerState;
+
 typedef struct PeRePlayApi {
     uint32_t struct_size;
     /* The reported room and its placements (valid until the next frame); 0, or -1 if unavailable. */
@@ -135,9 +154,50 @@ typedef struct PeRePlayApi {
     /* Optional. An electric bolt drawn over the battle from one host-unit floor point to another, for
      * `frames` frames (the Sparkshot). */
     void (*battle_bolt)(double x0, double z0, double x1, double z1, int frames);
+    /* Optional. The share of its imported life, in percent, that the foe from room slot `slot` starts
+     * a battle with: RE2's Easy lowers most enemies' life (100 otherwise). */
+    int (*battle_foe_life_percent)(uint8_t slot);
+    /* Optional. One of the imported game's own effects started in the room's effect pool during a
+     * battle, as its enemies start them (RE2's Esp_call: `bit` its id, type and zoom, `dir` its turn,
+     * 0 facing +x): at host position x, z and `up` room units above the player's floor. The pool runs
+     * and is drawn over the battle while the battle runs. 0, or -1 (no battle, or no free slot). */
+    int (*battle_effect)(double x, double z, double up, uint32_t bit, int dir);
+    /* Optional. The imported game's own item number for an equipment record that stands for one of its
+     * weapons (RE2's weapon numbers: 2 the handgun, 7 the shotgun, 9 the launcher), 0 for any other. */
+    int (*weapon_item)(const void *weapon);
+    /* Optional. The battle tells how the player stands each frame (PeRePlayerState), so the imported game
+     * can show her in its own clips for it (RE2: a zombie's hold, the struggle, the death while held, and
+     * Leon's or Claire's own death). 1 while the game shows one: the battle then leaves her pose to it
+     * and faces her as the hold has her; 0 when it has none for this state (the host's own pose stays).
+     * A battle sends PE_RE_PLAYER_FREE once she is free again, and at its end. While it shows her struck
+     * (knocked about or down) the battle keeps her where she is and sends PE_RE_PLAYER_FREE once it
+     * answers 0. The game also starts its own sounds, blood and pad shakes for what happens to her
+     * (a hold taking her, each bite, a blow striking her), with or without a clip. */
+    int (*battle_player_state)(const PeRePlayerState *state);
+    /* Optional. Notify the director of a failed actor handoff or a loud shot in room units. */
+    void (*battle_reject)(uint8_t slot);
+    void (*battle_noise)(double x, double z);
+    /* Optional. Qualified nearby placements on the last running field tick. */
+    uint32_t (*field_ready)(void);
+    unsigned (*battle_attack_gap)(void);
+    /* Optional synchronous actor transfer. Reserve immediately after allocation,
+     * confirm only after spawn, or call battle_reject on failure. */
+    void (*battle_handoff)(uint8_t slot, int ready);
+    /* Optional. Scale an imported enemy's HP and EXP for the active combat tuning preset
+     * (per-game, per-stage, boss vs regular). Output pointers may be NULL. */
+    void (*battle_foe_tuning)(uint8_t slot, int base_hp, int base_exp, int *out_hp, int *out_exp);
+    /* Optional. Evaluate auto-aim headshot % and zombie decapitation for a weapon hit.
+     * Returns adjusted damage (unchanged if no headshot). */
+    int (*battle_headshot)(uint8_t slot, int weapon_class, int cur_hp, int max_hp,
+                           int base_damage, int *out_headshot, int *out_decap);
+    /* Optional. The session being played, 0 when none: a new number each time one starts (a new game,
+     * Continue, the last room). A battle belongs to the session it began in; once this changes, the
+     * battle's calls are ignored and its result (pe_trip_report) isn't applied to the new session. */
+    unsigned (*session_id)(void);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1
 #define PE_RE_MARK_CUE 2
+#define PE_RE_MARK_WINDUP 3
 
 #endif
