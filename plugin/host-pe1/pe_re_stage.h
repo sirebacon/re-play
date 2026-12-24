@@ -80,6 +80,7 @@ void pe_re_stage_screen_lines(const int16_t *dx, const int16_t *dy);
 void pe_re_stage_screen_scroll(int rows, const uint8_t *above);
 void pe_re_stage_screen_fade(unsigned layer, int blend, uint8_t r, uint8_t g, uint8_t b);
 void pe_re_stage_fade(int shade, int curtain, int hold);
+void pe_re_stage_show_clock(const char *text, int colour);   /* re_host show_clock */
 /* Aya's size in the room, percent of an RE person's height (100: as tall as Leon). */
 void pe_re_stage_set_size(int percent);
 void pe_re_stage_collision_id(unsigned slot, unsigned id);   /* a script's wall switch (Sca_id_set) */
@@ -104,6 +105,8 @@ void pe_re_stage_shutdown(void);
 int pe_re_stage_movie_start(const char *asset, unsigned start_sector, unsigned last_frame, int silent);
 int pe_re_stage_movie_tick(void);
 void pe_re_stage_movie_stop(void);
+/* A 320 x 240 RGB24 picture over the whole field, NULL to take it off: 0, or -1 when it can't show. */
+int pe_re_stage_show_picture(const uint8_t *rgb24);
 /* Title screen RGB24 (320x240) movie keyframe and attract playback. */
 int pe_re_stage_title_movie_frame(const char *asset, unsigned frame_index, uint8_t *rgb24_320x240);
 int pe_re_stage_title_movie_start(const char *asset);

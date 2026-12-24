@@ -77,6 +77,7 @@ static int re2_heal_spec(uint16_t item, PeReHealSpec *out) {
                 out->cure_poison = k_heals[i].cure;
                 out->usable_in_field = 1;
                 out->usable_in_battle = 1;
+                out->ranked = item == PE_RE2_FIRST_AID_SPRAY;   /* the only one that adds to Cure_cnt */
             }
             return 1;
         }

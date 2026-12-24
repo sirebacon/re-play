@@ -60,6 +60,10 @@ int pe_re_inv_slots_max(const PeReProgress *p, unsigned player, const PeReItemRu
     return cap > 0 && cap <= PE_RE_POCKET_MAX ? cap : PE_RE_POCKET_SLOTS;
 }
 
+static void count_recovery(PeReProgress *p, const PeReHealSpec *heal) {
+    if (heal->ranked && p->run.recoveries < 0xFFFF) p->run.recoveries++;
+}
+
 static int pocket_can_fit(const PeReProgress *p, unsigned player, const PeReItemRules *rules,
                           uint16_t item, uint16_t count) {
     for (int i = 0; i < p->held; i++)
@@ -426,6 +430,7 @@ PeReInvResult pe_re_inv_use(PeReInvState *st, PeReSession *s, const PeReItemRule
             say_msg(say, n, "Recovery is unavailable right now.");
             return PE_RE_INV_UNAVAILABLE;
         }
+        count_recovery(p, &heal);
         if (p->pocket[idx].count > 1) p->pocket[idx].count--;
         else drop_held(p->pocket, &p->held, idx);
         pe_re_inv_touch(st);
@@ -492,6 +497,7 @@ PeReInvResult pe_re_inv_use_battle(PeReInvState *st, PeReSession *s, const PeReI
         if (say && n && !say[0]) say_msg(say, n, "Recovery failed.");
         return PE_RE_INV_FAILED;
     }
+    count_recovery(p, &heal);
     if (p->pocket[idx].count > 1) p->pocket[idx].count--;
     else drop_held(p->pocket, &p->held, idx);
     pe_re_inv_touch(st);
