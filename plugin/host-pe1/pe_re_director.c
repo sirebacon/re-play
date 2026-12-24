@@ -53,6 +53,7 @@ static struct {
     int state, kind, frames, live, saw;
     int paused;                     /* the imported room paused for the battle */
     int directed;                   /* RE-Play's director runs it */
+    int entering;                   /* the game's steps into the battle aren't done, though it may be on */
     int move_lock;                  /* the field's movement lock bit 1 before it */
     int anchored, floorless;        /* Aya moved off the host room's map (D14) */
     unsigned dead, reported;        /* room slots whose foes died in it; and those told to RE-Play */
@@ -413,7 +414,11 @@ static int roster(const PeRePlayApi *api) {
         if (kept) room.count = kept, s.directed = 1;
     }
     s.room_x = x, s.room_z = z, s.room_pos_known = 1;
-    if (s_eb->begin_roster(1)) return 0;
+    if (s_eb->begin_roster(1)) {
+        pe_mod_log(MOD_ID, "battle: the game is still in another battle");
+        if (s.directed && api->battle_end) api->battle_end(0);
+        return 0;
+    }
     RoomPacks packs = {.build = pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION), .play = api,
                        .x = x, .z = z};
     packs.archive = HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
@@ -438,6 +443,13 @@ static int roster(const PeRePlayApi *api) {
     return count;
 }
 
+/* A battle that didn't start: whoever reached her may try again in a second. Left latched, she could walk
+ * through everyone near that spot. */
+static void try_again(void) {
+    s_ap.latched = 0;
+    s_ap.retry = s.kind == SCRIPTED ? 180 : 60;
+}
+
 static void leave(void) {
     if (!field_ready()) return;
     if (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES) {   /* Combat > No random battles */
@@ -446,7 +458,7 @@ static void leave(void) {
     }
     const PeRePlayApi *api = api_of();
     if (!api || !roster(api)) {
-        if (s.kind == SCRIPTED) s_ap.retry = 180;
+        try_again();
         end_trip();
         return;
     }
@@ -454,6 +466,7 @@ static void leave(void) {
     if (paused < 0) {
         pe_mod_log(MOD_ID, "battle: the imported room is busy");
         if (s.directed && api->battle_end) api->battle_end(0);
+        try_again();
         end_trip();
         return;
     }
@@ -466,9 +479,11 @@ static void leave(void) {
     if (s_eb->start_here(HERE_MODE)) {
         pe_mod_log(MOD_ID, "battle: it couldn't start here");
         if (s.directed && api->battle_end) api->battle_end(0);
+        try_again();
         go_home();
         return;
     }
+    s.entering = 1;
     s.state = D_HERE;
     pe_mod_log(MOD_ID, "battle: starts where Aya stands");
 }
@@ -582,6 +597,10 @@ static void fight_over(void) {
 }
 
 static void step(void) {
+    /* The steps into the battle go on after it is on: the last one closes them, and until then the game
+     * refuses every other battle (enemy_battle's here_step). */
+    int entered = 0;
+    if (s.entering && (entered = s_eb->here_step())) s.entering = 0;
     if (s.state == D_IDLE) return;
     if (!pe_save_loaded() || (unsigned)g_SceneDispatchToken == TOKEN_TITLE) {   /* Game Over, the title */
         end_trip();
@@ -591,23 +610,17 @@ static void step(void) {
     case D_LEAVE:
         leave();
         break;
-    case D_HERE: {
-        const int st = pe_in_battle() ? 1 : s_eb->here_step();
-        if (st < 0) {
-            pe_mod_log(MOD_ID, "battle: it didn't start here");
-            go_home();
-            break;
-        }
-        if (st && pe_in_battle()) {
+    case D_HERE:
+        if (pe_in_battle()) {
             s.state = D_FIGHT, s.frames = 0;
             break;
         }
-        if (++s.frames > START_FRAMES) {
+        if (entered < 0 || ++s.frames > START_FRAMES) {
             pe_mod_log(MOD_ID, "battle: it didn't start");
+            try_again();
             go_home();
         }
         break;
-    }
     case D_FIGHT:
         if (!pe_in_battle()) fight_over();
         break;
@@ -692,6 +705,7 @@ static int on_frame(void *ctx, void *user) {
 
 static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
+    if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
     if (s.directed && s_eb->active()) direct(api_of());
     const int live = live_foes();

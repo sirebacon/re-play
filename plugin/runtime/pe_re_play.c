@@ -1599,6 +1599,7 @@ static void through_door(void) {
         for (int i = 0; i < scenes; i++) {
             actors[i].bank[0] = 0;
             if (actors[i].direct) scene_clip_asset(&actors[i]);
+            else pe_re_session_enemy_room_move(&s_session, actors[i].slot, actors[i].bank, sizeof actors[i].bank);
         }
         re_host()->room_ahead(placements, n, actors, scenes);
     }

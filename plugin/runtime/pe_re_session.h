@@ -102,7 +102,6 @@ int pe_re_free_spot(const PeRe2RoomCollision *c, int floor, double *x, double *z
 enum { PE_RE_BGM_ROOMS_MAX = 142 };
 
 /* Move_cnt is a byte: no enemy move is read past its 256th frame. */
-enum { PE_RE_TRAVEL_FRAMES = 256 };
 
 /* A voice line's subtitle (pe_re_story.h), "" for none, and the frames it stays up at least. */
 typedef struct {
@@ -125,9 +124,6 @@ typedef struct PeReSession {
      * core bank COREnn, [1] the weapon bank ARMSnn, each "re2:soundtable/<bank>" read once per number */
     PeImpRoomLogic *sound_table[2];
     uint8_t sound_table_no[2], sound_table_read[2];
-    /* the last enemy bank a battle sounded from, "<game>:soundtable/enemyNN", read once per number */
-    PeImpRoomLogic *enemy_sound_table;
-    int enemy_sound_no;                 /* its number + 1; 0 none read */
     PeReExeTables exe_tables;         /* the player's executable's tables, read once (exe_tables_read) */
     uint8_t exe_tables_read;
     PeImpRoomLogic *logic;            /* the room's record (owned) */
@@ -214,14 +210,6 @@ typedef struct PeReSession {
     int16_t player_id;                /* the player's Id as the scripts read it (member 6); set for RE2's HUNK (12) */
     int uses;                         /* items used on the room */
     int first_visit;                  /* 1 while the room's entry scripts run with Map_flg still clear, 0 after */
-    /* The move sets whose clip lengths the enemy stand-ins asked for (PeReScdHost.clip_frames), the last
-     * few read: each asset's move count (0: it couldn't be read) and frames per move. */
-    struct { char asset[PE_IMP_ID_MAX]; uint16_t moves; uint16_t frames[64]; } clip_sets[4];
-    uint8_t clip_set_next;
-    /* The moves whose travel they asked for (PeReScdHost.clip_speed), the last two read: frames 0 when
-     * the move has none (or couldn't be read); a move past PE_RE_TRAVEL_FRAMES keeps its first ones. */
-    struct { char asset[PE_IMP_ID_MAX]; uint16_t move, frames; int16_t speed[PE_RE_TRAVEL_FRAMES][3]; } travel[2];
-    uint8_t travel_next;
 } PeReSession;
 
 /* PE_RE_SAID: nothing moved, but `said` has something to show (a locked door, a pickup, a message).

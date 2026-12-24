@@ -83,6 +83,14 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
     ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
     ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c ${reader_sources})
+# A scene's move sets, each read once
+add_executable(test-re-clips pe_re_clips_test.c)
+target_link_libraries(test-re-clips PRIVATE re-play-core)
+add_test(NAME re-clips COMMAND test-re-clips)
+# The enemies' sound tables, each read once
+add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
+target_link_libraries(test-re-sound-tables PRIVATE re-play-core)
+add_test(NAME re-sound-tables COMMAND test-re-sound-tables)
 # The next room read ahead on a thread of its own
 add_executable(test-re-ahead pe_re_ahead_test.c ../host-pe1/pe_re_ahead.c ../host-pe1/pe_re_worker.c)
 target_link_libraries(test-re-ahead PRIVATE re-play-core SDL3::SDL3-static)

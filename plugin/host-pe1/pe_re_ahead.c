@@ -8,7 +8,7 @@
 #include "pe_re_enemy_packs.h"
 #include "pe_re_worker.h"
 
-enum { MODEL, MOVES, PACK };
+enum { MODEL, MOVES, TABLE, PACK };
 enum { WAITING, READING, READY };
 #define ITEMS 48
 
@@ -20,6 +20,7 @@ typedef struct {
     char asset[3][PE_IMP_ID_MAX];
     PeImpModel model;
     PeImpAnimation moves;
+    PeImpRoomLogic *table;
     char said[256];
 } Item;
 
@@ -32,6 +33,7 @@ static int s_items;
 static void item_free(Item *i) {
     pe_imp_model_free(&i->model);
     pe_imp_animation_free(&i->moves);
+    free(i->table);
     free(i);
 }
 
@@ -45,6 +47,7 @@ static void read_item(void *arg) {
         char why[160];
         if (i->what == MODEL) i->failed = pe_imp_catalog_model(i->store, i->asset[0], &i->model, why, sizeof why) != 0;
         else if (i->what == MOVES) i->failed = pe_imp_catalog_animation(i->store, i->asset[0], &i->moves, why, sizeof why) != 0;
+        else if (i->what == TABLE) i->failed = pe_imp_catalog_roomlogic(i->store, i->asset[0], &i->table, why, sizeof why) != 0;
         else
             for (int k = 0; k < i->assets; k++)
                 if (pe_re_enemy_pack_prepare(i->asset[k], i->said, sizeof i->said)) break;
@@ -106,6 +109,7 @@ void pe_re_ahead_new_room(void) {
 }
 void pe_re_ahead_want_model(const char *store, const char *asset) { want(MODEL, store, &asset, 1); }
 void pe_re_ahead_want_moves(const char *store, const char *asset) { want(MOVES, store, &asset, 1); }
+void pe_re_ahead_want_table(const char *store, const char *asset) { want(TABLE, store, &asset, 1); }
 int pe_re_ahead_want_pack(const char *const assets[], int count) { return want(PACK, NULL, assets, count); }
 
 int pe_re_ahead_model(const char *store, const char *asset, PeImpModel *model, char *why, size_t n) {
@@ -122,6 +126,14 @@ int pe_re_ahead_moves(const char *store, const char *asset, PeImpAnimation *move
     if (!i) return pe_imp_catalog_animation(store, asset, moves, why, n);
     *moves = i->moves;
     memset(&i->moves, 0, sizeof i->moves);
+    item_free(i);
+    return 0;
+}
+
+int pe_re_ahead_table(const char *store, const char *asset, PeImpRoomLogic **table, char *why, size_t n) {
+    Item *i = take(TABLE, asset);
+    if (!i) return pe_imp_catalog_roomlogic(store, asset, table, why, n);
+    *table = i->table, i->table = NULL;
     item_free(i);
     return 0;
 }

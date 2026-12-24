@@ -10,6 +10,8 @@
 #include "pe_re_item_rules.h"
 #include "pe_re_map.h"
 #include "pe_re_reach.h"
+#include "pe_re_clips.h"
+#include "pe_re_sound_tables.h"
 #include "pe_re_computer.h"
 #include "pe_re_sce.h"
 #include "pe_re_zone.h"
@@ -270,21 +272,11 @@ static unsigned bank_tones(void *ctx, unsigned bank, unsigned se, PeReSeTone out
 
 unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]) {
     if (!s || !s->store || !s->game || bank > 99) return 0;
-    if (s->enemy_sound_no != (int)bank + 1) {
-        char id[48], why[120];
-        free(s->enemy_sound_table);
-        s->enemy_sound_table = NULL;
-        snprintf(id, sizeof id, "%s:soundtable/enemy%02u", s->game->game, bank);
-        if (pe_imp_catalog_roomlogic(s->store, id, &s->enemy_sound_table, why, sizeof why)) {
-            free(s->enemy_sound_table);
-            s->enemy_sound_table = NULL;
-        }
-        s->enemy_sound_no = (int)bank + 1;
-    }
-    if (!s->enemy_sound_table) return 0;
+    const PeImpRoomLogic *table = pe_re_enemy_sound_table(s->store, s->game->game, bank);
+    if (!table) return 0;
     uint32_t el = 0, vl = 0;
-    const uint8_t *edt = pe_imp_logic_section(s->enemy_sound_table, PE_IMP_SOUND_EDT0, NULL, &el);
-    const uint8_t *vh = pe_imp_logic_section(s->enemy_sound_table, PE_IMP_SOUND_VAB0, NULL, &vl);
+    const uint8_t *edt = pe_imp_logic_section(table, PE_IMP_SOUND_EDT0, NULL, &el);
+    const uint8_t *vh = pe_imp_logic_section(table, PE_IMP_SOUND_VAB0, NULL, &vl);
     uint8_t waves[8];
     const unsigned n = pe_re_se_waves(edt, el, se, vh, vl, waves);
     for (unsigned k = 0; k < n; k++)
@@ -304,7 +296,7 @@ static void session_map_hint(void *ctx, unsigned map) {
 
 /* PeReScdHost.clip_frames: the move's frame count in its set's own catalog asset (pe_src_re2_emd.c's
  * "<enemy>/own", "/sub0", "/sub1", a sub bank from the model it's borrowed from; the room's moves for
- * that slot), each set read once. */
+ * that slot). */
 static int clip_asset(const PeReSession *s, unsigned slot, unsigned bank, char *asset, size_t size) {
     static const char *const k_set[] = {"", "own", "sub0", "sub1"};
     if (!s->store || !s->game || slot >= 16) return -1;
@@ -315,22 +307,9 @@ static int clip_asset(const PeReSession *s, unsigned slot, unsigned bank, char *
 }
 
 int pe_re_session_asset_frames(PeReSession *s, const char *asset, unsigned move) {
-    if (!s || !s->store || !asset || !*asset || move >= 64) return 0;
-    const size_t sets = sizeof s->clip_sets / sizeof *s->clip_sets;
-    for (size_t i = 0; i < sets; i++)
-        if (!strcmp(s->clip_sets[i].asset, asset))
-            return move < s->clip_sets[i].moves ? s->clip_sets[i].frames[move] : 0;
-    __typeof__(s->clip_sets[0]) *set = &s->clip_sets[s->clip_set_next++ % sets];
-    memset(set, 0, sizeof *set);
-    snprintf(set->asset, sizeof set->asset, "%s", asset);
-    PeImpAnimation animation = {0};
     char why[160];
-    if (!pe_imp_catalog_animation(s->store, asset, &animation, why, sizeof why)) {
-        set->moves = (uint16_t)(animation.moves < 64 ? animation.moves : 64);
-        for (unsigned m = 0; m < set->moves; m++) set->frames[m] = (uint16_t)animation.move[m].frames;
-        pe_imp_animation_free(&animation);
-    }
-    return move < set->moves ? set->frames[move] : 0;
+    const PeImpAnimation *set = s && move < 64 ? pe_re_clips(s->store, asset, why, sizeof why) : NULL;
+    return set && move < set->moves ? (int)set->move[move].frames : 0;
 }
 
 static int session_clip_frames(void *ctx, unsigned slot, unsigned bank, unsigned move) {
@@ -340,35 +319,14 @@ static int session_clip_frames(void *ctx, unsigned slot, unsigned bank, unsigned
     return pe_re_session_asset_frames(s, asset, move);
 }
 
-/* PeReScdHost.clip_speed: the move's travel from the same asset (PeImpMove.speed), each move read once
- * while it's among the last two asked for. */
+/* PeReScdHost.clip_speed: the move's travel from the same asset (PeImpMove.speed) */
 static int session_clip_speed(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, int16_t out[3]) {
-    PeReSession *s = ctx;
-    char asset[PE_IMP_ID_MAX];
+    const PeReSession *s = ctx;
+    char asset[PE_IMP_ID_MAX], why[160];
     if (clip_asset(s, slot, bank, asset, sizeof asset)) return 0;
-    const size_t n = sizeof s->travel / sizeof *s->travel;
-    __typeof__(s->travel[0]) *t = NULL;
-    for (size_t i = 0; i < n && !t; i++)
-        if (s->travel[i].move == move && !strcmp(s->travel[i].asset, asset)) t = &s->travel[i];
-    if (!t) {
-        t = &s->travel[s->travel_next++ % n];
-        memset(t, 0, sizeof *t);
-        snprintf(t->asset, sizeof t->asset, "%s", asset);
-        t->move = (uint16_t)move;
-        PeImpAnimation animation = {0};
-        char why[160];
-        if (!pe_imp_catalog_animation(s->store, asset, &animation, why, sizeof why)) {
-            if (move < animation.moves && animation.move[move].speed) {
-                const PeImpMove *m = &animation.move[move];
-                t->frames = (uint16_t)(m->frames < PE_RE_TRAVEL_FRAMES ? m->frames : PE_RE_TRAVEL_FRAMES);
-                for (unsigned f = 0; f < t->frames; f++)
-                    for (int k = 0; k < 3; k++) t->speed[f][k] = m->speed[3 * f + (unsigned)k];
-            }
-            pe_imp_animation_free(&animation);
-        }
-    }
-    if (frame >= t->frames) return 0;
-    for (int k = 0; k < 3; k++) out[k] = t->speed[frame][k];
+    const PeImpAnimation *set = pe_re_clips(s->store, asset, why, sizeof why);
+    if (!set || move >= set->moves || !set->move[move].speed || frame >= set->move[move].frames) return 0;
+    memcpy(out, set->move[move].speed + 3 * (size_t)frame, 3 * sizeof *out);
     return 1;
 }
 
@@ -1912,8 +1870,9 @@ void pe_re_session_end(PeReSession *s) {
     free(s->core_effect_palettes);
     free(s->sound_table[0]);
     free(s->sound_table[1]);
-    free(s->enemy_sound_table);
     pe_re_sce_release();
+    pe_re_clips_clear();
+    pe_re_enemy_sound_clear();
     memset(s, 0, sizeof *s);
 }
 

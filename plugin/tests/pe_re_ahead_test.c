@@ -36,6 +36,13 @@ int pe_imp_catalog_animation(const char *root, const char *id, PeImpAnimation *a
     a->bones = (uint32_t)number(id);
     return 0;
 }
+int pe_imp_catalog_roomlogic(const char *root, const char *id, PeImpRoomLogic **l, char *why, size_t n) {
+    PeImpModel m;
+    if (pe_imp_catalog_model(root, id, &m, why, n)) return -1;
+    pe_imp_model_free(&m);
+    *l = calloc(1, sizeof **l + 64);
+    return 0;
+}
 void pe_imp_model_free(PeImpModel *m) {
     if (m->image) SDL_AddAtomicInt(&s_models, -1);
     free(m->image);
@@ -95,12 +102,18 @@ int main(void) {
     /* read ahead: not read again */
     pe_re_ahead_new_room();
     SDL_SetAtomicInt(&s_slow, 1);
+    PeImpRoomLogic *table = NULL;
+    pe_re_ahead_want_table("store", "enemy07");
+    pe_re_ahead_want_table("store", "enemy08");    /* never taken */
     pe_re_ahead_want_model("store", "em9");
     pe_re_ahead_want_pack((const char *[]){"bad", "em3"}, 2);
     pe_re_ahead_packs(1);                              /* packs come after it, so it is read by now */
     const int reads = SDL_GetAtomicInt(&s_reads);
     take("em9", 1);
+    assert(!pe_re_ahead_table("store", "enemy07", &table, why, sizeof why) && table);
+    free(table), table = NULL;
     assert(SDL_GetAtomicInt(&s_reads) == reads);
+    assert(pe_re_ahead_table("store", "bad1", &table, why, sizeof why) == -1 && !table);
     assert(SDL_GetAtomicInt(&s_packs) == 2 && s_logs == 1);   /* the first can't, the second is made and said */
     pe_re_ahead_packs(1);
     assert(s_logs == 1);
