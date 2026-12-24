@@ -34,9 +34,10 @@ typedef enum ReTitleState {
  * load begins); hosts without it hear confirm. */
 enum { RE_TITLE_SFX_START = 3 };
 
-/* The RE2 title's own menu (TITLE.C), when a game's desc asks for it: its rows in its order. */
+/* The RE2 title's own menu (TITLE.C), when a game's desc asks for it: its rows in its order. The 1998
+ * release has no Arrange row (pe_re_title.c, MENU_1998). */
 enum { RE_TITLE_ROW_LOAD = 0, RE_TITLE_ROW_NEW, RE_TITLE_ROW_ARRANGE, RE_TITLE_ROW_OPTION,
-       RE_TITLE_ROW_CONTINUE };   /* RE-Play's own row under RE2's four, while a checkpoint can resume */
+       RE_TITLE_ROW_CONTINUE };   /* RE-Play's own row under RE2's, while a checkpoint can resume */
 /* What the submenu shows: the original's difficulty (Title_sel_mode) and arrange mode
  * (Title_game_mode_sel) choices, then the scenario, which the PC can't take from the disc. */
 enum { RE_TITLE_SUB_SCENARIO = 0, RE_TITLE_SUB_LEVEL, RE_TITLE_SUB_ARRANGE, RE_TITLE_SUB_OPTION };
@@ -100,6 +101,8 @@ typedef struct PeReTitle {
     int target_game;       /* destination during transition */
     int trans_dir;         /* +1 left-to-right, -1 right-to-left */
     int return_to_re;      /* remembers last RE slot across Return-to-Title */
+    /* the ids of active_game, browse_game, target_game and return_to_re, from clear_games to games_ready */
+    const char *kept[4];
 
     ReTitleState state;
     unsigned prev_buttons;
@@ -131,6 +134,8 @@ typedef struct PeReTitle {
     int sfx_table_game;
 
     int native_snap_valid;
+    int native_fresh;      /* a title screen just opened: the host's background is painted, nothing over it yet */
+    int native_snap_bare;  /* native_snap is that background: the host's rows are still to come, and no channel bar */
     int re_backdrop_valid;
     int re_backdrop_game;
     int re_backdrop_alt;
@@ -144,6 +149,7 @@ typedef struct PeReTitle {
     uint8_t *ui_pal1;      /* optional decoded native UI sheet (palette 1 = crimson/logo) */
     unsigned ui_w, ui_h;
     int ui_game;
+    int ui_1998;           /* the sheet is the 1998 release's: its own menu, without Arrange */
     ReHostGame host_game;  /* channel 0: the host game (pe_re_title_set_host_game) */
     PeReConfig *cfg;       /* the option screen while it's open */
     unsigned cfg_ticks;    /* its time left over, in 60ths of a millisecond */
@@ -159,8 +165,11 @@ void pe_re_title_init(PeReTitle *t);
 void pe_re_title_shutdown(PeReTitle *t);
 /* The host game's channel (NULL: a plain "host game" entry). Takes effect at the next clear_games. */
 void pe_re_title_set_host_game(PeReTitle *t, const ReHostGame *game);
-/* Modular game registration: clear resets to the host game only; add_game/add_known append imported games. */
+/* Modular game registration: clear resets to the host game only; add_game/add_known append imported games;
+ * games_ready then puts the title back on the game it showed (on the host's title when that game is gone).
+ * The list is made again while the title is up: each time it opens, and after a scan. */
 void pe_re_title_clear_games(PeReTitle *t);
+void pe_re_title_games_ready(PeReTitle *t, const ReHost *host);
 int pe_re_title_add_game(PeReTitle *t, const ReTitleGameDesc *desc);
 int pe_re_title_add_known(PeReTitle *t, const char *game_id, int playable);
 void pe_re_title_set_resume(PeReTitle *t, const ReTitleResumeInfo *info);

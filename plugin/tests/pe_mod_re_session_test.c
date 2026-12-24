@@ -5483,6 +5483,111 @@ static void test_new_game_modes(void) {
           s.progress.pocket[1].item == 0x01);
 }
 
+/* A title sheet with every strip drawn but, for the 1998 release's, the one at 0xB0 */
+static int s_mock_sheet_1998;
+static int mock_title_picture(const char *id, unsigned palette, uint8_t **rgba, unsigned *w, unsigned *h) {
+    (void)palette;
+    if (strcmp(id, "re2:title/ui")) return 0;
+    *w = 384, *h = 256;
+    if (!(*rgba = malloc(384 * 256 * 4))) return 0;
+    memset(*rgba, 0xFF, 384 * 256 * 4);
+    if (s_mock_sheet_1998) for (unsigned y = 0xB0; y < 0xC0; ++y) for (unsigned x = 0; x < 256; ++x) memset(*rgba + (y * 384 + x) * 4, 0, 3);
+    return 1;
+}
+
+static void title_step(PeReTitle *t, const ReHost *host, unsigned buttons, unsigned ms, ReHostTitleEvent *ev) {
+    *ev = (ReHostTitleEvent){.stage = 1, .menu_ready = 1, .dt_ms = 33};
+    pe_re_title_event(t, host, ev);
+    *ev = (ReHostTitleEvent){.stage = 1, .menu_ready = 1, .buttons = buttons, .dt_ms = ms};
+    pe_re_title_event(t, host, ev);
+}
+
+/* The game list is made again whenever a title screen opens and after a scan: the title stays on its game. */
+static void test_title_keeps_its_place(void) {
+    PeReTitle t;
+    ReHostTitleEvent ev;
+    ReHost host = {
+        .struct_size = sizeof host, .title_draw_rgb24 = mock_title_draw, .title_snapshot_native = mock_title_snap,
+        .title_movie_start = mock_title_movie_start, .title_movie_tick = mock_title_movie_tick,
+        .title_movie_stop = mock_title_movie_stop, .title_picture = mock_title_picture,
+    };
+#define LIST(with_re2) do { pe_re_title_clear_games(&t); if (with_re2) pe_re_title_add_known(&t, "re2", 1); \
+        pe_re_title_games_ready(&t, &host); } while (0)
+    s_mock_movie_on = 0;
+    s_mock_sheet_1998 = 1;
+    pe_re_title_init(&t);
+    LIST(1);
+    CHECK(t.active_game == 0 && t.game_count == 2 && t.state == RE_TITLE_STATE_NATIVE);
+    /* One other game: right goes straight to it */
+    t.intro_seen_mask = ~0u;
+    title_step(&t, &host, RE_TITLE_RIGHT, 33, &ev);
+    CHECK(t.state == RE_TITLE_STATE_TRANSITION && t.target_game == 1 && ev.suppress_native);
+    LIST(1);                                              /* a scan ends on the way there */
+    CHECK(t.state == RE_TITLE_STATE_TRANSITION && t.target_game == 1);
+    for (int i = 0; i < 12; ++i) title_step(&t, &host, 0, 100, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU && t.active_game == 1);
+
+    /* The 1998 menu: Load, New, Option, and no Arrange to stop on */
+    CHECK(t.ui_1998 && t.menu_cursor == RE_TITLE_ROW_LOAD);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_NEW);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_OPTION);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_OPTION);
+    title_step(&t, &host, RE_TITLE_UP, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_NEW);
+
+    /* A scan ends while a submenu is open: still there. The Dual Shock version's sheet has Arrange. */
+    title_step(&t, &host, RE_TITLE_CROSS, 33, &ev);
+    s_mock_sheet_1998 = 0;
+    LIST(1);
+    CHECK(t.state == RE_TITLE_STATE_RE_SUBMENU && t.active_game == 1 && !t.ui_1998);
+    title_step(&t, &host, 0, 200, &ev);
+    title_step(&t, &host, RE_TITLE_CIRCLE, 33, &ev);
+    for (int i = 0; i < 3; ++i) title_step(&t, &host, 0, 100, &ev);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU && t.menu_cursor == RE_TITLE_ROW_ARRANGE);
+
+    /* Load Game, then out of the card's screen: a new title screen, on RE2's menu, without the movie */
+    t.menu_cursor = RE_TITLE_ROW_LOAD;
+    title_step(&t, &host, RE_TITLE_CROSS, 33, &ev);
+    CHECK(pe_re_title_take_action(&t, NULL, NULL) == RE_TITLE_ACT_LOAD_CARD);
+    ev = (ReHostTitleEvent){.stage = 0};
+    pe_re_title_event(&t, &host, &ev);
+    CHECK(ev.skip_intro_video);
+    LIST(1);
+    ev = (ReHostTitleEvent){.stage = 1, .buttons = RE_TITLE_CROSS, .dt_ms = 33};     /* held since the card's screen */
+    pe_re_title_event(&t, &host, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU && t.active_game == 1 && ev.suppress_native && ev.skip_redraw);
+    CHECK(pe_re_title_take_action(&t, NULL, NULL) == RE_TITLE_ACT_NONE);
+    /* Then to the host's title, which hasn't been drawn yet, and it stays there */
+    title_step(&t, &host, RE_TITLE_LEFT, 33, &ev);
+    CHECK(t.state == RE_TITLE_STATE_TRANSITION && t.target_game == 0);
+    for (int i = 0; i < 12; ++i) {
+        ev = (ReHostTitleEvent){.stage = 1, .dt_ms = 100};
+        pe_re_title_event(&t, &host, &ev);
+    }
+    /* its background, kept as this title screen opened, goes back on both pages; then the host draws on */
+    CHECK(t.state == RE_TITLE_STATE_NATIVE && t.active_game == 0 && t.native_bar_dirty == 2 && t.native_snap_bare);
+    for (int i = 0; i < 2; ++i) {
+        ev = (ReHostTitleEvent){.stage = 2};
+        pe_re_title_event(&t, &host, &ev);
+    }
+    ev = (ReHostTitleEvent){.stage = 1, .dt_ms = 33};
+    pe_re_title_event(&t, &host, &ev);
+    CHECK(t.native_bar_dirty == 0 && !t.native_snap_valid && !ev.suppress_native && !ev.skip_redraw);
+
+    /* The game on the screen is no longer imported: the host's title, not its menu */
+    for (int i = 0; i < 2; ++i) title_step(&t, &host, i ? 0 : RE_TITLE_RIGHT, 33, &ev);
+    for (int i = 0; i < 12; ++i) title_step(&t, &host, 0, 100, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU);
+    LIST(0);
+    CHECK(t.state == RE_TITLE_STATE_NATIVE && t.active_game == 0 && t.game_count == 1);
+#undef LIST
+    pe_re_title_shutdown(&t);
+}
+
 static void test_title_switcher(void) {
     PeReTitle t;
     ReHost host = {
@@ -6394,6 +6499,7 @@ int main(int argc, char **argv) {
     test_kill_shakes();
     test_battle_feedback();
     test_title_switcher();
+    test_title_keeps_its_place();
     test_re2_own_functions();
     test_run_to_yield();
     test_ground_enemy_variants();
