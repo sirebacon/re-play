@@ -29,7 +29,11 @@ void pe_re_music_set_volumes(int bgm, int se);
 void pe_re_music_volumes(int *bgm, int *se);
 /* An effect's gain at the SE volume. */
 float pe_re_music_se_gain(float gain);
-void pe_re_music_results(const PeReSession *session);
+/* The end of a run, every frame: `song` without the game's prefix, NULL for silence; `pair`: a sub bank, its two
+ * sequences together. */
+void pe_re_music_results(const PeReSession *session, const char *song, int pair);
+/* Its volume, 0 to 255; before the first pe_re_music_results, that of the room's song still playing. */
+void pe_re_music_results_volume(int level);
 void pe_re_music_suspend(void);
 void pe_re_music_stop(void);
 

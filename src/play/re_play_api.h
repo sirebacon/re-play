@@ -208,6 +208,9 @@ typedef struct PeRePlayApi {
      * battle_fire's is; that flame then ends. 0, or -1. */
     int (*battle_flames)(int frame, double x, double z, double up, int dir, int rise,
                          int (*burns)(double x, double z, double up, int dir));
+    /* Optional. One frame of a battle for the game's escape clock (RE2's), which it takes `half_frames` of:
+     * 2 a whole frame, 1 half of one, 0 none (it is still shown). It never runs out in a battle. */
+    void (*battle_clock)(int half_frames);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

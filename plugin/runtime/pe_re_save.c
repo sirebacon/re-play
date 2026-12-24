@@ -172,6 +172,8 @@ int pe_re_session_resume(PeReSession *s, const char *store, const PeReSaved *sav
     memcpy(s->bgm_overridden, saved->bgm_overridden, sizeof s->bgm_overridden);
     free(s->logic), s->logic = NULL;                       /* no room before: not a door (the saved bookkeeping stays) */
     s->floor = saved->floor;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->is_extra_run && pack->is_extra_run(&s->progress.flags)) s->player_id = (int16_t)pack->extra_player;
     if (pe_re_session_enter(s, store, saved->stage, saved->room, saved->camera, saved->x, saved->z, saved->facing, why, n)) {
         pe_re_session_end(s);
         return -1;

@@ -250,3 +250,36 @@ const PeImpReader g_re2_config_color_ps1 = {
     .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/COLOR.TIM",
     .tags = "title", .read = read_config_page
 };
+
+/* COMMON/DATA/END00.TIM: the results screen's letters, words and reward pictures (ENDING.C), an 8-bit
+ * 1024 x 256 TIM with 8 palettes: "results/ui". */
+static int read_results_ui(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    (void)path;
+    return pe_imp_emit_tims(sink, "results/ui", "Results screen", data, size, 0, why, n);
+}
+
+const PeImpReader g_re2_results_ui_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "results-ui",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/END00.TIM",
+    .tags = "results", .read = read_results_ui
+};
+
+/* COMMON/DATA/END10.TIM on: the pictures behind it (Ending_tim_load: 10 Leon, 11 Claire, 15 HUNK, the others
+ * the notices after it), 320 x 240 raw 15-bit pixels with no header: "results/end10"... END19.TIM, another
+ * screen's, isn't one and is left. */
+static int read_results_picture(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    const char *slash = strrchr(path, '/'), *name = slash ? slash + 1 : path;
+    char id[24], label[40];
+    if (strlen(name) < 5) return 0;
+    snprintf(id, sizeof id, "results/end%.2s", name + 3);
+    snprintf(label, sizeof label, "Results screen: picture %.2s", name + 3);
+    return pe_imp_emit_pix16(sink, id, label, data, size, 320, 240, why, n);
+}
+
+const PeImpReader g_re2_results_pictures_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "results-picture",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/END1?.TIM",
+    .tags = "results", .read = read_results_picture
+};

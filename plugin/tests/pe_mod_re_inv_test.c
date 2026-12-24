@@ -165,6 +165,14 @@ static void test_combine_and_use_semantics(void) {
     s_heal_calls = 0;
     CHECK(pe_re_inv_use(&st, &s, r, pocket[1].ref, msg, sizeof msg) == PE_RE_INV_OK);
     CHECK(s_heal_calls == 1 && s.progress.held == 1 && s.progress.pocket[0].item == 0x26);
+    CHECK(s.progress.run.recoveries == 0);               /* herbs don't count against the rank */
+
+    /* A first aid spray does, once it has healed. */
+    CHECK(!pe_re_give(&s.progress, PE_RE2_FIRST_AID_SPRAY, 1));
+    pe_re_inv_touch(&st);
+    CHECK(pe_re_inv_list_pocket(&st, &s, r, pocket, 8) == 2);
+    CHECK(pe_re_inv_use(&st, &s, r, pocket[1].ref, msg, sizeof msg) == PE_RE_INV_OK);
+    CHECK(s.progress.held == 1 && s.progress.run.recoveries == 1);
 
     /* Script-armed FG_USE takes priority and sets PE_RE_WORK_USE_ID. */
     CHECK(!pe_re_give(&s.progress, 0x37, 1));
@@ -466,6 +474,7 @@ static void test_battle_recovery_phase_e(void) {
     s_rec_rc = 1;
     CHECK(pe_re_inv_use_battle(&inv, &s, rules, rec[0].ref, msg, sizeof msg) == PE_RE_INV_OK);
     CHECK(s.progress.held == 2 && s_rec_pct == 25 && s_rec_cure == 0 && s_rec_battle == 1);
+    CHECK(s.progress.run.recoveries == 0);
     CHECK(pe_re_inv_use_battle(&inv, &s, rules, rec[0].ref, msg, sizeof msg) == PE_RE_INV_STALE);
 
     /* Non-recovery item rejected cleanly. */
@@ -473,6 +482,18 @@ static void test_battle_recovery_phase_e(void) {
     CHECK(pe_re_inv_list_pocket(&inv, &s, rules, pocket, 8) == 2);
     CHECK(pe_re_inv_use_battle(&inv, &s, rules, pocket[1].ref, msg, sizeof msg) == PE_RE_INV_INCOMPATIBLE);
     CHECK(s.progress.held == 2);
+
+    /* A spray in a battle counts against the rank only when it healed. */
+    PeReSession f = {.game = pe_re_game_named("re2"), .recover = mock_recover};
+    CHECK(!pe_re_give(&f.progress, PE_RE2_FIRST_AID_SPRAY, 1));
+    pe_re_inv_reset(&inv);
+    CHECK(pe_re_inv_list_battle_recovery(&inv, &f, rules, rec, 8) == 1);
+    s_rec_rc = 0;
+    CHECK(pe_re_inv_use_battle(&inv, &f, rules, rec[0].ref, msg, sizeof msg) == PE_RE_INV_NO_EFFECT);
+    CHECK(f.progress.run.recoveries == 0);
+    s_rec_rc = 1;
+    CHECK(pe_re_inv_use_battle(&inv, &f, rules, rec[0].ref, msg, sizeof msg) == PE_RE_INV_OK);
+    CHECK(f.progress.run.recoveries == 1 && f.progress.held == 0);
 }
 
 /* RE2's gun parts: a part combines with a carried gun it fits (either order); the host changes the gun,
