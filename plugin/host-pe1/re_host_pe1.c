@@ -357,7 +357,8 @@ static int on_pad_read(void *ctx, void *user) {
     return 0;
 }
 
-static PeExtensionSection s_progress;
+static PeExtensionSection s_progress, s_also;
+static int s_also_registered;
 static ReHostCallback s_save_read;
 
 /* The game has put the save's section back (zero: it has none) before any mod hears of the load. */
@@ -378,17 +379,30 @@ static void bind_lifecycle(const char *mod_id, ReHostCallback frame, ReHostCallb
     pe_hook_add(PE_HOOK_NEW_GAME, new_game, NULL, PE_PRIORITY_NORMAL, mod_id);
 }
 
+static PeExtensionSection section_of(const ReHostProgress *p) {
+    return (PeExtensionSection){p->key, p->version, p->min_reader, p->size, p->bytes, p->upgrade, NULL, NULL};
+}
+
+static uint32_t vblanks(void) { return (uint32_t)Psyz_VideoVSync(-1); }
+
 static int register_progress(const ReHostProgress *progress, ReHostCallback committed)
 {
-    s_progress = (PeExtensionSection){progress->key, progress->version, progress->min_reader,
-                                      progress->size, progress->bytes, progress->upgrade, NULL, NULL};
+    s_progress = section_of(progress);
     if (pe_extension_register(&s_progress) < 0) return -1;
+    if (progress->also) {
+        s_also = section_of(progress->also);
+        s_also_registered = pe_extension_register(&s_also) >= 0;
+        if (!s_also_registered) pe_mod_log("pe_re_play", "save: no section for %s", s_also.key);
+    }
     return pe_hook_add(pe_event_id(PE_EVENT_SAVE_COMMITTED), committed, NULL, PE_PRIORITY_NORMAL, "pe_re_play") < 0 ? -1 : 0;
 }
 
 static int enable_progress(void)
 {
-    return pe_extension_enable(&s_progress) == PE_REG_OK ? 0 : -1;
+    if (pe_extension_enable(&s_progress) != PE_REG_OK) return -1;
+    if (s_also_registered && pe_extension_enable(&s_also) != PE_REG_OK)
+        pe_mod_log("pe_re_play", "save: no room for %s", s_also.key);
+    return 0;
 }
 
 /* Parasite Eve, as the shared runtime names it: the title switcher's first channel, the pause menu. */
@@ -608,6 +622,9 @@ const ReHost *re_host(void) {
         .weapon_withdraw = pe_re_weapon_withdraw,
         .player_recover = pe1_player_recover,
         .open_native_menu = pe1_open_native_menu,
+        .show_clock = pe_re_stage_show_clock,
+        .vblanks = vblanks,
+        .show_picture = pe_re_stage_show_picture,
     };
     return &host;
 }

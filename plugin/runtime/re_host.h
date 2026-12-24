@@ -65,6 +65,7 @@ typedef struct ReHostProgress {
     uint16_t version, min_reader, size;
     void *bytes;
     int (*upgrade)(void *candidate, const void *old, unsigned size, unsigned version);
+    const struct ReHostProgress *also;         /* one more kept beside it, or NULL; saves go on without it */
 } ReHostProgress;
 
 #define RE_HOST_HAS(host, member) \
@@ -367,6 +368,14 @@ typedef struct ReHost {
      * (then only `kinds`). */
     void (*room_ahead)(const char *game, const struct PeReEnemyPlacement *placements, int count,
                        const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others);
+    /* Optional. The game's escape clock over the picture, in a room or a battle: its characters and the
+     * message font's colour (pe_re_card.h), where the game prints it. NULL: none. */
+    void (*show_clock)(const char *text, int colour);
+    /* Optional. The vertical blanks so far, 60 a second (RE2 VSync(-1)); it may wrap. */
+    uint32_t (*vblanks)(void);
+    /* Optional. A 320 x 240 picture over the whole field, the player and the room not drawn (RE2's results
+     * screen); NULL takes it off. 0, or -1 when the host can't show one now. */
+    int (*show_picture)(const uint8_t *rgb24);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

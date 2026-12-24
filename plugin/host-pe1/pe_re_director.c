@@ -48,10 +48,13 @@ static const PeEnemyBattleApi *s_eb;
 static int s_street = 1, s_rpd = 1, s_re2 = 1;
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_join_sound;
+static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
+enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
 
 static struct {
     int state, kind, frames, live, saw;
     int paused;                     /* the imported room paused for the battle */
+    int readied;                    /* Aya's AT bar has been full once: she could act */
     int directed;                   /* RE-Play's director runs it */
     int entering;                   /* the game's steps into the battle aren't done, though it may be on */
     int move_lock;                  /* the field's movement lock bit 1 before it */
@@ -473,7 +476,7 @@ static void leave(void) {
     s.paused = paused > 0;
     memcpy(s.vars, g_ScriptVariableBank, sizeof s.vars);
     s.x = g_PlayerEntity->pos_x, s.z = g_PlayerEntity->pos_z, s.yaw = g_PlayerEntity->rot_y;
-    s.frames = 0, s.saw = 0, s.live = 0;
+    s.frames = 0, s.saw = 0, s.live = 0, s.readied = 0;
     s.move_lock = g_FieldMoveLock & 1;
     anchor(api);
     if (s_eb->start_here(HERE_MODE)) {
@@ -495,6 +498,10 @@ static int live_foes(void) {
     for (int i = 0; i < n; i++) live += foes[i].alive > 0;
     return live;
 }
+
+/* The battle's own time runs: not while it is starting (Aya can't move yet), in its menus, or once it is
+ * won or lost. */
+static int clock_runs(void) { return g_BattleModeState == 0 && !(g_GameStateFlags & (4 | 0x100)); }
 
 /* One battle frame: the foes' room positions and deaths to the director, its step (pursuit and
  * proximity while the clock runs), and the joiners into the battle */
@@ -519,7 +526,7 @@ static void direct(const PeRePlayApi *api) {
             }
         }
     }
-    const int time_runs = g_BattleModeState == 0 && !(g_GameStateFlags & (4 | 0x100));
+    const int time_runs = clock_runs();
     PeReEnemyPlacement joins[FOES];
     const int nj = api->battle_step(ax, az, time_runs, joins, FOES);
     int joined = 0;
@@ -703,11 +710,24 @@ static int on_frame(void *ctx, void *user) {
     return 0;
 }
 
+/* The half frames this battle frame takes of the escape clock (battle_clock). None before Aya's AT bar is
+ * first full: until then she can't answer an attack, and RE2 had no such wait. */
+static int escape_time(void) {
+    enum { AT_FULL = 0x2328 };                          /* the game's own limit (Battle_Update) */
+    const Combatant *aya = pe_aya_core();
+    if (clock_runs() && aya && aya->atb >= AT_FULL) s.readied = 1;
+    if (!s.readied || !clock_runs() || s_clock_fight == CLOCK_STOPPED) return 0;
+    return s_clock_fight == CLOCK_FULL ? 2 : 1;
+}
+
 static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
     if (s.directed && s_eb->active()) direct(api_of());
+    const PeRePlayApi *api = api_of();
+    if (api && HAS(api, battle_clock))
+        api->battle_clock(escape_time());
     const int live = live_foes();
     if (live) s.saw = 1;
     if (s.saw) s.live = live;
@@ -754,6 +774,9 @@ void pe_re_director_menu(const char *sub) {
                          &s_grace_seconds, 0, 30, 1);
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);
     pe_menu_register_toggle(sub, "Shorter grace each time", "Each further escape from the same enemies halves it.", &s_grace_halve, NULL);
+    static const char *const k_clock[] = {"Half speed", "Full speed", "Stopped"};
+    pe_menu_register_choice(sub, "Escape clock in battles", "How fast RE2's countdown runs in a battle. It always waits until your first AT bar is full, and while a menu is open. The play time your rank is judged by goes the same way.",
+                            &s_clock_fight, k_clock, 3);
     pe_menu_register_toggle(sub, "Sound when one joins", "A chime when another of the room's enemies joins the battle.", &s_join_sound, NULL);
 }
 

@@ -292,9 +292,9 @@ static const PeAssetsApi *song_assets(void)
 
 /* Sce_bgm_control's master volumes as song gain (127 is the VAB's full volume), each frame because a
  * song that starts plays at full gain; back to full once a room sets none */
+static float applied[MUSIC_SLOTS] = {1.0f, 1.0f, 1.0f};      /* the gains the host has */
 static void bgm_volume(const PeReScdRun *run, const PeFieldAudioApi *audio)
 {
-    static float applied[MUSIC_SLOTS] = {1.0f, 1.0f, 1.0f};
     if (audio->struct_size < offsetof(PeFieldAudioApi, set_song_gain) + sizeof audio->set_song_gain ||
         !audio->set_song_gain) return;
     for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) {
@@ -321,27 +321,52 @@ static void poll_slot(unsigned slot, const PeFieldAudioApi *audio, const PeAsset
     const unsigned sequence = slot == PE_FIELD_MUSIC_SUB_SECOND;
     const int status = audio->play_song(slot, song->handle, sequence, song->loops);
     if (!status) return;
+    applied[slot] = -1.0f;                                   /* it starts at full: any volume is to be set again */
     pe_mod_log("pe_re_play", "%s music: %s sequence %u%s", context, song->id, sequence,
                status > 0 ? "" : ": can't be played");
     assets->release(song->handle);
     song->handle = 0;
 }
 
-void pe_re_music_results(const PeReSession *session)
+void pe_re_music_results(const PeReSession *session, const char *song, int pair)
 {
-    if (!s_results) {
+    char id[sizeof s_slots[0].id] = "";
+    if (song) snprintf(id, sizeof id, "%s:%s", game_of(session), song);
+    const unsigned first = pair ? PE_FIELD_MUSIC_SUB_FIRST : PE_FIELD_MUSIC_MAIN;
+    const unsigned last = pair ? PE_FIELD_MUSIC_SUB_SECOND : PE_FIELD_MUSIC_MAIN;
+    if (!s_results || strcmp(s_slots[first].id, id)) {
         pe_re_music_stop();
         s_results = 1;
-        const PeReGamePack *pack = pe_re_session_pack(session);
-        const char *results = pack && pack->music ? pack->music->results_song : NULL;
-        MusicSlot *song = &s_slots[PE_FIELD_MUSIC_MAIN];
-        *song = (MusicSlot){.wanted = results != NULL};
-        if (results) snprintf(song->id, sizeof song->id, "%s:%s", game_of(session), results);
+        memset(s_slots, 0, sizeof s_slots);
+        for (unsigned slot = first; song && slot <= last; ++slot) {
+            snprintf(s_slots[slot].id, sizeof s_slots[slot].id, "%s", id);
+            s_slots[slot].wanted = 1;
+        }
     }
     mute_native(1);
     const PeFieldAudioApi *audio = audio_api();
     const PeAssetsApi *assets = song_assets();
-    if (audio && assets) poll_slot(PE_FIELD_MUSIC_MAIN, audio, assets, "results");
+    if (audio && assets)
+        for (unsigned slot = first; slot <= last; ++slot) poll_slot(slot, audio, assets, "results");
+}
+
+/* A volume set before the song's stream is open is lost: poll_slot clears `applied` when it opens. */
+void pe_re_music_results_volume(int level)
+{
+    const PeFieldAudioApi *audio = audio_api();
+    if (!audio || audio->struct_size < offsetof(PeFieldAudioApi, set_song_gain) + sizeof audio->set_song_gain ||
+        !audio->set_song_gain) return;
+    const float part = (level < 0 ? 0 : level > 255 ? 255 : level) / 255.0f;
+    for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) {
+        if (!s_results) {                                    /* the room's song, from the volume it had */
+            if (s_slots[slot].wanted) audio->set_song_gain(slot, part * (applied[slot] < 0 ? 1.0f : applied[slot]));
+            continue;
+        }
+        const float gain = part * s_vol_bgm / 100.0f;
+        if (!s_slots[slot].wanted || gain == applied[slot]) continue;
+        applied[slot] = gain;
+        audio->set_song_gain(slot, gain);
+    }
 }
 
 /* The title menus' own sounds (pe_re_music_sfx) whose clip wasn't loaded yet when they were asked for. */

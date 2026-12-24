@@ -11,7 +11,7 @@ enum {
     RE_TITLE_BAR_Y = 218,
     RE_TITLE_BAR_H = 22,
     RE_TITLE_MAX_GAMES = 8,
-    RE_TITLE_MAX_SCENARIOS = 4,
+    RE_TITLE_MAX_SCENARIOS = 5,
 
     RE_TITLE_TRANS_DEPART_MS = 230,
     RE_TITLE_TRANS_SWAP_MS   = 400,
@@ -172,6 +172,8 @@ void pe_re_title_clear_games(PeReTitle *t);
 void pe_re_title_games_ready(PeReTitle *t, const ReHost *host);
 int pe_re_title_add_game(PeReTitle *t, const ReTitleGameDesc *desc);
 int pe_re_title_add_known(PeReTitle *t, const char *game_id, int playable);
+/* One more scenario after a listed game's own (NULL: none). */
+void pe_re_title_add_scenario(PeReTitle *t, const char *game_id, const char *label);
 void pe_re_title_set_resume(PeReTitle *t, const ReTitleResumeInfo *info);
 /* The import store (kept, not copied), where the games' sound tables are read from. */
 void pe_re_title_set_store(PeReTitle *t, const char *store);
