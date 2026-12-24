@@ -27,7 +27,7 @@ static struct {
     char room[PE_IMP_ID_MAX], text[200];
     double x, z;
     int facing, camera, floor, active, shade, curtain, hold, backdrop;
-    unsigned rooms, placements, saves;
+    unsigned rooms, placements, saves, enables;     /* enables: the save section switched on */
     unsigned movie_starts, movie_stops, movie_frames;
     int test_ending, test_room_movies;
     unsigned movie_missing;
@@ -115,7 +115,7 @@ static int register_progress(const ReHostProgress *progress, ReHostCallback comm
     return 0;
 }
 
-static int enable_progress(void) { return 0; }
+static int enable_progress(void) { s.enables++; return 0; }
 
 static int start_movie(const char *asset, unsigned start_sector, unsigned last_frame, int silent) {
     if (!s.movie_enabled) return 0;
@@ -357,10 +357,13 @@ static int play(unsigned scenario) {
     const int remaining = room.count;
     PeReSaved saved;
     EXPECT(!pe_re_save_decode(s.progress->bytes, &saved) && saved.playing && saved.player == scenario);
+    EXPECT(s.progress->min_reader == 1);            /* all the game's companion store loads */
+    const unsigned enables = s.enables;
     s.save_read(NULL, NULL);
     EXPECT(!s.active);
     frames(1, 0);
     EXPECT(s.active && !strcmp(s.room, "re2:room/100"));
+    EXPECT(s.enables == enables + 1);               /* a load leaves the section as the save had it */
     EXPECT(!s.api->room(&room) && room.count == remaining);
     {
         const PeReEnemyPlacement actors[] = {

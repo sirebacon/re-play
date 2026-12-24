@@ -87,6 +87,13 @@ set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_p
 add_executable(test-re-clips pe_re_clips_test.c)
 target_link_libraries(test-re-clips PRIVATE re-play-core)
 add_test(NAME re-clips COMMAND test-re-clips)
+
+# RE-Play's saves on a made-up card with the game's own rules for a section
+add_executable(test-re-card-saves pe_re_card_saves_test.c ../host-pe1/pe_re_card_saves.c re_host_none.c)
+target_include_directories(test-re-card-saves PRIVATE ../host-pe1)
+target_link_libraries(test-re-card-saves PRIVATE re-play-core)
+target_compile_options(test-re-card-saves PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-card-saves COMMAND test-re-card-saves)
 # The enemies' sound tables, each read once
 add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
 target_link_libraries(test-re-sound-tables PRIVATE re-play-core)

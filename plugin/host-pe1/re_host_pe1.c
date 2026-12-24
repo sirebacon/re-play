@@ -124,8 +124,9 @@ static void consume_native_interact(void) {
     g_FieldPadPressed &= ~0x0100u;
 }
 
-static void room_ahead(const PeReEnemyPlacement *placements, int count, const struct PeReSceneActor *actors, int scenes) {
-    pe_re_stage_room_ahead(placements, count, actors, scenes);     /* what is seen first, then what fights */
+static void room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
+                       const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
+    pe_re_stage_room_ahead(game, placements, count, actors, scenes, kinds, others);     /* what is seen first, then what fights */
     pe_re_director_room_ahead(placements, count);
 }
 
@@ -336,16 +337,26 @@ static int on_pad_read(void *ctx, void *user) {
     return 0;
 }
 
+static PeExtensionSection s_progress;
+static ReHostCallback s_save_read;
+
+/* The game has put the save's section back (zero: it has none) before any mod hears of the load. */
+static int on_save_read(void *ctx, void *user) {
+    uint8_t *bytes = s_progress.data;
+    if (bytes && !bytes[0] && pe_re_card_recover(ctx, bytes))
+        pe_mod_log("pe_re_play", "save: progress read from the section of an older RE-Play");
+    return s_save_read ? s_save_read(ctx, user) : 0;
+}
+
 static void bind_lifecycle(const char *mod_id, ReHostCallback frame, ReHostCallback save_read,
                            ReHostCallback new_game) {
     pe_hook_add(PE_HOOK_TITLE_FRAME, on_title, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_PAD_READ, on_pad_read, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FRAME, frame, NULL, PE_PRIORITY_NORMAL, mod_id);
-    pe_hook_add(PE_HOOK_SAVE_READ, save_read, NULL, PE_PRIORITY_NORMAL, mod_id);
+    s_save_read = save_read;
+    pe_hook_add(PE_HOOK_SAVE_READ, on_save_read, NULL, PE_PRIORITY_NORMAL, mod_id);
     pe_hook_add(PE_HOOK_NEW_GAME, new_game, NULL, PE_PRIORITY_NORMAL, mod_id);
 }
-
-static PeExtensionSection s_progress;
 
 static int register_progress(const ReHostProgress *progress, ReHostCallback committed)
 {

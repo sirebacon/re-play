@@ -73,6 +73,9 @@ const PeReGame *pe_re_game_imported_as(int imp_game);   /* by the importer's num
 
 /* The store's RoomLogic ID for a room: "re2:logic/100-0" (RE1/RE2 carry the player), "re3:logic/100". */
 void pe_re_logic_id(const char *game, uint32_t stage, uint32_t room, uint32_t player, char *out, size_t n);
+/* The kinds of every enemy or person the room's scripts can place, whatever the flags: each once, in the
+ * scripts' order, up to `max`; how many. */
+int pe_re_room_kinds(const PeImpRoomLogic *l, uint8_t *out, int max);
 /* Its background views: "re2:room/100". */
 void pe_re_room_id(const char *game, uint32_t stage, uint32_t room, char *out, size_t n);
 

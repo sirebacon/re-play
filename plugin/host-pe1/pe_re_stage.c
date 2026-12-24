@@ -2551,6 +2551,13 @@ static void wear_look(unsigned kind, const char *id, PeImpModel *model) {
     pe_mod_log("pe_re_play", "story pack: %s looks like %s", id, look);
 }
 
+/* Models once read are kept while the game runs, in whatever room they're next: a read takes a store that
+ * lives on the disc two frames, and rooms share most of their kinds. Only their textures go with the room. */
+static char s_mesh_game[16];                   /* whose they are */
+static int field_mesh_kept(const char *game, unsigned kind) {
+    return s_field_mesh[kind].tried && s_field_mesh[kind].model.bones && !strcmp(s_mesh_game, game);
+}
+
 static unsigned s_story;                       /* the packs everyone was dressed by (pe_re_story_version) */
 static void reload_field_meshes(void);
 static void load_field_meshes(void) {
@@ -2560,6 +2567,12 @@ static void load_field_meshes(void) {
         return;
     }
     int wanted[FIELD_MESH_KINDS] = {0};
+    char game[16];
+    if (s_placement_count && strcmp(s_mesh_game, room_game(game, sizeof game))) {
+        for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
+            if (s_field_mesh[kind].tried) free_field_mesh(kind);
+        snprintf(s_mesh_game, sizeof s_mesh_game, "%s", game);
+    }
     for (int i = 0; i < s_placement_count; i++) {
         const unsigned kind = s_placements[i].kind;
         if (show_placement_mesh(&s_placements[i])) wanted[kind] = 1;
@@ -2567,13 +2580,15 @@ static void load_field_meshes(void) {
     for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++) {
         PeImpModel *model = &s_field_mesh[kind].model;
         if (!wanted[kind]) {
-            if (s_field_mesh[kind].tried) free_field_mesh(kind);
+            if (!s_field_mesh[kind].tried) continue;
+            if (model->bones) release_field_texture(kind);
+            else free_field_mesh(kind);          /* it couldn't be read: asked for again another time */
             continue;
         }
         if (s_field_mesh[kind].tried) continue;
         s_field_mesh[kind].tried = 1;
-        char id[PE_IMP_ID_MAX], why[160] = "", game[16];
-        snprintf(id, sizeof id, "%s:enemy/em%02x", room_game(game, sizeof game), kind);
+        char id[PE_IMP_ID_MAX], why[160] = "";
+        snprintf(id, sizeof id, "%s:enemy/em%02x", s_mesh_game, kind);
         if (pe_re_ahead_model(s_store, id, model, why, sizeof why)) continue;
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
@@ -2639,37 +2654,45 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
     return scene->room_clip ? NULL : stock;
 }
 
-/* The next room's people, while its door plays: what load_field_meshes and field_actor_moves will ask for. */
-void pe_re_stage_room_ahead(const PeReEnemyPlacement *placements, int count, const PeReSceneActor *actors, int scenes) {
-    char id[PE_IMP_ID_MAX], game[16];
-    pe_re_ahead_new_room();
-    if (!s_store) return;
-    room_game(game, sizeof game);
-    for (int i = 0; i < count; i++) {
-        const unsigned kind = placements[i].kind;
-        if (kind >= FIELD_MESH_KINDS) continue;
-        snprintf(id, sizeof id, "%s:enemy/em%02x", game, kind);
+static void want_kind_ahead(const char *game, unsigned kind) {
+    char id[PE_IMP_ID_MAX];
+    if (kind >= FIELD_MESH_KINDS) return;
+    snprintf(id, sizeof id, "%s:enemy/em%02x", game, kind);
+    if (!field_mesh_kept(game, kind)) {
         pe_re_ahead_want_model(s_store, id);
         const char *look = pe_re_story_look(id);
         if (look) pe_re_ahead_want_model(s_store, look);
         snprintf(id, sizeof id, "%s:enemy/em%02x/moves", game, kind);
         pe_re_ahead_want_moves(s_store, id);
-        static const char *const k_set[] = {"own", "sub0", "sub1"};      /* what its routine plays from */
-        for (int k = 0; k < 3; k++) {
-            snprintf(id, sizeof id, "%s:enemy/em%02x/%s", game, kind, k_set[k]);
-            if (!pe_re_clips_kept(s_store, id)) pe_re_ahead_want_moves(s_store, id);
-        }
     }
+    static const char *const k_set[] = {"own", "sub0", "sub1"};      /* what its routine plays from */
+    for (int k = 0; k < 3; k++) {
+        snprintf(id, sizeof id, "%s:enemy/em%02x/%s", game, kind, k_set[k]);
+        if (!pe_re_clips_kept(s_store, id)) pe_re_ahead_want_moves(s_store, id);
+    }
+}
+static void want_sounds_ahead(const char *game, unsigned kind) {
+    char id[PE_IMP_ID_MAX];
+    uint8_t banks[8];
+    const int n = pe_re_enemy_sound_banks(game, kind, banks, 8);
+    for (int k = 0; k < n; k++) {
+        snprintf(id, sizeof id, "%s:soundtable/enemy%02u", game, banks[k]);
+        if (!pe_re_enemy_sound_table_kept(s_store, game, banks[k])) pe_re_ahead_want_table(s_store, id);
+    }
+}
+
+/* The next room's people, while its door plays: what load_field_meshes and field_actor_moves will ask for.
+ * Those there as she comes in first, then what they sound like, then the kinds that may come later. */
+void pe_re_stage_room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
+                            const PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
+    pe_re_ahead_new_room();
+    if (!s_store) return;
+    for (int i = 0; i < count; i++) want_kind_ahead(game, placements[i].kind);
     for (int i = 0; i < scenes; i++)
         if (actors[i].bank[0] && !pe_re_clips_kept(s_store, actors[i].bank)) pe_re_ahead_want_moves(s_store, actors[i].bank);
-    for (int i = 0; i < count; i++) {          /* last: heard, not seen */
-        uint8_t banks[8];
-        const int n = pe_re_enemy_sound_banks(game, placements[i].kind, banks, 8);
-        for (int k = 0; k < n; k++) {
-            snprintf(id, sizeof id, "%s:soundtable/enemy%02u", game, banks[k]);
-            if (!pe_re_enemy_sound_table_kept(s_store, game, banks[k])) pe_re_ahead_want_table(s_store, id);
-        }
-    }
+    for (int i = 0; i < count; i++) want_sounds_ahead(game, placements[i].kind);
+    for (int i = 0; i < others; i++) want_kind_ahead(game, kinds[i]);
+    for (int i = 0; i < others; i++) want_sounds_ahead(game, kinds[i]);
 }
 
 /* Placements are independent of imported models: this replaces the renderer's cache only. */

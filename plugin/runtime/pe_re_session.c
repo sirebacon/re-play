@@ -46,6 +46,21 @@ void pe_re_logic_id(const char *game, uint32_t stage, uint32_t room, uint32_t pl
     else snprintf(out, n, "%s:logic/%x%02x-%u", game, (unsigned)stage + 1, (unsigned)room, (unsigned)player);
 }
 
+int pe_re_room_kinds(const PeImpRoomLogic *l, uint8_t *out, int max) {
+    uint32_t count = 0;
+    const uint8_t *e = l ? pe_imp_logic_section(l, PE_IMP_LOGIC_ENEM, &count, NULL) : NULL;
+    const int at = l && l->game == PE_IMP_RE1 ? 1 : 3;     /* the instruction's kind byte (pe_re_story_list.c) */
+    uint32_t seen[8] = {0};
+    int n = 0;
+    for (uint32_t i = 0; e && i < count && n < max; i++) {
+        const uint8_t kind = e[i * PE_IMP_LOGIC_ENEM_BYTES + (uint32_t)at];
+        if (seen[kind >> 5] >> (kind & 31) & 1) continue;
+        seen[kind >> 5] |= 1u << (kind & 31);
+        out[n++] = kind;
+    }
+    return n;
+}
+
 void pe_re_room_id(const char *game, uint32_t stage, uint32_t room, char *out, size_t n) {
     snprintf(out, n, "%s:room/%x%02x", game, (unsigned)stage + 1, (unsigned)room);
 }

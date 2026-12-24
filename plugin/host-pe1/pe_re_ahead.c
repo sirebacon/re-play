@@ -10,7 +10,7 @@
 
 enum { MODEL, MOVES, TABLE, PACK };
 enum { WAITING, READING, READY };
-#define ITEMS 48
+#define ITEMS 128                         /* a room of a dozen kinds, and the packs */
 
 typedef struct {
     int what, state, failed;

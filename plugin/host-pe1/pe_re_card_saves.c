@@ -1,6 +1,6 @@
 /* RE2's saves on PE's cards (the game's imported_saves service, pe_imported_saves.h): which card files
  * are RE-Play's saves, and what RE2's own save screen shows for them. A save is RE-Play's when its
- * companion file has an active pe_re_play/progress section (pe_re_save.h). What used to live in the
+ * companion file has an active RE-Play section (PE_RE_SAVE_KEY, pe_re_save.h). What used to live in the
  * game's card code (MemCard_ReadRe2Progress, Re2SaveInfo) is here. */
 #include <stdio.h>
 #include <string.h>
@@ -8,23 +8,57 @@
 #include "pe_mod_api.h"
 #include "pe_re2_room_names.h"
 #include "pe_re_card_saves.h"
+#include "pe_re_save.h"
 
 static const PeImportedSavesApi *saves(void) {
     const PeImportedSavesApi *a = pe_service_get(PE_IMPORTED_SAVES, PE_IMPORTED_SAVES_VERSION);
     return a && a->struct_size >= offsetof(PeImportedSavesApi, peek) + sizeof a->peek && a->peek ? a : NULL;
 }
 
-/* RE-Play's progress header is shared by versions 1 to 4; byte 1 tells an active imported save from
- * dormant Continue progress. */
-static int describe(const char *path, const unsigned char *block, PeImportedSave *out) {
+/* The card files that hold only the section RE-Play wrote up to v0.3.1, by path: the game says where a
+ * save is when it lists a card, not when it loads one. */
+enum { OLD_SAVES = 30 };                          /* two cards of 15 */
+static char s_old_path[OLD_SAVES][4096];
+static int s_old_next;
+
+static void remember_old(const char *path) {
+    if (strlen(path) >= sizeof s_old_path[0]) return;
+    for (int i = 0; i < OLD_SAVES; i++) if (!strcmp(s_old_path[i], path)) return;
+    strcpy(s_old_path[s_old_next], path);
+    s_old_next = (s_old_next + 1) % OLD_SAVES;
+}
+
+/* The save's section `key` as today's layout, and the version it was stored in: 1, else 0. */
+static int read_section(const char *path, const unsigned char *block, const char *key, unsigned reader,
+                        uint8_t out[PE_RE_SAVE_SIZE], unsigned *version) {
     const PeImportedSavesApi *a = saves();
-    unsigned char progress[2048];
-    unsigned version = 0, size = 0;
-    if (!a || a->peek(path, block, "pe_re_play/progress", 4, &version, progress, sizeof progress, &size) != 1) return 0;
-    if (!((version == 1 && size == 1040) || (version == 2 && size == 1808) || (version == 3 && size == 1954) ||
-          (version == 4 && size == 1958)) ||
-        progress[0] != 2 || progress[1] != 1 || progress[2] > 1)
-        return 0;
+    unsigned char stored[2048];
+    unsigned size = 0;
+    return a && a->peek(path, block, key, reader, version, stored, sizeof stored, &size) == 1 &&
+           !pe_re_save_from_section(out, stored, size, *version);
+}
+
+int pe_re_card_recover(const unsigned char *block, uint8_t out[PE_RE_SAVE_SIZE]) {
+    uint8_t bytes[PE_RE_SAVE_SIZE];
+    unsigned version = 0;
+    /* peek checks the file against the link in the save being loaded, so another save's never passes */
+    for (int i = 0; block && i < OLD_SAVES; i++)
+        if (s_old_path[i][0] && read_section(s_old_path[i], block, PE_RE_SAVE_KEY_OLD, PE_RE_SAVE_VERSION, bytes, &version)) {
+            memcpy(out, bytes, sizeof bytes);
+            return 1;
+        }
+    return 0;
+}
+
+/* Byte 1's bit 0 tells an active imported save from dormant Continue progress. */
+static int describe(const char *path, const unsigned char *block, PeImportedSave *out) {
+    uint8_t progress[PE_RE_SAVE_SIZE];
+    unsigned version = 0;
+    if (!read_section(path, block, PE_RE_SAVE_KEY, PE_RE_SAVE_READER, progress, &version)) {
+        if (!read_section(path, block, PE_RE_SAVE_KEY_OLD, PE_RE_SAVE_VERSION, progress, &version)) return 0;
+        remember_old(path);
+    }
+    if (progress[0] != 2 || !(progress[1] & 1)) return 0;
     out->fields[RE_CARD_PLAYER] = progress[2];
     out->fields[RE_CARD_EASY] = progress[304 + 32] >> 5 & 1;   /* STAT_EASY_MODE: Status_flg bit 5 */
     if (version >= 4) {   /* the save count, the typewriter's area, the scenario */
