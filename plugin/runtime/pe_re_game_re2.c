@@ -244,6 +244,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .drawer_key = 0x1F,                                    /* the small key */
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */
     .melee_item = 0x01,                                    /* the knife */
+    .weapon_names = 1,                                     /* Aya's equipment list shows RE2's gun names */
     .player_names = {"Leon", "Claire"},
     .player_assets = {"player/leon", "player/claire"},
     .extra_player_asset = "player/hunk",

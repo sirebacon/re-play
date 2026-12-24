@@ -36,6 +36,7 @@
 #include "pe1/scene_dispatch.h"
 #include "pe1/scene_transition.h"
 #include "pe1/script_queue.h"
+#include "pe1/text.h"
 #include "pe1/textbox.h"
 #include "pe1/textbox_open.h"
 #include "pe1/weapon_list_output.h"

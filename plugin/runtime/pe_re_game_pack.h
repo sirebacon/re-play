@@ -62,6 +62,7 @@ typedef struct PeReGamePack {
     uint16_t map_key_first;                        /* the keys the map can name beside a locked door */
     uint8_t map_keys;
     uint16_t melee_item;                           /* the melee weapon a script can put in the hand, 0: none */
+    int weapon_names;                              /* its weapons the host carries keep the game's names in the host's menus */
     const char *player_names[2];                   /* the two players' names ("Leon", "Claire") */
     /* the players' model assets, without the game's "<game>:" prefix (and the extra player's) */
     const char *player_assets[2];
