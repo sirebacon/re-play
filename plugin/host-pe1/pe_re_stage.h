@@ -104,6 +104,8 @@ void pe_re_stage_shutdown(void);
 int pe_re_stage_movie_start(const char *asset, unsigned start_sector, unsigned last_frame, int silent);
 int pe_re_stage_movie_tick(void);
 void pe_re_stage_movie_stop(void);
+/* A 320 x 240 RGB24 picture over the whole field, NULL to take it off: 0, or -1 when it can't show. */
+int pe_re_stage_show_picture(const uint8_t *rgb24);
 /* Title screen RGB24 (320x240) movie keyframe and attract playback. */
 int pe_re_stage_title_movie_frame(const char *asset, unsigned frame_index, uint8_t *rgb24_320x240);
 int pe_re_stage_title_movie_start(const char *asset);

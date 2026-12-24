@@ -373,6 +373,9 @@ typedef struct ReHost {
     void (*show_clock)(const char *text, int colour);
     /* Optional. The vertical blanks so far, 60 a second (RE2 VSync(-1)); it may wrap. */
     uint32_t (*vblanks)(void);
+    /* Optional. A 320 x 240 picture over the whole field, the player and the room not drawn (RE2's results
+     * screen); NULL takes it off. 0, or -1 when the host can't show one now. */
+    int (*show_picture)(const uint8_t *rgb24);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

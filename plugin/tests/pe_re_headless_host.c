@@ -25,12 +25,14 @@ extern const PeMod pe_mod_pe_re_play;
 #endif
 
 static struct {
-    char room[PE_IMP_ID_MAX], text[200];
+    char room[PE_IMP_ID_MAX], text[200], option[48];     /* option: a choice's last row */
     double x, z;
     int facing, camera, floor, active, shade, curtain, hold, backdrop;
     unsigned rooms, placements, saves, enables;     /* enables: the save section switched on */
     unsigned movie_starts, movie_stops, movie_frames;
     int test_ending, test_room_movies;
+    int art, pictures, picture_up;               /* the results screen: its pictures are imported; shown; up now */
+    uint8_t picture[320 * 240 * 3];
     unsigned movie_missing;
     int movie_enabled, movie_muted, movie_locked, movie_muted_at_room_start;
     char movie_assets[7][PE_IMP_ID_MAX];
@@ -95,6 +97,7 @@ static int say(const char *text) {
     return 1;
 }
 static int choose(const char *title, const char *const labels[], int count, int at) {
+    if (count > 0 && labels[count - 1]) snprintf(s.option, sizeof s.option, "%s", labels[count - 1]);
     return count > 0 && at >= 0 && at < count && labels[at] && say(title);
 }
 static int choice(void) { const int result = s.choice; s.choice = -1; return result; }
@@ -118,6 +121,22 @@ static int register_progress(const ReHostProgress *progress, ReHostCallback comm
 
 static uint32_t s_blanks;                     /* the host's 60 a second: two a frame, as Parasite Eve's field */
 static uint32_t vblanks(void) { return s_blanks; }
+
+/* Imported pictures: a grey backdrop and an empty sheet, once a test asks for them. */
+static int title_picture(const char *asset, unsigned row, uint8_t **rgba, unsigned *w, unsigned *h) {
+    (void)row;
+    if (!s.art || strncmp(asset, "re2:results/", 12)) return 0;
+    const int sheet = !strcmp(asset, "re2:results/ui");
+    *w = sheet ? 1024 : 320, *h = sheet ? 256 : 240;
+    if (!(*rgba = calloc((size_t)*w * *h, 4))) return 0;
+    if (!sheet) memset(*rgba, 0x90, (size_t)*w * *h * 4);
+    return 1;
+}
+static int show_picture(const uint8_t *rgb24) {
+    s.picture_up = rgb24 != NULL;
+    if (rgb24) s.pictures++, memcpy(s.picture, rgb24, sizeof s.picture);
+    return 0;
+}
 
 static int enable_progress(void) { s.enables++; return 0; }
 
@@ -170,7 +189,7 @@ const ReHost *re_host(void) {
         .register_progress = register_progress, .enable_progress = enable_progress,
         .movie_start = start_movie, .movie_tick = tick_movie, .movie_stop = stop_movie, .write_report = write_report,
         .set_native_music_muted = mute, .scene_controls = scene_controls, .screen_scroll = scroll,
-        .vblanks = vblanks,
+        .vblanks = vblanks, .title_picture = title_picture, .show_picture = show_picture,
     };
     if (!s_exploration_only) return &host;
     static ReHost exploration;
@@ -529,6 +548,83 @@ static int play(unsigned scenario) {
     return test_run_kept();
 }
 
+/* What a run wins reaches the next new game, and what it opens the title's menu; then HUNK's own run. */
+#define REWARDS_FILE "pe-re-opening-test/../re_play_rewards_re2.bin"
+
+static void ending_store(const char *store) {
+    memset(&s, 0, sizeof s);
+    s.store = store;
+    s.movie_enabled = s.art = 1;
+    s.test_ending = 1;
+}
+static int new_game(int choice) {                    /* by the title's menu, and at once out again to read its save */
+    s.title();
+    frames(1, 0);
+    EXPECT(s.busy && !strcmp(s.text, "Resident Evil 2"));
+    s.choice = choice, s.busy = 0;
+    s.movie_missing = ~0u;                           /* no opening */
+    frames(4, 0);
+    EXPECT(s.active);
+    return 0;
+}
+
+static int test_rewards(const char *store) {
+    enum { LEON_A, CLAIRE_A, LEON_B, CLAIRE_B, EXTRA = 8 };
+    PeReSaved saved;
+    remove(REWARDS_FILE);
+    ending_store(store);
+    EXPECT(!pe_mod_pe_re_play.init());
+    EXPECT(!new_game(CLAIRE_B));
+    EXPECT(!strcmp(s.option, "Back"));                         /* nothing opened yet */
+    s.stop();
+    EXPECT(!pe_re_save_decode(s.progress->bytes, &saved) && saved.progress.boxed == 1);
+    s.start();
+    frames(2, 0);
+    s.movie_missing = 0, s.movie_starts = 0, s.test_ending = 2;     /* scenario B at its end, at once and with no saves */
+    uint8_t *progress = s.progress->bytes;
+    progress[304 + 1] |= 1u << 2;
+    progress[336] |= 1u << 1;
+    s.save_read(NULL, NULL);
+    frames(12, 0);
+    EXPECT(s.picture_up);
+    frames(3000, RE_HOST_START);
+    EXPECT(!s.picture_up && !s.active && !strcmp(s.option, "New Game: 4TH SURVIVOR"));
+    s.busy = 0;
+
+    s.movie_starts = 0;
+    EXPECT(!new_game(LEON_A));
+    s.stop();
+    EXPECT(!pe_re_save_decode(s.progress->bytes, &saved));
+    const PeReProgress *p = &saved.progress;
+    EXPECT(p->boxed == 4 && p->box[1].item == 0x0F && p->box[1].count == 0xFF && p->box[2].item == 0x11 && p->box[3].item == 0x12);
+
+    s.movie_starts = 0;
+    EXPECT(!new_game(EXTRA));
+    EXPECT(!s.movie_starts && !strcmp(s.room, "re2:room/304"));
+    s.stop();
+    EXPECT(!pe_re_save_decode(s.progress->bytes, &saved));
+    EXPECT(!p->boxed && p->equipped_weapon == 0x02 && p->weapons[1].item == 0x07 && p->weapons[1].loaded == 5 &&
+           p->weapons[2].item == 0x05 && p->weapons[2].loaded == 8);
+    EXPECT(pe_re_flag(&p->flags, PE_RE_FG_STATUS, 6) && pe_re_flag(&p->flags, PE_RE_FG_SYSTEM, 28));
+    s.movie_starts = 0;                                         /* again, loaded at its end */
+    EXPECT(!new_game(EXTRA));
+    ((uint8_t *)s.progress->bytes)[304 + 1] |= 1u << 2;
+    s.movie_starts = 0, s.movie_missing = 0;
+    s.save_read(NULL, NULL);
+    frames(12, 0);
+    EXPECT(!s.movie_starts && s.picture_up);                    /* no movie of Leon's */
+    char status[200];
+    pe_re_play_controls()->text_status(status, sizeof status);
+    EXPECT(strstr(status, "HUNK complete, rank A."));
+    frames(1200, 0);
+    EXPECT(s.picture_up);
+    frames(1800, 0);
+    EXPECT(!s.picture_up && !s.active && s.busy);
+    pe_mod_pe_re_play.shutdown();
+    remove(REWARDS_FILE);
+    return 0;
+}
+
 static int test_opening(void) {
     const char *store = "pe-re-opening-test";
     char sha[65], folder[180];
@@ -547,13 +643,15 @@ static int test_opening(void) {
     EXPECT(catalog);
     fprintf(catalog, "{\"re2:logic/100-0\":{\"type\":\"RoomLogic\","
                      "\"sources\":[{\"sha256\":\"%s\",\"item\":\"0\"}]},"
+                     "\"re2:logic/304-0\":{\"type\":\"RoomLogic\","
+                     "\"sources\":[{\"sha256\":\"%s\",\"item\":\"0\"}]},"
                      "\"re2:logic/104-0\":{\"type\":\"RoomLogic\","
                      "\"sources\":[{\"sha256\":\"%s\",\"item\":\"0\"}]},"
                      "\"re2:logic/100-1\":{\"type\":\"RoomLogic\","
                      "\"sources\":[{\"sha256\":\"%s\",\"item\":\"0\"}]},"
                      "\"re2:logic/104-1\":{\"type\":\"RoomLogic\","
                      "\"sources\":[{\"sha256\":\"%s\",\"item\":\"0\"}]},"
-                     "\"re2:room/100\":{\"type\":\"ImageSet\"}}\n", sha, sha, sha, sha);
+                     "\"re2:room/100\":{\"type\":\"ImageSet\"}}\n", sha, sha, sha, sha, sha);
     EXPECT(!fclose(catalog));
 
     enum { LEON_A, CLAIRE_A, LEON_B, CLAIRE_B };
@@ -675,6 +773,38 @@ static int test_opening(void) {
         EXPECT(!s.active && s.busy && !strcmp(s.text, "Resident Evil 2"));
         pe_mod_pe_re_play.shutdown();
     }
+    for (int leave = 0; leave < 3; leave++) {            /* RE2's own screen, once its pictures are imported */
+        remove(REWARDS_FILE);                              /* or she has the launcher already: nothing new */
+        memset(&s, 0, sizeof s);
+        s.store = store;
+        s.movie_enabled = s.art = 1;
+        s.test_ending = 1;
+        EXPECT(!pe_mod_pe_re_play.init());
+        s.start();
+        frames(2, 0);
+        ((uint8_t *)s.progress->bytes)[304 + 1] |= 1u << 2;
+        s.save_read(NULL, NULL);
+        frames(12, 0);
+        EXPECT(s.movie_stops == 1 && s.picture_up && !s.busy && s.picture[0] < 0x90);
+        if (leave == 2) {                                  /* a save loaded over it takes it off */
+            s.save_read(NULL, NULL);
+            EXPECT(!s.picture_up);
+        } else {
+            frames(100, 0);                                /* two blanks a frame: the picture is all there */
+            EXPECT(s.picture_up && s.picture[0] == 0x90);
+            EXPECT(s.movie_locked);                        /* its buttons aren't the field's: START would pause it */
+            const int drawn = s.pictures;
+            frames(20, 0);
+            EXPECT(s.pictures == drawn);                   /* drawn again only when it changes */
+            const uint16_t held = !leave ? 0 : RE_HOST_CROSS;
+            frames(leave ? 660 : 1400, held);              /* the words, and the launcher it won */
+            EXPECT(leave ? !s.picture_up : s.picture_up);
+            if (!leave) frames(140, 0);
+            EXPECT(!s.picture_up && !s.active && s.busy && !strcmp(s.text, "Resident Evil 2"));
+        }
+        pe_mod_pe_re_play.shutdown();
+    }
+    EXPECT(!test_rewards(store));
     const uint8_t rdt[] = {
         [8 + 17 * 4] = 100,
         [100] = 4, 0, 26, 0,                               /* main proc 0 (task 1): a movie a frame */

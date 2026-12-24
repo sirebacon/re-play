@@ -71,6 +71,10 @@ extern const ReTitleGameDesc pe_re_title_re2;
 /* The asset of RE2's player moves: 0 Leon, 1 Claire, 12 HUNK. 0, or -1 when it doesn't fit. */
 int pe_re2_player_moves(unsigned player, char *out, size_t size);
 struct PeReRunScore;
+extern const struct PeReResultsRules pe_re_results_re2;
+extern const struct PeReRewardRules pe_re_rewards_re2;
+/* what a run wins (PeReRewards): in `items`, in `unlocked` */
+enum { PE_RE2_WON_SMG = 1, PE_RE2_WON_ROCKET = 2, PE_RE2_WON_GATLING = 4, PE_RE2_OPEN_4TH = 1 };
 void pe_re2_score_run(const PeReProgress *p, struct PeReRunScore *out);     /* pe_re_rank_re2.c */
 
 /* ---- enemies in the field (pe_re_enemies_re2.c) ---- */

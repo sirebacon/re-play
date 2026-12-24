@@ -45,6 +45,7 @@
 #include "pe_re_battle.h"
 #include "pe_re_clock.h"
 #include "pe_re_run.h"
+#include "pe_re_results.h"
 #include "pe_re_session.h"
 #include "pe_re_story.h"
 #include "pe_re_title.h"
@@ -102,6 +103,32 @@ static void save_settings(void) {
     if (!f) { pe_mod_log("pe_re_play", "option settings: can't write %s", path); return; }
     const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
     if (fclose(f) || !ok) pe_mod_log("pe_re_play", "option settings: write failed");
+}
+/* What the runs of a game have won (pe_re_rewards.h), in a file of the game's own beside them. */
+static void rewards_path(const char *game, char *out, size_t n) {
+    snprintf(out, n, "%s/../re_play_rewards_%s.bin", s_store[0] ? s_store : ".", game);
+}
+static PeReRewards load_rewards(const char *game) {
+    char path[1200];
+    uint8_t bytes[PE_RE_REWARDS_BYTES + 1];
+    PeReRewards kept = {0};
+    rewards_path(game, path, sizeof path);
+    FILE *f = fopen(path, "rb");
+    if (!f) return kept;
+    const size_t got = fread(bytes, 1, sizeof bytes, f);
+    fclose(f);
+    if (pe_re_rewards_decode(bytes, (unsigned)got, &kept)) pe_mod_log("pe_re_play", "rewards: %s isn't theirs", path);
+    return kept;
+}
+static void save_rewards(const char *game, const PeReRewards *kept) {
+    char path[1200];
+    uint8_t bytes[PE_RE_REWARDS_BYTES];
+    pe_re_rewards_encode(kept, bytes);
+    rewards_path(game, path, sizeof path);
+    FILE *f = fopen(path, "wb");
+    if (!f) { pe_mod_log("pe_re_play", "rewards: can't write %s", path); return; }
+    const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
+    if (fclose(f) || !ok) pe_mod_log("pe_re_play", "rewards: write failed");
 }
 static const ReHostProgress s_run_progress = {PE_RE_RUN_KEY, PE_RE_RUN_VERSION, PE_RE_RUN_READER,
                                               sizeof s_saved_run, s_saved_run, NULL, NULL};
@@ -1798,7 +1825,9 @@ static int movie_frame(void) {
     return request && start_movie(request - 1);
 }
 
+static void close_results(void);
 static void stop(void) {
+    close_results();
     show_caption(0);
     show_fades(1);
     show_clock(0);
@@ -1907,14 +1936,40 @@ static void advance_start(void) {
 }
 
 static unsigned s_new_game_mode;                /* PE_RE_MODE_*: the title's choice, for the next start_game */
+static int s_new_game_extra;                    /* it is the game's extra scenario (RE2's 4th Survivor) */
+
+/* The extra scenario's name once a run has opened it, or NULL. */
+static const char *extra_open(const PeReGame *game) {
+    const PeReGamePack *pack = game ? pe_re_game_pack(game->game) : NULL;
+    if (!pack || !pack->rewards || !pack->extra_scenario || !pack->rewards->extra_scenario) return NULL;
+    return load_rewards(game->game).unlocked & pack->rewards->extra_scenario ? pack->rewards->extra_label : NULL;
+}
+
+/* A new game: its kit by the title's difficulty (the extra scenario has only its own) and what was won before. */
+static void give_kit(unsigned mode, int extra) {
+    if (extra) {
+        pe_mod_log(MOD_ID, "new game: the extra scenario");
+        return;
+    }
+    pe_re_session_new_game_mode(&s_session, mode);         /* Normal too: the pack's kit for every new game */
+    pe_mod_log(MOD_ID, "new game: %s", (mode & PE_RE_MODE_ARRANGE) ? "Arrange" : mode ? "Easy" : "Normal");
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    if (!pack || !pack->rewards) return;
+    const PeReRewards kept = load_rewards(pack->game);
+    const int boxed = s_session.progress.boxed;
+    pack->rewards->new_game(&s_session.progress, &kept);
+    if (s_session.progress.boxed > boxed) pe_mod_log(MOD_ID, "rewards: %d in the item box", s_session.progress.boxed - boxed);
+}
 
 static void start_game(const PeReGame *game, unsigned player, int scenario_b, const unsigned *opening_movies)
 {
     char why[200] = "";
-    if (s_battle_paused) return;
+    if (s_battle_paused) { s_new_game_extra = 0; return; }
     stop();
     const ReHost *host = re_host();
-    const int error = scenario_b ?
+    const int extra = s_new_game_extra;
+    s_new_game_extra = 0;
+    const int error = extra ? pe_re_session_start_hunk(&s_session, s_store, game, why, sizeof why) : scenario_b ?
         pe_re_session_start_b(&s_session, s_store, game, player, why, sizeof why) :
         pe_re_session_start(&s_session, s_store, game, player, why, sizeof why);
     const unsigned mode = s_new_game_mode;
@@ -1924,8 +1979,7 @@ static void start_game(const PeReGame *game, unsigned player, int scenario_b, co
         pe_toast(s_status);
         return;
     }
-    pe_re_session_new_game_mode(&s_session, mode);         /* Normal too: the pack's kit for every new game */
-    pe_mod_log(MOD_ID, "new game: %s", (mode & PE_RE_MODE_ARRANGE) ? "Arrange" : mode ? "Easy" : "Normal");
+    give_kit(mode, extra);
     s_start_pending = 1;
     s_opening_movies = opening_movies;
     if (s_session.game) {
@@ -1992,7 +2046,7 @@ static void resume(void) {
     write_checkpoint(1);
 }
 
-enum { TITLE_NEW_0, TITLE_NEW_1, TITLE_NEW_2, TITLE_NEW_3, TITLE_CONTINUE, TITLE_LAST_ROOM, TITLE_LOAD_CARD, TITLE_BACK };
+enum { TITLE_NEW_0, TITLE_NEW_1, TITLE_NEW_2, TITLE_NEW_3, TITLE_CONTINUE, TITLE_LAST_ROOM, TITLE_LOAD_CARD, TITLE_BACK, TITLE_EXTRA };
 
 static void open_title(void)
 {
@@ -2025,12 +2079,15 @@ static void tick_title(void)
         static char starts[4][48];                     /* New Game: each player, A then B */
         for (unsigned i = 0; i < 4; i++)
             snprintf(starts[i], sizeof starts[i], "New Game: %s %c", pe_re_player_name(pack, i % 2), i < 2 ? 'A' : 'B');
+        static char extra[48];
+        const char *const open = extra_open(game);
+        if (open) snprintf(extra, sizeof extra, "New Game: %s", open);
         const char *const options[] = {
             starts[0], starts[1], starts[2], starts[3],
-            "Continue current save", "Continue from last room", "Load saved game", "Back"
+            "Continue current save", "Continue from last room", "Load saved game", "Back", extra
         };
         const char *title = game ? game->title : "RE-Play";
-        if (host->choose(title, options, sizeof options / sizeof *options, TITLE_NEW_0)) {
+        if (host->choose(title, options, TITLE_BACK + 1 + (open != NULL), TITLE_NEW_0)) {
             s_title = TITLE_CHOOSING;
             snprintf(s_status, sizeof s_status, "%s title menu.", title);
         } else {
@@ -2053,15 +2110,16 @@ static void tick_title(void)
             if (load_checkpoint()) pe_toast("There's no checkpoint for the last room yet.");
             else resume();
         } else {
-            const int scenario_b = s_title_choice >= TITLE_NEW_2;
-            const PeReMovieList *movies = game_movies(title_game());
+            s_new_game_extra = s_title_choice == TITLE_EXTRA;
+            const int scenario_b = !s_new_game_extra && s_title_choice >= TITLE_NEW_2;
+            const PeReMovieList *movies = s_new_game_extra ? NULL : game_movies(title_game());
             start_game(title_game(), (unsigned)s_title_choice % 2, scenario_b, movies ? movies->opening[scenario_b] : NULL);
         }
         return;
     }
     const int choice = host->dialogue_choice();
     if (choice == -1 && host->dialogue_busy()) return;
-    if (choice >= TITLE_NEW_0 && choice <= TITLE_NEW_3) {
+    if ((choice >= TITLE_NEW_0 && choice <= TITLE_NEW_3) || choice == TITLE_EXTRA) {
         s_title = TITLE_STARTING, s_title_choice = choice, s_title_wait = 0;
         return;
     }
@@ -2091,10 +2149,14 @@ static void format_continue_hint(const PeReSaved *saved, char *out, size_t n) {
     snprintf(who, sizeof who, "%s", pe_re_player_name(pack, saved->player ? 1 : 0));
     for (char *c = who; *c; c++) *c = (char)toupper((unsigned char)*c);
     const char scen = pe_re_flag(&saved->progress.flags, PE_RE_FG_STATUS, 1) ? 'B' : 'A';
+    const int extra = pack && pack->is_extra_run && pack->is_extra_run(&saved->progress.flags);
     const PeReItemRules *rules = g ? pe_re_item_rules(g->game) : NULL;
     const char *room_name = rules && rules->room_name ? rules->room_name(saved->stage, saved->room) : NULL;
     if (room_name && room_name[0]) {
-        snprintf(out, n, "%s %c - %s", who, scen, room_name);
+        if (extra) snprintf(out, n, "%s - %s", pack->extra_player_name, room_name);
+        else snprintf(out, n, "%s %c - %s", who, scen, room_name);
+    } else if (extra) {
+        snprintf(out, n, "%s - ROOM %u-%02X", pack->extra_player_name, (unsigned)saved->stage + 1, (unsigned)saved->room);
     } else {
         snprintf(out, n, "%s %c - ROOM %u-%02X", who, scen, (unsigned)saved->stage + 1, (unsigned)saved->room);
     }
@@ -2112,6 +2174,7 @@ static void sync_title_ui_info(void) {
             if (!g || !g->playable) continue;
             if (pe_re_imported(s_store, g)) {
                 pe_re_title_add_known(&s_title_ui, g->game, g->playable);
+                pe_re_title_add_scenario(&s_title_ui, g->game, extra_open(g));
             }
         }
         pe_re_title_games_ready(&s_title_ui, re_host());
@@ -2151,8 +2214,10 @@ static void on_title_ui_event(ReHostTitleEvent *ev, void *user) {
             s_new_game_mode = 0;                              /* the title's Easy and Arrange */
             if (pe_re_title_mode(&s_title_ui) & RE_TITLE_MODE_EASY) s_new_game_mode |= PE_RE_MODE_EASY;
             if (pe_re_title_mode(&s_title_ui) & RE_TITLE_MODE_ARRANGE) s_new_game_mode |= PE_RE_MODE_ARRANGE;
-            const int scenario_b = idx >= 2;
-            const PeReMovieList *movies = game_movies(game);
+            const PeReGamePack *pack = pe_re_game_pack(game->game);
+            s_new_game_extra = pack && pack->title && (int)idx >= pack->title->scenario_count;   /* after its own */
+            const int scenario_b = !s_new_game_extra && idx >= 2;
+            const PeReMovieList *movies = s_new_game_extra ? NULL : game_movies(game);
             start_game(game, idx % 2, scenario_b, movies ? movies->opening[scenario_b] : NULL);
         }
     } else if (act == RE_TITLE_ACT_CONTINUE) {
@@ -2169,6 +2234,7 @@ static int on_save_read(void *ctx, void *user) {
     PeReSaved saved;
     (void)ctx, (void)user;
     if (RE_HOST_HAS(re_host(), weapon_unload)) re_host()->weapon_unload(1);
+    close_results();
     s_ending = ENDING_NONE;
     stop_movie();
     if (s_title != TITLE_CLOSED) re_host()->forget_dialogue();
@@ -2259,13 +2325,40 @@ static void tick_time_up(void) {
 
 /* The run is over: how it did, by the game's own rules (RE2: Ending_score_set, before the movie). */
 static int s_run_rank = -1;                    /* 0 A to 4 E, -1: not ranked */
+static PeReRunScore s_run_score;
+static PeReRewards s_run_won;                  /* what is new with it */
+
+/* What the run won, kept at once: the rest of the ending is only shown. */
+static void reward_run(const PeReGamePack *pack) {
+    s_run_won = (PeReRewards){0};
+    if (!pack || !pack->rewards) return;
+    PeReRewards kept = load_rewards(pack->game);
+    const PeReRewards before = kept;
+    pack->rewards->finish(&s_session.progress, &s_run_score, s_run_rank >= 0, &kept, &s_run_won);
+    if (kept.items == before.items && kept.unlocked == before.unlocked) return;
+    save_rewards(pack->game, &kept);
+    s_title_ui_synced = 0;                     /* the title may have a scenario more */
+    pe_mod_log(MOD_ID, "rewards: items %x (new %x), scenarios %x (new %x)", kept.items, s_run_won.items, kept.unlocked, s_run_won.unlocked);
+}
+
+/* In RE-Play's words: the open scenario's place, and the prizes when RE2's page for them wasn't there. */
+static void tell_rewards(int shown) {
+    char text[96];
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    if (s_run_won.items && !shown) pe_toast("You won new weapons: they'll be in the item box of your next new game.");
+    if (!s_run_won.unlocked || !pack || !pack->rewards) return;
+    snprintf(text, sizeof text, "%s can be played: it's with New Game on the title.", pack->rewards->extra_label);
+    pe_toast(text);
+}
+
 static void rank_run(void) {
     const PeReGamePack *pack = pe_re_session_pack(&s_session);
     const PeReProgress *p = &s_session.progress;
-    PeReRunScore r;
     s_run_rank = -1;
+    s_run_score = (PeReRunScore){0};
     if (!pack || !pack->score_run) return;
-    pack->score_run(p, &r);
+    pack->score_run(p, &s_run_score);
+    const PeReRunScore r = s_run_score;
     if (!p->run.known && !r.timed_only) {
         pe_mod_log(MOD_ID, "run: not ranked, it began before RE-Play counted");
         return;
@@ -2277,6 +2370,112 @@ static void rank_run(void) {
                r.recovery_points, r.total, 'A' + r.rank);
 }
 
+/* The game's results screen (pe_re_results.h), while it is up. */
+static struct {
+    PeReResults view, drawn;                   /* now, and as last shown */
+    const PeReResultsRules *rules;
+    PeReResultsArt art;
+    const char *behind;                        /* art.backdrop's, NULL none */
+    uint32_t last;                             /* the blanks at the last step */
+    uint8_t rgb[PE_RE_RESULTS_W * PE_RE_RESULTS_H * 3];
+} *s_screen;
+
+static void close_results(void) {
+    if (!s_screen) return;
+    pe_re_music_results_volume(255);
+    if (RE_HOST_HAS(re_host(), show_picture)) re_host()->show_picture(NULL);
+    free((void *)s_screen->art.backdrop);
+    for (int i = 0; i < PE_RE_RESULTS_SHEETS; i++) free((void *)s_screen->art.sheet[i]);
+    free(s_screen);
+    s_screen = NULL;
+}
+
+static uint8_t *results_picture(const char *name, unsigned palette, unsigned *w, unsigned *h) {
+    char id[64];
+    uint8_t *rgba = NULL;
+    snprintf(id, sizeof id, "%s:%s", s_session.game->game, name);
+    return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;
+}
+
+/* The picture behind the page now: black when the import has none (the 1998 discs have no HUNK's). */
+static void results_backdrop(void) {
+    const char *want = s_screen->view.backdrop;
+    if (want == s_screen->behind) return;
+    s_screen->behind = want;
+    free((void *)s_screen->art.backdrop);
+    unsigned w = 0, h = 0;
+    uint8_t *rgba = want ? results_picture(want, 0, &w, &h) : NULL;
+    if (rgba && (w != PE_RE_RESULTS_W || h != PE_RE_RESULTS_H)) free(rgba), rgba = NULL;
+    if (want && !rgba) pe_mod_log(MOD_ID, "results: %s isn't imported, black instead", want);
+    s_screen->art.backdrop = rgba;
+}
+
+static int show_results(void) {
+    results_backdrop();
+    s_screen->rules->draw(&s_screen->view, &s_screen->art, s_screen->rgb);
+    s_screen->drawn = s_screen->view;
+    return re_host()->show_picture(s_screen->rgb);
+}
+
+static void play_results_song(void) {
+    const PeReResults *v = &s_screen->view;
+    if (!v->room_song) pe_re_music_results(&s_session, v->song, v->song_pair);
+    pe_re_music_results_volume(v->music);
+}
+
+/* 1 when it is up: the game has one, its pictures are imported and the host can show it. */
+static int open_results(void) {
+    const ReHost *host = re_host();
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    const PeReResultsRules *rules = pack ? pack->results : NULL;
+    if (!rules || !RE_HOST_HAS(host, show_picture) || !RE_HOST_HAS(host, title_picture) || !RE_HOST_HAS(host, vblanks)) return 0;
+    if (!(s_screen = calloc(1, sizeof *s_screen))) return 0;
+    PeReResults *v = &s_screen->view;
+    v->score = s_run_score, v->ranked = s_run_rank >= 0, v->won = s_run_won;
+    v->player = s_session.player, v->saves = s_session.progress.save_count;
+    v->scenario_b = pe_re_flag(&s_session.progress.flags, PE_RE_FG_STATUS, 1) != 0;
+    s_screen->rules = rules;
+    PeReResultsArt *art = &s_screen->art;
+    int ready = 1;
+    for (unsigned i = 0; ready && i < rules->npalettes; i++)
+        ready = (art->sheet[i] = results_picture(rules->sheet, rules->palettes[i], &art->sheet_w, &art->sheet_h)) != NULL;
+    if (ready) {
+        rules->start(v);
+        s_screen->last = host->vblanks();
+        if (!show_results()) {
+            play_results_song();
+            return 1;
+        }
+    }
+    pe_mod_log(MOD_ID, "results: no screen (%s), a text box instead", ready ? "the host can't show it" : "scan the disc again for its pictures");
+    close_results();
+    return 0;
+}
+
+/* 1 while it goes on. */
+static int tick_results(void) {
+    enum { MOST = 8 };                         /* after a stall it doesn't run ahead */
+    const ReHost *host = re_host();
+    PeReResults *v = &s_screen->view;
+    const int skip = (host->held_buttons() & (RE_HOST_START | RE_HOST_CROSS)) != 0;
+    const uint32_t now = host->vblanks(), since = now - s_screen->last;
+    if (RE_HOST_HAS(host, scene_controls)) host->scene_controls(1, 0);      /* the buttons are this screen's */
+    s_screen->last = now;
+    for (uint32_t i = 0; i < (since > MOST ? MOST : since); i++)
+        if (s_screen->rules->step(v, skip)) return 0;
+    const PeReResults *d = &s_screen->drawn;
+    if (v->dark != d->dark || v->text != d->text || v->text_blend != d->text_blend || v->part != d->part ||
+        v->backdrop != d->backdrop) show_results();
+    play_results_song();
+    return 1;
+}
+
+/* The results song under the text box that stands in for the screen. */
+static void plain_results_song(void) {
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    pe_re_music_results(&s_session, pack && pack->music ? pack->music->results_song : NULL, 0);
+}
+
 static int tick_ending(void)
 {
     if (!s_ending && !pe_re_flag(&s_session.progress.flags, 0, 0x0A)) return 0;
@@ -2285,9 +2484,10 @@ static int tick_ending(void)
         const int scenario_b = pe_re_flag(&s_session.progress.flags, PE_RE_FG_STATUS, 1);
         s_ending = ENDING_MOVIE;
         rank_run();
+        reward_run(pe_re_session_pack(&s_session));
         if (s_enabled) encode_saved(1);
         const PeReMovieList *movies = game_movies(s_session.game);
-        if (movies && movies->ending[scenario_b != 0] && start_movie(movies->ending[scenario_b != 0])) {
+        if (!s_run_score.timed_only && movies && movies->ending[scenario_b != 0] && start_movie(movies->ending[scenario_b != 0])) {
             snprintf(s_status, sizeof s_status, "Playing the ending.");
             pe_mod_log(MOD_ID, "ending movie started for player %u scenario %c",
                        (unsigned)s_session.player, scenario_b ? 'B' : 'A');
@@ -2297,7 +2497,6 @@ static int tick_ending(void)
     if (s_ending == ENDING_MOVIE) {
         if (tick_movie()) return 1;
         s_ending = ENDING_RESULTS;
-        pe_re_music_results(&s_session);
         host->forget_dialogue();
         sync_scene_controls();
         char title[48];
@@ -2305,6 +2504,8 @@ static int tick_ending(void)
         if (s_run_rank < 0) snprintf(s_status, sizeof s_status, "Results: %s.", title);
         else snprintf(s_status, sizeof s_status, "Results: %s, rank %c.", title, 'A' + s_run_rank);
         pe_mod_log(MOD_ID, "%s", s_status);
+        if (open_results()) return 1;
+        plain_results_song();
         static const char *const choices[] = {"Return to title"};
         if (!host->choose(title, choices, 1, 0)) {
             stop();
@@ -2312,11 +2513,12 @@ static int tick_ending(void)
         }
         return 1;
     }
-    if (host->dialogue_choice() != -1 || !host->dialogue_busy()) {
+    if (s_screen ? !tick_results() : host->dialogue_choice() != -1 || !host->dialogue_busy()) {
+        tell_rewards(s_screen != NULL);
         stop();
         s_title = TITLE_WAIT_FIELD;
-    } else {
-        pe_re_music_results(&s_session);
+    } else if (!s_screen) {
+        plain_results_song();
     }
     return 1;
 }

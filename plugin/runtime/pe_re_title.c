@@ -503,7 +503,7 @@ static void compose_native_menu(PeReTitle *t, uint8_t *buf, int browsing) {
         const int count = g->scenario_count > RE_TITLE_MAX_SCENARIOS ? RE_TITLE_MAX_SCENARIOS
                         : g->scenario_count < 0 ? 0 : g->scenario_count;
         for (int i = 0; i <= count; ++i) {
-            const int y = 150 + i * 14;
+            const int y = 150 + i * (count > 4 ? 11 : 14);  /* a fifth keeps clear of the bar below */
             const char *label = (i < count && g->scenarios[i]) ? g->scenarios[i] : "BACK";
             const uint8_t c = (uint8_t)((i == t->sub_cursor ? 255 : 170) * p / 100);
             draw_text_centered(buf, 160, y, label, 1, c, c, c, 255);
@@ -574,7 +574,7 @@ static void compose_re_menu(PeReTitle *t, uint8_t *buf, int browsing) {
         const int rows = count + 1;
         draw_text_centered(buf, 160, 115, "SELECT SCENARIO", 1, g->accent[0], g->accent[1], g->accent[2], 235);
         for (int i = 0; i < rows; ++i) {
-            const int y = 129 + i * 14;
+            const int y = 129 + i * (count > 4 ? 12 : 14);
             const char *label = (i < count && g->scenarios[i]) ? g->scenarios[i] : "BACK";
             if (i == t->sub_cursor) {
                 draw_glow_bar(buf, 160, y - 3, 62, 13, g->accent, glow_a);
@@ -856,6 +856,13 @@ int pe_re_title_add_known(PeReTitle *t, const char *game_id, int playable) {
     ReTitleGameDesc desc = *pack->title;
     desc.playable = playable;
     return pe_re_title_add_game(t, &desc);
+}
+
+void pe_re_title_add_scenario(PeReTitle *t, const char *game_id, const char *label) {
+    for (int i = 0; label && i < t->game_count; ++i) {
+        ReTitleGameDesc *g = &t->games[i];
+        if (!strcmp(g->id, game_id) && g->scenario_count < RE_TITLE_MAX_SCENARIOS) g->scenarios[g->scenario_count++] = label;
+    }
 }
 
 void pe_re_title_set_resume(PeReTitle *t, const ReTitleResumeInfo *info) {

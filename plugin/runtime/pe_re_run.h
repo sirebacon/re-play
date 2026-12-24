@@ -43,7 +43,7 @@ void pe_re_run_decode(const uint8_t in[PE_RE_RUN_SIZE], PeReProgress *p);
 
 /* How a run did. */
 typedef struct PeReRunScore {
-    uint32_t seconds;                           /* the time it is ranked by */
+    uint32_t ticks, seconds;                    /* the time it is ranked by, in 60ths and whole seconds */
     int timed_only;                             /* ranked by time alone (RE2's 4th Survivor): no points */
     int time_points, save_points, recovery_points, total;
     int rank;                                   /* 0 A to 4 E */

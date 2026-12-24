@@ -21,12 +21,13 @@ void pe_re2_score_run(const PeReProgress *p, PeReRunScore *out) {
     if (pe_re_flag(&p->flags, PE_RE_FG_STATUS, STAT_SPECIAL_RUN)) {
         const int left = p->flags.work[WORK_TIMER];
         out->seconds = left > 0 ? (uint32_t)left : 0;
+        out->ticks = out->seconds * SECOND;
         out->timed_only = 1;
-        out->rank = steps(out->seconds * SECOND, 0x3840, MINUTE, 4);
+        out->rank = steps(out->ticks, 0x3840, MINUTE, 4);
         return;
     }
     const uint32_t time = p->run.time;
-    out->seconds = time / SECOND;
+    out->ticks = time, out->seconds = time / SECOND;
     out->time_points = 100 - steps(time, 540000, HOUR, 10) * 10;
     out->save_points = p->save_count >= 0x14 ? 0 : 100 - p->save_count * 5;
     out->recovery_points = p->run.recoveries >= 6 ? 0 : 100 - p->run.recoveries * 15;

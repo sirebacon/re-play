@@ -4510,9 +4510,48 @@ static void draw_clock(RenderNativeTag *ordering, int slot) {
     }
 }
 
+/* A picture over the whole field (ReHost show_picture), in the room picture's place in texture memory. */
+static struct {
+    uint16_t pixels[PIC_W * PIC_H], saved[PIC_W * PIC_H];
+    RenderTexturedQuad quads[2][2];
+} *s_full;
+
+int pe_re_stage_show_picture(const uint8_t *rgb24) {
+    RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
+    if (!rgb24) {
+        if (!s_full) return 0;
+        DrawSync(0);
+        if (s_original_picture || s_backdrop.on) picture_upload(&r, s_full->saved);
+        else picture_give_back(&r, s_full->saved);
+        DrawSync(0);
+        free(s_full);
+        s_full = NULL;
+        return 0;
+    }
+    if (s_movie.stream || s_backdrop.on || s_card || !s_show) return -1;
+    if (!s_full) {
+        if (!(s_full = calloc(1, sizeof *s_full))) return -1;
+        DrawSync(0);
+        StoreImage(&r, s_full->saved);
+    }
+    for (int i = 0; i < PIC_W * PIC_H; i++, rgb24 += 3)       /* bit 15 keeps black from being see-through */
+        s_full->pixels[i] = (uint16_t)(0x8000 | rgb24[0] >> 3 | (rgb24[1] >> 3) << 5 | (rgb24[2] >> 3) << 10);
+    upload_movie_picture(s_full->pixels);
+    return 0;
+}
+
 static int on_background(void *ctx, void *user) {
     (void)user;
     PeHookFieldBackground *b = ctx;
+    if (s_full) {
+        if (b->stage == 0 || b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
+        RenderTexturedQuad *q = s_full->quads[b->slot];
+        picture_quad(&q[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
+        picture_quad(&q[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
+        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[0]);      /* in front of the whole field */
+        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[1]);
+        return 1;
+    }
     if (s_card && !s_card->title && card_frame(b)) return 1;            /* RE2's save screen in place of PE's */
     if (s_door_scene) {                                /* a door's scene in place of the room */
         if (b->stage == 0) return 1;
@@ -4669,6 +4708,7 @@ static int on_scene(void *ctx, void *user) {
 }
 
 void pe_re_stage_hide(void) {
+    pe_re_stage_show_picture(NULL);
     s_door_scene = 0, s_scene_door_count = 0;
     pe_re_stage_movie_stop();
     clear_actor_banks();
@@ -4975,7 +5015,7 @@ void pe_re_stage_scene_controls(int locked, int move_mode) {
     s_scene_locked = locked;
     s_scene_pose = pose;
     s_scene_reverse = reverse;
-    if (locked && s_movie.stream && !s_show) g_FieldPadPressed = 0;
+    if (locked && (s_full || (s_movie.stream && !s_show))) g_FieldPadPressed = 0;   /* START would pause the field */
     else if (locked) g_FieldPadPressed &= ~0x80u;  /* the native Aya inventory shortcut */
 }
 void pe_re_stage_fade(int shade, int curtain, int hold) { s_shade = shade, s_curtain = curtain, s_hold = hold; }
@@ -5058,6 +5098,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
 
 void pe_re_stage_shutdown(void) {
     pe_re_ahead_shutdown();
+    pe_re_stage_show_picture(NULL);
     pe_re_stage_movie_stop();
     pe_re_stage_title_movie_stop();
     clear_actor_banks();

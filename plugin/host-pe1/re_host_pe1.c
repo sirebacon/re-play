@@ -604,6 +604,7 @@ const ReHost *re_host(void) {
         .open_native_menu = pe1_open_native_menu,
         .show_clock = pe_re_stage_show_clock,
         .vblanks = vblanks,
+        .show_picture = pe_re_stage_show_picture,
     };
     return &host;
 }
