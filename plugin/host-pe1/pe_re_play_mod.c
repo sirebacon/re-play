@@ -1,4 +1,5 @@
 #include "pe_re_play_runtime.h"
+#include "pe_re_skin.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
 #include "pe_re_hd_menu.h"
@@ -32,6 +33,10 @@ static int on_imported(void *event, void *user) {
     return 0;
 }
 
+/* F1 > Menu style: its two names (pe_re_skin.h) */
+static unsigned menu_style_count(void) { return PE_RE_MENU_STYLES; }
+static const char *menu_style_name(unsigned i) { return i < PE_RE_MENU_STYLES ? pe_re_menu_style_names[i] : ""; }
+
 static int init(void)
 {
     char store[1100];
@@ -57,6 +62,8 @@ static int init(void)
     pe_menu_register_dynamic_choice(0, "Combat preset",
                                     "Classic RE2 (vanilla life/EXP), Parasite Eve RPG (Lv 1-34 + Liberate + Headshots), or Survival Hard.",
                                     controls->tuning_preset, 8, controls->tuning_preset_count, controls->tuning_preset_name);
+    pe_menu_register_dynamic_choice(0, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
+                                    pe_re_menu_style(), PE_RE_MENU_STYLES, menu_style_count, menu_style_name);
     pe_menu_register_toggle(0, "Foreground", "Let the room's foreground cover Aya.", controls->masks, NULL);
     pe_menu_register_toggle(0, "RE2's knife", "Show RE2's knife in Aya's hand when a script gives it to her. Off keeps her own weapon there.",
                             controls->melee_look, NULL);

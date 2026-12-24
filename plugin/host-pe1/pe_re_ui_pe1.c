@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_skin.h"
 #include "pe_re_ui_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_draw.h"
@@ -189,11 +190,11 @@ void pe_re_ui_pe1_hide(void) {
     s_rep_timer = 0;
 }
 
-/* The game's look: the one whose room is up, else the one the title opens. */
+/* The game's look: the one whose room is up, else the one the title opens; the plain one under Menu style Plain. */
 static const PeReSkin *game_skin(void) {
     const PeReGamePack *pack = pe_re_game_pack(pe_re_stage_game());
     if (!pack) pack = pe_re_game_pack_first();
-    return pack ? pack->skin : NULL;
+    return pe_re_skin_chosen(pack ? pack->skin : NULL);
 }
 
 static int draw_ask(void) {

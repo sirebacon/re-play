@@ -4,6 +4,11 @@
 cmake_minimum_required(VERSION 3.16)
 project(re_play_plugin C)
 set(CMAKE_C_STANDARD 11)
+# A call to a function with no declaration in sight is a build error: C would take it to return an int and
+# cut a pointer it returns to 32 bits, a crash only at run time.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Werror=implicit-function-declaration)
+endif()
 set(PE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../parasite-eve-pc" CACHE PATH "the game's source, at the release this is for")
 get_filename_component(PE_SOURCE "${PE_SOURCE}" ABSOLUTE)
 if(NOT EXISTS "${PE_SOURCE}/mods/host/pe_plugin.h")
