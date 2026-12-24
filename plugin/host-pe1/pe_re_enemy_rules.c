@@ -2145,7 +2145,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     memset(f, 0, sizeof *f);
     f->used = 1, f->pack = pack, f->kind = kind, f->habit = pe_habit_of(kind), f->per = units(pack);
     f->anim = -1, f->move = -1, f->travel_at = -1, f->slot = -1, f->parent = -1, f->seat_at = -1;
-    f->mount = pe_re_mount_of((unsigned)kind);
+    f->mount = pe_re_mount_of("re2", (unsigned)kind);
     for (int i = 0; i < pack->vertices; i++)
         if (-pack->vertex[i].y > f->height) f->height = -pack->vertex[i].y;   /* floor y 0, -y up */
     memset(s_fleck[foe], 0, sizeof s_fleck[foe]);

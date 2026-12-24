@@ -1664,8 +1664,8 @@ static void test_g_arm_trip(void) {
     pe_re2_enemies_register();
     char asset[96];
     CHECK(!pe_imp_enemy_kind_asset("re2", 0x37, asset, sizeof asset));
-    CHECK(pe_re_mount_of(0x37) != NULL && !pe_re_mount_of(0x36));
-    const PeReMount m = *pe_re_mount_of(0x37);
+    CHECK(pe_re_mount_of("re2", 0x37) != NULL && !pe_re_mount_of("re2", 0x36));
+    const PeReMount m = *pe_re_mount_of("re2", 0x37);
     CHECK(m.parent == 0x36 && m.part == 2 && m.seats == 4 && m.unhurt && m.type_mask == 0xFFF && m.type == 0);
     CHECK(m.seat[0][0] == 965 && m.seat[0][1] == -2243 && m.seat[0][2] == -1933);
     CHECK(m.seat[3][0] == 957 && m.seat[3][1] == -2426 && m.seat[3][2] == 1958);

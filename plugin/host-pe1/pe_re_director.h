@@ -18,6 +18,6 @@ int pe_re_director_boss_effect(void);
 
 struct PeReEnemyPlacement;
 /* The packs these enemies of the next (or this) room would fight with, made in the background. */
-void pe_re_director_room_ahead(const struct PeReEnemyPlacement *enemies, int count);
+void pe_re_director_room_ahead(const char *game, const struct PeReEnemyPlacement *enemies, int count);
 
 #endif

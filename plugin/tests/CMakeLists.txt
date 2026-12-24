@@ -134,3 +134,14 @@ if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     target_compile_options(test-re-ui-draw PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME re-ui-draw COMMAND test-re-ui-draw)
 endif()
+
+# Code checks (no compiler needed): each check on the tree, then the check itself on a made-up tree, so a
+# check that stops seeing what it refuses fails too. game-names: shared code never asks which game by name.
+set(code_checks_dir ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
+function(re_code_check name check guard_test)
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -P ${code_checks_dir}/${check})
+    add_test(NAME ${name}-guard COMMAND ${CMAKE_COMMAND} -Dguard=${code_checks_dir}/${check}
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/${guard_test})
+    set_tests_properties(${name}-guard PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endfunction()
+re_code_check(re-game-names CheckGameNames.cmake pe_game_names_guard_test.cmake)
