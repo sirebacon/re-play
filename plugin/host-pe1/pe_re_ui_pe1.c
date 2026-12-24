@@ -35,6 +35,8 @@
 #define FIELD_UNLOCK 0xFF
 
 /* PS1 active-high pad bits (~g_PadPackets[0].buttons). */
+#define RAW_SELECT   0x0001u
+#define RAW_START    0x0008u
 #define RAW_UP       0x0010u
 #define RAW_RIGHT    0x0020u
 #define RAW_DOWN     0x0040u
@@ -61,6 +63,10 @@ static PeSurface s_menu_surf;
 static PeRePics s_icons;         /* held while a menu is open */
 static PeRePics s_docs;          /* an open file: its cover and page */
 static PeReMapArt s_map;
+static PeRePics s_sheets[PE_RE_SKIN_SHEETS];   /* a skin's own art */
+static PeReUiFrame s_whole;      /* the frame up when it has the whole window: what blinks is drawn again */
+static int s_is_whole, s_whole_w, s_whole_h;
+static unsigned s_beat, s_look;
 static PeSurface s_prompt_surf;
 static PeReFieldPrompt s_last_prompt;
 static int s_prompt_visible;
@@ -75,11 +81,49 @@ static int s_answer = -1;
 static int s_linger;             /* frames an answered question stays, so one asked next (a keyboard's) doesn't flicker */
 static int s_ask_w, s_ask_h;     /* the window it is drawn for */
 
+static PeReUiDraw pictures(void) {
+    return (PeReUiDraw){.store = pe_re_stage_store(), .icons = &s_icons, .docs = &s_docs, .map = &s_map, .sheets = s_sheets,
+                        .life = g_AyaSaveState.current_hp, .life_max = g_AyaSaveState.max_hp};
+}
+
+/* The kept frame as the whole window, as it blinks now. */
+static int show_whole(int w, int h) {
+    const PeReUiDraw d = pictures();
+    s_look = pe_re_ui_look(&s_whole, s_beat);
+    if (!pe_ui_surface_begin(&s_menu_surf, w, h) || !pe_re_ui_draw_window(&s_menu_surf, &s_whole, w, h, s_look, &d)) return 0;
+    pe_ui_surface_finish(&s_menu_surf);
+    s_whole_w = w, s_whole_h = h;
+    return pe_ui_gpu_show(&s_menu_surf, 0, 0, 0.0f);
+}
+
+static int same_page(const PeReUiFrame *a, const PeReUiFrame *b) {
+    return a->screen == b->screen && a->map.on == b->map.on && a->map.page == b->map.page && a->doc.on == b->doc.on &&
+           a->doc.item == b->doc.item && a->doc.page == b->doc.page;
+}
+
+/* 1 when the frame's skin has it over the whole window, and it is up. */
+static int present_whole(const PeReUiFrame *frame, int w, int h) {
+    const PeReUiDraw d = pictures();
+    if (!pe_re_ui_window(frame, &d)) return 0;
+    if (!s_is_whole || !same_page(&s_whole, frame)) s_beat = 0;
+    s_whole = *frame;
+    return show_whole(w, h);
+}
+
+/* Once a field frame, 30 a second: what blinks, and a window that changed its size. */
+static void step_whole(void) {
+    int w = 0, h = 0;
+    if (!s_open || !s_is_whole || !pe_ui_gpu_window_size(&w, &h)) return;
+    s_beat++;
+    if (w != s_whole_w || h != s_whole_h || pe_re_ui_look(&s_whole, s_beat) != s_look) show_whole(w, h);
+}
+
 static int present(const PeReUiFrame *frame) {
     if (!frame || !pe_ui_gpu_ready() || !pe_ui_font_ready()) return 0;
     int win_w = 0, win_h = 0;
     if (!pe_ui_gpu_window_size(&win_w, &win_h) || win_w < 240 || win_h < 180) return 0;
 
+    s_is_whole = present_whole(frame, win_w, win_h);
     float sc = (float)win_h / 540.0f;
     if (sc < 0.62f) sc = 0.62f;
     if (sc > 1.75f) sc = 1.75f;
@@ -90,17 +134,13 @@ static int present(const PeReUiFrame *frame) {
     int ph = (int)(canvas_h * sc);
     if (pw > win_w - 20) pw = win_w - 20;
     if (ph > win_h - 20) ph = win_h - 20;
-    if (pw < 200 || ph < 150) return 0;
-
-    if (!pe_ui_surface_begin(&s_menu_surf, pw, ph)) return 0;
-    pe_re_ui_draw(&s_menu_surf, frame, pw, ph, sc,
-                  &(PeReUiDraw){.store = pe_re_stage_store(), .icons = &s_icons, .docs = &s_docs, .map = &s_map,
-                                .life = g_AyaSaveState.current_hp, .life_max = g_AyaSaveState.max_hp});
-    pe_ui_surface_finish(&s_menu_surf);
-
-    const int ox = (win_w - pw) / 2;
-    const int oy = (win_h - ph) / 2;
-    if (!pe_ui_gpu_show(&s_menu_surf, ox, oy, 0.56f)) return 0;
+    if (!s_is_whole) {
+        if (pw < 200 || ph < 150 || !pe_ui_surface_begin(&s_menu_surf, pw, ph)) return 0;
+        const PeReUiDraw d = pictures();
+        pe_re_ui_draw(&s_menu_surf, frame, pw, ph, sc, &d);
+        pe_ui_surface_finish(&s_menu_surf);
+        if (!pe_ui_gpu_show(&s_menu_surf, (win_w - pw) / 2, (win_h - ph) / 2, 0.56f)) return 0;
+    }
 
     if (!s_open) {
         s_open = 1;
@@ -138,6 +178,8 @@ void pe_re_ui_pe1_hide(void) {
     pe_re_pics_clear(&s_icons);
     pe_re_pics_clear(&s_docs);
     pe_re_map_art_clear(&s_map);
+    for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&s_sheets[i]);
+    s_is_whole = 0;
     if (s_locked) {
         field_event(FIELD_UNLOCK);
         s_locked = 0;
@@ -280,6 +322,11 @@ static int on_frame(void *ctx, void *user) {
         s_pending_in = PE_RE_UI_IN_CANCEL;
         return 0;
     }
+    if (edge & (RAW_START | RAW_SELECT) && s_ask.count <= 0) {   /* what opened the menu closes it; a question wants its answer */
+        Menu_PlayCancelSound();
+        s_pending_in = PE_RE_UI_IN_CLOSE;
+        return 0;
+    }
     if (s_ask.count > 0 && s_ask.columns > 1) {              /* a grid: held Left and Right repeat as Up and Down do */
         const int side = (raw & RAW_RIGHT) ? 1 : (raw & RAW_LEFT) ? -1 : 0;
         if (side && !(raw & (RAW_UP | RAW_DOWN))) {
@@ -339,6 +386,7 @@ static int on_frame(void *ctx, void *user) {
 
 static int on_textboxes(void *ctx, void *user) {
     (void)ctx, (void)user;
+    step_whole();
     if (s_ask.count > 0) step_ask();
     else if (s_linger && !--s_linger) pe_re_ui_pe1_hide();
     if (s_taken) {

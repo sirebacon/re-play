@@ -118,6 +118,14 @@ endforeach()
 set_tests_properties(re-session PROPERTIES TIMEOUT 600)
 set_tests_properties(re-route PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)   # 77: no disc set
 
+# RE2's status screen art on made-up files: the reader's own sources, handing over to the test
+add_executable(test-re2-status-art pe_re2_status_art_test.c ../../src/pe_src_re2/world/pe_src_re2_files.c
+    ../../sdk/import/world/pe_imp_pictures.c)
+target_link_libraries(test-re2-status-art PRIVATE re-play-core)
+target_include_directories(test-re2-status-art PRIVATE ../../src/pe_src_re2)
+target_compile_definitions(test-re2-status-art PRIVATE pe_imp_emit=test_emit)
+add_test(NAME re2-status-art COMMAND test-re2-status-art)
+
 # RE2's menus drawn into a picture, no window; PE_TEST_RE2_DISC adds the disc's own item icons.
 if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     add_executable(test-re-ui-draw pe_re_ui_draw_test.c ../host-pe1/pe_re_ui_draw.c ../shim/re_ui_image.c

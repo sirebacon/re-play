@@ -182,6 +182,7 @@ static void build_status_frame(const PeReMenuLayer *l, const PeReInvState *inv, 
     snprintf(f->hint, sizeof f->hint, "[L/R] Tabs   [Up/Down] Move   [X] Select   [O] Close");
 
     const int tab = l ? (l->active_tab & 3) : 0;
+    if (tab) snprintf(f->hint, sizeof f->hint, "[Left/Right] Tabs   [Up/Down] Move   [X] Select   [O] Close");
     if (tab == 1) {
         PeReMenuLayer map_l = *l;
         map_l.param = s->stage;
@@ -193,12 +194,6 @@ static void build_status_frame(const PeReMenuLayer *l, const PeReInvState *inv, 
         return;
     }
     if (tab == 3) {
-        if (host && host->has_native_menu) {
-            add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_OPEN_NATIVE_MENU, .param = 0, .enabled = 1,
-                                   .label = "Host Gear / Weapons"});
-            add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_OPEN_NATIVE_MENU, .param = 1, .enabled = 1,
-                                   .label = "Host Abilities"});
-        }
         build_pause_frame(host, f);
         return;
     }
@@ -443,7 +438,7 @@ static void build_map_frame(const PeReMenuLayer *l, const PeReSession *s,
         snprintf(f->description, sizeof f->description, "%s%s%s%s", !f->map.arrow ? "Another floor" : here ? "Red: here (items left)" : "Red: this room",
                  ". Blue: visited.",
                  host->items_left ? " Orange: items left." : "", f->map.locks ? " Bright bars: locked." : "");
-        snprintf(f->hint, sizeof f->hint, "%s%s[X] Room list   [O] Close", f->screen == PE_RE_SCREEN_STATUS ? "[L/R] Tabs   " : "",
+        snprintf(f->hint, sizeof f->hint, "%s%s[X] Room list   [O] Close", f->screen == PE_RE_SCREEN_STATUS ? "[Left/Right] Tabs   " : "",
                  f->map.up || f->map.down ? "[Up/Down] Floor   " : "");
     } else if (host && host->map_pictures && l->map_list) {
         add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_MAP_PICTURE, .enabled = 1, .label = "Show the map"});
@@ -527,11 +522,14 @@ static void build_battle_recovery_frame(const PeReInvState *inv, const PeReSessi
     }
 }
 
+/* What is used every day; what gets a stuck player out is a page further, on Help. */
 static void build_pause_frame(const PeReMenuHostInfo *host, PeReUiFrame *f) {
     const char *hname = host && host->host_name && host->host_name[0] ? host->host_name : "the host game";
-    snprintf(f->title, sizeof f->title, "Paused");
+    if (f->screen == PE_RE_SCREEN_PAUSE) {
+        snprintf(f->title, sizeof f->title, "Paused");
+        snprintf(f->hint, sizeof f->hint, "[Up/Down] Move   [X] Select   [O] Close");
+    }
     add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_PAUSE_RESUME, .enabled = 1, .label = "Resume"});
-    add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_PAUSE_UNSTICK, .enabled = 1, .label = "Unstick scene"});
     add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_PAUSE_LAST_ROOM, .enabled = 1, .label = "Back to last room"});
     add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_PAUSE_TITLE, .enabled = 1, .label = "Title menu"});
     {
@@ -539,7 +537,32 @@ static void build_pause_frame(const PeReMenuHostInfo *host, PeReUiFrame *f) {
         snprintf(back.label, sizeof back.label, "Back to %s", hname);
         add_row(f, back);
     }
+    if (f->screen == PE_RE_SCREEN_STATUS && host && host->has_native_menu) {
+        add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_OPEN_NATIVE_MENU, .param = 0, .enabled = 1, .label = "Host Gear / Weapons"});
+        add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_OPEN_NATIVE_MENU, .param = 1, .enabled = 1, .label = "Host Abilities"});
+    }
+    add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_OPEN_HELP, .enabled = 1, .label = "Help"});
+}
+
+static void build_help_frame(PeReUiFrame *f) {
+    snprintf(f->title, sizeof f->title, "Help");
+    snprintf(f->hint, sizeof f->hint, "[Up/Down] Move   [X] Select   [O] Back");
+    add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_PAUSE_UNSTICK, .enabled = 1, .label = "Unstick scene"});
     add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_PAUSE_REPORT, .enabled = 1, .label = "Write a bug report"});
+    add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_BACK, .enabled = 1, .label = "Back"});
+}
+
+/* What a row of the two pages above does. */
+static const char *system_text(PeReMenuActionKind action) {
+    switch (action) {
+    case PE_RE_MENU_ACT_PAUSE_LAST_ROOM: return "Starts again from where you came into this room.";
+    case PE_RE_MENU_ACT_PAUSE_TITLE:     return "New game, continue or load a save.";
+    case PE_RE_MENU_ACT_PAUSE_QUIT:      return "Continue picks this game up again later.";
+    case PE_RE_MENU_ACT_OPEN_HELP:       return "When a scene is stuck, or something went wrong.";
+    case PE_RE_MENU_ACT_PAUSE_UNSTICK:   return "Ends a scene that never finishes.";
+    case PE_RE_MENU_ACT_PAUSE_REPORT:    return "Saves a file about this room to send in.";
+    default:                             return NULL;
+    }
 }
 
 void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const PeReSession *s,
@@ -568,6 +591,7 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     case PE_RE_SCREEN_KEY_PICKER:    build_key_picker_frame(inv, s, rules, out); break;
     case PE_RE_SCREEN_MAP:             build_map_frame(l, s, rules, host, out); break;
     case PE_RE_SCREEN_PAUSE:           build_pause_frame(host, out); break;
+    case PE_RE_SCREEN_HELP:            build_help_frame(out); break;
     case PE_RE_SCREEN_DOCUMENT:        build_document_frame(l, s, rules, host, out); break;
     case PE_RE_SCREEN_BATTLE_RECOVERY: build_battle_recovery_frame(inv, s, rules, out); break;
     default: break;
@@ -613,6 +637,8 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
             snprintf(out->description, sizeof out->description, "Ink Ribbon - use at a typewriter to save progress.");
         } else if (r->category == PE_RE_CAT_FILE && r->item) {
             snprintf(out->description, sizeof out->description, r->action == PE_RE_MENU_ACT_READ_FILE ? "Read it." : "Acquired file document.");
+        } else if (system_text(r->action)) {
+            snprintf(out->description, sizeof out->description, "%s", system_text(r->action));
         } else if (r->action == PE_RE_MENU_ACT_OPEN_NATIVE_MENU) {
             snprintf(out->description, sizeof out->description,
                      r->param == 1 ? "Open host abilities menu."
@@ -717,6 +743,11 @@ void pe_re_menu_cancel(PeReMenu *m, PeReMenuEvent *ev) {
     if (!m || m->depth <= 0) return;
     m->depth--;
     if (m->depth == 0) emit_event(ev, PE_RE_MENU_EV_CLOSED, 0, "");
+}
+
+void pe_re_menu_close(PeReMenu *m, PeReMenuEvent *ev) {
+    if (m && m->depth > 1) m->depth = 1;
+    pe_re_menu_cancel(m, ev);
 }
 
 void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
@@ -871,6 +902,7 @@ void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
     case PE_RE_MENU_ACT_PAUSE_LAST_ROOM: m->depth = 0; emit_event(ev, PE_RE_MENU_EV_PAUSE_LAST_ROOM, 0, ""); return;
     case PE_RE_MENU_ACT_PAUSE_TITLE:     m->depth = 0; emit_event(ev, PE_RE_MENU_EV_PAUSE_TITLE, 0, ""); return;
     case PE_RE_MENU_ACT_PAUSE_QUIT:      m->depth = 0; emit_event(ev, PE_RE_MENU_EV_PAUSE_QUIT, 0, ""); return;
+    case PE_RE_MENU_ACT_OPEN_HELP:       push_layer(m, (PeReMenuLayer){.screen = PE_RE_SCREEN_HELP}); return;
     case PE_RE_MENU_ACT_PAUSE_REPORT:    m->depth = 0; emit_event(ev, PE_RE_MENU_EV_PAUSE_REPORT, 0, ""); return;
     case PE_RE_MENU_ACT_OPEN_NATIVE_MENU:
         m->depth = 0;

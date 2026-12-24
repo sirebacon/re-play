@@ -85,6 +85,45 @@ const PeImpReader g_re2_maps_ps1 = {
     .tags = "maps", .read_pair = read_maps, .find_companion = find_status
 };
 
+/* COMMON/DATA/ST0.TIM and ST1.TIM: the status screen's art, both on both discs. STATUS.C's Status_init_m loads
+ * ST0 on Leon's disc and ST1 on Claire's (in the extra battle by who plays: ST1_.TIM, on the Dual Shock discs only,
+ * is Chris's). Each is two TIMs back to back, kept as stored as "status/st0", "status/st1" and "status/st1_":
+ *   picture 0: the frames, portraits, condition panel and grid, 256 x 256 at 8 bits, 4 palettes (CLUT rows
+ *              0x1E4 to 0x1E7, one for each kind of part: no single one suits the whole sheet)
+ *   picture 1: the menu's words, digits, condition names and map marks, 256 x 72 at 4 bits, 21 palettes
+ *              (CLUT rows 0x1EA to 0x1FE)
+ * The palette for each part is in ST_SUB00.C to ST_SUB04.C. A file shaped otherwise is left out: its parts
+ * would not be where those say. */
+static int tim_is(const uint8_t *tim, uint32_t size, uint32_t flags, uint32_t colours, uint32_t rows, uint32_t w, uint32_t h) {
+    const uint32_t image = 8 + 12 + 2 * colours * rows;
+    return pe_imp_tim_size(tim, size) == image + 12 + 2 * w * h && pe_le32(tim + 4) == flags &&
+           pe_le16(tim + 16) == colours && pe_le16(tim + 18) == rows && pe_le16(tim + image + 8) == w && pe_le16(tim + image + 10) == h;
+}
+
+static int read_status(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    const uint32_t panel = pe_imp_tim_size(data, size);
+    if (!panel || !tim_is(data, size, 9, 256, 4, 128, 256) || !tim_is(data + panel, size - panel, 8, 16, 21, 64, 72)) return 0;
+    const char *slash = path ? strrchr(path, '/') : NULL, *file = slash ? slash + 1 : path ? path : "";
+    if (!strncmp(file, "ST0.", 4)) return pe_imp_emit_tims(sink, "status/st0", "Status screen: Leon", data, size, 4, why, n);
+    if (!strncmp(file, "ST1.", 4)) return pe_imp_emit_tims(sink, "status/st1", "Status screen: Claire", data, size, 4, why, n);
+    if (!strncmp(file, "ST1_.", 5)) return pe_imp_emit_tims(sink, "status/st1_", "Status screen: Chris", data, size, 4, why, n);
+    return 0;
+}
+
+const PeImpReader g_re2_status_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "status-ui",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/ST?.TIM",
+    .tags = "status", .read = read_status
+};
+
+const PeImpReader g_re2_status_extra_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "status-ui-extra",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "COMMON/DATA/ST1_.TIM",
+    .tags = "status", .read = read_status
+};
+
 /* Effects (biohazard-utils' EmbeddedEffect, MIT, Ted John: an effect is an id, its EFF data and its
  * sprite TIM). A room's effect sprite sheets are RDT section 20 (TIMs back to back), its effect ids
  * section 18 (8 bytes, 0xFF unused): picture k is the room's effect k. "effects/<stage><room>-<player>".

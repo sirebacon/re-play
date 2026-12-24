@@ -44,7 +44,7 @@ const PeReSkin pe_re_skin_plain = {
         [PE_RE_SCREEN_NONE] = LIST,          [PE_RE_SCREEN_STATUS] = LIST,  [PE_RE_SCREEN_ITEM_ACTIONS] = LIST,
         [PE_RE_SCREEN_ROUND_ACTIONS] = LIST, [PE_RE_SCREEN_COMBINE] = LIST, [PE_RE_SCREEN_KEY_PICKER] = LIST,
         [PE_RE_SCREEN_MAP] = LIST,           [PE_RE_SCREEN_PAUSE] = LIST,   [PE_RE_SCREEN_BATTLE_RECOVERY] = LIST,
-        [PE_RE_SCREEN_DOCUMENT] = LIST,
+        [PE_RE_SCREEN_DOCUMENT] = LIST,      [PE_RE_SCREEN_HELP] = LIST,
         [PE_RE_SCREEN_ITEM_BOX] = {.w = 660, .h = 430, .text = 13.5f, .row = 26, .row_icons = 34},
         [PE_RE_SCREEN_CHOICE] = {.w = 440, .h = 430, .text = 14, .row = 28, .row_icons = 28},
     },

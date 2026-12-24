@@ -35,6 +35,7 @@ typedef enum {
     PE_RE_SCREEN_PAUSE,
     PE_RE_SCREEN_BATTLE_RECOVERY,
     PE_RE_SCREEN_DOCUMENT,                     /* a readable file, opened from the Files tab */
+    PE_RE_SCREEN_HELP,                         /* System > Help: what gets a stuck player out */
     PE_RE_SCREEN_CHOICE                        /* a question and its answers (pe_re_choice.h) */
 } PeReScreenKind;
 
@@ -62,6 +63,7 @@ typedef enum {
     PE_RE_MENU_ACT_PAUSE_TITLE,
     PE_RE_MENU_ACT_PAUSE_QUIT,
     PE_RE_MENU_ACT_PAUSE_REPORT,
+    PE_RE_MENU_ACT_OPEN_HELP,
     PE_RE_MENU_ACT_USE_BATTLE_RECOVERY,
     PE_RE_MENU_ACT_OPEN_NATIVE_MENU,
     PE_RE_MENU_ACT_BACK
@@ -194,7 +196,8 @@ typedef enum {
     PE_RE_UI_IN_MOVE,              /* delta rows (e.g. -1 up, +1 down) */
     PE_RE_UI_IN_PANE,              /* switch pane (0 = left/carried, 1 = right/box) */
     PE_RE_UI_IN_CONFIRM,           /* select current row */
-    PE_RE_UI_IN_CANCEL             /* back / close */
+    PE_RE_UI_IN_CANCEL,            /* back / close */
+    PE_RE_UI_IN_CLOSE              /* the button that opens menus: all of them closed at once */
 } PeReUiInput;
 
 void pe_re_menu_move(PeReMenu *m, int delta, int row_count);
@@ -205,6 +208,8 @@ void pe_re_menu_pane_in_frame(PeReMenu *m, const PeReUiFrame *frame, int pane);
 /* Confirm while the frame shows a map: its room list instead; a file: its next page. 1 if it did. */
 int pe_re_menu_confirm_in_frame(PeReMenu *m, const PeReUiFrame *frame);
 void pe_re_menu_cancel(PeReMenu *m, PeReMenuEvent *ev);
+/* Out of every layer at once. */
+void pe_re_menu_close(PeReMenu *m, PeReMenuEvent *ev);
 void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
                        const PeReItemRules *rules, const PeReMenuHostInfo *host,
                        int row_index, PeReMenuEvent *ev);

@@ -12,6 +12,7 @@ typedef struct {
     PeRePics *icons;                     /* the caller's, cleared when the menu closes */
     PeRePics *docs;                      /* the same for readable files */
     PeReMapArt *map;                     /* the same for the map; NULL: rows only */
+    PeRePics *sheets;                    /* the same for a skin's own art, PE_RE_SKIN_SHEETS of them; NULL: panels only */
     unsigned life, life_max;             /* the player's, shown on the status screen; max 0: not */
 } PeReUiDraw;
 
@@ -21,6 +22,13 @@ void pe_re_ui_panel_frame(PeSurface *s, int w, int h, float rad, PeColor bg, PeC
 void pe_re_ui_canvas(const PeReUiFrame *f, float *w, float *h);
 /* `f` as a pw x ph panel in its skin, sizes scaled by sc (1 at a 540-line window). */
 void pe_re_ui_draw(PeSurface *s, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d);
+
+/* 1 when the frame's skin draws it over the whole window: pe_re_ui_draw_window then, not a panel. */
+int pe_re_ui_window(const PeReUiFrame *f, const PeReUiDraw *d);
+/* What blinks on it `beat` 30ths of a second after it came up: draw it again when this changes. */
+unsigned pe_re_ui_look(const PeReUiFrame *f, unsigned beat);
+/* The frame as a w x h window. 0 when it couldn't: draw the panel. */
+int pe_re_ui_draw_window(PeSurface *s, const PeReUiFrame *f, int w, int h, unsigned look, const PeReUiDraw *d);
 
 /* A subtitle for a window `win_w` wide, wrapped to at most three lines on a dark strip, into `s` (its w and h
  * then say the size). 0 when there is no font or memory. */

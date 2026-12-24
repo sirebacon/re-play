@@ -9,6 +9,7 @@
 
 #include "pe_re_item_rules.h"
 #include "pe_re_menu.h"
+#include "pe_re_pics.h"
 
 enum { PE_RE_SKIN_CATEGORIES = PE_RE_CAT_MISC + 1, PE_RE_SKIN_SCREENS = PE_RE_SCREEN_CHOICE + 1, PE_RE_SKIN_TABS = 4 };
 
@@ -43,19 +44,37 @@ typedef struct { int wide, tall, cover_x, cover_y; } PeReSkinPage;
 
 typedef struct {
     float w, h;                                  /* the canvas: its size in a 540-line window; w 0: the plain skin's screen.
-                                                  * A choice's h is the most: without `draw` it is as tall as its answers */
+                                                  * A choice's h is the most: it is as tall as its answers */
     float text;                                  /* a row's letters */
     float row, row_icons;                        /* a row's height, without and with item pictures */
-    /* What the tables can't describe: the whole screen into w x h RGBA pixels, `scale` canvas units to one, over an
-     * empty (see-through) picture. 1 when it drew; 0, and the plain screen is drawn. NULL: always the plain one. */
-    int (*draw)(const PeReUiFrame *f, uint8_t *rgba, int w, int h, float scale);
 } PeReSkinScreen;
+
+/* What a skin draws a whole window from: the imported pictures, held by the host while its menu is open. */
+enum { PE_RE_SKIN_SHEETS = 2 };
+typedef struct {
+    const char *store;                           /* the import folder; NULL: no pictures */
+    PeRePics *docs;                              /* readable files */
+    PeReMapArt *map;
+    PeRePics *sheets;                            /* PE_RE_SKIN_SHEETS records of the skin's own choice */
+} PeReSkinArt;
+
+/* Screens the game's own way, over the whole window instead of in a panel (pe_re_canvas.h). */
+typedef struct {
+    /* 1 when this frame is one of them and all it takes is there: pictures imported, letters for every word.
+     * Otherwise the frame gets the panel, so a missing picture never costs more than the look. */
+    int (*takes)(const PeReUiFrame *f, const PeReSkinArt *art);
+    /* What blinks, `beat` 30ths of a second after the screen came up: another number, another picture. */
+    unsigned (*look)(const PeReUiFrame *f, unsigned beat);
+    /* The frame with that look as the window, w x h RGBA. 0 when it couldn't. */
+    int (*draw)(const PeReUiFrame *f, const PeReSkinArt *art, unsigned look, uint8_t *rgba, int w, int h);
+} PeReSkinWindow;
 
 typedef struct PeReSkin {
     const PeReSkinColours *colours;
     const PeReSkinWords *words;
     const PeReSkinPage *page;
     PeReSkinScreen screen[PE_RE_SKIN_SCREENS];   /* by PeReScreenKind */
+    const PeReSkinWindow *window;                /* NULL: every screen is a panel */
 } PeReSkin;
 
 extern const PeReSkin pe_re_skin_plain;          /* complete; the look of a game without a skin */

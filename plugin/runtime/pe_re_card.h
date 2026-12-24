@@ -71,6 +71,8 @@ int pe_re_card_art_colour(PeReCardArt *art, int col, uint8_t *rgba, unsigned w, 
 void pe_re_card_draw(const PeReCardArt *art, const PeReCardView *view, uint16_t out[PE_RE_CARD_W * PE_RE_CARD_H]);
 /* RE2's glyph code for an ASCII character (0, a space, for any it doesn't have). */
 uint8_t pe_re_card_code(char c);
+/* How far left of the pen a glyph is drawn, and how far the pen moves after it. */
+void pe_re_card_space(uint8_t code, int *left, int *advance);
 /* The width of `text` in pixels, as RE2 measures a message (Mess_width). */
 int pe_re_card_width(const PeReCardArt *art, const char *text);
 

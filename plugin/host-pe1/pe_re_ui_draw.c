@@ -181,7 +181,7 @@ static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, i
 }
 
 /* The map as large as fits, in the middle, on black as the game has it, and under it where another floor is. */
-typedef struct { float x, y, w, h; } Box;
+typedef PeReMapBox Box;
 
 /* The keys' names beside their doors, each where it covers no other name and no mark if there is such a place. */
 static void draw_map_keys(PeSurface *s, const Look *k, const PeReUiFrame *f, const PeReMapArt *art, float ox, float oy, float fit, Box in, float sc) {
@@ -193,23 +193,8 @@ static void draw_map_keys(PeSurface *s, const Look *k, const PeReUiFrame *f, con
             used[n++] = (Box){ox + (float)(f->map.piece[i].x - art->x0) * fit, oy + (float)(f->map.piece[i].y - art->y0) * fit, side * 0.75f, side * 0.75f};
     for (int key = 0; key < f->map_keys; key++) {
         const float mx = ox + (float)(f->map_key[key].x - art->x0) * fit, my = oy + (float)(f->map_key[key].y - art->y0) * fit;
-        const float w = pe_ui_text_width(f->map_key[key].name, em) + 6.0f * sc, mid = my + (side * 0.75f - h) * 0.5f;
-        const Box at[6] = {{mx + side + gap, mid, w, h}, {mx - w - gap, mid, w, h},
-                           {mx + (side - w) * 0.5f, my + side + gap, w, h}, {mx + (side - w) * 0.5f, my - h - gap, w, h},
-                           {mx + side + gap, my + side + gap, w, h}, {mx - w - gap, my + side + gap, w, h}};
-        int best = -1;
-        for (int c = 0; c < 6; c++) {
-            const Box b = at[c];
-            if (b.x < in.x || b.y < in.y || b.x + b.w > in.x + in.w || b.y + b.h > in.y + in.h) continue;
-            int hit = 0;
-            for (int u = 0; u < n; u++)
-                hit |= b.x < used[u].x + used[u].w && used[u].x < b.x + b.w && b.y < used[u].y + used[u].h && used[u].y < b.y + b.h;
-            if (best < 0 || !hit) best = c;
-            if (!hit) break;
-        }
-        if (best < 0) continue;
-        const Box b = at[best];
-        used[n++] = b;
+        Box b = {.w = pe_ui_text_width(f->map_key[key].name, em) + 6.0f * sc, .h = h};
+        if (!pe_re_map_name_place(in, used, &n, mx, my, side, gap, &b)) continue;
         pe_ui_fill_round_rect(s, b.x, b.y, b.w, b.h, 2.0f * sc, (PeColor){0.0f, 0.0f, 0.0f, 0.8f});
         pe_ui_draw_text(s, b.x + 3.0f * sc, b.y + h * 0.75f, em, f->map_key[key].name, C(text), PE_ALIGN_LEFT);
     }
@@ -453,19 +438,30 @@ static void render_choice(PeSurface *s, const Look *k, const PeReUiFrame *f, int
 void pe_re_ui_canvas(const PeReUiFrame *f, float *w, float *h) {
     const PeReSkinScreen *screen = pe_re_skin_screen(f->skin, f->screen);
     *w = screen->w, *h = screen->h;
-    if (f->screen != PE_RE_SCREEN_CHOICE || screen->draw) return;
+    if (f->screen != PE_RE_SCREEN_CHOICE) return;
     const int asked = question_lines(f->question, ASK_TEXT, screen->w - 2 * ASK_PAD - 4);   /* a little less room: rounding */
     const float tall = (float)(ASK_PAD + asked * ASK_LINE + (asked ? ASK_GAP : 0) + ASK_HINT) + (float)answer_lines(f) * screen->row;
     if (tall < *h) *h = tall;
 }
 
+static PeReSkinArt art_of(const PeReUiDraw *d) { return (PeReSkinArt){d->store, d->docs, d->map, d->sheets}; }
+
+int pe_re_ui_window(const PeReUiFrame *f, const PeReUiDraw *d) {
+    const PeReSkinArt art = art_of(d);
+    return f->skin && f->skin->window && d->sheets && f->skin->window->takes(f, &art);
+}
+
+unsigned pe_re_ui_look(const PeReUiFrame *f, unsigned beat) {
+    return f->skin && f->skin->window ? f->skin->window->look(f, beat) : 0;
+}
+
+int pe_re_ui_draw_window(PeSurface *s, const PeReUiFrame *f, int w, int h, unsigned look, const PeReUiDraw *d) {
+    const PeReSkinArt art = art_of(d);
+    return f->skin->window->draw(f, &art, look, s->pixels, w, h);
+}
+
 void pe_re_ui_draw(PeSurface *s, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
-    Look look = look_of(f);
-    if (look.screen->draw) {
-        if (look.screen->draw(f, s->pixels, pw, ph, sc)) return;
-        look.screen = pe_re_skin_screen(NULL, f->screen);
-        memset(s->pixels, 0, (size_t)pw * (size_t)ph * 4);
-    }
+    const Look look = look_of(f);
     if (f->screen == PE_RE_SCREEN_CHOICE) render_choice(s, &look, f, pw, ph, sc, d);
     else if (f->screen == PE_RE_SCREEN_ITEM_BOX) render_item_box(s, &look, f, pw, ph, sc, d);
     else render_single_pane(s, &look, f, pw, ph, sc, d);

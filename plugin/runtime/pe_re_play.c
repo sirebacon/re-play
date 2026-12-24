@@ -1333,6 +1333,8 @@ static void picked(void) {
             pe_re_menu_select(&s_menu, &s_inv, &s_session, active_item_rules(), &hinfo, s_ui_frame.cursor, &ev);
         } else if (input == PE_RE_UI_IN_CANCEL) {
             pe_re_menu_cancel(&s_menu, &ev);
+        } else if (input == PE_RE_UI_IN_CLOSE) {
+            pe_re_menu_close(&s_menu, &ev);
         }
         if (pe_re_menu_active(&s_menu)) {
             present_menu();
@@ -2414,7 +2416,7 @@ static int on_frame(void *ctx, void *user) {
                 hinted = 1;
                 pe_mod_log("pe_re_play", "a scene has held the player for 30 s without moving on (room %d-%02X)",
                            s_session.stage + 1, (unsigned)s_session.room);
-                pe_toast("This scene seems stuck. Select > Unstick scene.");
+                pe_toast("This scene seems stuck. Select > Help > Unstick scene.");
             }
         } else {
             still = 0;
