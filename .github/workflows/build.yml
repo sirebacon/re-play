@@ -6,6 +6,20 @@ on:
 permissions:
   contents: read
 jobs:
+  # What players run to install RE-Play, on each system, with made-up games
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/installer_test.py
   addon:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

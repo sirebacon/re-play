@@ -23,6 +23,7 @@ void pe_re_gear_boost(const ReWeapon *rule, uint8_t stats[3]) {
         if (rule->attack_pct > 100 && attack <= stats[0]) attack = stats[0] + 1u;   /* always a step up */
         stats[0] = (uint8_t)(attack > 255 ? 255 : attack < 1 ? 1 : attack);
     }
+    if (rule->range && stats[1] > rule->range) stats[1] = rule->range;
     if (rule->extra_rounds && stats[2]) {
         const unsigned rounds = stats[2] + (unsigned)rule->extra_rounds;
         stats[2] = (uint8_t)(rounds > 255 ? 255 : rounds);

@@ -34,6 +34,7 @@ typedef struct {
     int cure_poison;         /* 1 if clears poison status */
     int usable_in_field;
     int usable_in_battle;
+    int ranked;              /* 1 if using it counts against the run's rank (RE2's first aid spray) */
 } PeReHealSpec;
 
 typedef struct PeReItemRules {

@@ -28,6 +28,14 @@
 #include "pe_re_session.h"
 
 #define PE_RE_SAVE_VERSION 7
+/* The section's name and the reader it asks for. The game loads only sections that ask for reader 1
+ * (pe_extension_store.c) and switches off a mod whose section it can't load, so this stays 1; a newer
+ * layout is told by its version. Up to v0.3.1 the section was PE_RE_SAVE_KEY_OLD and asked for its own
+ * version, which the game never loads: that name isn't registered any more, and card saves with only
+ * that section are read through the game's peek (host-pe1/pe_re_card_saves.c). */
+#define PE_RE_SAVE_KEY "pe_re_play/save"
+#define PE_RE_SAVE_KEY_OLD "pe_re_play/progress"
+#define PE_RE_SAVE_READER 1
 #define PE_RE_SAVE_OWN_MAP 2
 #define PE_RE_SAVE_WEP_STORED 0x8000u
 #define PE_RE_SAVE_BGM_MAX 29
@@ -61,6 +69,9 @@ int pe_re_save_decode(const uint8_t in[PE_RE_SAVE_SIZE], PeReSaved *out);
 int pe_re_save_decode_checkpoint(uint8_t bytes[PE_RE_SAVE_SIZE], size_t size, PeReSaved *out);
 /* Old save sections gain zero-initialized fields. Return 0 or -1. */
 int pe_re_save_upgrade(void *candidate, const void *old, unsigned size, unsigned version);
+/* A stored section of any version as today's layout. 0, or -1 (an unknown version or size, or bytes that
+ * don't make sense). */
+int pe_re_save_from_section(uint8_t out[PE_RE_SAVE_SIZE], const void *bytes, unsigned size, unsigned version);
 /* Start a session where `saved` left off: its room, camera, place and progress (scripts run with
  * its flags). 0, or -1 with why. */
 int pe_re_session_resume(PeReSession *s, const char *store, const PeReSaved *saved, char *why, size_t n);

@@ -30,6 +30,8 @@ struct PeReCombatTuning;
 struct PeReMusicRules;
 struct PeReMovieList;
 struct ReTitleGameDesc;
+struct PeReRunScore;
+struct PeReResultsRules;
 
 typedef struct PeReGamePack {
     const char *game;                              /* the store's game id: "re2" */
@@ -118,6 +120,12 @@ typedef struct PeReGamePack {
     int (*kill_points)(int kind);
     /* the rare ammo a kill can drop (pe_re_drops.h); how often is the preset's drop_one_in. NULL: none */
     const struct PeReDropRules *drops;
+    /* how a finished run did (pe_re_run.h); NULL: the game ranks none */
+    void (*score_run)(const PeReProgress *p, struct PeReRunScore *out);
+    const struct PeReResultsRules *results;        /* its results screen (pe_re_results.h); NULL: a text box */
+    const struct PeReRewardRules *rewards;         /* what a run wins (pe_re_rewards.h); NULL: nothing */
+    /* a saved run of the extra scenario, by its flags: its player is extra_player */
+    int (*is_extra_run)(const PeReFlags *f);
 } PeReGamePack;
 
 /* A player's name in what RE-Play says: the pack's, or "Player 1" and "Player 2". */

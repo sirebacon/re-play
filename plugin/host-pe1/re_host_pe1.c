@@ -2,6 +2,7 @@
 #include "re_host.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_box.h"
+#include "pe_re_director.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
 
@@ -121,6 +122,12 @@ static uint16_t held_buttons(void) {
 
 static void consume_native_interact(void) {
     g_FieldPadPressed &= ~0x0100u;
+}
+
+static void room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
+                       const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
+    pe_re_stage_room_ahead(game, placements, count, actors, scenes, kinds, others);     /* what is seen first, then what fights */
+    pe_re_director_room_ahead(placements, count);
 }
 
 static void open_save_screen(int arrange) {
@@ -330,28 +337,52 @@ static int on_pad_read(void *ctx, void *user) {
     return 0;
 }
 
+static PeExtensionSection s_progress, s_also;
+static int s_also_registered;
+static ReHostCallback s_save_read;
+
+/* The game has put the save's section back (zero: it has none) before any mod hears of the load. */
+static int on_save_read(void *ctx, void *user) {
+    uint8_t *bytes = s_progress.data;
+    if (bytes && !bytes[0] && pe_re_card_recover(ctx, bytes))
+        pe_mod_log("pe_re_play", "save: progress read from the section of an older RE-Play");
+    return s_save_read ? s_save_read(ctx, user) : 0;
+}
+
 static void bind_lifecycle(const char *mod_id, ReHostCallback frame, ReHostCallback save_read,
                            ReHostCallback new_game) {
     pe_hook_add(PE_HOOK_TITLE_FRAME, on_title, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_PAD_READ, on_pad_read, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FRAME, frame, NULL, PE_PRIORITY_NORMAL, mod_id);
-    pe_hook_add(PE_HOOK_SAVE_READ, save_read, NULL, PE_PRIORITY_NORMAL, mod_id);
+    s_save_read = save_read;
+    pe_hook_add(PE_HOOK_SAVE_READ, on_save_read, NULL, PE_PRIORITY_NORMAL, mod_id);
     pe_hook_add(PE_HOOK_NEW_GAME, new_game, NULL, PE_PRIORITY_NORMAL, mod_id);
 }
 
-static PeExtensionSection s_progress;
+static PeExtensionSection section_of(const ReHostProgress *p) {
+    return (PeExtensionSection){p->key, p->version, p->min_reader, p->size, p->bytes, p->upgrade, NULL, NULL};
+}
+
+static uint32_t vblanks(void) { return (uint32_t)Psyz_VideoVSync(-1); }
 
 static int register_progress(const ReHostProgress *progress, ReHostCallback committed)
 {
-    s_progress = (PeExtensionSection){progress->key, progress->version, progress->min_reader,
-                                      progress->size, progress->bytes, progress->upgrade, NULL, NULL};
+    s_progress = section_of(progress);
     if (pe_extension_register(&s_progress) < 0) return -1;
+    if (progress->also) {
+        s_also = section_of(progress->also);
+        s_also_registered = pe_extension_register(&s_also) >= 0;
+        if (!s_also_registered) pe_mod_log("pe_re_play", "save: no section for %s", s_also.key);
+    }
     return pe_hook_add(pe_event_id(PE_EVENT_SAVE_COMMITTED), committed, NULL, PE_PRIORITY_NORMAL, "pe_re_play") < 0 ? -1 : 0;
 }
 
 static int enable_progress(void)
 {
-    return pe_extension_enable(&s_progress) == PE_REG_OK ? 0 : -1;
+    if (pe_extension_enable(&s_progress) != PE_REG_OK) return -1;
+    if (s_also_registered && pe_extension_enable(&s_also) != PE_REG_OK)
+        pe_mod_log("pe_re_play", "save: no room for %s", s_also.key);
+    return 0;
 }
 
 /* Parasite Eve, as the shared runtime names it: the title switcher's first channel, the pause menu. */
@@ -485,6 +516,7 @@ const ReHost *re_host(void) {
         .set_placement_idle = pe_re_stage_set_placement_idle,
         .battle_bystanders = pe_re_stage_battle_bystanders,
         .set_placements = pe_re_stage_set_placements,
+        .room_ahead = room_ahead,
         .say = pe_re_box_say,
         .choose = pe_re_box_choose,
         .dialogue_choice = pe_re_box_choice,
@@ -570,6 +602,9 @@ const ReHost *re_host(void) {
         .weapon_withdraw = pe_re_weapon_withdraw,
         .player_recover = pe1_player_recover,
         .open_native_menu = pe1_open_native_menu,
+        .show_clock = pe_re_stage_show_clock,
+        .vblanks = vblanks,
+        .show_picture = pe_re_stage_show_picture,
     };
     return &host;
 }

@@ -14,6 +14,9 @@
 #include <SDL3/SDL.h>
 
 #include "pe_re_tex_slots.h"
+#include "pe_re_ahead.h"
+#include "pe_re_clips.h"
+#include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
@@ -244,18 +247,23 @@ static int s_placement_count;
 static RenderColorTrianglePacket s_marker_packets[2][PE_RE_ENEMIES_MAX][2];
 static RenderColorTrianglePacket s_placeholder_packets[2][PE_RE_ENEMIES_MAX][2];
 static RenderColorTrianglePacket s_mesh_packets[2][PE_RE_ENEMIES_MAX][FIELD_MESH_TRIANGLES];
+/* The PS1's POLY_GT3, as RE2 draws its models: a colour at each corner */
 typedef struct FieldTexturedTriangle {
     RenderNativeTag tag;
     RenderPacketColor color;
     uint16_t x0, y0;
     uint8_t u0, v0;
-    uint16_t clut, x1, y1;
+    uint16_t clut;
+    RenderPacketColor color1;
+    uint16_t x1, y1;
     uint8_t u1, v1;
-    uint16_t page, x2, y2;
+    uint16_t page;
+    RenderPacketColor color2;
+    uint16_t x2, y2;
     uint8_t u2, v2;
     uint16_t pad;
 } FieldTexturedTriangle;
-PE1_STATIC_ASSERT(PE1_OFFSETOF(FieldTexturedTriangle, pad) == sizeof(RenderNativeTag) + 26,
+PE1_STATIC_ASSERT(PE1_OFFSETOF(FieldTexturedTriangle, pad) == sizeof(RenderNativeTag) + 34,
                   field_textured_triangle_layout);
 static FieldTexturedTriangle s_tex_packets[2][PE_RE_ENEMIES_MAX][FIELD_MESH_TRIANGLES];
 /* Door_model_set's doors: each the room's object model, drawn rigid at its door's place. */
@@ -350,7 +358,7 @@ static struct {
 } s_field_mesh[FIELD_MESH_KINDS];
 static struct {
     char asset[PE_IMP_ID_MAX];
-    PeImpAnimation moves;
+    PeImpAnimation moves;                      /* only for a body with other legs than theirs, fitted to it */
     unsigned kind;                             /* whose body they were loaded for */
 } s_actor_bank[PE_RE_ENEMIES_MAX];
 
@@ -663,19 +671,19 @@ static int retarget_re2_row(const char *asset, unsigned move_index, unsigned pla
     snprintf(model_id, sizeof model_id, "%s:%s", game, player_asset);
     char why[160];
     PeImpModel model = {0};
-    PeImpAnimation animation = {0};
+    const PeImpAnimation *animation = NULL;
     int (*packed)[3] = NULL;
     double (*root)[3] = NULL;
     int ok = 0;
     if (pe_imp_catalog_model(s_store, model_id, &model, why, sizeof why) ||
-        pe_imp_catalog_animation(s_store, asset, &animation, why, sizeof why)) {
+        !(animation = pe_re_clips(s_store, asset, why, sizeof why))) {
         pe_mod_log("pe_re_play", "player clip asset %s: %s", asset, why);
         goto done;
     }
     static const int16_t parent[] = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 0, 9, 10, 0, 12, 13};
     if (model.bones != sizeof parent / sizeof *parent || memcmp(model.parent, parent, sizeof parent) ||
-        animation.bones != model.bones || move_index >= animation.moves) goto done;
-    const PeImpMove *move = &animation.move[move_index];
+        animation->bones != model.bones || move_index >= animation->moves) goto done;
+    const PeImpMove *move = &animation->move[move_index];
     if (!move->frames || (expected_frames && move->frames != expected_frames)) goto done;
     const unsigned nframes = move->frames;
     int8_t commands[3 * PE_IMP_PARTS_MAX];
@@ -756,7 +764,6 @@ done:
     free(packed);
     free(root);
     pe_imp_model_free(&model);
-    pe_imp_animation_free(&animation);
     return ok;
 }
 
@@ -2516,7 +2523,7 @@ static void load_field_moves(unsigned kind, const PeImpModel *model) {
     char id[PE_IMP_ID_MAX], why[160], game[16];
     PeImpAnimation animation = {0};
     snprintf(id, sizeof id, "%s:enemy/em%02x/moves", room_game(game, sizeof game), kind);
-    if (pe_imp_catalog_animation(s_store, id, &animation, why, sizeof why)) return;
+    if (pe_re_ahead_moves(s_store, id, &animation, why, sizeof why)) return;
     if (animation.bones == model->bones) {
         pe_re_story_fit_moves(&animation, s_field_mesh[kind].own_legs, s_field_mesh[kind].legs);
         s_field_mesh[kind].moves = animation;
@@ -2532,7 +2539,7 @@ static void wear_look(unsigned kind, const char *id, PeImpModel *model) {
     PeImpModel other = {0};
     char why[160] = "";
     if (!look) return;
-    if (pe_imp_catalog_model(s_store, look, &other, why, sizeof why) || pe_re_story_fits(model, &other, why, sizeof why) ||
+    if (pe_re_ahead_model(s_store, look, &other, why, sizeof why) || pe_re_story_fits(model, &other, why, sizeof why) ||
         (!field_texture_fits(&other) && snprintf(why, sizeof why, "its picture is too large"))) {
         pe_mod_log("pe_re_play", "story pack: %s can't look like %s: %s", id, look, why);
         pe_imp_model_free(&other);
@@ -2544,6 +2551,13 @@ static void wear_look(unsigned kind, const char *id, PeImpModel *model) {
     pe_mod_log("pe_re_play", "story pack: %s looks like %s", id, look);
 }
 
+/* Models once read are kept while the game runs, in whatever room they're next: a read takes a store that
+ * lives on the disc two frames, and rooms share most of their kinds. Only their textures go with the room. */
+static char s_mesh_game[16];                   /* whose they are */
+static int field_mesh_kept(const char *game, unsigned kind) {
+    return s_field_mesh[kind].tried && s_field_mesh[kind].model.bones && !strcmp(s_mesh_game, game);
+}
+
 static unsigned s_story;                       /* the packs everyone was dressed by (pe_re_story_version) */
 static void reload_field_meshes(void);
 static void load_field_meshes(void) {
@@ -2553,6 +2567,12 @@ static void load_field_meshes(void) {
         return;
     }
     int wanted[FIELD_MESH_KINDS] = {0};
+    char game[16];
+    if (s_placement_count && strcmp(s_mesh_game, room_game(game, sizeof game))) {
+        for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
+            if (s_field_mesh[kind].tried) free_field_mesh(kind);
+        snprintf(s_mesh_game, sizeof s_mesh_game, "%s", game);
+    }
     for (int i = 0; i < s_placement_count; i++) {
         const unsigned kind = s_placements[i].kind;
         if (show_placement_mesh(&s_placements[i])) wanted[kind] = 1;
@@ -2560,14 +2580,16 @@ static void load_field_meshes(void) {
     for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++) {
         PeImpModel *model = &s_field_mesh[kind].model;
         if (!wanted[kind]) {
-            if (s_field_mesh[kind].tried) free_field_mesh(kind);
+            if (!s_field_mesh[kind].tried) continue;
+            if (model->bones) release_field_texture(kind);
+            else free_field_mesh(kind);          /* it couldn't be read: asked for again another time */
             continue;
         }
         if (s_field_mesh[kind].tried) continue;
         s_field_mesh[kind].tried = 1;
-        char id[PE_IMP_ID_MAX], why[160] = "", game[16];
-        snprintf(id, sizeof id, "%s:enemy/em%02x", room_game(game, sizeof game), kind);
-        if (pe_imp_catalog_model(s_store, id, model, why, sizeof why)) continue;
+        char id[PE_IMP_ID_MAX], why[160] = "";
+        snprintf(id, sizeof id, "%s:enemy/em%02x", s_mesh_game, kind);
+        if (pe_re_ahead_model(s_store, id, model, why, sizeof why)) continue;
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
         unsigned first_page = 16, first_palette = 512;
@@ -2610,19 +2632,67 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
     if (!scene->direct || (!scene->room_clip && !banked && scene->move < stock->moves)) return stock;
     if (!scene->bank[0] || scene->slot >= PE_RE_ENEMIES_MAX || !field_rig_supported(model)) return scene->room_clip ? NULL : stock;
     const unsigned slot = scene->slot;
-    if (strcmp(s_actor_bank[slot].asset, scene->bank) || s_actor_bank[slot].kind != scene->kind) {
+    const int32_t own_legs = s_field_mesh[scene->kind].own_legs, legs = s_field_mesh[scene->kind].legs;
+    const int fitted = own_legs && own_legs != legs;      /* another person's body: moves of its own */
+    const PeImpAnimation *room = fitted ? &s_actor_bank[slot].moves : NULL;
+    const int changed = strcmp(s_actor_bank[slot].asset, scene->bank) || s_actor_bank[slot].kind != scene->kind;
+    if (!fitted || changed) {
         char why[160];
-        pe_imp_animation_free(&s_actor_bank[slot].moves);
-        snprintf(s_actor_bank[slot].asset, sizeof s_actor_bank[slot].asset, "%s", scene->bank);
-        s_actor_bank[slot].kind = scene->kind;
-        if (!pe_imp_catalog_animation(s_store, scene->bank, &s_actor_bank[slot].moves, why, sizeof why))
-            pe_re_story_fit_moves(&s_actor_bank[slot].moves, s_field_mesh[scene->kind].own_legs, s_field_mesh[scene->kind].legs);
-        else
-            pe_mod_log("pe_re_play", "Scene actor %u EM%02x could not load %s: %s", slot, scene->kind, scene->bank, why);
+        const PeImpAnimation *read = pe_re_clips(s_store, scene->bank, why, sizeof why);
+        if (changed) {
+            pe_imp_animation_free(&s_actor_bank[slot].moves);
+            snprintf(s_actor_bank[slot].asset, sizeof s_actor_bank[slot].asset, "%s", scene->bank);
+            s_actor_bank[slot].kind = scene->kind;
+            if (!read)
+                pe_mod_log("pe_re_play", "Scene actor %u EM%02x could not load %s: %s", slot, scene->kind, scene->bank, why);
+        }
+        if (!fitted) room = read;
+        else if (read && !pe_re_clips_copy(read, &s_actor_bank[slot].moves))
+            pe_re_story_fit_moves(&s_actor_bank[slot].moves, own_legs, legs);
     }
-    const PeImpAnimation *room = &s_actor_bank[slot].moves;
-    if (room->bones == model->bones && scene->move < room->moves) return room;
+    if (room && room->bones == model->bones && scene->move < room->moves) return room;
     return scene->room_clip ? NULL : stock;
+}
+
+static void want_kind_ahead(const char *game, unsigned kind) {
+    char id[PE_IMP_ID_MAX];
+    if (kind >= FIELD_MESH_KINDS) return;
+    snprintf(id, sizeof id, "%s:enemy/em%02x", game, kind);
+    if (!field_mesh_kept(game, kind)) {
+        pe_re_ahead_want_model(s_store, id);
+        const char *look = pe_re_story_look(id);
+        if (look) pe_re_ahead_want_model(s_store, look);
+        snprintf(id, sizeof id, "%s:enemy/em%02x/moves", game, kind);
+        pe_re_ahead_want_moves(s_store, id);
+    }
+    static const char *const k_set[] = {"own", "sub0", "sub1"};      /* what its routine plays from */
+    for (int k = 0; k < 3; k++) {
+        snprintf(id, sizeof id, "%s:enemy/em%02x/%s", game, kind, k_set[k]);
+        if (!pe_re_clips_kept(s_store, id)) pe_re_ahead_want_moves(s_store, id);
+    }
+}
+static void want_sounds_ahead(const char *game, unsigned kind) {
+    char id[PE_IMP_ID_MAX];
+    uint8_t banks[8];
+    const int n = pe_re_enemy_sound_banks(game, kind, banks, 8);
+    for (int k = 0; k < n; k++) {
+        snprintf(id, sizeof id, "%s:soundtable/enemy%02u", game, banks[k]);
+        if (!pe_re_enemy_sound_table_kept(s_store, game, banks[k])) pe_re_ahead_want_table(s_store, id);
+    }
+}
+
+/* The next room's people, while its door plays: what load_field_meshes and field_actor_moves will ask for.
+ * Those there as she comes in first, then what they sound like, then the kinds that may come later. */
+void pe_re_stage_room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
+                            const PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
+    pe_re_ahead_new_room();
+    if (!s_store) return;
+    for (int i = 0; i < count; i++) want_kind_ahead(game, placements[i].kind);
+    for (int i = 0; i < scenes; i++)
+        if (actors[i].bank[0] && !pe_re_clips_kept(s_store, actors[i].bank)) pe_re_ahead_want_moves(s_store, actors[i].bank);
+    for (int i = 0; i < count; i++) want_sounds_ahead(game, placements[i].kind);
+    for (int i = 0; i < others; i++) want_kind_ahead(game, kinds[i]);
+    for (int i = 0; i < others; i++) want_sounds_ahead(game, kinds[i]);
 }
 
 /* Placements are independent of imported models: this replaces the renderer's cache only. */
@@ -2639,6 +2709,9 @@ static void reload_field_meshes(void) {
 static int on_import_published(void *ctx, void *user) {
     (void)ctx;
     (void)user;
+    pe_re_ahead_new_room();                    /* read from the discs as they were */
+    pe_re_clips_clear();
+    pe_re_enemy_sound_clear();
     reload_field_meshes();
     return 0;
 }
@@ -2941,6 +3014,34 @@ static int model_slot_swap_row(FieldModelSlot *m, const PeReSceneObject *o, unsi
     return (int)block < m->swap_rows ? (int)(model->pal_rows + block) : -1;
 }
 
+/* A face's corner colours under the room's lights: `rm` turns the model's normals into the room, `pose` its
+ * bone first (NULL: none) */
+static void light_face(const PeReModelLight *light, const PeImpFace *f, int corners, double rm[3][3],
+                       const FieldBonePose *pose, const uint8_t rgb[3], u8 out[4][3]) {
+    for (int k = 0; k < corners; k++) {
+        double n[3] = {f->n[k][0], f->n[k][1], f->n[k][2]}, world[3];
+        if (pose) {
+            const double m[3] = {n[0], n[1], n[2]};
+            for (int a = 0; a < 3; a++) n[a] = pose->r[a][0] * m[0] + pose->r[a][1] * m[1] + pose->r[a][2] * m[2];
+        }
+        for (int a = 0; a < 3; a++) world[a] = rm[a][0] * n[0] + rm[a][1] * n[1] + rm[a][2] * n[2];
+        pe_re_light_corner(light, world, rgb, out[k]);
+    }
+}
+#define CORNER_COLOURS(lit, v, code) \
+    .color.bytes = {(lit)[(v)[0]][0], (lit)[(v)[0]][1], (lit)[(v)[0]][2], (code)}, \
+    .color1.bytes = {(lit)[(v)[1]][0], (lit)[(v)[1]][1], (lit)[(v)[1]][2], 0}, \
+    .color2.bytes = {(lit)[(v)[2]][0], (lit)[(v)[2]][1], (lit)[(v)[2]][2], 0}
+
+/* A face with no texture is one colour: its corners' mean light */
+static void mean_light(const u8 lit[4][3], const int v[3], unsigned out[3]) {
+    for (int c = 0; c < 3; c++) out[c] = ((unsigned)lit[v[0]][c] + lit[v[1]][c] + lit[v[2]][c]) / 3u;
+}
+static u8 colour_lit(unsigned five_bits, unsigned light) {
+    const unsigned v = (five_bits & 31) * 8 * light / 128;
+    return (u8)(v > 255 ? 255 : v);
+}
+
 static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     for (int d = 0; d < s_door_count; d++) {
@@ -2952,10 +3053,9 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
         const int16_t angle[3] = {door->dir_x, door->dir_y, door->dir_z};
         PeM3 rm;
         re2_rotation(angle, rm);
-        uint8_t lit[3] = {255, 255, 255};
-        if (s_room_light.active) pe_re_light_sample(&s_room_light, door->x, door->y - 900.0, door->z, lit);
-        const u8 tr = (u8)((unsigned)lit[0] * shade / 255u), tg = (u8)((unsigned)lit[1] * shade / 255u),
-                 tb = (u8)((unsigned)lit[2] * shade / 255u);
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, door->x, door->y - 900.0, door->z, &light);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             const PeImpPart *part = &model->part[b];
@@ -2976,6 +3076,8 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
                         if (project_field_point(door->x + rx, door->y + ry, door->z + rz, screen[k])) visible |= 1 << k;
                     }
+                    u8 lit[4][3];
+                    if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < DOOR_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -2991,7 +3093,7 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                             const unsigned u_offset = place.u, v_offset = place.v;
                             FieldTexturedTriangle *packet = &s_door_tex_packets[slot][i][emitted++];
                             *packet = (FieldTexturedTriangle){
-                                .color.bytes = {tr, tg, tb, 0x24},
+                                CORNER_COLOURS(lit, v, 0x34),
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                                 .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                                 .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3000,17 +3102,18 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                                 .page = (uint16_t)place.page,
                                 .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
                             };
-                            packet->tag.length = 7;
+                            packet->tag.length = 9;
                             packet->tag.address = ordering[bucket].address;
                             ordering[bucket].address = (uintptr_t)packet;
                             continue;
                         }
                         const unsigned rgb = face_colour(model, f, v, s_door_mesh[i].first_page, s_door_mesh[i].first_palette);
                         if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
                         RenderColorTrianglePacket *packet = &s_door_packets[slot][i][emitted++];
                         *packet = (RenderColorTrianglePacket){
-                            .color.bytes = {(u8)((rgb & 31) * 8 * tr / 128), (u8)(((rgb >> 5) & 31) * 8 * tg / 128),
-                                            (u8)(((rgb >> 10) & 31) * 8 * tb / 128), 0x20},
+                            .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -3070,7 +3173,7 @@ static void object_point(const PeReSceneObject *o, const double v[3], double out
 /* One triangle of an object, its corners already on screen: textured from the model's page, else in
  * the face's colour; half see-through in the face's own page blend with `blend`. 1 when linked. */
 static int object_triangle(RenderNativeTag *ordering, int slot, int *used, FieldModelSlot *m, const PeImpFace *f,
-                           const int v[3], double screen[][3], const u8 tint[3], int blend, int index, int clut_row) {
+                           const int v[3], double screen[][3], const u8 lit[4][3], int blend, int index, int clut_row) {
     const double *a = screen[v[0]], *e = screen[v[1]], *c = screen[v[2]];
     if ((a[0] < 0 && e[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && e[0] >= PIC_W && c[0] >= PIC_W) ||
         (a[1] < 0 && e[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && e[1] >= FIELD_H && c[1] >= FIELD_H)) return 0;
@@ -3087,7 +3190,7 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, Field
         if (clut_row >= 0) clut = pe_tex_face_clut(&texture->hold.at, clut_row, 0);
         FieldTexturedTriangle *packet = &s_object_tex_packets[slot][(*used)++];
         *packet = (FieldTexturedTriangle){
-            .color.bytes = {tint[0], tint[1], tint[2], (u8)(blend ? 0x26 : 0x24)},
+            CORNER_COLOURS(lit, v, (u8)(blend ? 0x36 : 0x34)),
             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
             .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3096,17 +3199,19 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, Field
             .page = (uint16_t)(place.page | (blend ? (f->page & 0x60u) : 0u)),
             .u2 = place.u + (f->uv[v[2]][0] - u_shift) / 2, .v2 = place.v + f->uv[v[2]][1] / 2
         };
-        packet->tag.length = 7;
+        packet->tag.length = 9;
         packet->tag.address = ordering[bucket].address;
         ordering[bucket].address = (uintptr_t)packet;
         return 1;
     }
     const unsigned rgb = face_colour(&m->model, f, v, m->first_page, m->first_palette);
     if (!rgb) return 0;
+    unsigned mean[3];
+    mean_light(lit, v, mean);
     RenderColorTrianglePacket *packet = &s_object_packets[slot][(*used)++];
     *packet = (RenderColorTrianglePacket){
-        .color.bytes = {(u8)((rgb & 31) * 8 * tint[0] / 128), (u8)(((rgb >> 5) & 31) * 8 * tint[1] / 128),
-                        (u8)(((rgb >> 10) & 31) * 8 * tint[2] / 128), (u8)(blend ? 0x22 : 0x20)},
+        .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]),
+                        (u8)(blend ? 0x22 : 0x20)},
         .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
         .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
         .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -3143,14 +3248,16 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
         const PeReSceneObject *o = &s_objects[i];
         FieldModelSlot *m = object_slot(o, i);
         if (!m->loaded) continue;
-        uint8_t lit[3] = {255, 255, 255};
-        if (!(o->flags & PE_RE_SOBJ_UNLIT) && s_room_light.active)
-            pe_re_light_sample(&s_room_light, o->light_at[0], o->light_at[1], o->light_at[2], lit);
-        u8 tint[3];
+        PeReModelLight light = {0};
+        if (!(o->flags & PE_RE_SOBJ_UNLIT))
+            pe_re_light_model(&s_room_light, o->light_at[0], o->light_at[1], o->light_at[2], &light);
+        double turn[3][3];
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) turn[r][c] = o->rot[r][c] / 4096.0;
+        uint8_t own[3];
         const int burst = (o->flags & PE_RE_SOBJ_BURST) != 0;   /* breaking apart: at its burst colour */
         for (int k = 0; k < 3; k++) {
-            const unsigned t = (unsigned)lit[k] * shade / 255u * (burst ? o->burst_rgb[k] : o->rgb[k]) / 128u;
-            tint[k] = (u8)(t > 255 ? 255 : t);
+            const unsigned t = shade * (burst ? o->burst_rgb[k] : o->rgb[k]) / 128u;
+            own[k] = (uint8_t)(t > 255 ? 255 : t);
         }
         const int blend = (o->flags & PE_RE_SOBJ_BLEND) != 0;
         const int clut_row = (o->flags & PE_RE_SOBJ_SWAP_COLOURS) ? model_slot_swap_row(m, o, o->swap_block) : -1;
@@ -3180,9 +3287,11 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
                         object_point(o, local, world);
                         if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
                     }
+                    u8 lit[4][3];
+                    if (visible) light_face(&light, f, 3 + quad, turn, NULL, own, lit);
                     for (int t = 0; t <= quad; t++)
                         if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                            object_triangle(ordering, slot, &used, m, f, split[t], screen, tint, blend, (int)o->key, clut_row);
+                            object_triangle(ordering, slot, &used, m, f, split[t], screen, lit, blend, (int)o->key, clut_row);
                 }
             }
         }
@@ -3206,11 +3315,11 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
             object_point(o, local, world);
             if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
         }
-        u8 tint[3];
-        for (int k = 0; k < 3; k++) tint[k] = (u8)((unsigned)shade * p->rgb[k] / 128u);
+        u8 lit[4][3];
+        for (int k = 0; k < 4; k++) for (int c = 0; c < 3; c++) lit[k][c] = (u8)((unsigned)shade * p->rgb[c] / 128u);
         for (int t = 0; t < 2; t++)
             if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                object_triangle(ordering, slot, &used, m, &f, split[t], screen, tint, p->blend, (int)o->key, -1);
+                object_triangle(ordering, slot, &used, m, &f, split[t], screen, lit, p->blend, (int)o->key, -1);
     }
 }
 
@@ -3347,7 +3456,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                                 const double *t0 = uv[pr[0]][pq[0]], *t1 = uv[pr[1]][pq[1]], *t2 = uv[pr[2]][pq[2]];
                                 FieldTexturedTriangle *packet = &s_door_div_packets[slot][pieces++];
                                 *packet = (FieldTexturedTriangle){
-                                    .color.bytes = {tone, tone, tone, 0x24},
+                                    .color.bytes = {tone, tone, tone, 0x34}, .color1.bytes = {tone, tone, tone, 0}, .color2.bytes = {tone, tone, tone, 0},
                                     .x0 = (uint16_t)(int)lround(g0[0]), .y0 = (uint16_t)(int)lround(g0[1]),
                                     .x1 = (uint16_t)(int)lround(g1[0]), .y1 = (uint16_t)(int)lround(g1[1]),
                                     .x2 = (uint16_t)(int)lround(g2[0]), .y2 = (uint16_t)(int)lround(g2[1]),
@@ -3357,7 +3466,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                                     .page = (uint16_t)place.page,
                                     .u2 = u_offset + (unsigned)lround((t2[0] - u_shift) / 2), .v2 = v_offset + (unsigned)lround(t2[1] / 2)
                                 };
-                                packet->tag.length = 7;
+                                packet->tag.length = 9;
                                 s_door_tris[used].packet = (uintptr_t)packet, s_door_tris[used++].key = key;
                             }
                     emitted++;
@@ -3365,7 +3474,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                 }
                 FieldTexturedTriangle *packet = &s_door_tex_packets[slot][i][emitted++];
                 *packet = (FieldTexturedTriangle){
-                    .color.bytes = {tone, tone, tone, 0x24},
+                    .color.bytes = {tone, tone, tone, 0x34}, .color1.bytes = {tone, tone, tone, 0}, .color2.bytes = {tone, tone, tone, 0},
                     .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                     .x1 = (uint16_t)(int)lround(e[0]), .y1 = (uint16_t)(int)lround(e[1]),
                     .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3374,7 +3483,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
                     .page = (uint16_t)place.page,
                     .u2 = u_offset + (f->uv[2][0] - u_shift) / 2, .v2 = v_offset + f->uv[2][1] / 2
                 };
-                packet->tag.length = 7;
+                packet->tag.length = 9;
                 s_door_tris[used].packet = (uintptr_t)packet, s_door_tris[used++].key = key;
                 continue;
             }
@@ -3597,11 +3706,14 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             s_effect_pose[actor].bones = model->bones;
             memcpy(s_effect_pose[actor].pose, pose, model->bones * sizeof pose[0]);
         }
-        uint8_t lit[3] = {255, 255, 255};
-        if (s_room_light.active) pe_re_light_sample(&s_room_light, world_x, world_y - 900.0, world_z, lit);
-        const u8 tr = (u8)((unsigned)lit[0] * shade / 255u);
-        const u8 tg = (u8)((unsigned)lit[1] * shade / 255u);
-        const u8 tb = (u8)((unsigned)lit[2] * shade / 255u);
+        /* JOINT.C: lit where the root part is */
+        double root[3];
+        for (int a = 0; a < 3; a++) root[a] = animated ? pose[0].t[a] : model->bones ? model->pos[0][a] : 0;
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, world_x + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
+                          world_y + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
+                          world_z + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
@@ -3626,6 +3738,8 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
                         if (project_field_point(world_x + rx, world_y + ry, world_z + rz, screen[k])) visible |= 1 << k;
                     }
+                    u8 lit[4][3];
+                    if (visible) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -3645,7 +3759,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                             const unsigned u_offset = place.u, v_offset = place.v;
                             FieldTexturedTriangle *packet = &s_tex_packets[slot][i][emitted++];
                             *packet = (FieldTexturedTriangle){
-                                .color.bytes = {tr, tg, tb, 0x24},
+                                CORNER_COLOURS(lit, v, 0x34),
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                                 .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                                 .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3654,7 +3768,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                                 .page = (uint16_t)place.page,
                                 .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
                             };
-                            packet->tag.length = 7;
+                            packet->tag.length = 9;
                             packet->tag.address = ordering[bucket].address;
                             ordering[bucket].address = (uintptr_t)packet;
                             continue;
@@ -3669,10 +3783,11 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         }
                         const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
                         if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
                         RenderColorTrianglePacket *packet = &s_mesh_packets[slot][i][emitted++];
                         *packet = (RenderColorTrianglePacket){
-                            .color.bytes = {(u8)((rgb & 31) * 8 * tr / 128), (u8)(((rgb >> 5) & 31) * 8 * tg / 128),
-                                            (u8)(((rgb >> 10) & 31) * 8 * tb / 128), 0x20},
+                            .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -3780,16 +3895,14 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
         const double ry = pf->rot[1] * FIELD_TURN_RADIANS;
         const double rz = pf->rot[2] * FIELD_TURN_RADIANS;
         const double sx = sin(rx), cx = cos(rx), sy = sin(ry), cy = cos(ry), sz = sin(rz), cz = cos(rz);
-        const double rm[3][3] = {
+        double rm[3][3] = {
             {cz * cy, -sz * cy, sy},
             {sz * cx + cz * sy * sx, cz * cx - sz * sy * sx, -cy * sx},
             {sz * sx - cz * sy * cx, cz * sx + sz * sy * cx, cy * cx}
         };
-        uint8_t lit[3] = {255, 255, 255};
-        if (s_room_light.active) pe_re_light_sample(&s_room_light, pf->x, pf->y, pf->z, lit);
-        const u8 tr = (u8)((unsigned)lit[0] * shade / 255u);
-        const u8 tg = (u8)((unsigned)lit[1] * shade / 255u);
-        const u8 tb = (u8)((unsigned)lit[2] * shade / 255u);
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, pf->x, pf->y, pf->z, &light);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         const unsigned first_page = s_field_mesh[pf->kind].first_page;
         const unsigned first_palette = s_field_mesh[pf->kind].first_palette;
         if (field_texture_of(s_texture_by_kind[pf->kind]) && !field_texture_ready(&s_texture_by_kind[pf->kind]))
@@ -3810,6 +3923,8 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                     const double wz = pf->z + rm[2][0] * mx + rm[2][1] * my + rm[2][2] * mz;
                     if (project_field_point(wx, wy, wz, screen[k])) visible |= 1 << k;
                 }
+                u8 lit[4][3];
+                if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
                 for (int t = 0; t <= quad && emitted < PART_FX_TRIANGLES; t++) {
                     const int *v = split[t];
                     if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -3824,7 +3939,7 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                         const unsigned u_offset = place.u, v_offset = place.v;
                         FieldTexturedTriangle *pkt = &s_part_tex_packets[slot][i][emitted++];
                         *pkt = (FieldTexturedTriangle){
-                            .color.bytes = {tr, tg, tb, 0x24},
+                            CORNER_COLOURS(lit, v, 0x34),
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                             .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
@@ -3833,17 +3948,18 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                             .page = (uint16_t)place.page,
                             .u2 = u_offset + (f->uv[v[2]][0] - u_shift) / 2, .v2 = v_offset + f->uv[v[2]][1] / 2
                         };
-                        pkt->tag.length = 7;
+                        pkt->tag.length = 9;
                         pkt->tag.address = ordering[bucket].address;
                         ordering[bucket].address = (uintptr_t)pkt;
                         continue;
                     }
                     const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
                     if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
                     RenderColorTrianglePacket *pkt = &s_part_color_packets[slot][i][emitted++];
                     *pkt = (RenderColorTrianglePacket){
-                        .color.bytes = {(u8)((rgb & 31) * 8 * tr / 128), (u8)(((rgb >> 5) & 31) * 8 * tg / 128),
-                                        (u8)(((rgb >> 10) & 31) * 8 * tb / 128), 0x20},
+                        .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
                         .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                         .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
                         .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
@@ -4339,9 +4455,103 @@ void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int fra
     s_bolts[at].seed = ++seed;
 }
 
+/* RE2's escape clock (pe_re_clock.h) as GAME.C prints it: Print14 at 0x68, 0x20 in the message font, 14
+ * dots a character. The font is read from the disc the first time and drawn as runs of one colour, so it
+ * needs no room in texture memory. */
+enum { CLOCK_X = 0x68, CLOCK_Y = 0x20 - PIC_TOP, CLOCK_CELL = 14, CLOCK_CHARS = 8, CLOCK_COLOURS = 3 };
+static struct { char text[16]; int colour; } s_clock;
+static struct { uint8_t *rgba; unsigned h; int tried; } s_clock_font[CLOCK_COLOURS];
+static BlackoutTile s_clock_tiles[2][CLOCK_CHARS * CLOCK_CELL * CLOCK_CELL];
+
+void pe_re_stage_show_clock(const char *text, int colour) {
+    snprintf(s_clock.text, sizeof s_clock.text, "%s", text ? text : "");
+    s_clock.colour = colour >= 0 && colour < CLOCK_COLOURS ? colour : 0;
+    for (int i = 0; text && i < CLOCK_COLOURS; i++) {      /* all of them now: none is read mid-escape */
+        unsigned w = 0;
+        if (s_clock_font[i].tried) continue;
+        s_clock_font[i].tried = 1;
+        if (!card_font(i, &s_clock_font[i].rgba, &w, &s_clock_font[i].h))
+            pe_mod_log(NULL, "re play: the escape clock's font (colour %d) isn't in the import", i);
+    }
+}
+
+/* Aya's menu, in a room or a fight, has its title bar where the clock is: no clock while it's printed. The bar is
+ * printed after the picture is drawn, so what one frame hears holds for the next. */
+static int s_menu_bar;
+static int on_menu_bar(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    s_menu_bar = 2;
+    return 0;
+}
+
+static void draw_clock(RenderNativeTag *ordering, int slot) {
+    const uint8_t *font = s_clock_font[s_clock.colour].rgba;
+    if (s_menu_bar > 0) { s_menu_bar--; return; }
+    if (!s_clock.text[0] || !font) return;
+    int used = 0;
+    for (int i = 0; i < CLOCK_CHARS && s_clock.text[i]; i++) {
+        const unsigned code = pe_re_card_code(s_clock.text[i]);
+        const unsigned u = code % 18 * CLOCK_CELL, v = code / 18 * CLOCK_CELL + 0x1C;
+        if (!code || v + CLOCK_CELL > s_clock_font[s_clock.colour].h) continue;
+        for (int y = 0; y < CLOCK_CELL; y++) {
+            const uint8_t *row = font + 4 * ((size_t)(v + y) * 256 + u);
+            for (int x = 0, end; x < CLOCK_CELL; x = end) {
+                for (end = x + 1; end < CLOCK_CELL && !memcmp(row + 4 * x, row + 4 * end, 4);) end++;
+                if (!row[4 * x + 3]) continue;
+                BlackoutTile *t = &s_clock_tiles[slot][used++];
+                t->tag.length = 3;
+                t->r = row[4 * x], t->g = row[4 * x + 1], t->b = row[4 * x + 2], t->code = 0x60;
+                t->x0 = (s16)(CLOCK_X + i * CLOCK_CELL + x), t->y0 = (s16)(CLOCK_Y + y);
+                t->w = (s16)(end - x), t->h = 1;
+                t->tag.address = ordering[FIELD_UI_OT_LAST + 1].address;
+                ordering[FIELD_UI_OT_LAST + 1].address = (uintptr_t)t;
+            }
+        }
+    }
+}
+
+/* A picture over the whole field (ReHost show_picture), in the room picture's place in texture memory. */
+static struct {
+    uint16_t pixels[PIC_W * PIC_H], saved[PIC_W * PIC_H];
+    RenderTexturedQuad quads[2][2];
+} *s_full;
+
+int pe_re_stage_show_picture(const uint8_t *rgb24) {
+    RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
+    if (!rgb24) {
+        if (!s_full) return 0;
+        DrawSync(0);
+        if (s_original_picture || s_backdrop.on) picture_upload(&r, s_full->saved);
+        else picture_give_back(&r, s_full->saved);
+        DrawSync(0);
+        free(s_full);
+        s_full = NULL;
+        return 0;
+    }
+    if (s_movie.stream || s_backdrop.on || s_card || !s_show) return -1;
+    if (!s_full) {
+        if (!(s_full = calloc(1, sizeof *s_full))) return -1;
+        DrawSync(0);
+        StoreImage(&r, s_full->saved);
+    }
+    for (int i = 0; i < PIC_W * PIC_H; i++, rgb24 += 3)       /* bit 15 keeps black from being see-through */
+        s_full->pixels[i] = (uint16_t)(0x8000 | rgb24[0] >> 3 | (rgb24[1] >> 3) << 5 | (rgb24[2] >> 3) << 10);
+    upload_movie_picture(s_full->pixels);
+    return 0;
+}
+
 static int on_background(void *ctx, void *user) {
     (void)user;
     PeHookFieldBackground *b = ctx;
+    if (s_full) {
+        if (b->stage == 0 || b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
+        RenderTexturedQuad *q = s_full->quads[b->slot];
+        picture_quad(&q[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
+        picture_quad(&q[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
+        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[0]);      /* in front of the whole field */
+        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[1]);
+        return 1;
+    }
     if (s_card && !s_card->title && card_frame(b)) return 1;            /* RE2's save screen in place of PE's */
     if (s_door_scene) {                                /* a door's scene in place of the room */
         if (b->stage == 0) return 1;
@@ -4389,6 +4599,7 @@ static int on_background(void *ctx, void *user) {
                 m->color.bytes.r = m->color.bytes.g = m->color.bytes.b = 128;
                 pe_re_hd_link(&((RenderNativeTag *)b->ordering)[s_masks[i].depth], b->slot, m);
             }
+        draw_clock((RenderNativeTag *)b->ordering, b->slot);
         draw_marks((RenderNativeTag *)b->ordering, b->slot);
         draw_bolts((RenderNativeTag *)b->ordering, b->slot);
         return 1;
@@ -4458,6 +4669,7 @@ static int on_background(void *ctx, void *user) {
             pe_re_hd_link(&ordering[s_masks[i].depth], b->slot, m);
         }
     }
+    draw_clock(ordering, b->slot);                      /* linked first: drawn last */
     for (int i = 2; i < 4; i++) link_fade(&ordering[FIELD_UI_OT_LAST + 1], b->slot, i);   /* over everything */
     if (s_curtain) {                                   /* the picture's texels at colour 0: black, Aya too */
         RenderTexturedQuad *c = s_curtain_quads[b->slot];
@@ -4496,6 +4708,7 @@ static int on_scene(void *ctx, void *user) {
 }
 
 void pe_re_stage_hide(void) {
+    pe_re_stage_show_picture(NULL);
     s_door_scene = 0, s_scene_door_count = 0;
     pe_re_stage_movie_stop();
     clear_actor_banks();
@@ -4802,7 +5015,7 @@ void pe_re_stage_scene_controls(int locked, int move_mode) {
     s_scene_locked = locked;
     s_scene_pose = pose;
     s_scene_reverse = reverse;
-    if (locked && s_movie.stream && !s_show) g_FieldPadPressed = 0;
+    if (locked && (s_full || (s_movie.stream && !s_show))) g_FieldPadPressed = 0;   /* START would pause the field */
     else if (locked) g_FieldPadPressed &= ~0x80u;  /* the native Aya inventory shortcut */
 }
 void pe_re_stage_fade(int shade, int curtain, int hold) { s_shade = shade, s_curtain = curtain, s_hold = hold; }
@@ -4869,9 +5082,12 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
     s_trace_scene = SDL_getenv("PE_TEST_RE_SCENE") != NULL;
     pe_re_ammo_register();                     /* RE2's ammo types, when "ammo_types" is up */
     s_store = store, s_scale = 3;
+    pe_re_clips_reader(pe_re_ahead_moves);
+    pe_re_enemy_sound_reader(pe_re_ahead_table);
     pe_re_story_files_check_with(field_texture_fits);
     memset(s_mask_groups, 0xff, sizeof s_mask_groups);
     pe_imp_mdec_set_table(MdecDiag_ExpandDecoderTable);
+    pe_hook_add(PE_HOOK_HELP_TEXT, on_menu_bar, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_BACKGROUND, on_background, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_CAMERA, on_camera, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_MOVE, on_move, NULL, PE_PRIORITY_LATE, mod_id);
@@ -4881,6 +5097,8 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
 }
 
 void pe_re_stage_shutdown(void) {
+    pe_re_ahead_shutdown();
+    pe_re_stage_show_picture(NULL);
     pe_re_stage_movie_stop();
     pe_re_stage_title_movie_stop();
     clear_actor_banks();
@@ -4901,6 +5119,9 @@ void pe_re_stage_shutdown(void) {
     pe_re_hd_clear();
     free(s_picture);
     s_picture = NULL;
+    for (int i = 0; i < CLOCK_COLOURS; i++) free(s_clock_font[i].rgba);
+    memset(s_clock_font, 0, sizeof s_clock_font);
+    s_clock.text[0] = 0;
 }
 
 /* The backdrop's mapping: room = room_at_start + (host - anchor) * k, with the anchor where Aya

@@ -19,6 +19,8 @@ def main():
         p.add_argument("project", help="the project's work folder")
         if name == "match":
             p.add_argument("--jobs", type=int, help="processes to use")
+        if name == "map":
+            p.add_argument("--share", action="store_true", help="for other players: write it to share/, naming no folder of yours")
         if name == "review":
             p.add_argument("--port", type=int, default=8765)
     p = sub.add_parser("check", help="see if another copy or version of a pack fits a map")
@@ -36,7 +38,7 @@ def main():
         print(f"{len(items)} originals in {time.monotonic() - began:.0f} s")
     elif a.command == "map":
         project = Project(a.project)
-        print("mapped %d, originals kept %d, waiting for a choice %d" % mapfile.write(project, project.matches()["items"]))
+        print("mapped %d, originals kept %d, waiting for a choice %d" % mapfile.write(project, project.matches()["items"], a.share))
     elif a.command == "check":
         fits, missing, changed = mapfile.check(a.map, a.pack)
         print(f"fits {fits}, missing {len(missing)}, changed {len(changed)}")

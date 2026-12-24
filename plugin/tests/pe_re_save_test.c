@@ -283,7 +283,28 @@ static void test_damage(void) {
     printf("damaged saves: %u taken, %u refused\n", taken, refused);
 }
 
+/* What the game loads, and what a card's older section gives. */
+static void test_section(void) {
+    CHECK(PE_RE_SAVE_READER == 1);      /* the game loads no section that asks for more (pe_extension_store.c) */
+    CHECK(strcmp(PE_RE_SAVE_KEY, PE_RE_SAVE_KEY_OLD) != 0);
+    CHECK(strlen(PE_RE_SAVE_KEY) <= 47);
+    static const unsigned sizes[] = {0, PE_RE_SAVE_SIZE_V1, PE_RE_SAVE_SIZE_V2, PE_RE_SAVE_SIZE_V3, PE_RE_SAVE_SIZE_V4,
+                                     PE_RE_SAVE_SIZE_V5, PE_RE_SAVE_SIZE_V6, PE_RE_SAVE_SIZE};
+    for (unsigned v = 1; v <= PE_RE_SAVE_VERSION; v++) {
+        uint8_t stored[PE_RE_SAVE_SIZE], out[PE_RE_SAVE_SIZE];
+        PeReSaved saved;
+        unpack(fixture(v), stored);
+        CHECK(!pe_re_save_from_section(out, stored, sizes[v], v));
+        CHECK(!pe_re_save_decode(out, &saved));
+        check_saved(&saved, v);
+        CHECK(pe_re_save_from_section(out, stored, sizes[v] - 1, v) == -1);
+    }
+    uint8_t none[PE_RE_SAVE_SIZE] = {0}, out[PE_RE_SAVE_SIZE];
+    CHECK(pe_re_save_from_section(out, none, sizeof none, PE_RE_SAVE_VERSION + 1) == -1);
+}
+
 int main(void) {
+    test_section();
     test_every_version();
     test_visited_rooms();
     test_no_game();

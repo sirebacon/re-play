@@ -1,6 +1,7 @@
 #include "pe_re_play_runtime.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
+#include "pe_re_hd_menu.h"
 #include "pe_re_ammo_types.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_field_audio.h"
@@ -10,6 +11,8 @@
 
 #include "pe_mod_api.h"
 #include "pe_mod_menu.h"
+#include "pe_hooks.h"
+#include "pe_shared_services.h"
 
 extern const PeMod pe_mod_pe_src_re2;   /* src/pe_src_re2/pe_src_re2.c */
 
@@ -20,6 +23,13 @@ static void open_title(void)
 {
     pe_mod_panel_close();
     pe_re_play_controls()->open_title();
+}
+
+/* A scan finished: its games are listed at once, without a restart. */
+static int on_imported(void *event, void *user) {
+    (void)event;
+    ((const PeRePlayControls *)user)->refresh();
+    return 0;
 }
 
 static int init(void)
@@ -36,7 +46,9 @@ static int init(void)
     const int battles = !pe_re_director_install();
     if (!battles) pe_mod_log("pe_re_play", "RE2's battles: the game has no enemy_battle service; the room's enemies start none");
     const PeRePlayControls *controls = pe_re_play_controls();
+    pe_hook_add(pe_event_id(PE_EVENT_IMPORT_PUBLISHED), on_imported, (void *)controls, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_re_story_files_load();
+    pe_re_hd_install();
     pe_menu_begin(PAGE);
     pe_menu_top_page(PAGE, "Walk the rooms of a game you imported, as Aya.", 63);
     pe_menu_register_dynamic_choice(0, "Game", "A game imported from your own disc (F1 > Import).", controls->pick,
@@ -61,6 +73,7 @@ static int init(void)
         pe_re_director_menu("Battles");
     }
     pe_re_ammo_types_menu("Ammo");
+    pe_re_hd_menu();
     static const char *const k_off_on[] = {"Off", "On"};
     pe_menu_page(PACKS, "Choose which story packs to use, check them for mistakes, and list what a pack can change.", 5);
     pe_menu_register_info(PACKS, "Found", "What is in the re_story folder.", pe_re_story_files_text);

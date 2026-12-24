@@ -2968,6 +2968,7 @@ static void test_room_light_sampling(void) {
 
     /* Camera 0 base LIT at 100: ambient (40, 40, 40), light 0 rgb (100, 50, 0) at (1000, 0, 0) kido 2000 */
     uint8_t *c0 = rdt + 100;
+    c0[0] = 2, c0[2] = 1;                               /* Mag 2; light 1 a fixed direction */
     c0[4] = 100; c0[5] = 50; c0[6] = 0;
     c0[13] = 40; c0[14] = 40; c0[15] = 40;
     c0[16] = (uint8_t)(1000 & 0xFF); c0[17] = (uint8_t)(1000 >> 8);
@@ -3001,6 +3002,7 @@ static void test_room_light_sampling(void) {
     uint8_t rgb[3];
     /* Camera 0: base LIT + script colour override (200, 100, 0) at (1000, 0, 0) radius 2000 */
     CHECK(pe_re_scd_room_light(logic, &run, 0, &l0) && l0.active);
+    CHECK(l0.mag == 2 && l0.light[0].type == 0 && l0.light[1].type == 1);
     CHECK(l0.ambient[0] == 40 && l0.light[0].rgb[0] == 200 && l0.light[0].rgb[1] == 100 &&
           l0.light[0].pos[0] == 1000 && l0.light[0].kido == 2000);
     pe_re_light_sample(&l0, 1000.0, 0.0, 0.0, rgb);            /* at light: full ambient + colour */
@@ -3020,6 +3022,48 @@ static void test_room_light_sampling(void) {
     pe_re_light_sample(&none, 0.0, 0.0, 0.0, rgb);
     CHECK(rgb[0] == 255 && rgb[1] == 255 && rgb[2] == 255);
     free(logic);
+}
+
+/* SUB.C Set_light and gte_ncct: a light falls only on what faces it. The gun shop's camera 5, from the disc:
+ * a red neon sign (a point light), and a white light of a fixed direction (its direction made up here). */
+static void test_model_light(void) {
+    PeReRoomLight shop = {.active = 1, .ambient = {103, 103, 103}, .mag = 1};
+    shop.light[0] = (PeReRoomLightSource){.pos = {-14390, -1800, -15400}, .kido = 3700, .rgb = {248, 48, 48}};
+    shop.light[1] = (PeReRoomLightSource){.pos = {0, 0, -4096}, .kido = 6000, .rgb = {148, 148, 148}, .type = 1};
+    const uint8_t own[3] = {128, 128, 128};
+    const double to_sign[3] = {4096, 0, 0}, away[3] = {-4096, 0, 0}, front[3] = {0, 0, 4096}, back[3] = {0, 0, -4096};
+    PeReModelLight m;
+    uint8_t rgb[3];
+    /* 1850 from the sign on the floor plane, at its height: 115 of its 231 (in sixteenths) left */
+    pe_re_light_model(&shop, -16240, -1800, -15400, &m);
+    CHECK(m.on && m.dir[0][0] == 4096 && m.dir[0][1] == 0 && m.dir[0][2] == 0 && m.dir[1][2] == 4096);
+    CHECK(m.color[0][0] == (248 * 115 / 231) << 4 && m.color[0][1] == (48 * 115 / 231) << 4);
+    pe_re_light_corner(&m, away, own, rgb);                   /* the side turned from both: the ambient alone */
+    CHECK(rgb[0] == 51 && rgb[1] == 51 && rgb[2] == 51);
+    pe_re_light_corner(&m, back, own, rgb);
+    CHECK(rgb[0] == 51 && rgb[1] == 51 && rgb[2] == 51);
+    pe_re_light_corner(&m, to_sign, own, rgb);                /* the sign's side: red */
+    CHECK(rgb[0] > 110 && rgb[0] < 116 && rgb[1] == rgb[2] && rgb[1] < 65);
+    pe_re_light_corner(&m, front, own, rgb);                  /* the fixed light's side: grey, at full strength */
+    CHECK(rgb[0] == (103 + 148) / 2 && rgb[1] == rgb[0] && rgb[2] == rgb[0]);
+    /* a fixed light is the same anywhere; a point light ends at its reach, whatever the height */
+    pe_re_light_model(&shop, 20000, 0, 20000, &m);
+    CHECK(m.color[0][0] == 0 && m.color[1][0] == 148 << 4);
+    pe_re_light_model(&shop, -14390, 30000, -15400, &m);
+    CHECK(m.color[0][0] == 248 << 4 && m.dir[0][1] == -4096);
+    /* Mag 2: twice the fall, and the sum stops at 255 */
+    shop.mag = 2;
+    pe_re_light_model(&shop, -16240, -1800, -15400, &m);
+    CHECK(m.dir[1][2] == 8192);
+    pe_re_light_corner(&m, front, own, rgb);
+    CHECK(rgb[0] == (103 + 2 * 148) / 2);
+    const uint8_t bright[3] = {255, 255, 255};
+    pe_re_light_corner(&m, front, bright, rgb);
+    CHECK(rgb[0] == 255);
+    /* no light data: the model's own colour */
+    pe_re_light_model(NULL, 0, 0, 0, &m);
+    pe_re_light_corner(&m, front, own, rgb);
+    CHECK(!m.on && rgb[0] == 128 && rgb[1] == 128 && rgb[2] == 128);
 }
 
 /* RDT FLR section (section 11) + Flr_set overrides + the sound number Snd_se_walk makes of them. */
@@ -4195,10 +4239,10 @@ static void test_message_stop(void) {
 /* Se_on in the room's bank finds its waves as SND.C Snd_se_stad does: the EDT entry (RDT section 0)
  * names a program, a tone and how many tones follow, and each tone's VagAtr in the VAB header
  * (section 1) its wave; an entry of 0xFF bytes and one past the table play nothing */
-static unsigned test_script_bank(void *ctx, unsigned bank, unsigned se, uint8_t waves[8], uint8_t *code) {
+static unsigned test_script_bank(void *ctx, unsigned bank, unsigned se, PeReSeTone tones[8], uint8_t *code) {
     (void)ctx;
     *code = bank == 4 ? PE_RE_SOUND_CORE : PE_RE_SOUND_ARMS;
-    waves[0] = (uint8_t)se;
+    tones[0] = (PeReSeTone){(uint8_t)se, 100, -12};
     return 1;
 }
 
@@ -4237,10 +4281,11 @@ static void test_room_se_waves(void) {
     if (!logic) return;
     static PeReScdRun run;
     PeReFlags flags = {0};
-    const PeReScdHost host = {.bank_waves = test_script_bank};
+    const PeReScdHost host = {.bank_tones = test_script_bank};
     pe_re_scd_run(logic, &flags, &host, &run);
     CHECK(!run.skipped && run.sound_bank[3] == PE_RE_SOUND_ARMS && run.sound_cues[3] == 5);
     CHECK(run.sound_bank[4] == PE_RE_SOUND_CORE && run.sound_cues[4] == 6);
+    CHECK(run.sound_semis[3] == -12 && run.sound_left[4] == 100);   /* each at its tone's note and volume */
     CHECK(run.sound_count == 5 && run.sound_cues[0] == 7 && run.sound_cues[1] == 8 && run.sound_cues[2] == 3);
     free(logic);
     printf("ok: Se_on plays the waves its EDT entry names\n");
@@ -5391,8 +5436,9 @@ static void test_new_game_modes(void) {
     s.game = pe_re_game_named("re2");
     s.progress.slot_width = pe_re_item_rules_re2.slot_width;
     CHECK(pe_re_session_life_percent(&s, 0x10) == 100);
-    pe_re_session_new_game_mode(&s, 0);                    /* Normal: no flags, the handgun in the box only */
-    CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE) && !s.progress.held &&
+    pe_re_session_new_game_mode(&s, 0);                    /* Normal: no flags, 18 bullets, the handgun in the box */
+    CHECK(s.progress.held == 1 && s.progress.pocket[0].item == 0x14 && s.progress.pocket[0].count == 18);
+    CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE) &&
           s.progress.boxed == 1 && s.progress.box[0].item == 0x02 && s.progress.box[0].count == 18 &&
           !s.progress.equipped_weapon);
     memset(&s, 0, sizeof s);
@@ -5400,6 +5446,7 @@ static void test_new_game_modes(void) {
     s.player = 1;
     pe_re_session_new_game_mode(&s, 0);                    /* Claire's, with her 13 */
     CHECK(s.progress.boxed == 1 && s.progress.box[0].item == 0x03 && s.progress.box[0].count == 13);
+    CHECK(s.progress.held == 1 && s.progress.pocket[0].item == 0x14 && s.progress.pocket[0].count == 18);
     memset(&s, 0, sizeof s);
     s.game = pe_re_game_named("re2");
     s.progress.slot_width = pe_re_item_rules_re2.slot_width;
@@ -5469,6 +5516,111 @@ static void test_all_weapons(void) {
     pe_re_session_new_game_mode(&s, PE_RE_MODE_ARRANGE);
     CHECK(pe_re_session_all_weapons(&s) == 9 && s.progress.weapons[0].loaded == 0xFF);
     for (int i = 0; i < s.progress.boxed; i++) CHECK(s.progress.box[i].item != 0x0F);
+}
+
+/* A title sheet with every strip drawn but, for the 1998 release's, the one at 0xB0 */
+static int s_mock_sheet_1998;
+static int mock_title_picture(const char *id, unsigned palette, uint8_t **rgba, unsigned *w, unsigned *h) {
+    (void)palette;
+    if (strcmp(id, "re2:title/ui")) return 0;
+    *w = 384, *h = 256;
+    if (!(*rgba = malloc(384 * 256 * 4))) return 0;
+    memset(*rgba, 0xFF, 384 * 256 * 4);
+    if (s_mock_sheet_1998) for (unsigned y = 0xB0; y < 0xC0; ++y) for (unsigned x = 0; x < 256; ++x) memset(*rgba + (y * 384 + x) * 4, 0, 3);
+    return 1;
+}
+
+static void title_step(PeReTitle *t, const ReHost *host, unsigned buttons, unsigned ms, ReHostTitleEvent *ev) {
+    *ev = (ReHostTitleEvent){.stage = 1, .menu_ready = 1, .dt_ms = 33};
+    pe_re_title_event(t, host, ev);
+    *ev = (ReHostTitleEvent){.stage = 1, .menu_ready = 1, .buttons = buttons, .dt_ms = ms};
+    pe_re_title_event(t, host, ev);
+}
+
+/* The game list is made again whenever a title screen opens and after a scan: the title stays on its game. */
+static void test_title_keeps_its_place(void) {
+    PeReTitle t;
+    ReHostTitleEvent ev;
+    ReHost host = {
+        .struct_size = sizeof host, .title_draw_rgb24 = mock_title_draw, .title_snapshot_native = mock_title_snap,
+        .title_movie_start = mock_title_movie_start, .title_movie_tick = mock_title_movie_tick,
+        .title_movie_stop = mock_title_movie_stop, .title_picture = mock_title_picture,
+    };
+#define LIST(with_re2) do { pe_re_title_clear_games(&t); if (with_re2) pe_re_title_add_known(&t, "re2", 1); \
+        pe_re_title_games_ready(&t, &host); } while (0)
+    s_mock_movie_on = 0;
+    s_mock_sheet_1998 = 1;
+    pe_re_title_init(&t);
+    LIST(1);
+    CHECK(t.active_game == 0 && t.game_count == 2 && t.state == RE_TITLE_STATE_NATIVE);
+    /* One other game: right goes straight to it */
+    t.intro_seen_mask = ~0u;
+    title_step(&t, &host, RE_TITLE_RIGHT, 33, &ev);
+    CHECK(t.state == RE_TITLE_STATE_TRANSITION && t.target_game == 1 && ev.suppress_native);
+    LIST(1);                                              /* a scan ends on the way there */
+    CHECK(t.state == RE_TITLE_STATE_TRANSITION && t.target_game == 1);
+    for (int i = 0; i < 12; ++i) title_step(&t, &host, 0, 100, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU && t.active_game == 1);
+
+    /* The 1998 menu: Load, New, Option, and no Arrange to stop on */
+    CHECK(t.ui_1998 && t.menu_cursor == RE_TITLE_ROW_LOAD);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_NEW);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_OPTION);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_OPTION);
+    title_step(&t, &host, RE_TITLE_UP, 33, &ev);
+    CHECK(t.menu_cursor == RE_TITLE_ROW_NEW);
+
+    /* A scan ends while a submenu is open: still there. The Dual Shock version's sheet has Arrange. */
+    title_step(&t, &host, RE_TITLE_CROSS, 33, &ev);
+    s_mock_sheet_1998 = 0;
+    LIST(1);
+    CHECK(t.state == RE_TITLE_STATE_RE_SUBMENU && t.active_game == 1 && !t.ui_1998);
+    title_step(&t, &host, 0, 200, &ev);
+    title_step(&t, &host, RE_TITLE_CIRCLE, 33, &ev);
+    for (int i = 0; i < 3; ++i) title_step(&t, &host, 0, 100, &ev);
+    title_step(&t, &host, RE_TITLE_DOWN, 33, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU && t.menu_cursor == RE_TITLE_ROW_ARRANGE);
+
+    /* Load Game, then out of the card's screen: a new title screen, on RE2's menu, without the movie */
+    t.menu_cursor = RE_TITLE_ROW_LOAD;
+    title_step(&t, &host, RE_TITLE_CROSS, 33, &ev);
+    CHECK(pe_re_title_take_action(&t, NULL, NULL) == RE_TITLE_ACT_LOAD_CARD);
+    ev = (ReHostTitleEvent){.stage = 0};
+    pe_re_title_event(&t, &host, &ev);
+    CHECK(ev.skip_intro_video);
+    LIST(1);
+    ev = (ReHostTitleEvent){.stage = 1, .buttons = RE_TITLE_CROSS, .dt_ms = 33};     /* held since the card's screen */
+    pe_re_title_event(&t, &host, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU && t.active_game == 1 && ev.suppress_native && ev.skip_redraw);
+    CHECK(pe_re_title_take_action(&t, NULL, NULL) == RE_TITLE_ACT_NONE);
+    /* Then to the host's title, which hasn't been drawn yet, and it stays there */
+    title_step(&t, &host, RE_TITLE_LEFT, 33, &ev);
+    CHECK(t.state == RE_TITLE_STATE_TRANSITION && t.target_game == 0);
+    for (int i = 0; i < 12; ++i) {
+        ev = (ReHostTitleEvent){.stage = 1, .dt_ms = 100};
+        pe_re_title_event(&t, &host, &ev);
+    }
+    /* its background, kept as this title screen opened, goes back on both pages; then the host draws on */
+    CHECK(t.state == RE_TITLE_STATE_NATIVE && t.active_game == 0 && t.native_bar_dirty == 2 && t.native_snap_bare);
+    for (int i = 0; i < 2; ++i) {
+        ev = (ReHostTitleEvent){.stage = 2};
+        pe_re_title_event(&t, &host, &ev);
+    }
+    ev = (ReHostTitleEvent){.stage = 1, .dt_ms = 33};
+    pe_re_title_event(&t, &host, &ev);
+    CHECK(t.native_bar_dirty == 0 && !t.native_snap_valid && !ev.suppress_native && !ev.skip_redraw);
+
+    /* The game on the screen is no longer imported: the host's title, not its menu */
+    for (int i = 0; i < 2; ++i) title_step(&t, &host, i ? 0 : RE_TITLE_RIGHT, 33, &ev);
+    for (int i = 0; i < 12; ++i) title_step(&t, &host, 0, 100, &ev);
+    CHECK(t.state == RE_TITLE_STATE_RE_MENU);
+    LIST(0);
+    CHECK(t.state == RE_TITLE_STATE_NATIVE && t.active_game == 0 && t.game_count == 1);
+#undef LIST
+    pe_re_title_shutdown(&t);
 }
 
 static void test_title_switcher(void) {
@@ -6371,10 +6523,31 @@ static void test_game_packs(void) {
     CHECK(!pe_re_game_pack("fixture") && !pe_re_item_rules("fixture"));
 }
 
+/* Everyone a room's scripts can place, for reading ahead: each kind once, in order, two instructions alike. */
+static void test_room_kinds(void) {
+    static const uint8_t kinds[] = {0x10, 0x1f, 0x10, 0x48, 0x1f, 0x00, 0xff};
+    uint8_t records[7 * PE_IMP_LOGIC_ENEM_BYTES] = {0}, out[8];
+    for (unsigned i = 0; i < 7; i++) records[i * PE_IMP_LOGIC_ENEM_BYTES] = 0x44, records[i * PE_IMP_LOGIC_ENEM_BYTES + 3] = kinds[i];
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    CHECK(!pe_imp_logic_add(builder, PE_IMP_LOGIC_ENEM, 7, records, sizeof records));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
+    CHECK(logic != NULL);
+    CHECK(pe_re_room_kinds(logic, out, 8) == 5);
+    CHECK(out[0] == 0x10 && out[1] == 0x1f && out[2] == 0x48 && out[3] == 0x00 && out[4] == 0xff);
+    CHECK(pe_re_room_kinds(logic, out, 2) == 2);
+    free(logic);
+    CHECK(!pe_re_room_kinds(NULL, out, 8));
+    builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    logic = pe_imp_logic_finish(builder);                 /* an empty room */
+    CHECK(!pe_re_room_kinds(logic, out, 8));
+    free(logic);
+}
+
 int main(int argc, char **argv) {
     pe_imp_world_types_register();   /* the room types a scan stores (pe_imp_world.h) */
     if (argc == 3 && !strcmp(argv[1], "--host-store")) return re_headless_smoke(argv[2], 0) != 0;
     test_game_packs();
+    test_room_kinds();
     test_re2_rig_mapping();
     test_player_reaction();
     test_player_struck();
@@ -6382,6 +6555,7 @@ int main(int argc, char **argv) {
     test_kill_shakes();
     test_battle_feedback();
     test_title_switcher();
+    test_title_keeps_its_place();
     test_re2_own_functions();
     test_run_to_yield();
     test_ground_enemy_variants();
@@ -6438,6 +6612,7 @@ int main(int argc, char **argv) {
     test_all_weapons();
     test_espr3d_effects();
     test_room_light_sampling();
+    test_model_light();
     test_floor_surface_footsteps();
     test_walk_sound();
     test_texture_slots();

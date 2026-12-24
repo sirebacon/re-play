@@ -14,8 +14,8 @@ static const PeAmmoType k_re2_types[] = {
     {"re2.rocket", "Rockets", PE_AMMO_POOL_ROCKETS, PE_AMMO_KIND_ROCKET},
     {"re2.bolts", "Bowgun Bolts", PE_AMMO_POOL_BULLETS, 0},
     {"re2.spark", "Sparkshot Charges", PE_AMMO_POOL_BULLETS, 0},
-    /* Appended (never reorder: the saved split follows this order). Fuel waits for the Flamethrower;
-     * flame and acid rounds load in the launcher (pe_re_weapon_next_round). */
+    /* Appended (never reorder: the saved split follows this order).
+     * Flame and acid rounds load in the launcher (pe_re_weapon_next_round). */
     {"re2.fuel", "Fuel", PE_AMMO_POOL_BULLETS, 0},
     {"re2.flame", "Flame Rounds", PE_AMMO_POOL_BULLETS, 0},
     {"re2.acid", "Acid Rounds", PE_AMMO_POOL_BULLETS, 0},
@@ -25,7 +25,7 @@ static const PeAmmoScheme k_ammo = {"re2", "Resident Evil 2", sizeof k_re2_types
 static const ReAmmoPickup k_pickups[] = {
     {0x14, "re2.handgun"}, {0x15, "re2.shotgun"}, {0x16, "re2.magnum"},
     {0x18, "re2.grenade"}, {0x19, "re2.flame"}, {0x1A, "re2.acid"},
-    {0x1B, "re2.smg"}, {0x1C, "re2.spark"}, {0x1D, "re2.bolts"},
+    {0x17, "re2.fuel"}, {0x1B, "re2.smg"}, {0x1C, "re2.spark"}, {0x1D, "re2.bolts"},
 };
 
 /* Rounds a weapon can load (RE2's launcher): the source ammo item, its ammo type and the native PE
@@ -38,28 +38,38 @@ static const ReRound k_re2_launcher_rounds[] = {
 /* RE2's custom guns over the plain ones (doc 11.4): the plain gun's PE gun, 25-30% more Attack (the
  * balance sim's figures, tools/re2_design_check.py CUSTOM_DAMAGE) and RE2's extra rounds (Item_data_tbl's
  * magazines: handgun 15 to 18, Magnum 6 to 8, shotgun 5 to 7). RE-Play's own numbers until a disc run. */
-#define CUSTOM_HANDGUN 125, 3
+#define CUSTOM_HANDGUN 294, 3       /* 125% of LEON_HANDGUN */
 #define CUSTOM_MAGNUM 130, 2
 #define CUSTOM_SHOTGUN 125, 2
+
+/* Leon's handgun: PE's M9 fires three weak shots a turn, 7 each on RE2's zombie at level 1. Attack 17 to 40
+ * makes them 16, what RE2's own handgun does, so it costs no more bullets a kill than Aya's starting pistol
+ * (PeReCombatTuning.starter_attack) and kills sooner. */
+#define LEON_HANDGUN 235, 0
+/* Claire's hits like Leon's, as in RE2, with her own 13 rounds (the M9 holds 9). PE's P228 did 58 a hit. */
+#define CLAIRE_HANDGUN 235, 4
 
 static const ReWeapon k_weapons[] = {
     {0x05, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x07, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0},
-    /* Leon's handgun (Handgun Parts fit it) and Claire's, each on the PE handgun closest in magazine
-     * (Beretta M9 15, P228 13): they wait in the first item box, Aya's own handgun stays in hand. */
-    {0x02, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
-    {0x03, 0x14, ITEM_P228, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
+    /* Leon's handgun (Handgun Parts fit it) and Claire's, both on PE's M9: they wait in the first
+     * item box, Aya's own handgun stays in hand. */
+    {0x02, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, LEON_HANDGUN},
+    {0x03, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CLAIRE_HANDGUN},
     {0x04, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CUSTOM_HANDGUN},
-    {0x06, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CUSTOM_MAGNUM},
+    {0x06, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_PIERCING, NULL, 0, CUSTOM_MAGNUM},
     {0x08, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0, CUSTOM_SHOTGUN},
     {0x09, 0x18, ITEM_M203_5, NULL, PE_RE_WEAPON_GRENADE_SPLASH, k_re2_launcher_rounds,
      sizeof k_re2_launcher_rounds / sizeof *k_re2_launcher_rounds},
     {0x0C, 0x1D, ITEM_MP5K, "re2.bolts", PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x0E, 0x1C, ITEM_MP5A5, "re2.spark", PE_RE_WEAPON_SPARK_BEAM, NULL, 0},
     {0x0F, 0x1B, ITEM_MP5K, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
+    /* its flames meet a zombie up to 4500 of RE2's units off (1080 to the nozzle, 2720 of flight, and the
+     * boxes): Range 27, PE's reach being 150 times its root and RE-Play's scale 5.7 */
+    {0x10, 0x17, ITEM_MP5A5, "re2.fuel", PE_RE_WEAPON_FLAMES, NULL, 0, .range = 27},
     /* the arrange box's: the Rocket Launcher on PE's, with its Rockets, and the Gatling Gun on PE's
      * strongest machine gun. Neither has rounds to pick up in RE2. */
-    {0x11, 0, ITEM_AT4, "re2.rocket", PE_RE_WEAPON_DEFAULT, NULL, 0},
+    {0x11, 0, ITEM_AT4, "re2.rocket", PE_RE_WEAPON_ROCKET, NULL, 0},
     {0x12, 0, ITEM_P90, "re2.smg", PE_RE_WEAPON_DEFAULT, NULL, 0},
 };
 

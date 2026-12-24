@@ -15,6 +15,8 @@
 
 #include "pe_re_director.h"
 #include "pe_re_enemy_rules.h"
+#include "pe_re_ahead.h"
+#include "pe_re_enemy_packs.h"
 #include "pe_battle_space.h"
 #include "pe_trip_result.h"
 #include "re_encounter_rooms.h"
@@ -46,11 +48,15 @@ static const PeEnemyBattleApi *s_eb;
 static int s_street = 1, s_rpd = 1, s_re2 = 1;
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_join_sound;
+static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
+enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
 
 static struct {
     int state, kind, frames, live, saw;
     int paused;                     /* the imported room paused for the battle */
+    int readied;                    /* Aya's AT bar has been full once: she could act */
     int directed;                   /* RE-Play's director runs it */
+    int entering;                   /* the game's steps into the battle aren't done, though it may be on */
     int move_lock;                  /* the field's movement lock bit 1 before it */
     int anchored, floorless;        /* Aya moved off the host room's map (D14) */
     unsigned dead, reported;        /* room slots whose foes died in it; and those told to RE-Play */
@@ -212,12 +218,55 @@ typedef struct {
     int added;                      /* the roster number of the enemy added last */
 } RoomPacks;
 
+/* The archives an enemy's model is looked for in: the player's own, then the other set's */
+static const char *archive_name(const char *own, int i) {
+    return !i ? own : !strcmp(own, "cdemd1") ? "cdemd3" : "cdemd2";
+}
+
+/* While the importer works the packs and the catalog are its own: it refuses any enemy, and says so */
+static int importer_free(const PeEnemyBuildApi *b) {
+    char why[200] = "";
+    return b && b->struct_size >= sizeof *b && b->ensure("re2:", why, sizeof why) && !strstr(why, "busy");
+}
+
+/* The packs these enemies would fight with, made in the background as she comes in rather than as a battle
+ * starts (the first of each kind takes a moment). add_room_pack picks among the same names. */
+void pe_re_director_room_ahead(const PeReEnemyPlacement *enemies, int count) {
+    static uint64_t asked;             /* the kinds seen to, one bit each */
+    static const char *asked_archive;  /* for this player's archive */
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    const char *archive = api && HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
+    int free_now = -1;
+    if (archive != asked_archive) asked = 0, asked_archive = archive;
+    for (int i = 0; i < count; i++) {
+        const unsigned kind = enemies[i].kind;
+        char name[3][PE_IMP_ID_MAX], asset[PE_IMP_ID_MAX];
+        const char *names[3] = {name[0], name[1], name[2]};
+        int n = 0;
+        if (kind >= 0x40 || (asked >> kind & 1)) continue;
+        if (free_now < 0) free_now = importer_free(pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION));
+        if (!free_now) return;
+        asked |= 1ull << kind;
+        if (pe_imp_enemy_kind_asset("re2", kind, asset, sizeof asset) || pe_imp_enemy_body(asset) == PE_IMP_ENEMY_SCENE) continue;
+        for (int a = 0; archive && a < 2; a++)
+            if (snprintf(name[n], sizeof name[n], "%s-%s", asset, archive_name(archive, a)) < (int)sizeof name[n]) n++;
+        snprintf(name[n++], sizeof name[0], "%s", asset);
+        if (pe_re_ahead_want_pack(names, n)) asked &= ~(1ull << kind);
+    }
+}
+
 /* The roster's next enemy from the pack `asset` builds into (built first when it isn't current). 1, or 0 */
 static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
                     RoomPacks *p, char pack[64]) {
     char why[200] = "";
     if (pack_name(asset, pack, 64)) return 0;
     if (quiet && (!b || b->struct_size < sizeof *b)) return 0;
+    pe_re_ahead_packs(1);                  /* the room's, made since she came in: never two makers of one pack */
+    if (importer_free(b)) {
+        char said[256] = "";
+        pe_re_enemy_pack_prepare(asset, said, sizeof said);
+        if (said[0]) pe_mod_log(MOD_ID, "%s", said);
+    }
     if (b && b->struct_size >= sizeof *b && b->ensure(asset, why, sizeof why)) {
         if (quiet) return 0;
         pe_mod_log(MOD_ID, "the room's %s: no fresh build (%s); an older pack is used if there is one", asset, why);
@@ -260,9 +309,8 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
     const char *selected = asset;
     char *pack = p->packs[p->count];
     if (p->archive) {
-        const char *archives[] = {p->archive, !strcmp(p->archive, "cdemd1") ? "cdemd3" : "cdemd2"};
-        for (unsigned i = 0; i < sizeof archives / sizeof archives[0]; ++i)
-            if (snprintf(variant, sizeof variant, "%s-%s", asset, archives[i]) < (int)sizeof variant &&
+        for (int i = 0; i < 2; ++i)
+            if (snprintf(variant, sizeof variant, "%s-%s", asset, archive_name(p->archive, i)) < (int)sizeof variant &&
                 try_pack(p->build, variant, 1, e, p, pack)) {
                 selected = variant;
                 break;
@@ -369,7 +417,11 @@ static int roster(const PeRePlayApi *api) {
         if (kept) room.count = kept, s.directed = 1;
     }
     s.room_x = x, s.room_z = z, s.room_pos_known = 1;
-    if (s_eb->begin_roster(1)) return 0;
+    if (s_eb->begin_roster(1)) {
+        pe_mod_log(MOD_ID, "battle: the game is still in another battle");
+        if (s.directed && api->battle_end) api->battle_end(0);
+        return 0;
+    }
     RoomPacks packs = {.build = pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION), .play = api,
                        .x = x, .z = z};
     packs.archive = HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
@@ -394,6 +446,13 @@ static int roster(const PeRePlayApi *api) {
     return count;
 }
 
+/* A battle that didn't start: whoever reached her may try again in a second. Left latched, she could walk
+ * through everyone near that spot. */
+static void try_again(void) {
+    s_ap.latched = 0;
+    s_ap.retry = s.kind == SCRIPTED ? 180 : 60;
+}
+
 static void leave(void) {
     if (!field_ready()) return;
     if (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES) {   /* Combat > No random battles */
@@ -402,7 +461,7 @@ static void leave(void) {
     }
     const PeRePlayApi *api = api_of();
     if (!api || !roster(api)) {
-        if (s.kind == SCRIPTED) s_ap.retry = 180;
+        try_again();
         end_trip();
         return;
     }
@@ -410,21 +469,24 @@ static void leave(void) {
     if (paused < 0) {
         pe_mod_log(MOD_ID, "battle: the imported room is busy");
         if (s.directed && api->battle_end) api->battle_end(0);
+        try_again();
         end_trip();
         return;
     }
     s.paused = paused > 0;
     memcpy(s.vars, g_ScriptVariableBank, sizeof s.vars);
     s.x = g_PlayerEntity->pos_x, s.z = g_PlayerEntity->pos_z, s.yaw = g_PlayerEntity->rot_y;
-    s.frames = 0, s.saw = 0, s.live = 0;
+    s.frames = 0, s.saw = 0, s.live = 0, s.readied = 0;
     s.move_lock = g_FieldMoveLock & 1;
     anchor(api);
     if (s_eb->start_here(HERE_MODE)) {
         pe_mod_log(MOD_ID, "battle: it couldn't start here");
         if (s.directed && api->battle_end) api->battle_end(0);
+        try_again();
         go_home();
         return;
     }
+    s.entering = 1;
     s.state = D_HERE;
     pe_mod_log(MOD_ID, "battle: starts where Aya stands");
 }
@@ -436,6 +498,10 @@ static int live_foes(void) {
     for (int i = 0; i < n; i++) live += foes[i].alive > 0;
     return live;
 }
+
+/* The battle's own time runs: not while it is starting (Aya can't move yet), in its menus, or once it is
+ * won or lost. */
+static int clock_runs(void) { return g_BattleModeState == 0 && !(g_GameStateFlags & (4 | 0x100)); }
 
 /* One battle frame: the foes' room positions and deaths to the director, its step (pursuit and
  * proximity while the clock runs), and the joiners into the battle */
@@ -460,7 +526,7 @@ static void direct(const PeRePlayApi *api) {
             }
         }
     }
-    const int time_runs = g_BattleModeState == 0 && !(g_GameStateFlags & (4 | 0x100));
+    const int time_runs = clock_runs();
     PeReEnemyPlacement joins[FOES];
     const int nj = api->battle_step(ax, az, time_runs, joins, FOES);
     int joined = 0;
@@ -538,6 +604,10 @@ static void fight_over(void) {
 }
 
 static void step(void) {
+    /* The steps into the battle go on after it is on: the last one closes them, and until then the game
+     * refuses every other battle (enemy_battle's here_step). */
+    int entered = 0;
+    if (s.entering && (entered = s_eb->here_step())) s.entering = 0;
     if (s.state == D_IDLE) return;
     if (!pe_save_loaded() || (unsigned)g_SceneDispatchToken == TOKEN_TITLE) {   /* Game Over, the title */
         end_trip();
@@ -547,23 +617,17 @@ static void step(void) {
     case D_LEAVE:
         leave();
         break;
-    case D_HERE: {
-        const int st = pe_in_battle() ? 1 : s_eb->here_step();
-        if (st < 0) {
-            pe_mod_log(MOD_ID, "battle: it didn't start here");
-            go_home();
-            break;
-        }
-        if (st && pe_in_battle()) {
+    case D_HERE:
+        if (pe_in_battle()) {
             s.state = D_FIGHT, s.frames = 0;
             break;
         }
-        if (++s.frames > START_FRAMES) {
+        if (entered < 0 || ++s.frames > START_FRAMES) {
             pe_mod_log(MOD_ID, "battle: it didn't start");
+            try_again();
             go_home();
         }
         break;
-    }
     case D_FIGHT:
         if (!pe_in_battle()) fight_over();
         break;
@@ -597,6 +661,8 @@ static void check_approach(void) {
         s_ap.latched = 0;
         return;
     }
+    pe_re_ahead_packs(0);
+    pe_re_director_room_ahead(room.enemies, room.count);   /* those a door didn't bring */
     double x, z;
     int floor;
     if (api->encounter_position(&x, &z, &floor)) return;
@@ -644,10 +710,24 @@ static int on_frame(void *ctx, void *user) {
     return 0;
 }
 
+/* The half frames this battle frame takes of the escape clock (battle_clock). None before Aya's AT bar is
+ * first full: until then she can't answer an attack, and RE2 had no such wait. */
+static int escape_time(void) {
+    enum { AT_FULL = 0x2328 };                          /* the game's own limit (Battle_Update) */
+    const Combatant *aya = pe_aya_core();
+    if (clock_runs() && aya && aya->atb >= AT_FULL) s.readied = 1;
+    if (!s.readied || !clock_runs() || s_clock_fight == CLOCK_STOPPED) return 0;
+    return s_clock_fight == CLOCK_FULL ? 2 : 1;
+}
+
 static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
+    if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
     if (s.directed && s_eb->active()) direct(api_of());
+    const PeRePlayApi *api = api_of();
+    if (api && HAS(api, battle_clock))
+        api->battle_clock(escape_time());
     const int live = live_foes();
     if (live) s.saw = 1;
     if (s.saw) s.live = live;
@@ -694,6 +774,9 @@ void pe_re_director_menu(const char *sub) {
                          &s_grace_seconds, 0, 30, 1);
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);
     pe_menu_register_toggle(sub, "Shorter grace each time", "Each further escape from the same enemies halves it.", &s_grace_halve, NULL);
+    static const char *const k_clock[] = {"Half speed", "Full speed", "Stopped"};
+    pe_menu_register_choice(sub, "Escape clock in battles", "How fast RE2's countdown runs in a battle. It always waits until your first AT bar is full, and while a menu is open. The play time your rank is judged by goes the same way.",
+                            &s_clock_fight, k_clock, 3);
     pe_menu_register_toggle(sub, "Sound when one joins", "A chime when another of the room's enemies joins the battle.", &s_join_sound, NULL);
 }
 

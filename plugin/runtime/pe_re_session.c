@@ -3,12 +3,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "pe_re_session.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_map.h"
 #include "pe_re_reach.h"
+#include "pe_re_clips.h"
+#include "pe_re_sound_tables.h"
 #include "pe_re_computer.h"
 #include "pe_re_sce.h"
 #include "pe_re_zone.h"
@@ -43,15 +46,36 @@ void pe_re_logic_id(const char *game, uint32_t stage, uint32_t room, uint32_t pl
     else snprintf(out, n, "%s:logic/%x%02x-%u", game, (unsigned)stage + 1, (unsigned)room, (unsigned)player);
 }
 
+int pe_re_room_kinds(const PeImpRoomLogic *l, uint8_t *out, int max) {
+    uint32_t count = 0;
+    const uint8_t *e = l ? pe_imp_logic_section(l, PE_IMP_LOGIC_ENEM, &count, NULL) : NULL;
+    const int at = l && l->game == PE_IMP_RE1 ? 1 : 3;     /* the instruction's kind byte (pe_re_story_list.c) */
+    uint32_t seen[8] = {0};
+    int n = 0;
+    for (uint32_t i = 0; e && i < count && n < max; i++) {
+        const uint8_t kind = e[i * PE_IMP_LOGIC_ENEM_BYTES + (uint32_t)at];
+        if (seen[kind >> 5] >> (kind & 31) & 1) continue;
+        seen[kind >> 5] |= 1u << (kind & 31);
+        out[n++] = kind;
+    }
+    return n;
+}
+
 void pe_re_room_id(const char *game, uint32_t stage, uint32_t room, char *out, size_t n) {
     snprintf(out, n, "%s:room/%x%02x", game, (unsigned)stage + 1, (unsigned)room);
 }
 
 int pe_re_imported(const char *store, const PeReGame *g) {
-    char logic[PE_IMP_ID_MAX], claire[PE_IMP_ID_MAX] = "", room[PE_IMP_ID_MAX];
+    /* the last answer, while the game's catalog is the same file: reading one takes a tenth of a second */
+    static struct { const PeReGame *game; char path[PE_IMP_PATH_MAX]; long long size, mtime; int is; } last;
+    char logic[PE_IMP_ID_MAX], claire[PE_IMP_ID_MAX] = "", room[PE_IMP_ID_MAX], path[PE_IMP_PATH_MAX];
     PeImpAsset *a = NULL;
+    struct stat st;
     int found = 0;
     if (!store || !g) return 0;
+    if (snprintf(path, sizeof path, "%s/%s/catalog.json", store, g->game) >= (int)sizeof path || stat(path, &st)) return 0;
+    if (last.game == g && last.size == (long long)st.st_size && last.mtime == (long long)st.st_mtime && !strcmp(last.path, path))
+        return last.is;
     pe_re_logic_id(g->game, g->stage, g->room, 0, logic, sizeof logic);
     if (g->players > 1) pe_re_logic_id(g->game, g->stage, g->room, 1, claire, sizeof claire);   /* either player's */
     pe_re_room_id(g->game, g->stage, g->room, room, sizeof room);
@@ -61,7 +85,9 @@ int pe_re_imported(const char *store, const PeReGame *g) {
         if (!strcmp(a[i].id, room)) found |= 2;
     }
     free(a);
-    return found == 3;
+    last.game = g, last.size = (long long)st.st_size, last.mtime = (long long)st.st_mtime, last.is = found == 3;
+    snprintf(last.path, sizeof last.path, "%s", path);
+    return last.is;
 }
 
 /* ---- zones ---- */
@@ -231,9 +257,9 @@ static const uint8_t k_core_file[24] = {0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00
 static const uint8_t k_arms_file[20] = {0x01, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
                                         0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13};
 
-/* PeReScdHost.bank_waves: Snd bank 4 is the player's core bank, 1 the weapon in hand's (the first
+/* PeReScdHost.bank_tones: Snd bank 4 is the player's core bank, 1 the weapon in hand's (the first
  * weapon bank with none) */
-static unsigned bank_waves(void *ctx, unsigned bank, unsigned se, uint8_t out[8], uint8_t *code) {
+static unsigned bank_tones(void *ctx, unsigned bank, unsigned se, PeReSeTone out[8], uint8_t *code) {
     PeReSession *s = ctx;
     if (!s->store || !s->game || (bank != 1 && bank != 4)) return 0;
     const int k = bank == 4 ? 0 : 1;
@@ -256,26 +282,16 @@ static unsigned bank_waves(void *ctx, unsigned bank, unsigned se, uint8_t out[8]
     const uint8_t *vh = pe_imp_logic_section(s->sound_table[k], PE_IMP_SOUND_VAB0, NULL, &vl);
     if (!edt || !vh) return 0;
     *code = (uint8_t)((k == 0 ? PE_RE_SOUND_CORE : PE_RE_SOUND_ARMS) | file);
-    return pe_re_se_waves(edt, el, se, vh, vl, out);
+    return pe_re_se_tones(edt, el, se, vh, vl, out);
 }
 
 unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]) {
     if (!s || !s->store || !s->game || bank > 99) return 0;
-    if (s->enemy_sound_no != (int)bank + 1) {
-        char id[48], why[120];
-        free(s->enemy_sound_table);
-        s->enemy_sound_table = NULL;
-        snprintf(id, sizeof id, "%s:soundtable/enemy%02u", s->game->game, bank);
-        if (pe_imp_catalog_roomlogic(s->store, id, &s->enemy_sound_table, why, sizeof why)) {
-            free(s->enemy_sound_table);
-            s->enemy_sound_table = NULL;
-        }
-        s->enemy_sound_no = (int)bank + 1;
-    }
-    if (!s->enemy_sound_table) return 0;
+    const PeImpRoomLogic *table = pe_re_enemy_sound_table(s->store, s->game->game, bank);
+    if (!table) return 0;
     uint32_t el = 0, vl = 0;
-    const uint8_t *edt = pe_imp_logic_section(s->enemy_sound_table, PE_IMP_SOUND_EDT0, NULL, &el);
-    const uint8_t *vh = pe_imp_logic_section(s->enemy_sound_table, PE_IMP_SOUND_VAB0, NULL, &vl);
+    const uint8_t *edt = pe_imp_logic_section(table, PE_IMP_SOUND_EDT0, NULL, &el);
+    const uint8_t *vh = pe_imp_logic_section(table, PE_IMP_SOUND_VAB0, NULL, &vl);
     uint8_t waves[8];
     const unsigned n = pe_re_se_waves(edt, el, se, vh, vl, waves);
     for (unsigned k = 0; k < n; k++)
@@ -295,7 +311,7 @@ static void session_map_hint(void *ctx, unsigned map) {
 
 /* PeReScdHost.clip_frames: the move's frame count in its set's own catalog asset (pe_src_re2_emd.c's
  * "<enemy>/own", "/sub0", "/sub1", a sub bank from the model it's borrowed from; the room's moves for
- * that slot), each set read once. */
+ * that slot). */
 static int clip_asset(const PeReSession *s, unsigned slot, unsigned bank, char *asset, size_t size) {
     static const char *const k_set[] = {"", "own", "sub0", "sub1"};
     if (!s->store || !s->game || slot >= 16) return -1;
@@ -306,22 +322,9 @@ static int clip_asset(const PeReSession *s, unsigned slot, unsigned bank, char *
 }
 
 int pe_re_session_asset_frames(PeReSession *s, const char *asset, unsigned move) {
-    if (!s || !s->store || !asset || !*asset || move >= 64) return 0;
-    const size_t sets = sizeof s->clip_sets / sizeof *s->clip_sets;
-    for (size_t i = 0; i < sets; i++)
-        if (!strcmp(s->clip_sets[i].asset, asset))
-            return move < s->clip_sets[i].moves ? s->clip_sets[i].frames[move] : 0;
-    __typeof__(s->clip_sets[0]) *set = &s->clip_sets[s->clip_set_next++ % sets];
-    memset(set, 0, sizeof *set);
-    snprintf(set->asset, sizeof set->asset, "%s", asset);
-    PeImpAnimation animation = {0};
     char why[160];
-    if (!pe_imp_catalog_animation(s->store, asset, &animation, why, sizeof why)) {
-        set->moves = (uint16_t)(animation.moves < 64 ? animation.moves : 64);
-        for (unsigned m = 0; m < set->moves; m++) set->frames[m] = (uint16_t)animation.move[m].frames;
-        pe_imp_animation_free(&animation);
-    }
-    return move < set->moves ? set->frames[move] : 0;
+    const PeImpAnimation *set = s && move < 64 ? pe_re_clips(s->store, asset, why, sizeof why) : NULL;
+    return set && move < set->moves ? (int)set->move[move].frames : 0;
 }
 
 static int session_clip_frames(void *ctx, unsigned slot, unsigned bank, unsigned move) {
@@ -331,35 +334,14 @@ static int session_clip_frames(void *ctx, unsigned slot, unsigned bank, unsigned
     return pe_re_session_asset_frames(s, asset, move);
 }
 
-/* PeReScdHost.clip_speed: the move's travel from the same asset (PeImpMove.speed), each move read once
- * while it's among the last two asked for. */
+/* PeReScdHost.clip_speed: the move's travel from the same asset (PeImpMove.speed) */
 static int session_clip_speed(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, int16_t out[3]) {
-    PeReSession *s = ctx;
-    char asset[PE_IMP_ID_MAX];
+    const PeReSession *s = ctx;
+    char asset[PE_IMP_ID_MAX], why[160];
     if (clip_asset(s, slot, bank, asset, sizeof asset)) return 0;
-    const size_t n = sizeof s->travel / sizeof *s->travel;
-    __typeof__(s->travel[0]) *t = NULL;
-    for (size_t i = 0; i < n && !t; i++)
-        if (s->travel[i].move == move && !strcmp(s->travel[i].asset, asset)) t = &s->travel[i];
-    if (!t) {
-        t = &s->travel[s->travel_next++ % n];
-        memset(t, 0, sizeof *t);
-        snprintf(t->asset, sizeof t->asset, "%s", asset);
-        t->move = (uint16_t)move;
-        PeImpAnimation animation = {0};
-        char why[160];
-        if (!pe_imp_catalog_animation(s->store, asset, &animation, why, sizeof why)) {
-            if (move < animation.moves && animation.move[move].speed) {
-                const PeImpMove *m = &animation.move[move];
-                t->frames = (uint16_t)(m->frames < PE_RE_TRAVEL_FRAMES ? m->frames : PE_RE_TRAVEL_FRAMES);
-                for (unsigned f = 0; f < t->frames; f++)
-                    for (int k = 0; k < 3; k++) t->speed[f][k] = m->speed[3 * f + (unsigned)k];
-            }
-            pe_imp_animation_free(&animation);
-        }
-    }
-    if (frame >= t->frames) return 0;
-    for (int k = 0; k < 3; k++) out[k] = t->speed[frame][k];
+    const PeImpAnimation *set = pe_re_clips(s->store, asset, why, sizeof why);
+    if (!set || move >= set->moves || !set->move[move].speed || frame >= set->move[move].frames) return 0;
+    memcpy(out, set->move[move].speed + 3 * (size_t)frame, 3 * sizeof *out);
     return 1;
 }
 
@@ -442,7 +424,7 @@ static PeReScdHost host_of(PeReSession *s) {
     h.map_hint = session_map_hint;
     h.clip_frames = session_clip_frames;
     h.clip_speed = session_clip_speed;
-    h.bank_waves = bank_waves;
+    h.bank_tones = bank_tones;
     h.part_matrix = session_part_matrix;
     h.exe_tables = session_exe_tables;
     h.camera_view = session_camera_view;
@@ -580,6 +562,7 @@ static int start(PeReSession *s, const char *store, const PeReGame *g, uint32_t 
     s->progress.slot_width = rules ? rules->slot_width : NULL;            /* the pocket counts its slots */
     s->progress.pocket_slots = rules ? rules->pocket_slots : NULL;        /* and has the game's number of them */
     s->progress.player = player;
+    s->progress.run.known = 1;                                             /* counted from here (pe_re_run.h) */
     pe_re_flag_set(&s->progress.flags, PE_RE_FG_STATUS, 0, player != 0);   /* who's playing (pe_re_scd.h) */
     pe_re_flag_set(&s->progress.flags, PE_RE_FG_STATUS, 1, b != 0);        /* STAT_SCENARIO_B (FLAG.H) */
     if (load(s, store, b ? g->b_stage : g->stage, b ? g->b_room : g->room, why, n)) { s->game = NULL; return -1; }
@@ -824,7 +807,7 @@ static PeReChange take_door(PeReSession *s, const char *store, const PeImpDoor *
 /* Message `m` of the room into said, in a story pack's words when one tells it anew: 0, or -1 for a blank
  * one. A message the game left blank stays so: it is a voice line's place for a subtitle, and a box
  * there would wait for a button in the middle of the scene. */
-static int tell(PeReSession *s, uint32_t m) {
+static int tell_message(PeReSession *s, uint32_t m) {
     if (pe_re_message(s->logic, m, s->said, sizeof s->said)) return -1;
     char again[sizeof s->said];
     if (s->retell && !s->retell(s, m, again, sizeof again)) memcpy(s->said, again, sizeof again);
@@ -833,7 +816,7 @@ static int tell(PeReSession *s, uint32_t m) {
 
 static PeReChange say_message(PeReSession *s, const uint8_t data[6]) {
     const uint32_t m = (uint32_t)data[0] | (uint32_t)data[1] << 8;
-    return tell(s, m) ? PE_RE_STAY : PE_RE_SAID;
+    return tell_message(s, m) ? PE_RE_STAY : PE_RE_SAID;
 }
 
 /* Sce_Event checks the event stop flag independently of the pad lock. */
@@ -1254,7 +1237,7 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
             return c;
         }
         const int message = pe_re_message_at(s->logic, &s->run, x, z);
-        if (message >= 0 && !tell(s, (uint32_t)message)) return PE_RE_SAID;
+        if (message >= 0 && !tell_message(s, (uint32_t)message)) return PE_RE_SAID;
     }
 every_frame:;                                              /* every frame: the zones that don't wait for an examine */
     s->run.player_water = 0;                               /* Sce_at clears G.Player.Water before the check */
@@ -1335,6 +1318,18 @@ int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const
     if (!s->game || !s->logic) return -1;
     const PeReScdHost host = host_of(s);
     return pe_re_scd_effect_start(s->logic, &s->progress.flags, &host, &s->run, bit, dir, pos) < 0 ? -1 : 0;
+}
+
+int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    return pe_re_scd_flame_burst(s->logic, &s->progress.flags, &host, &s->run, pos, dir);
+}
+
+int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    return pe_re_scd_flamethrower(s->logic, &s->progress.flags, &host, &s->run, frame, pos, dir, rise);
 }
 
 void pe_re_session_effects_step(PeReSession *s) {
@@ -1438,7 +1433,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
     }
     const int m = s->run.message;
     s->run.message = -1;
-    if (m >= 0 && !tell(s, (uint32_t)m)) {
+    if (m >= 0 && !tell_message(s, (uint32_t)m)) {
         /* a question holds the scripts until the player answers (MOJIDISP.C Branch_disp) */
         if (pe_re_question_for(s->game ? s->game->game : NULL, pe_re_message_choice(s->logic, (uint32_t)m), &s->question))
             s->run.asking = 1;
@@ -1929,8 +1924,9 @@ void pe_re_session_end(PeReSession *s) {
     free(s->core_effect_palettes);
     free(s->sound_table[0]);
     free(s->sound_table[1]);
-    free(s->enemy_sound_table);
     pe_re_sce_release();
+    pe_re_clips_clear();
+    pe_re_enemy_sound_clear();
     memset(s, 0, sizeof *s);
 }
 

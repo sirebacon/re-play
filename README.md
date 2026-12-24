@@ -6,14 +6,22 @@ Resident Evil 2 disc. This repository contains no game data.
 
 RE-Play is a mod. It isn't part of Parasite Eve PC, and it isn't made or approved by Capcom or Square Enix.
 
-**State:** RE-Play is moving here from Parasite Eve PC's repository, where it was built until December 2026. It
-isn't playable from this repository yet:
+## Install
 
-- The plugin builds for Linux, Windows and macOS. On Linux it runs in the game: RE2's rooms, battles, music, items
-  and saves.
-- It needs a build of the game that has the mod kit, which is still under review (see
-  [Compatibility](#compatibility)).
-- [`plugin/README.md`](plugin/README.md) lists what has been seen working and what is still to come.
+You need [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc), **0.18 or newer**, and your own
+Resident Evil 2 PlayStation disc image (a `.cue` with its `.bin`).
+
+1. Download the zip for your system from [Releases](https://github.com/sirebacon/re-play/releases) and unpack it.
+2. Close the game and run the installer: `Install RE-Play.cmd` on Windows, `Install RE-Play.command` on macOS, or
+   `sh install.sh` on Linux. It asks where the game and your disc image are, and puts everything in place.
+3. Start the game, open **F1 > Import** and wait for the scan to finish.
+4. Load a save or start a game, then **F1 > Play imported games > Start**.
+
+If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
+
+**State:** RE2's rooms, battles, music, items and saves have been played on Linux. The Windows and macOS versions
+are built and tested automatically, but haven't been played yet. [`plugin/README.md`](plugin/README.md) lists what
+has been seen working and what is still to come.
 
 ## What is in it
 
@@ -29,21 +37,31 @@ plays Resident Evil 2 only.
 
 ## Compatibility
 
-The plugin needs the game's mod kit: khasinski/parasite-eve-pc pull requests #413 to #423 (K1 to K9). Until they
-are merged, it's built against their integration branch, `re-play/kit-integration` on
-[sirebacon/parasite-eve-pc](https://github.com/sirebacon/parasite-eve-pc). `plugin/tools/pe_kit_checkout.sh` pins
-the exact commit. A release of RE-Play says which build of the game it is for. A game without the kit doesn't load
-the plugin.
+The plugin needs the game's mod kit, which Parasite Eve PC has since 0.18 (khasinski/parasite-eve-pc#426).
+`plugin/tools/pe_kit_checkout.sh` pins the exact commit it is built against. A game without the kit doesn't load
+the plugin, and the installer says so.
 
-## Install
+## Installing by hand
 
-1. Build the game with the kit (above).
-2. Take `resident-evil.pemod` and the plugin for your system from the Releases page, or build them (below).
-3. Put both in the `mods` folder beside the game's settings (`pe_mods.ini`).
-4. In the game, turn on F1 > Manage mods > Allow native mods, and restart the game.
-5. Put your Resident Evil 2 disc image in the import folder and open F1 > Import.
+1. Find the game's settings folder, the one with `pe_mods.ini`:
+   - a portable game, with a `userdata` folder or `portable.txt` beside its program: that `userdata` folder
+   - Windows: `%APPDATA%\Parasite Eve`
+   - macOS: `~/Library/Application Support/Parasite Eve`
+   - Linux: `~/.config/parasite-eve`
+2. Put **both** `resident-evil.pemod` and the plugin (`re_play.dll`, `.so` or `.dylib`) in its `mods` folder.
+3. In F1 > Manage mods, turn on **All mods** and **Allow native mods**, and restart the game.
+4. In F1 > Import, choose **Add a folder** and pick your disc image's folder.
 
-`pe_mods.log`, beside the settings, says what loaded and why anything didn't.
+### When it doesn't show up
+
+Look at `pe_mods.log` in the settings folder.
+
+| What you see | Why |
+|---|---|
+| Nothing about `re_play` or `resident-evil` | The files are in another settings folder. A game with a `userdata` folder beside it reads only that one |
+| "Allow native mods is off" | Turn it on in F1 > Manage mods, and restart |
+| No "Play imported games" in F1, though the log says `re_play` loaded | All mods is off in F1 > Manage mods |
+| "Resident Evil 2 not found" | The disc hasn't been scanned: F1 > Import |
 
 ## Build
 
@@ -77,13 +95,15 @@ cmake --build build-game && ctest --test-dir build-game -R '^mod-addon-'
 | `guest/addon.c` | what the game calls in the add-on, and everything it registers |
 | `sdk/` | code shared with the game's importer, copied from it; its sound decoder also stops at a sound's loop end, and the plugin uses that copy |
 | `plugin/` | the plugin: RE-Play's runtime, its Parasite Eve adapter, and its tests ([more](plugin/README.md)) |
-| `tests/` | the add-on's tests |
+| `installer/` | what players run to install it, and what makes the zips |
+| `tests/` | the add-on's tests, and the installer's |
 
 ## Releases
 
-Set `VERSION`, commit, then push a tag with the same number (`git tag v0.3 && git push origin v0.3`). The `release`
-workflow builds and tests the add-on and the plugin for every system, and publishes them with their SHA-256 sums,
-`NOTICES.md` and `LICENSE`.
+Set `VERSION`, say what's new for players in `installer/release-notes.md`, commit, then push a tag with the same
+number (`git tag v0.3 && git push origin v0.3`). The `release`
+workflow builds and tests the add-on and the plugin for every system, and publishes a zip for each with its
+installer (`installer/package.py`), and their SHA-256 sums.
 
 ## Contributing
 

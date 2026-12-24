@@ -17,7 +17,7 @@ if(NOT MSVC)
 endif()
 
 # Still in the game's history: the Python audits and the captures of the running game.
-foreach(name re_depth re_card re_config re_esp mod_re_inv re_save re_audio mod_re_menu)
+foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -26,6 +26,10 @@ foreach(name re_depth re_card re_config re_esp mod_re_inv re_save re_audio mod_r
     add_test(NAME ${test_name} COMMAND test-${test_name})
 endforeach()
 target_sources(test-re-audio PRIVATE re_host_none.c)
+target_sources(test-re-clock PRIVATE re_host_none.c)
+target_sources(test-re-run PRIVATE re_host_none.c)
+target_sources(test-re-results PRIVATE re_host_none.c)
+target_sources(test-re-rewards PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
 # SDL from the game's checkout, for its files, threads and strings only.
@@ -39,7 +43,7 @@ set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
 add_subdirectory(${PE_SOURCE}/third_party/psyz/external/SDL ${CMAKE_CURRENT_BINARY_DIR}/sdl EXCLUDE_FROM_ALL)
 
 # Battles, crowding against real collision, and Aya's gear.
-foreach(name mod_re_battle re_crowd re_gear_pe1 re_story)
+foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -49,11 +53,27 @@ foreach(name mod_re_battle re_crowd re_gear_pe1 re_story)
     add_test(NAME ${test_name} COMMAND test-${test_name})
 endforeach()
 target_sources(test-re-gear-pe1 PRIVATE ../host-pe1/pe_re_gear.c ../host-pe1/pe_re_gear_re2.c)
+target_sources(test-re-area PRIVATE ../host-pe1/pe_re_area_re2.c)
 target_sources(test-re-story PRIVATE ../host-pe1/pe_re_story_files.c)
 target_link_libraries(test-re-story PRIVATE SDL3::SDL3-static)
 target_compile_definitions(test-re-story PRIVATE
     PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt"
     PE_RE_STORY_GUIDE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/RE_STORY_GUIDE.md")
+
+# HD packs: the lookup on made-up folders, then the host's side with real files. PE_TEST_HD_PACKS=<a folder of
+# packs> also checks every file a player's own pack names.
+add_executable(test-hd-pack pe_hd_pack_test.c)
+target_link_libraries(test-hd-pack PRIVATE re-play-core)
+add_executable(test-hd-host pe_hd_host_test.c ../host-pe1/pe_hd_host.c)
+target_link_libraries(test-hd-host PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-hd-host PRIVATE ../host-pe1)
+add_executable(test-re-hd pe_re_hd_test.c ../host-pe1/pe_re_hd.c)
+target_link_libraries(test-re-hd PRIVATE re-play-core)
+target_include_directories(test-re-hd PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd)
+    target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+    add_test(NAME ${name} COMMAND test-${name})
+endforeach()
 
 # RE-Play's script tables against the RE2 decompilation's (runtime/pe_re2_decomp.h): it reads the sources.
 add_executable(test-re2-decomp pe_re2_decomp_test.c)
@@ -65,7 +85,30 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 # made-up data. re-route: a scripted run of a game's story as a player would do it. PE_TEST_RE2_DISC names a
 # Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
-    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c ${reader_sources})
+    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
+    ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c ${reader_sources})
+# A scene's move sets, each read once
+add_executable(test-re-clips pe_re_clips_test.c)
+target_link_libraries(test-re-clips PRIVATE re-play-core)
+add_test(NAME re-clips COMMAND test-re-clips)
+
+# RE-Play's saves on a made-up card with the game's own rules for a section
+add_executable(test-re-card-saves pe_re_card_saves_test.c ../host-pe1/pe_re_card_saves.c re_host_none.c)
+target_include_directories(test-re-card-saves PRIVATE ../host-pe1)
+target_link_libraries(test-re-card-saves PRIVATE re-play-core)
+target_compile_options(test-re-card-saves PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-card-saves COMMAND test-re-card-saves)
+# The enemies' sound tables, each read once
+add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
+target_link_libraries(test-re-sound-tables PRIVATE re-play-core)
+add_test(NAME re-sound-tables COMMAND test-re-sound-tables)
+# The next room read ahead on a thread of its own
+add_executable(test-re-ahead pe_re_ahead_test.c ../host-pe1/pe_re_ahead.c ../host-pe1/pe_re_worker.c)
+target_link_libraries(test-re-ahead PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-ahead PRIVATE ../host-pe1)
+add_test(NAME re-ahead COMMAND test-re-ahead)
+set_tests_properties(re-ahead PROPERTIES TIMEOUT 120)
+
 add_executable(test-re-session pe_mod_re_session_test.c ${headless_sources})
 add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
     pe_re_route_trace.c pe_frame_cost.c ${headless_sources})
