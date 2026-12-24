@@ -1,4 +1,5 @@
 #include "pe_re_menu.h"
+#include "pe_re_game_pack.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -35,9 +36,9 @@ static void format_entry_label(const PeReInvEntry *e, const char *prefix, char *
 }
 
 static const char *who_plays(const PeReSession *s) {
-    if (!s) return "Player";
-    if (s->player_id == 12) return "HUNK";
-    return s->player ? "Claire" : "Leon";
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->extra_player && pack->extra_player_name && s->player_id == pack->extra_player) return pack->extra_player_name;
+    return pe_re_player_name(pack, s->player);
 }
 
 void pe_re_menu_init(PeReMenu *m) {
@@ -318,7 +319,7 @@ static void build_combine_frame(const PeReMenuLayer *l, const PeReInvState *inv,
         format_entry_label(&pocket[i], "With ", row.label, sizeof row.label);
         add_row(f, row);
     }
-    /* a part goes with a carried weapon (RE2's gun parts): every carried weapon is offered, the ones
+    /* a part goes with a carried weapon (gun parts): every carried weapon is offered, the ones
      * it fits marked */
     if (rules && rules->weapon_recipe && rules->category && src_item &&
         rules->category(src_item) == PE_RE_CAT_UPGRADE && s->weapon_upgrade) {
@@ -548,6 +549,8 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     const PeReMenuLayer *l = top_layer_c(m);
     if (!l || !s || !inv) return;
     out->screen = l->screen;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    out->skin = pack ? pack->skin : NULL;
     out->revision = inv->revision;
     out->active_tab = l->active_tab;
     out->active_pane = l->active_pane;

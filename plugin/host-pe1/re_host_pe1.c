@@ -106,6 +106,26 @@ static int write_report(const char *text, const void *progress, size_t size, cha
     return 0;
 }
 
+/* Questions: drawn with every answer in view, or in PE's text box when the overlay can't show. */
+static int say(const char *text) {
+    pe_re_ui_pe1_ask_forget();
+    return pe_re_box_say(text);
+}
+static int choose(const char *title, const char *const labels[], int count, int at) {
+    pe_re_box_forget();                          /* first: closing a box also frees the field, which the question holds */
+    if (pe_re_ui_pe1_ask(title, labels, count, at)) return 1;
+    return pe_re_box_choose(title, labels, count, at);
+}
+static int dialogue_choice(void) {
+    const int answer = pe_re_ui_pe1_answer();
+    return answer != -1 ? answer : pe_re_box_choice();
+}
+static int dialogue_busy(void) { return pe_re_ui_pe1_asking() || pe_re_box_busy(); }
+static void forget_dialogue(void) {
+    pe_re_ui_pe1_ask_forget();
+    pe_re_box_forget();
+}
+
 static void init(const char *mod_id, const char *store) {
     pe_re_stage_init(mod_id, store);
     pe_re_box_init(mod_id);
@@ -503,11 +523,11 @@ const ReHost *re_host(void) {
         .battle_bystanders = pe_re_stage_battle_bystanders,
         .set_placements = pe_re_stage_set_placements,
         .room_ahead = room_ahead,
-        .say = pe_re_box_say,
-        .choose = pe_re_box_choose,
-        .dialogue_choice = pe_re_box_choice,
-        .dialogue_busy = pe_re_box_busy,
-        .forget_dialogue = pe_re_box_forget,
+        .say = say,
+        .choose = choose,
+        .dialogue_choice = dialogue_choice,
+        .dialogue_busy = dialogue_busy,
+        .forget_dialogue = forget_dialogue,
         .field_free = pe_free_field,
         .held_buttons = held_buttons,
         .consume_native_interact = consume_native_interact,

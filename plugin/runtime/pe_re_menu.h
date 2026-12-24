@@ -21,6 +21,7 @@
 #define PE_RE_MENU_STACK_MAX 6
 #define PE_RE_MENU_ROWS_MAX  80    /* pocket + weapons + rounds + box */
 #define PE_RE_MENU_LABEL_MAX 48
+#define PE_RE_QUESTION_MAX   256
 
 typedef enum {
     PE_RE_SCREEN_NONE = 0,
@@ -33,7 +34,8 @@ typedef enum {
     PE_RE_SCREEN_MAP,
     PE_RE_SCREEN_PAUSE,
     PE_RE_SCREEN_BATTLE_RECOVERY,
-    PE_RE_SCREEN_DOCUMENT                      /* a readable file, opened from the Files tab */
+    PE_RE_SCREEN_DOCUMENT,                     /* a readable file, opened from the Files tab */
+    PE_RE_SCREEN_CHOICE                        /* a question and its answers (pe_re_choice.h) */
 } PeReScreenKind;
 
 typedef enum {
@@ -101,8 +103,10 @@ typedef struct {
 } PeReUiRow;
 
 /* Read-only UI snapshot emitted by pe_re_menu_build_frame(). Contains no mutable pointers. */
+struct PeReSkin;
 typedef struct PeReUiFrame {
     PeReScreenKind screen;
+    const struct PeReSkin *skin;   /* the game's look (pe_re_skin.h), for the drawing only; NULL: the plain one */
     uint32_t revision;
     int active_tab;                /* Status: 0=Inventory, 1=Map, 2=Files, 3=System */
     int active_pane;               /* Item Box: 0=Carried, 1=Box */
@@ -118,6 +122,8 @@ typedef struct PeReUiFrame {
     char icons[32];                /* the imported pictures record rows' icons are in; empty: none */
     PeReUiRow rows[PE_RE_MENU_ROWS_MAX];
     int row_count;
+    int columns;                   /* Choice: the rows side by side, 1 a list */
+    char question[PE_RE_QUESTION_MAX];                                       /* Choice: what is asked; \n breaks a line */
     struct { char name[40]; int16_t x, y; } map_key[PE_IMP_EXE_MAP_LOCKS];   /* keys to name beside their doors' 8 x 8 marks */
     int map_keys;
     PeReDocView doc;               /* on: an open file's page, to draw instead of the rows */

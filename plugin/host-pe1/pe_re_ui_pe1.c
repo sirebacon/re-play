@@ -15,6 +15,8 @@
 #include "pe_re_ui_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_draw.h"
+#include "pe_re_choice.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_menu.h"
 #include "pe_re_session.h"
@@ -68,7 +70,12 @@ static void field_event(int value) {
     Script_QueueFieldSfx(value, 0, 0, aya ? aya->fieldSfxId : 0, 0);
 }
 
-int pe_re_ui_pe1_present(const PeReUiFrame *frame) {
+static PeReChoice s_ask;         /* the question up (count 0: none) and its answer until it is read */
+static int s_answer = -1;
+static int s_linger;             /* frames an answered question stays, so one asked next (a keyboard's) doesn't flicker */
+static int s_ask_w, s_ask_h;     /* the window it is drawn for */
+
+static int present(const PeReUiFrame *frame) {
     if (!frame || !pe_ui_gpu_ready() || !pe_ui_font_ready()) return 0;
     int win_w = 0, win_h = 0;
     if (!pe_ui_gpu_window_size(&win_w, &win_h) || win_w < 240 || win_h < 180) return 0;
@@ -77,9 +84,10 @@ int pe_re_ui_pe1_present(const PeReUiFrame *frame) {
     if (sc < 0.62f) sc = 0.62f;
     if (sc > 1.75f) sc = 1.75f;
 
-    const int is_box = (frame->screen == PE_RE_SCREEN_ITEM_BOX);
-    int pw = (int)((is_box ? 660.0f : 480.0f) * sc);
-    int ph = (int)((is_box ? 430.0f : 380.0f) * sc);
+    float canvas_w, canvas_h;
+    pe_re_ui_canvas(frame, &canvas_w, &canvas_h);
+    int pw = (int)(canvas_w * sc);
+    int ph = (int)(canvas_h * sc);
     if (pw > win_w - 20) pw = win_w - 20;
     if (ph > win_h - 20) ph = win_h - 20;
     if (pw < 200 || ph < 150) return 0;
@@ -105,6 +113,12 @@ int pe_re_ui_pe1_present(const PeReUiFrame *frame) {
     return 1;
 }
 
+int pe_re_ui_pe1_present(const PeReUiFrame *frame) {
+    if (!present(frame)) return 0;
+    s_ask.count = s_linger = 0;                  /* a menu takes the screen from a question */
+    return 1;
+}
+
 int pe_re_ui_pe1_poll(int *out_delta, int *out_pane) {
     const int ev = s_pending_in;
     if (out_delta) *out_delta = s_pending_delta;
@@ -116,6 +130,7 @@ int pe_re_ui_pe1_poll(int *out_delta, int *out_pane) {
 }
 
 void pe_re_ui_pe1_hide(void) {
+    s_ask.count = s_linger = 0;
     if (s_open) {
         pe_ui_gpu_hide();
         s_open = 0;
@@ -130,6 +145,56 @@ void pe_re_ui_pe1_hide(void) {
     s_pending_in = PE_RE_UI_IN_NONE;
     s_rep_dir = 0;
     s_rep_timer = 0;
+}
+
+/* The game's look: the one whose room is up, else the one the title opens. */
+static const PeReSkin *game_skin(void) {
+    const PeReGamePack *pack = pe_re_game_pack(pe_re_stage_game());
+    if (!pack) pack = pe_re_game_pack_first();
+    return pack ? pack->skin : NULL;
+}
+
+static int draw_ask(void) {
+    static PeReUiFrame frame;
+    pe_re_choice_frame(&s_ask, game_skin(), &frame);
+    pe_ui_gpu_window_size(&s_ask_w, &s_ask_h);
+    return present(&frame);
+}
+
+int pe_re_ui_pe1_ask(const char *question, const char *const labels[], int count, int at) {
+    s_answer = -1;
+    if (pe_re_choice_open(&s_ask, question, labels, count, at) && draw_ask()) {
+        s_linger = 0;
+        return 1;
+    }
+    if (s_open) pe_re_ui_pe1_hide();
+    s_ask.count = 0;
+    return 0;
+}
+
+int pe_re_ui_pe1_asking(void) { return s_ask.count > 0; }
+
+int pe_re_ui_pe1_answer(void) {
+    const int answer = s_answer;
+    s_answer = -1;
+    return answer;
+}
+
+void pe_re_ui_pe1_ask_forget(void) {
+    s_answer = -1;
+    if (s_ask.count > 0 || s_linger) pe_re_ui_pe1_hide();
+}
+
+/* The question's own pad step, once the field's logic has run, so the Cross that answers it isn't the field's too. */
+static void step_ask(void) {
+    int delta = 0, pane = 0, w = 0, h = 0;
+    const PeReUiInput input = (PeReUiInput)pe_re_ui_pe1_poll(&delta, &pane);
+    const int before = s_ask.cursor, answer = pe_re_choice_input(&s_ask, input, delta, pane);
+    if (answer != -1) {
+        s_ask.count = 0, s_answer = answer, s_linger = 2;
+        return;
+    }
+    if (s_ask.cursor != before || (pe_ui_gpu_window_size(&w, &h) && (w != s_ask_w || h != s_ask_h))) draw_ask();
 }
 
 void pe_re_ui_pe1_prompt_show(const PeReFieldPrompt *prompt) {
@@ -154,10 +219,10 @@ void pe_re_ui_pe1_prompt_show(const PeReFieldPrompt *prompt) {
     if (pw > 380) pw = 380;
 
     if (!pe_ui_surface_begin(&s_prompt_surf, pw, ph)) return;
-    pe_re_ui_panel_frame(&s_prompt_surf, pw, ph, 8.0f,
-                     (PeColor){0.06f, 0.08f, 0.12f, 0.88f},
-                     pe_ui_alpha(pe_ui_accent, 0.85f));
-    pe_ui_draw_text(&s_prompt_surf, pad_x, (float)ph * 0.68f, em, full, pe_ui_text, PE_ALIGN_LEFT);
+    const PeReSkinColours *look = pe_re_skin_colours(NULL);
+    pe_re_ui_panel_frame(&s_prompt_surf, pw, ph, 8.0f, pe_re_ui_colour(look->prompt),
+                     pe_ui_alpha(pe_re_ui_colour(look->accent), 0.85f));
+    pe_ui_draw_text(&s_prompt_surf, pad_x, (float)ph * 0.68f, em, full, pe_re_ui_colour(look->text), PE_ALIGN_LEFT);
     pe_ui_surface_finish(&s_prompt_surf);
 
     if (pe_ui_gpu_show_hud(s_prompt_surf.pixels, pw, ph, (float)pw / (float)ph)) {
@@ -215,6 +280,18 @@ static int on_frame(void *ctx, void *user) {
         s_pending_in = PE_RE_UI_IN_CANCEL;
         return 0;
     }
+    if (s_ask.count > 0 && s_ask.columns > 1) {              /* a grid: held Left and Right repeat as Up and Down do */
+        const int side = (raw & RAW_RIGHT) ? 1 : (raw & RAW_LEFT) ? -1 : 0;
+        if (side && !(raw & (RAW_UP | RAW_DOWN))) {
+            if (side * 2 != s_rep_dir) s_rep_dir = side * 2, s_rep_timer = 14;
+            else if (--s_rep_timer > 0) return 0;
+            else s_rep_timer = 4;
+            Menu_PlayMoveSound();
+            s_pending_in = PE_RE_UI_IN_PANE;
+            s_pending_pane = side > 0;
+            return 0;
+        }
+    }
     if (edge & RAW_LEFT) {
         Menu_PlayMoveSound();
         s_pending_in = PE_RE_UI_IN_PANE;
@@ -262,6 +339,8 @@ static int on_frame(void *ctx, void *user) {
 
 static int on_textboxes(void *ctx, void *user) {
     (void)ctx, (void)user;
+    if (s_ask.count > 0) step_ask();
+    else if (s_linger && !--s_linger) pe_re_ui_pe1_hide();
     if (s_taken) {
         g_FieldPadBits = s_saved_bits;
         g_FieldPadPressed = 0;

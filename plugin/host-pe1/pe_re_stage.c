@@ -649,6 +649,11 @@ static const char *room_game(char *out, size_t size) {
     return out;
 }
 
+const char *pe_re_stage_game(void) {
+    static char game[16];
+    return room_game(game, sizeof game);
+}
+
 static int retarget_re2_row(const char *asset, unsigned move_index, unsigned player,
                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames) {
     if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;

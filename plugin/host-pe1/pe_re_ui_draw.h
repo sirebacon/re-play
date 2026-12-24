@@ -4,6 +4,7 @@
  * draw them without a window. pe_re_ui_pe1.c puts the picture on screen. */
 #include "pe_re_menu.h"
 #include "pe_re_pics.h"
+#include "pe_re_skin.h"
 #include "ui/pe_ui.h"
 
 typedef struct {
@@ -14,8 +15,11 @@ typedef struct {
     unsigned life, life_max;             /* the player's, shown on the status screen; max 0: not */
 } PeReUiDraw;
 
+PeColor pe_re_ui_colour(PeReColour c);
 void pe_re_ui_panel_frame(PeSurface *s, int w, int h, float rad, PeColor bg, PeColor border);
-/* `f` as a pw x ph panel, sizes scaled by sc (1 at a 540-line window). */
+/* A frame's panel in a 540-line window, by its skin. */
+void pe_re_ui_canvas(const PeReUiFrame *f, float *w, float *h);
+/* `f` as a pw x ph panel in its skin, sizes scaled by sc (1 at a 540-line window). */
 void pe_re_ui_draw(PeSurface *s, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d);
 
 /* A subtitle for a window `win_w` wide, wrapped to at most three lines on a dark strip, into `s` (its w and h

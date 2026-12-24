@@ -42,6 +42,7 @@ extern const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS];
 extern const PeReMusicRules pe_re_music_re2_rules;
 extern const PeReMovieList pe_re_movies_re2;
 extern const ReTitleGameDesc pe_re_title_re2;
+extern const struct PeReSkin pe_re_skin_re2;
 
 /* ---- items (STATUS.C) ---- */
 /* readable files: items that go in a book of their own, not a slot (St_file_set) */

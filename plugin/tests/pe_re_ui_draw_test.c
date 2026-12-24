@@ -22,6 +22,9 @@
 #include "pe_re_save.h"
 #include "pe_re_story.h"
 #include "pe_re_ui_draw.h"
+#include "pe_re_game_pack.h"
+#include "pe_re_choice.h"
+#include "pe_re_skin.h"
 #include "pe_ui_extra.h"
 #include "pe_src_re2.h"
 #include "re_host.h"
@@ -682,11 +685,227 @@ static void test_caption(void) {
     pe_ui_surface_free(&s);
 }
 
+/* Every kind of screen, large and small, with nothing imported. */
+static void test_every_screen(void) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    PeReInvState inv;
+    PeReMenu m;
+    PeSurface pic = {0};
+    PeRePics icons = {0};
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    static const char *const names[] = {"inventory", "map", "files", "system", "actions", "combine", "box-carried", "box-stored",
+                                        "box-empty", "keys", "stages", "pause", "recovery"};
+    pocket(&s, (const uint16_t[]){2, 0x0F, 0x14, 0x26, 0x23, 0x35, 0x59}, 7);
+    s.game = pe_re_game_named("re2");
+    s.progress.pocket[2].count = 30;
+    for (int i = 0; i < 24; i++) s.progress.box[i].item = (uint16_t)(1 + 2 * i), s.progress.box[i].count = 1;   /* scrolls */
+    s.progress.boxed = 24;
+    pe_re_inv_reset(&inv);
+    for (int at = 0; at < (int)(sizeof names / sizeof *names); at++) {
+        PeReMenuEvent ev;
+        pe_re_menu_init(&m);
+        if (at < 4) pe_re_menu_open_status(&m, at);
+        else if (at < 6) {
+            pe_re_menu_open_status(&m, 0);
+            pe_re_menu_select(&m, &inv, &s, rules, NULL, 0, &ev);
+            CHECK(pe_re_menu_screen(&m) == PE_RE_SCREEN_ITEM_ACTIONS);
+            pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+            for (int r = 0; at == 5 && r < f.row_count; r++)
+                if (f.rows[r].action == PE_RE_MENU_ACT_OPEN_COMBINE) { pe_re_menu_select(&m, &inv, &s, rules, NULL, r, &ev); break; }
+            CHECK(at != 5 || pe_re_menu_screen(&m) == PE_RE_SCREEN_COMBINE);
+        } else if (at < 9) pe_re_menu_open_item_box(&m);
+        else if (at == 9) pe_re_menu_open_key_picker(&m);
+        else if (at == 10) pe_re_menu_open_map(&m, 0);
+        else if (at == 11) pe_re_menu_open_pause(&m);
+        else pe_re_menu_open_battle_recovery(&m);
+        if (at == 8) s.progress.boxed = 0;
+        pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+        if (at == 7) {
+            pe_re_menu_pane_in_frame(&m, &f, 1);
+            pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+            CHECK(f.active_pane == 1);
+        }
+        const int box = f.screen == PE_RE_SCREEN_ITEM_BOX;
+        for (int small = 0; small < 2; small++) {
+            const float sc = small ? 0.62f : 1.75f;
+            const int w = (int)((box ? 660 : 480) * sc), h = (int)((box ? 430 : 380) * sc);
+            char name[40];
+            CHECK(pe_ui_surface_begin(&pic, w, h));
+            pe_re_ui_draw(&pic, &f, w, h, sc, &(PeReUiDraw){.store = "no-such-store", .icons = &icons, .life = 45, .life_max = 60});
+            snprintf(name, sizeof name, "screen-%s-%s", names[at], small ? "small" : "large");
+            keep(&pic, name);
+        }
+    }
+    pe_re_pics_clear(&icons);
+    pe_ui_surface_free(&pic);
+}
+
+/* A made-up game's skin: its own canvas and drawing for one screen, its own colours, the rest the plain one's. */
+static int s_drew, s_refuse;
+static int draw_pause(const PeReUiFrame *f, uint8_t *rgba, int w, int h, float scale) {
+    s_drew++;
+    CHECK(f->screen == PE_RE_SCREEN_PAUSE && w == 200 && h == 100 && scale == 1);
+    for (int i = 0; i < w * h; i++) rgba[4 * i] = 10, rgba[4 * i + 1] = 200, rgba[4 * i + 2] = 30, rgba[4 * i + 3] = 255;
+    return !s_refuse;
+}
+
+static void test_skin(void) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    PeReInvState inv;
+    PeReMenu m;
+    PeSurface pic = {0}, plain = {0};
+    PeRePics icons = {0};
+    const PeReUiDraw d = {.store = "no-such-store", .icons = &icons};
+    float w = 0, h = 0;
+
+    /* the plain skin is whole: whatever a game leaves out is there */
+    const PeReSkinWords *words = pe_re_skin_words(NULL);
+    CHECK(pe_re_skin_plain.colours && pe_re_skin_plain.words && pe_re_skin_plain.page);
+    for (int i = 0; i < PE_RE_SKIN_SCREENS; i++) {
+        const PeReSkinScreen *screen = pe_re_skin_screen(NULL, (PeReScreenKind)i);
+        CHECK(screen->w > 0 && screen->h > 0 && screen->text > 0 && screen->row > 0 && screen->row_icons > 0 && !screen->draw);
+    }
+    for (int i = 0; i < PE_RE_SKIN_CATEGORIES; i++) CHECK(words->category[i] && pe_re_skin_colours(NULL)->category[i].a > 0);
+    for (int i = 0; i < PE_RE_SKIN_TABS; i++) CHECK(words->tab[i]);
+    CHECK(pe_re_skin_screen(NULL, (PeReScreenKind)99) == &pe_re_skin_plain.screen[0]);
+
+    /* RE2's: a file's page from ST_SUB04.C, all else the plain one's */
+    const PeReSkin *re2 = pe_re_game_pack("re2")->skin;
+    const PeReSkinPage *page = pe_re_skin_page(re2);
+    CHECK(re2 && page != pe_re_skin_page(NULL) && page->wide == 256 && page->cover_x == 75 && page->cover_y == 30);
+    CHECK(pe_re_skin_colours(re2) == pe_re_skin_colours(NULL) && pe_re_skin_words(re2) == words);
+
+    static PeReSkinColours colours;
+    colours = *pe_re_skin_colours(NULL);
+    colours.panel = (PeReColour){1, 0, 1, 1};
+    static PeReSkin skin;
+    skin = (PeReSkin){.colours = &colours, .screen = {[PE_RE_SCREEN_PAUSE] = {200, 100, 10, 10, 10, draw_pause}}};
+    static PeReGamePack pack;
+    pack = (PeReGamePack){.game = "madeup", .skin = &skin, .player_names = {"Ann", "Bob"}, .extra_player = 5, .extra_player_name = "Cat"};
+    CHECK(!pe_re_game_pack_register(&pack));
+    static const PeReGame game = {.game = "madeup", .title = "Made up"};
+    memset(&s, 0, sizeof s);
+    s.game = &game;
+    pe_re_inv_reset(&inv);
+    pe_re_menu_init(&m);
+    pe_re_menu_open_status(&m, 0);
+    static const struct { unsigned player, id; const char *name; } who[] = {{0, 0, "Ann"}, {1, 1, "Bob"}, {0, 5, "Cat"}};
+    for (int i = 0; i < 3; i++) {                                        /* the pack's names, in a room without one */
+        s.player = who[i].player, s.player_id = who[i].id;
+        pe_re_menu_build_frame(&m, &inv, &s, NULL, NULL, &f);
+        CHECK(f.skin == &skin && strstr(f.title, who[i].name));
+    }
+    pe_re_ui_canvas(&f, &w, &h);
+    CHECK(w == 480 && h == 380);
+    CHECK(pe_ui_surface_begin(&pic, 480, 380));
+    pe_re_ui_draw(&pic, &f, 480, 380, 1, &d);
+    CHECK(!s_drew && count_near(&pic, 255, 0, 255) > 50000);              /* its colours on the plain screen */
+
+    pe_re_menu_open_pause(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, NULL, NULL, &f);
+    pe_re_ui_canvas(&f, &w, &h);
+    CHECK(w == 200 && h == 100);
+    CHECK(pe_ui_surface_begin(&pic, 200, 100));
+    pe_re_ui_draw(&pic, &f, 200, 100, 1, &d);
+    CHECK(s_drew == 1 && count_near(&pic, 10, 200, 30) == 200 * 100);
+
+    s_refuse = 1;                                                        /* its pictures aren't there: the plain screen, clean */
+    CHECK(pe_ui_surface_begin(&pic, 200, 100) && pe_ui_surface_begin(&plain, 200, 100));
+    pe_re_ui_draw(&pic, &f, 200, 100, 1, &d);
+    skin.screen[PE_RE_SCREEN_PAUSE] = (PeReSkinScreen){0};
+    pe_re_ui_draw(&plain, &f, 200, 100, 1, &d);
+    CHECK(s_drew == 2 && !memcmp(pic.pixels, plain.pixels, 200 * 100 * 4));
+    pe_re_game_pack_unregister("madeup");
+    pe_ui_surface_free(&pic), pe_ui_surface_free(&plain);
+}
+
+/* Questions: where the cursor goes, and every answer drawn at once, the panel as tall as they need. */
+static void test_choice(void) {
+    static PeReChoice c;
+    static PeReUiFrame f;
+    PeSurface pic = {0};
+    PeRePics icons = {0};
+    static const char *const yes_no[] = {"Yes", "No"};
+    static const char *const start[] = {"New Game: Leon A", "New Game: Claire A", "New Game: Leon B", "New Game: Claire B",
+                                        "Continue current save", "Continue from last room", "Load saved game", "Back"};
+    static const char *keys[38], *many[80];
+    static char key[36][2], line[80][24];
+    for (int i = 0; i < 36; i++) key[i][0] = (char)(i < 26 ? 'A' + i : '0' + i - 26), keys[i] = key[i];
+    keys[36] = "Delete", keys[37] = "Enter";
+    for (int i = 0; i < 80; i++) snprintf(line[i], sizeof line[i], "Answer number %d", i + 1), many[i] = line[i];
+
+    CHECK(!pe_re_choice_open(&c, "?", yes_no, 0, 0) && !pe_re_choice_open(&c, "?", NULL, 2, 0) && pe_re_choice_input(&c, PE_RE_UI_IN_CONFIRM, 0, 0) == -1);
+    CHECK(pe_re_choice_open(&c, "Take it?", yes_no, 2, 7) && c.cursor == 0 && c.columns == 1);
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_NONE, 0, 0) == -1 && c.cursor == 0);
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -1, 0) == -1 && c.cursor == 1);      /* round */
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 1) == -1 && c.cursor == 0);       /* Right, as in the text box */
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 0) == -1 && c.cursor == 1);
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_CONFIRM, 0, 0) == 1 && pe_re_choice_input(&c, PE_RE_UI_IN_CANCEL, 0, 0) == -2);
+    CHECK(pe_re_choice_open(&c, "", many, 100, 3) && c.count == 80 && c.columns == 1);
+    pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 6, 0); CHECK(c.cursor == 9);
+    pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -6, 0), pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -6, 0); CHECK(c.cursor == 0);
+
+    /* the keyboard: 8 across, 5 lines, 6 in the last; every key can be reached from every other */
+    CHECK(pe_re_choice_open(&c, "Password\n> ", keys, 38, 0) && c.columns == 8);
+    pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 1, 0); CHECK(c.cursor == 8);
+    c.cursor = 7, pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -1, 0); CHECK(c.cursor == 37);   /* over the short line's end */
+    c.cursor = 34, pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 1, 0); CHECK(c.cursor == 2);
+    c.cursor = 37, pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 1); CHECK(c.cursor == 0);
+    pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 0); CHECK(c.cursor == 37);
+
+    static char longest[PE_RE_QUESTION_MAX + 40];
+    for (size_t i = 0; i + 1 < sizeof longest; i++) longest[i] = i % 7 == 6 ? ' ' : 'w';
+    const struct { const char *name, *question; const char *const *labels; int count, at; } all[] = {
+        {"yesno", "Will you take the Rook Key?", yes_no, 2, 0}, {"start", "Resident Evil 2", start, 8, 1},
+        {"keyboard", "The computer asks for a password.\n> NED", keys, 38, 13}, {"many", "Which one?", many, 80, 40},
+        {"one", "Leon A complete", (const char *const[]){"Return to title"}, 1, 0}, {"long", longest, yes_no, 2, 1}, {"none", "", yes_no, 2, 0}};
+    for (int i = 0; i < (int)(sizeof all / sizeof *all); i++)
+        for (int small = 0; small < 2; small++) {
+            const float sc = small ? 0.62f : 1.5f;
+            float w = 0, h = 0;
+            char name[40];
+            CHECK(pe_re_choice_open(&c, all[i].question, all[i].labels, all[i].count, all[i].at));
+            pe_re_choice_frame(&c, NULL, &f);
+            CHECK(f.screen == PE_RE_SCREEN_CHOICE && f.row_count == all[i].count && !strcmp(f.rows[f.cursor].label, all[i].labels[all[i].at]));
+            pe_re_ui_canvas(&f, &w, &h);
+            CHECK(w == 440 && h <= 430 && (all[i].count == 80) == (h == 430));
+            const int pw = (int)(w * sc), ph = (int)(h * sc);
+            CHECK(pe_ui_surface_begin(&pic, pw, ph));
+            pe_re_ui_draw(&pic, &f, pw, ph, sc, &(PeReUiDraw){.icons = &icons});
+            /* the bar under the cursor, whole; and no letters past the last answer's line, where the hint starts */
+            CHECK(count_near(&pic, 57, 90, 138) > (int)((f.columns > 1 ? 700 : 5000) * sc * sc));
+            snprintf(name, sizeof name, "choice-%s-%s", all[i].name, small ? "small" : "large");
+            keep(&pic, name);
+        }
+    /* at every window size a short list is whole: the scroll bar's place, right of the rows, has the panel's colour */
+    for (int count = 1; count <= 8; count++)
+        for (int step = 62; step <= 175; step++) {
+            const float sc = (float)step / 100.0f;
+            float w = 0, h = 0;
+            pe_re_choice_open(&c, "Resident Evil 2", start, count, 0);
+            pe_re_choice_frame(&c, NULL, &f);
+            pe_re_ui_canvas(&f, &w, &h);
+            const int pw = (int)(w * sc), ph = (int)(h * sc);
+            CHECK(pe_ui_surface_begin(&pic, pw, ph));
+            pe_re_ui_draw(&pic, &f, pw, ph, sc, &(PeReUiDraw){.icons = &icons});
+            const uint8_t *bar = pic.pixels + ((size_t)(ph - (int)(40.0f * sc)) * (size_t)pic.w + (size_t)(pw - (int)(21.0f * sc))) * 4u;
+            const uint8_t *plain = pic.pixels + ((size_t)(ph - (int)(40.0f * sc)) * (size_t)pic.w + (size_t)(pw - (int)(10.0f * sc))) * 4u;
+            const uint8_t *top = pic.pixels + ((size_t)(ph - (int)(count * 28.0f * sc) - (int)(20.0f * sc)) * (size_t)pic.w + (size_t)(pw - (int)(21.0f * sc))) * 4u;
+            CHECK(!(bar[0] > 200 && bar[1] < 120) && !(top[0] > 200 && top[1] < 120) && plain[0] < 60);
+        }
+    pe_ui_surface_free(&pic);
+}
+
 int main(void) {
     const char *disc = getenv("PE_TEST_RE2_DISC");
     test_rules();
     test_image();
     test_draw();
+    test_every_screen();
+    test_skin();
+    test_choice();
     test_map_rules();
     test_map_menu();
     test_items_left();

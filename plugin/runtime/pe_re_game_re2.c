@@ -223,6 +223,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .music = &pe_re_music_re2_rules,
     .movies = &pe_re_movies_re2,
     .title = &pe_re_title_re2,
+    .skin = &pe_re_skin_re2,
 
     .walk_sounds = 1,
     .field_encounters = 1,
