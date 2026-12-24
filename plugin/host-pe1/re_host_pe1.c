@@ -3,6 +3,8 @@
 #include "pe_re_card_saves.h"
 #include "pe_re_box.h"
 #include "pe_re_director.h"
+#include "pe_re_game_pack.h"
+#include "pe_re_key_pocket.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
 
@@ -459,7 +461,19 @@ static void pe1_player_lose_life(void) {
     g_AyaSaveState.current_hp = aya->curHP;
 }
 
+/* re_host weapon_loadout / weapon_unload, each frame a game is played and once it isn't: Aya's gear for the
+ * game, and PE's key pocket set aside while a game that keeps its keys in the bag is played. */
+static void gear_loadout(const char *game, struct PeReProgress *progress) {
+    pe_re_weapon_loadout(game, progress);
+    pe_re_key_pocket_play(pe_re_game_pack(game));
+}
+static void gear_unload(int inventory_replaced) {
+    pe_re_weapon_unload(inventory_replaced);
+    pe_re_key_pocket_leave();
+}
+
 static void shutdown_host(void) {
+    pe_re_key_pocket_leave();
     pe_re_ui_pe1_shutdown();
     pe_re_stage_shutdown();
 }
@@ -488,8 +502,8 @@ const ReHost *re_host(void) {
         .battle_mark = pe_re_stage_battle_mark,
         .pickup_ammo = pe_re_ammo_pickup,
         .pickup_weapon = pe_re_weapon_pickup,
-        .weapon_loadout = pe_re_weapon_loadout,
-        .weapon_unload = pe_re_weapon_unload,
+        .weapon_loadout = gear_loadout,
+        .weapon_unload = gear_unload,
         .weapon_role = pe_re_weapon_role,
         .round_entries = pe_re_weapon_round_entries,
         .load_round = pe_re_weapon_load_round,

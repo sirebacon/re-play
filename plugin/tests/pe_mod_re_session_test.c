@@ -6478,6 +6478,8 @@ static void test_game_packs(void) {
     CHECK(re2->music && re2->movies && re2->title && re2->pursuer && re2->list_enemy && re2->music_room);
     CHECK(!strcmp(pe_re_player_name(re2, 1), "Claire") && re2->player_assets[0] && re2->extra_player_asset);
     CHECK(pe_re_item_rules("re2")->save_token_name && !k_fixture_items.save_token_name);
+    /* RE2's keys sit in the item slots, so the host sets PE's key pocket aside; a pack that says nothing keeps it */
+    CHECK(re2->keys_in_bag && !fixture.keys_in_bag);
     char why[96] = "";
     static PeReSession hunk;
     CHECK(pe_re_session_start_hunk(&hunk, NULL, &game, why, sizeof why) == -1 && why[0]);
