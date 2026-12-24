@@ -1,12 +1,11 @@
 #!/bin/sh
-# Makes the checkout of Parasite Eve PC that RE-Play's plugin is built against. Until the kit pull requests
-# (K1 to K9, khasinski/parasite-eve-pc#413 to #423) are merged into the game, that is their integration branch
-# on sirebacon's fork, at the commit pinned here; then it becomes the game's release.
+# Makes the checkout of Parasite Eve PC that RE-Play's plugin is built against
+# (khasinski/parasite-eve-pc main with the Mod Kit #426 and Import Add-ons #410).
 #   plugin/tools/pe_kit_checkout.sh <folder>
 set -eu
 dest=${1:?usage: pe_kit_checkout.sh <folder>}
-repo=${PE_REPO:-https://github.com/sirebacon/parasite-eve-pc.git}
-kit=${PE_KIT:-ae48c1180daeff59f367dcb6f52e34e9f0245f09}   # feat/hd-pictures, on re-play/kit-integration
+repo=${PE_REPO:-https://github.com/khasinski/parasite-eve-pc.git}
+kit=${PE_KIT:-ba7638e3b264ff3f1a7d58858b9d98aff67c5394}   # khasinski/parasite-eve-pc main (#426 + #410)
 git init -q "$dest"
 cd "$dest"
 git fetch -q --depth 1 "$repo" "$kit"
