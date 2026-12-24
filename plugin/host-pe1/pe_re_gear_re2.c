@@ -38,17 +38,24 @@ static const ReRound k_re2_launcher_rounds[] = {
 /* RE2's custom guns over the plain ones (doc 11.4): the plain gun's PE gun, 25-30% more Attack (the
  * balance sim's figures, tools/re2_design_check.py CUSTOM_DAMAGE) and RE2's extra rounds (Item_data_tbl's
  * magazines: handgun 15 to 18, Magnum 6 to 8, shotgun 5 to 7). RE-Play's own numbers until a disc run. */
-#define CUSTOM_HANDGUN 125, 3
+#define CUSTOM_HANDGUN 294, 3       /* 125% of LEON_HANDGUN */
 #define CUSTOM_MAGNUM 130, 2
 #define CUSTOM_SHOTGUN 125, 2
+
+/* Leon's handgun: PE's M9 fires three weak shots a turn, 7 each on RE2's zombie at level 1. Attack 17 to 40
+ * makes them 16, what RE2's own handgun does, so it costs no more bullets a kill than Aya's starting pistol
+ * (PeReCombatTuning.starter_attack) and kills sooner. */
+#define LEON_HANDGUN 235, 0
+/* Claire's hits like Leon's, as in RE2, with her own 13 rounds (the M9 holds 9). PE's P228 did 58 a hit. */
+#define CLAIRE_HANDGUN 235, 4
 
 static const ReWeapon k_weapons[] = {
     {0x05, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x07, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0},
-    /* Leon's handgun (Handgun Parts fit it) and Claire's, each on the PE handgun closest in magazine
-     * (Beretta M9 15, P228 13): they wait in the first item box, Aya's own handgun stays in hand. */
-    {0x02, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
-    {0x03, 0x14, ITEM_P228, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
+    /* Leon's handgun (Handgun Parts fit it) and Claire's, both on PE's M9: they wait in the first
+     * item box, Aya's own handgun stays in hand. */
+    {0x02, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, LEON_HANDGUN},
+    {0x03, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CLAIRE_HANDGUN},
     {0x04, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, CUSTOM_HANDGUN},
     {0x06, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_PIERCING, NULL, 0, CUSTOM_MAGNUM},
     {0x08, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0, CUSTOM_SHOTGUN},

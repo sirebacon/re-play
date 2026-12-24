@@ -17,6 +17,7 @@ typedef struct {
 
 /* One of the game's weapons on a PE gun: its item, the ammo item it takes, the PE gun it's mounted on,
  * an ammo type when not the ammo item's, its role (PE_RE_WEAPON_*) and the rounds it loads, if several.
+ * A weapon its PE gun is too weak for has an `attack_pct` of its own (Leon's handgun).
  * An upgraded weapon (RE2's custom guns) rides the plain one's PE gun, made stronger: `attack_pct` of
  * its Attack (0: as the base) and `extra_rounds` more in a full magazine, so it always beats the plain
  * one whatever PE gun that is. */
@@ -27,7 +28,8 @@ typedef struct {
     int role;
     const ReRound *rounds;
     unsigned nrounds;
-    uint8_t attack_pct, extra_rounds;
+    uint16_t attack_pct;
+    uint8_t extra_rounds;
     uint8_t range;                     /* the Range its own reach comes to, when that is shorter; 0 the PE gun's */
 } ReWeapon;
 

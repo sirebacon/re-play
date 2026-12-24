@@ -35,6 +35,21 @@ static void test_boost(void) {
     CHECK(d[0] == 67 && d[1] == 27 && d[2] == 28 && e[1] == 20);   /* no further than its own reach */
 }
 
+/* Leon's handgun on PE's M9 (Attack 17, 8 rounds + 1): 40, and 50 with Handgun Parts; Claire's the same 40,
+ * with her 13 rounds */
+static void test_starting_handguns(void) {
+    uint8_t plain[3] = {17, 53, 8}, custom[3] = {17, 53, 8};
+    pe_re_gear_boost(pe_re_pe1_gear_weapon("re2", 0x02), plain);
+    pe_re_gear_boost(pe_re_pe1_gear_weapon("re2", 0x04), custom);
+    CHECK(plain[0] == 40 && plain[1] == 53 && plain[2] == 8);
+    CHECK(custom[0] == 50 && custom[2] == 11);
+    const ReWeapon *claire = pe_re_pe1_gear_weapon("re2", 0x03);
+    uint8_t hers[3] = {17, 53, 8};
+    pe_re_gear_boost(claire, hers);
+    CHECK(claire && claire->base == pe_re_pe1_gear_weapon("re2", 0x02)->base);
+    CHECK(hers[0] == plain[0] && hers[1] == plain[1] && hers[2] + 1 == 13);
+}
+
 static void test_upgrades_have_gear(void) {
     int games = 0, upgrades = 0;
     for (unsigned g = 0; pe_re_pe1_gear_at(g); g++) {
@@ -69,6 +84,7 @@ static void test_upgrades_have_gear(void) {
 
 int main(void) {
     test_boost();
+    test_starting_handguns();
     test_upgrades_have_gear();
     if (s_fail) { fprintf(stderr, "pe_re_gear_pe1_test: FAILED\n"); return 1; }
     puts("pe_re_gear_pe1_test: passed");

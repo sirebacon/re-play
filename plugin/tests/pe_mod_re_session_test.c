@@ -5436,8 +5436,9 @@ static void test_new_game_modes(void) {
     s.game = pe_re_game_named("re2");
     s.progress.slot_width = pe_re_item_rules_re2.slot_width;
     CHECK(pe_re_session_life_percent(&s, 0x10) == 100);
-    pe_re_session_new_game_mode(&s, 0);                    /* Normal: no flags, the handgun in the box only */
-    CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE) && !s.progress.held &&
+    pe_re_session_new_game_mode(&s, 0);                    /* Normal: no flags, 18 bullets, the handgun in the box */
+    CHECK(s.progress.held == 1 && s.progress.pocket[0].item == 0x14 && s.progress.pocket[0].count == 18);
+    CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE) &&
           s.progress.boxed == 1 && s.progress.box[0].item == 0x02 && s.progress.box[0].count == 18 &&
           !s.progress.equipped_weapon);
     memset(&s, 0, sizeof s);
@@ -5445,6 +5446,7 @@ static void test_new_game_modes(void) {
     s.player = 1;
     pe_re_session_new_game_mode(&s, 0);                    /* Claire's, with her 13 */
     CHECK(s.progress.boxed == 1 && s.progress.box[0].item == 0x03 && s.progress.box[0].count == 13);
+    CHECK(s.progress.held == 1 && s.progress.pocket[0].item == 0x14 && s.progress.pocket[0].count == 18);
     memset(&s, 0, sizeof s);
     s.game = pe_re_game_named("re2");
     s.progress.slot_width = pe_re_item_rules_re2.slot_width;

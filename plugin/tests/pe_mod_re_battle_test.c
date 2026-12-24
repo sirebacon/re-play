@@ -683,6 +683,7 @@ static void test_melee_slot(void) {
         pe_re_tuning_set_preset(p);
         CHECK(pe_re_melee_attack("re2") == want[p]);
         CHECK(pe_re_tuning_for("re2", p)->melee_attack == want[p]);
+        CHECK(pe_re_tuning_for("re2", p)->starter_attack == 11 && pe_re_tuning_for("re9", p)->starter_attack == 0);
     }
     pe_re_tuning_set_preset(PE_RE_TUNING_PE_RPG);
     const uint8_t none[4] = {0, 0, 0, 0}, two[4] = {0, 1, 0, 1};

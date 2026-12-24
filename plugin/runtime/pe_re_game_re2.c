@@ -67,6 +67,10 @@ static void re2_new_game_kit(PeReSession *s, unsigned mode) {
             pe_re_give(p, 0x14, 120);                      /* Item_work[3]: handgun bullets */
             for (int i = 0; i < 3; i++) pe_re_box_add(p, PE_RE2_FIRST_AID_SPRAY, 1);   /* Item_boxwork[1-3]: first aid sprays */
             give_hints(s);
+        } else {
+            /* RE-Play: 18 handgun bullets, Leon's own starting load, on top of the 12 PE starts Aya with. They
+             * join her reserve with the first room up (pe_re_move_ammo). */
+            pe_re_give(p, 0x14, 18);
         }
         /* RE-Play: the scenario's own handgun waits in the first box with RE2's starting load
          * (init_item_tbl_Leon 18, Claire's 13); Aya's handgun stays in hand. Arrange has it already. */

@@ -7,6 +7,10 @@
 #include <string.h>
 #include "pe_re_game_re2.h"
 
+/* PE1's starting pistol takes 12 hits to drop RE2's 80-life zombie, RE2's own handgun about 6: Attack 12 + 11
+ * makes it 14 a hit at level 1, 6 hits. The step matters less as her level's own Attack grows. */
+#define STARTER_ATTACK 11
+
 /* RE2 calibrated presets (derived from tools/re2_balance_sim.py across Leon A/B, Claire A/B, HUNK). */
 const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
     [PE_RE_TUNING_CLASSIC] = {
@@ -18,6 +22,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .ammo_pickup_scale = 1.0f,
         .ammo_cap_slots = 1,                    /* one RE2 case slot's worth, as RE2 */
         .melee_attack = 22,                     /* the baton about as strong as a mid PE club (doc 13.3) */
+        .starter_attack = STARTER_ATTACK,
         /* no BP shop, as RE2 has none: every bp_ price 0; no HP cut and no level band, so RE2's values stay;
          * no rare drop (RE2 drops nothing), no PE extras, no Requisition */
         .attack_gap_ticks = 0,
@@ -38,6 +43,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .ammo_pickup_scale = 1.0f,
         .ammo_cap_slots = 2,                    /* two slots' worth: fighting asks for more (inventory doc 7) */
         .melee_attack = 22,                     /* clears a lone zombie (doc 11.3, sim baton_scale 1.0) */
+        .starter_attack = STARTER_ATTACK,
         .bp_gun_attack = 100,                   /* PE's own price (doc 13.3) */
         .bp_melee_attack = 50,                  /* half: melee decides no deaths, cheap melee saves bullets */
         .bp_capacity = 100,
@@ -72,6 +78,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .ammo_pickup_scale = 0.80f,
         .ammo_cap_slots = 1,
         .melee_attack = 18,                     /* 80%: even melee costs health (doc 13.1, sim baton_scale 0.8) */
+        .starter_attack = STARTER_ATTACK,
         .bp_gun_attack = 150,                   /* the same BP buys about 21 gun points, not 32 (doc 13.3) */
         .bp_melee_attack = 75,
         .bp_capacity = 150,
