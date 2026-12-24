@@ -2032,6 +2032,7 @@ static void sync_title_ui_info(void) {
                 pe_re_title_add_known(&s_title_ui, g->game, g->playable);
             }
         }
+        pe_re_title_games_ready(&s_title_ui, re_host());
     }
     ReTitleResumeInfo info;
     memset(&info, 0, sizeof info);
