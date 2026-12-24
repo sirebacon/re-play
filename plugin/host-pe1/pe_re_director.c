@@ -775,7 +775,7 @@ void pe_re_director_menu(const char *sub) {
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);
     pe_menu_register_toggle(sub, "Shorter grace each time", "Each further escape from the same enemies halves it.", &s_grace_halve, NULL);
     static const char *const k_clock[] = {"Half speed", "Full speed", "Stopped"};
-    pe_menu_register_choice(sub, "Escape clock in battles", "How fast RE2's countdown runs in a battle. It always waits until your first AT bar is full, and while a menu is open.",
+    pe_menu_register_choice(sub, "Escape clock in battles", "How fast RE2's countdown runs in a battle. It always waits until your first AT bar is full, and while a menu is open. The play time your rank is judged by goes the same way.",
                             &s_clock_fight, k_clock, 3);
     pe_menu_register_toggle(sub, "Sound when one joins", "A chime when another of the room's enemies joins the battle.", &s_join_sound, NULL);
 }

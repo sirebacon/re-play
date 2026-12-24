@@ -258,6 +258,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .player_moves = pe_re2_player_moves,
     .kill_points = re2_kill_points,
     .drops = &pe_re_drops_re2,
+    .score_run = pe_re2_score_run,
     .pursuer = pe_re2_pursuer,
     .list_enemy = pe_re2_list_enemy,
 };

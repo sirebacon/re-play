@@ -39,6 +39,13 @@ typedef struct {
     uint8_t stored;      /* 0 = carried/mounted on host, 1 = stored in Item Box (Phase D, save v6) */
 } PeReOwnedWeapon;
 
+/* What the run is ranked by, besides the saves (pe_re_run.h) */
+typedef struct {
+    uint32_t time;                               /* played, in vertical blanks: RE2 Game_play_time */
+    uint16_t recoveries;                         /* used, of the kind that counts: RE2 Cure_cnt */
+    uint8_t known;                               /* counted since the run began: it can be ranked */
+} PeReRun;
+
 /* What the player has done in the imported game so far. */
 typedef struct PeReProgress {
     uint8_t unlocked[PE_RE_LOCKS / 8];
@@ -53,6 +60,7 @@ typedef struct PeReProgress {
     uint16_t equipped_weapon;                    /* source item ID, 0 for native equipment */
     uint16_t save_count;                           /* RE2 SaveData.Save_cnt: card saves made (MEM_CARD.C) */
     uint8_t save_area;                             /* RE2 SaveData.Save_area: the last typewriter's (Sce_Save) */
+    PeReRun run;
     uint8_t item_group;                            /* the taken-item flags for this room's stage (not saved:
                                                     * set on each room's load; 0 reads as Item_flg) */
     /* How many pocket slots an item takes: 1 or 2, 0 for none (a file). Not saved: the session sets it from

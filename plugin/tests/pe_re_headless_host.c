@@ -8,6 +8,7 @@
 #include "pe_mod_menu.h"
 #include "pe_re_door.h"
 #include "pe_re_save.h"
+#include "pe_re_run.h"
 #include "pe_imp_enemy.h"
 #include "pe_imp_room.h"
 #include "pe_services.h"
@@ -39,7 +40,7 @@ static struct {
     int choice, busy, menu, test_wall;
     uint16_t buttons;
     ReHostCallback frame, save_read, new_game, save_committed;
-    PeMenuAction start, title, next_door, jump, typewriter, give_ribbon;
+    PeMenuAction start, stop, title, next_door, jump, typewriter, give_ribbon;
     int *scenario, *stage, *room_number;
     const ReHostProgress *progress;
     const PeRePlayApi *api;
@@ -115,6 +116,9 @@ static int register_progress(const ReHostProgress *progress, ReHostCallback comm
     return 0;
 }
 
+static uint32_t s_blanks;                     /* the host's 60 a second: two a frame, as Parasite Eve's field */
+static uint32_t vblanks(void) { return s_blanks; }
+
 static int enable_progress(void) { s.enables++; return 0; }
 
 static int start_movie(const char *asset, unsigned start_sector, unsigned last_frame, int silent) {
@@ -166,6 +170,7 @@ const ReHost *re_host(void) {
         .register_progress = register_progress, .enable_progress = enable_progress,
         .movie_start = start_movie, .movie_tick = tick_movie, .movie_stop = stop_movie, .write_report = write_report,
         .set_native_music_muted = mute, .scene_controls = scene_controls, .screen_scroll = scroll,
+        .vblanks = vblanks,
     };
     if (!s_exploration_only) return &host;
     static ReHost exploration;
@@ -187,6 +192,7 @@ int pe_menu_top_page(const char *page, const char *desc, int order) { (void)page
 int pe_menu_register_action(const char *sub, const char *label, const char *desc, PeMenuAction action) {
     (void)sub; (void)desc;
     if (!strcmp(label, "Start")) s.start = action;
+    if (!strcmp(label, "Stop")) s.stop = action;
     if (!strcmp(label, "Title menu")) s.title = action;
     if (!strcmp(label, "Go to the next door")) s.next_door = action;
     if (!strcmp(label, "Go to that room")) s.jump = action;
@@ -252,10 +258,44 @@ const void *pe_service_get(const char *name, int version) {
 #ifndef PE_HEADLESS_REAL_MOD_CORE
 static void frames(unsigned count, uint16_t held) {
     s.buttons = held;
-    for (unsigned i = 0; i < count; i++) s.frame(NULL, NULL);
+    for (unsigned i = 0; i < count; i++) s_blanks += 2, s.frame(NULL, NULL);
 }
 
 #define EXPECT(expr) do { if (!(expr)) { printf("Headless host failed: %s\n", #expr); return -1; } } while (0)
+
+/* The run's time through frames, a stretch without any, a load, and a save from before it was kept. */
+static int test_run_kept(void) {
+    const ReHostProgress *run = s.progress->also;
+    PeReSaved saved;
+    EXPECT(run && !strcmp(run->key, PE_RE_RUN_KEY) && run->size == PE_RE_RUN_SIZE && run->min_reader == 1);
+    EXPECT(!pe_re_save_decode(s.progress->bytes, &saved) && saved.progress.save_count == 1);
+    pe_re_run_decode(run->bytes, &saved.progress);
+    EXPECT(saved.progress.run.known && saved.progress.run.time > 0);
+    const uint32_t before = saved.progress.run.time;
+    s.save_read(NULL, NULL);                          /* loaded: on from the save's time */
+    s_blanks += 100000;                               /* before she is back it isn't the run's */
+    frames(1, 0);
+    EXPECT(s.active);
+    frames(1, 0);
+    frames(10, 0);
+    s_blanks += 600;                                  /* ten seconds of a menu */
+    frames(1, 0);
+    static uint8_t playing[PE_RE_SAVE_SIZE];
+    memcpy(playing, s.progress->bytes, sizeof playing);
+    s.stop();
+    EXPECT(!pe_re_save_decode(s.progress->bytes, &saved));
+    pe_re_run_decode(run->bytes, &saved.progress);
+    EXPECT(saved.progress.run.known);
+    EXPECT(saved.progress.run.time >= before + 622 && saved.progress.run.time <= before + 624);
+    memcpy(s.progress->bytes, playing, sizeof playing);
+    memset(run->bytes, 0, run->size);                 /* an older RE-Play's save */
+    s.save_read(NULL, NULL);
+    frames(12, 0);
+    s.stop();
+    static const uint8_t none[PE_RE_RUN_SIZE];
+    EXPECT(!memcmp(run->bytes, none, sizeof none));
+    return 0;
+}
 
 static int play(unsigned scenario) {
     PeReRoomEvent room;
@@ -486,7 +526,7 @@ static int play(unsigned scenario) {
     s.menu = 0;
     frames(1, 0);
     EXPECT(!pe_re_save_decode(s.progress->bytes, &saved) && !pe_re_has(&saved.progress, PE_RE2_INK_RIBBON));
-    return 0;
+    return test_run_kept();
 }
 
 static int test_opening(void) {
@@ -608,6 +648,7 @@ static int test_opening(void) {
         progress[2] = (uint8_t)player;
         progress[304 + 1] |= 1u << 2;  /* SYS_ENDING */
         if (scenario_b) progress[336] |= 1u << 1;
+        if (scenario_b) memset(s.progress->also->bytes, 0, PE_RE_RUN_SIZE);
         s.save_read(NULL, NULL);
         frames(2, 0);
         EXPECT(s.movie_starts == 1 && s.movie_locked);
@@ -624,6 +665,10 @@ static int test_opening(void) {
         char results[32];
         snprintf(results, sizeof results, "%s %c complete", player ? "Claire" : "Leon", scenario_b ? 'B' : 'A');
         EXPECT(s.busy && !strcmp(s.text, results));
+        /* ranked, by its time, no saves and no sprays; one that began before the counts were kept isn't */
+        char status[200];
+        pe_re_play_controls()->text_status(status, sizeof status);
+        EXPECT(!!strstr(status, "rank A.") == !scenario_b);
         s.choice = 0;
         s.busy = 0;
         frames(2, 0);
