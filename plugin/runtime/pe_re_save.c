@@ -153,6 +153,13 @@ int pe_re_save_upgrade(void *candidate, const void *old, unsigned size, unsigned
     return 0;
 }
 
+int pe_re_save_from_section(uint8_t out[PE_RE_SAVE_SIZE], const void *bytes, unsigned size, unsigned version) {
+    PeReSaved saved;
+    if (version == PE_RE_SAVE_VERSION && size == PE_RE_SAVE_SIZE) memcpy(out, bytes, PE_RE_SAVE_SIZE);
+    else if (pe_re_save_upgrade(out, bytes, size, version)) return -1;
+    return pe_re_save_decode(out, &saved);
+}
+
 int pe_re_session_resume(PeReSession *s, const char *store, const PeReSaved *saved, char *why, size_t n) {
     if (!saved->game) { snprintf(why, n, "no game in this save"); return -1; }
     if (pe_re_session_start(s, store, saved->game, saved->player, why, n)) return -1;
@@ -165,6 +172,8 @@ int pe_re_session_resume(PeReSession *s, const char *store, const PeReSaved *sav
     memcpy(s->bgm_overridden, saved->bgm_overridden, sizeof s->bgm_overridden);
     free(s->logic), s->logic = NULL;                       /* no room before: not a door (the saved bookkeeping stays) */
     s->floor = saved->floor;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->is_extra_run && pack->is_extra_run(&s->progress.flags)) s->player_id = (int16_t)pack->extra_player;
     if (pe_re_session_enter(s, store, saved->stage, saved->room, saved->camera, saved->x, saved->z, saved->facing, why, n)) {
         pe_re_session_end(s);
         return -1;

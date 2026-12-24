@@ -279,7 +279,19 @@ static void clear_ui_sheets(PeReTitle *t) {
     t->ui_pal0 = NULL;
     t->ui_pal1 = NULL;
     t->ui_w = t->ui_h = 0;
+    t->ui_1998 = 0;
     t->ui_game = -1;
+}
+
+/* The sheet's strip at 0xB0 is the Dual Shock version's Exit, and empty in the 1998 release's. */
+static int sheet_is_1998(const uint8_t *rgba, unsigned w, unsigned h) {
+    if (!rgba || w < 256 || h < 0xC0) return 0;
+    for (unsigned y = 0xB0; y < 0xC0; ++y)
+        for (unsigned x = 0; x < 256; ++x) {
+            const uint8_t *p = rgba + ((size_t)y * w + x) * 4u;
+            if (p[3] && (p[0] | p[1] | p[2])) return 0;
+        }
+    return 1;
 }
 
 static void ensure_re_backdrop(PeReTitle *t, const ReHost *host, int game_idx) {
@@ -297,6 +309,7 @@ static void ensure_re_backdrop(PeReTitle *t, const ReHost *host, int game_idx) {
             if (host->title_picture(g->title_ui_pic, 0, &t->ui_pal0, &w0, &h0)) {
                 t->ui_w = w0;
                 t->ui_h = h0;
+                t->ui_1998 = g->native_menu && sheet_is_1998(t->ui_pal0, w0, h0);
                 if (!host->title_picture(g->title_ui_pic, 1, &t->ui_pal1, &w1, &h1) || w1 != w0 || h1 != h0) {
                     free(t->ui_pal1);
                     t->ui_pal1 = NULL;
@@ -379,13 +392,24 @@ static const ReTitleCell k_level[3] = {                    /* cells 8, 10, 12: n
 static const ReTitleCell k_arrange[2] = {                  /* cells 14, 16 */
     {32, 152, 0, 0x80, 256, "ARRANGE GAME"}, {32, 172, 0, 0xB0, 256, "EXIT"}};
 static const int k_slide[4] = {0, 0x14, 0x21, 0};          /* Moji_SelectMode's Dis for the row a submenu opens */
+/* MENU_1998: the first release's TITLE.BIN (SLUS-00421) has its own table: three rows 20 lines apart, no
+ * Arrange, its Exit on another strip, and New Game sliding by 27. Its sheet has a "PREVIEW / TRIAL EDITION"
+ * label, which it never shows, where the Dual Shock version's has "ARRANGE GAME". */
+static const ReTitleCell k_rows_1998[4] = {
+    {33, 132, 0, 0x20, 256, "LOAD GAME"}, {32, 152, 0, 0x10, 256, "NEW GAME"},
+    {0, 0, 0, 0, 0, ""}, {32, 172, 0, 0x30, 256, "OPTION"}};
+static const ReTitleCell k_exit_1998 = {32, 172, 0, 0xA0, 256, "EXIT"};
+enum { SLIDE_NEW_1998 = 27 };
 /* RE-Play's Continue (the last room's checkpoint), a row under RE2's four in the same 16-line step. RE2
  * has no such row, so no strip in the sheet: its word is drawn in the font. */
 static const ReTitleCell k_continue = {32, 196, 0, 0, 256, "CONTINUE"};
+static const ReTitleCell k_continue_1998 = {32, 192, 0, 0, 256, "CONTINUE"};       /* in its 20-line step */
 
-static int native_rows(const PeReTitle *t) {
-    const ReTitleGameDesc *g = &t->games[t->active_game];
-    return g->playable && t->resume.has_continue ? 5 : 4;
+static int row_shown(const PeReTitle *t, int row) {
+    if (row < 0 || row > RE_TITLE_ROW_CONTINUE) return 0;
+    if (row == RE_TITLE_ROW_ARRANGE) return !t->ui_1998;
+    if (row == RE_TITLE_ROW_CONTINUE) return t->games[t->active_game].playable && t->resume.has_continue;
+    return 1;
 }
 
 static void draw_text_cell(uint8_t *buf, const ReTitleCell *c, int lit, int pct) {
@@ -449,18 +473,22 @@ static void compose_native_menu(PeReTitle *t, uint8_t *buf, int browsing) {
     const int p = slide_pct(t);                            /* 0..100 */
     const int q = 100 - p;                                 /* Moji_SelectMode's quartic ease, 0..100 */
     const int ease = t->slide_dir < 0 ? p * p / 100 * p / 100 * p / 100 : 100 - q * q / 100 * q / 100 * q / 100;
+    const ReTitleCell *rows = t->ui_1998 ? k_rows_1998 : k_rows;
+    const ReTitleCell *level_exit = t->ui_1998 ? &k_exit_1998 : &k_level[2];
     for (int r = 0; r < 4; ++r) {
+        if (!row_shown(t, r)) continue;
         if (sub && r != row) {
-            draw_cell(t, buf, &k_rows[r], 0, 0, q);         /* Moji_kido: the other rows fade out */
+            draw_cell(t, buf, &rows[r], 0, 0, q);         /* Moji_kido: the other rows fade out */
             continue;
         }
-        const int dy = sub ? -k_slide[r] * ease / 100 : 0;
+        const int dis = t->ui_1998 && r == RE_TITLE_ROW_NEW ? SLIDE_NEW_1998 : k_slide[r];
+        const int dy = sub ? -dis * ease / 100 : 0;
         const int lit = r == row && !browsing;
-        draw_cell(t, buf, &k_rows[r], dy, lit, lit && !sub ? flicker_pct(t) : 100);
+        draw_cell(t, buf, &rows[r], dy, lit, lit && !sub ? flicker_pct(t) : 100);
     }
-    if (native_rows(t) > 4) {
+    if (row_shown(t, RE_TITLE_ROW_CONTINUE)) {
         const int lit = row == RE_TITLE_ROW_CONTINUE && !browsing && !sub;
-        draw_text_cell(buf, &k_continue, lit, sub ? q : lit ? flicker_pct(t) : 100);
+        draw_text_cell(buf, t->ui_1998 ? &k_continue_1998 : &k_continue, lit, sub ? q : lit ? flicker_pct(t) : 100);
     }
     if (!sub) return;
     const int pulse = p * flicker_pct(t) / 100;            /* Moji_kido2 + Disp_cnt */
@@ -468,14 +496,14 @@ static void compose_native_menu(PeReTitle *t, uint8_t *buf, int browsing) {
         const int on_level = t->sub_cursor == 0;
         draw_cell(t, buf, &k_level[0], 0, on_level && !t->easy, on_level && !t->easy ? pulse : p);
         draw_cell(t, buf, &k_level[1], 0, on_level && t->easy, on_level && t->easy ? pulse : p);
-        draw_cell(t, buf, &k_level[2], 0, !on_level, !on_level ? pulse : p);
+        draw_cell(t, buf, level_exit, 0, !on_level, !on_level ? pulse : p);
     } else if (t->sub_kind == RE_TITLE_SUB_ARRANGE) {
         for (int i = 0; i < 2; ++i) draw_cell(t, buf, &k_arrange[i], 0, t->sub_cursor == i, t->sub_cursor == i ? pulse : p);
     } else {                                               /* which scenario: the PC has no disc to say */
         const int count = g->scenario_count > RE_TITLE_MAX_SCENARIOS ? RE_TITLE_MAX_SCENARIOS
                         : g->scenario_count < 0 ? 0 : g->scenario_count;
         for (int i = 0; i <= count; ++i) {
-            const int y = 150 + i * 14;
+            const int y = 150 + i * (count > 4 ? 11 : 14);  /* a fifth keeps clear of the bar below */
             const char *label = (i < count && g->scenarios[i]) ? g->scenarios[i] : "BACK";
             const uint8_t c = (uint8_t)((i == t->sub_cursor ? 255 : 170) * p / 100);
             draw_text_centered(buf, 160, y, label, 1, c, c, c, 255);
@@ -546,7 +574,7 @@ static void compose_re_menu(PeReTitle *t, uint8_t *buf, int browsing) {
         const int rows = count + 1;
         draw_text_centered(buf, 160, 115, "SELECT SCENARIO", 1, g->accent[0], g->accent[1], g->accent[2], 235);
         for (int i = 0; i < rows; ++i) {
-            const int y = 129 + i * 14;
+            const int y = 129 + i * (count > 4 ? 12 : 14);
             const char *label = (i < count && g->scenarios[i]) ? g->scenarios[i] : "BACK";
             if (i == t->sub_cursor) {
                 draw_glow_bar(buf, 160, y - 3, 62, 13, g->accent, glow_a);
@@ -628,7 +656,7 @@ static void compose_transition(PeReTitle *t, uint8_t *buf) {
         if (t->active_game == 0) {
             if (t->native_snap_valid) memcpy(buf, t->native_snap, RGB24_BYTES);
             else memset(buf, 0, RGB24_BYTES);
-            draw_channel_bar(t, buf, 0);
+            if (!t->native_snap_bare) draw_channel_bar(t, buf, 0);
         } else {
             compose_re_menu(t, buf, 0);
         }
@@ -643,6 +671,7 @@ static void start_transition(PeReTitle *t, const ReHost *host, int target, int d
         /* Always refresh the host's snapshot right before leaving, and clear the channel bar band
          * so the active browse bar is never baked into the saved host screen. */
         t->native_snap_valid = host->title_snapshot_native(t->native_snap);
+        t->native_snap_bare = 0;
         if (t->native_snap_valid) {
             memset(t->native_snap + RE_TITLE_BAR_Y * RE_TITLE_W * 3, 0, RE_TITLE_BAR_H * RE_TITLE_W * 3);
         }
@@ -657,6 +686,7 @@ static void start_transition(PeReTitle *t, const ReHost *host, int target, int d
     t->wait_release_mask |= held;
     play_sfx(t, host, RE_TITLE_SFX_CONFIRM);
     if (t->active_game == 0) stop_title_music(t);
+    if (target == 0) t->return_to_re = 0;          /* the player leaves that game's title: don't bring it back */
 }
 
 static int start_attract(PeReTitle *t, const ReHost *host, unsigned held) {
@@ -765,6 +795,9 @@ void pe_re_title_shutdown(PeReTitle *t) {
 }
 
 void pe_re_title_clear_games(PeReTitle *t) {
+    const int at[4] = {t->active_game, t->browse_game, t->target_game, t->return_to_re};
+    for (int i = 0; i < 4 && t->game_count > 0; ++i)       /* already cleared: keep what the first clear kept */
+        if (t->game_count > 1 || at[i] > 0) t->kept[i] = at[i] > 0 && at[i] < t->game_count ? t->games[at[i]].id : NULL;
     free(t->sfx_table);
     t->sfx_table = NULL;
     t->sfx_table_game = -1;
@@ -773,9 +806,37 @@ void pe_re_title_clear_games(PeReTitle *t) {
     t->games[t->game_count++] = (ReTitleGameDesc){
         .id = h->id, .label = h->label, .accent = {h->accent[0], h->accent[1], h->accent[2]}, .playable = 1
     };
-    if (t->active_game >= t->game_count) t->active_game = 0;
-    if (t->browse_game >= t->game_count) t->browse_game = t->active_game;
-    if (t->return_to_re >= t->game_count) t->return_to_re = 0;
+    t->active_game = t->browse_game = t->target_game = t->return_to_re = 0;    /* until games_ready */
+}
+
+static int game_at(const PeReTitle *t, const char *id) {
+    for (int i = 1; id && i < t->game_count; ++i)
+        if (!strcmp(t->games[i].id, id)) return i;
+    return 0;
+}
+
+void pe_re_title_games_ready(PeReTitle *t, const ReHost *host) {
+    if (!t) return;
+    const int was_re = t->kept[0] != NULL, had_target = t->kept[2] != NULL;
+    t->active_game = game_at(t, t->kept[0]);
+    t->browse_game = game_at(t, t->kept[1]);
+    t->target_game = game_at(t, t->kept[2]);
+    t->return_to_re = game_at(t, t->kept[3]);
+    memset(t->kept, 0, sizeof t->kept);
+    /* The pictures are kept by their place in the list, and a new scan may have changed them. */
+    t->re_backdrop_valid = 0;
+    clear_ui_sheets(t);
+    if (t->active_game > 0) ensure_re_backdrop(t, host, t->active_game);
+    const int gone = (was_re && !t->active_game) || (t->state == RE_TITLE_STATE_TRANSITION && had_target && !t->target_game);
+    if (!gone) return;
+    /* The game on the screen isn't imported any more: the host's title. */
+    if (t->state == RE_TITLE_STATE_RE_ATTRACT && host && RE_HOST_HAS(host, title_movie_stop)) host->title_movie_stop();
+    free(t->cfg);
+    t->cfg = NULL;
+    t->active_game = t->browse_game = 0;
+    t->state = RE_TITLE_STATE_NATIVE;
+    if (t->native_snap_valid) t->native_bar_dirty = 2;
+    stop_title_music(t);
 }
 
 int pe_re_title_add_game(PeReTitle *t, const ReTitleGameDesc *desc) {
@@ -795,6 +856,13 @@ int pe_re_title_add_known(PeReTitle *t, const char *game_id, int playable) {
     ReTitleGameDesc desc = *pack->title;
     desc.playable = playable;
     return pe_re_title_add_game(t, &desc);
+}
+
+void pe_re_title_add_scenario(PeReTitle *t, const char *game_id, const char *label) {
+    for (int i = 0; label && i < t->game_count; ++i) {
+        ReTitleGameDesc *g = &t->games[i];
+        if (!strcmp(g->id, game_id) && g->scenario_count < RE_TITLE_MAX_SCENARIOS) g->scenarios[g->scenario_count++] = label;
+    }
 }
 
 void pe_re_title_set_resume(PeReTitle *t, const ReTitleResumeInfo *info) {
@@ -848,8 +916,10 @@ ReTitleAction pe_re_title_take_action(PeReTitle *t, const char **out_game_id, in
 static int native_main_input(PeReTitle *t, const ReHost *host, unsigned edges, unsigned btn) {
     const ReTitleGameDesc *g = &t->games[t->active_game];
     if (edges & (RE_TITLE_UP | RE_TITLE_DOWN)) {
-        const int to = t->menu_cursor + ((edges & RE_TITLE_DOWN) ? 1 : -1);
-        if (to >= 0 && to < native_rows(t)) {
+        const int step = (edges & RE_TITLE_DOWN) ? 1 : -1;
+        int to = t->menu_cursor + step;
+        if (to == RE_TITLE_ROW_ARRANGE && !row_shown(t, to)) to += step;
+        if (row_shown(t, to)) {
             t->menu_cursor = to;
             play_sfx(t, host, RE_TITLE_SFX_MOVE);
         }
@@ -857,7 +927,7 @@ static int native_main_input(PeReTitle *t, const ReHost *host, unsigned edges, u
     }
     if (!(edges & (RE_TITLE_CROSS | RE_TITLE_START))) return 0;
     t->wait_release_mask |= btn;
-    if (t->menu_cursor >= native_rows(t)) t->menu_cursor = RE_TITLE_ROW_OPTION;
+    if (!row_shown(t, t->menu_cursor)) t->menu_cursor = RE_TITLE_ROW_OPTION;
     switch (g->playable ? t->menu_cursor : RE_TITLE_ROW_OPTION) {
     case RE_TITLE_ROW_CONTINUE:                            /* the last room's checkpoint */
         t->pending_action = RE_TITLE_ACT_CONTINUE;
@@ -1025,6 +1095,14 @@ static void tick_stage_input(PeReTitle *t, const ReHost *host, ReHostTitleEvent 
     const unsigned edges = (btn & ~t->prev_buttons) & ~t->wait_release_mask;
     t->prev_buttons = btn;
 
+    /* The host paints its whole background only as its title opens, then just what moves over it. An RE title
+     * is about to cover that, so keep it for switching back. */
+    if (t->native_fresh) {
+        t->native_fresh = 0;
+        if ((t->active_game > 0 || t->return_to_re > 0) && host && RE_HOST_HAS(host, title_snapshot_native) && ensure_buffers(t))
+            t->native_snap_valid = t->native_snap_bare = host->title_snapshot_native(t->native_snap);
+    }
+
     /* If returning from an RE session, land straight onto that RE title screen once menu_ready. */
     if (t->return_to_re > 0 && t->state == RE_TITLE_STATE_NATIVE) {
         t->active_game = t->return_to_re;
@@ -1038,15 +1116,15 @@ static void tick_stage_input(PeReTitle *t, const ReHost *host, ReHostTitleEvent 
 
     switch (t->state) {
         case RE_TITLE_STATE_NATIVE:
-            /* Wait until the host's top-level menu rows are live (menu_ready). */
-            if (!ev->menu_ready) {
-                t->native_snap_valid = 0;
-                return;
-            }
             if (t->native_bar_dirty > 0) {
                 /* Hold native input for 2 frames while both double-buffered VRAM pages restore. */
                 ev->suppress_native = 1;
                 ev->skip_redraw = 1;
+                return;
+            }
+            /* Wait until the host's top-level menu rows are live (menu_ready). */
+            if (!ev->menu_ready) {
+                t->native_snap_valid = t->native_snap_bare = 0;
                 return;
             }
             if (t->wait_release_mask != 0) {
@@ -1056,13 +1134,17 @@ static void tick_stage_input(PeReTitle *t, const ReHost *host, ReHostTitleEvent 
             if (edges & (RE_TITLE_LEFT | RE_TITLE_RIGHT)) {
                 const int dir = (edges & RE_TITLE_RIGHT) ? 1 : -1;
                 t->browse_game = (t->active_game + dir + t->game_count) % t->game_count;
+                ev->suppress_native = 1;
+                ev->reset_timer = 1;
+                if (t->game_count == 2) {                  /* one other game: no list to choose from */
+                    start_transition(t, host, t->browse_game, dir, btn);
+                    break;
+                }
                 t->trans_dir = dir;
                 t->browse_ms = 0;
                 t->state = RE_TITLE_STATE_BROWSE_SWITCHER;
                 t->wait_release_mask |= (edges & (RE_TITLE_LEFT | RE_TITLE_RIGHT));
                 play_sfx(t, host, RE_TITLE_SFX_MOVE);
-                ev->suppress_native = 1;
-                ev->reset_timer = 1;
             }
             break;
 
@@ -1125,7 +1207,7 @@ static void tick_stage_input(PeReTitle *t, const ReHost *host, ReHostTitleEvent 
             if (t->trans_ms >= RE_TITLE_TRANS_TOTAL_MS) {
                 t->state = (t->active_game == 0) ? RE_TITLE_STATE_NATIVE : RE_TITLE_STATE_RE_MENU;
                 t->wait_release_mask |= btn;
-                if (t->active_game == 0) t->native_bar_dirty = 2; /* restore both double-buffered pages */
+                if (t->active_game == 0 && t->native_snap_valid) t->native_bar_dirty = 2; /* restore both double-buffered pages */
             }
             break;
 
@@ -1141,6 +1223,10 @@ static void tick_stage_input(PeReTitle *t, const ReHost *host, ReHostTitleEvent 
             } else if (edges & (RE_TITLE_LEFT | RE_TITLE_RIGHT)) {
                 const int dir = (edges & RE_TITLE_RIGHT) ? 1 : -1;
                 t->browse_game = (t->active_game + dir + t->game_count) % t->game_count;
+                if (t->game_count == 2) {
+                    start_transition(t, host, t->browse_game, dir, btn);
+                    break;
+                }
                 t->trans_dir = dir;
                 t->browse_ms = 0;
                 t->state = RE_TITLE_STATE_BROWSE_SWITCHER;
@@ -1278,7 +1364,7 @@ static void tick_stage_render(PeReTitle *t, const ReHost *host) {
         if (t->native_bar_dirty > 0 && t->native_snap_valid) {
             /* Restore the full host screen on BOTH double-buffered pages after returning from RE. */
             memcpy(t->frame_buf, t->native_snap, RGB24_BYTES);
-            draw_channel_bar(t, t->frame_buf, 0);
+            if (!t->native_snap_bare) draw_channel_bar(t, t->frame_buf, 0);
             host->title_draw_rgb24(t->frame_buf, 0, RE_TITLE_H);
             t->native_bar_dirty--;
             return;
@@ -1331,7 +1417,22 @@ static void tick_stage_render(PeReTitle *t, const ReHost *host) {
 void pe_re_title_event(PeReTitle *t, const ReHost *host, ReHostTitleEvent *ev) {
     if (!t || !ev) return;
     if (ev->stage == 0) {
-        if (t->return_to_re > 0) ev->skip_intro_video = 1;
+        /* A new title screen, after the card's load screen or a game: the host starts its own from the logo,
+         * so its old picture is no use, and an RE title comes back at its main menu. */
+        if (t->state == RE_TITLE_STATE_RE_ATTRACT && host && RE_HOST_HAS(host, title_movie_stop)) host->title_movie_stop();
+        if (t->return_to_re > 0) t->active_game = t->return_to_re;
+        t->return_to_re = 0;
+        t->browse_game = t->active_game;
+        t->state = t->active_game > 0 ? RE_TITLE_STATE_RE_MENU : RE_TITLE_STATE_NATIVE;
+        t->native_snap_valid = t->native_snap_bare = 0;
+        t->native_fresh = 1;
+        t->native_bar_dirty = 0;
+        t->idle_ms = 0;
+        t->slide_dir = 0, t->slide_ms = 0;
+        free(t->cfg);
+        t->cfg = NULL;
+        t->wait_release_mask = ~0u;                /* what is still held was for the screen before */
+        if (t->active_game > 0) ev->skip_intro_video = 1;
         return;
     }
     if (ev->stage == 1) {
@@ -1340,7 +1441,7 @@ void pe_re_title_event(PeReTitle *t, const ReHost *host, ReHostTitleEvent *ev) {
     }
     if (ev->stage == 2) {
         /* Only render on the host's native title once its menu rows are ready (avoid drawing over logo fade). */
-        if (t->state == RE_TITLE_STATE_NATIVE && !ev->menu_ready) return;
+        if (t->state == RE_TITLE_STATE_NATIVE && !ev->menu_ready && !t->native_bar_dirty) return;
         tick_stage_render(t, host);
     }
 }

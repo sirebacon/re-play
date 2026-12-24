@@ -959,13 +959,15 @@ static void esp_sound(void *ctx, uint32_t code, const int32_t pos[3]) {
         }
         return;
     }
-    uint8_t waves[8], cue = PE_RE_SOUND_ROOM;
-    unsigned nw = 0;
-    if ((bank == 1 || bank == 4) && vm->host && vm->host->bank_waves)
-        nw = vm->host->bank_waves(vm->host->ctx, bank, se, waves, &cue);
-    if (nw > 8) nw = 8;
-    sound_sides(vm, bank, flag, at, 0x7F, &l, &r);          /* the host's banks don't give their tones' volume */
-    for (unsigned k = 0; k < nw; k++) cue_tone(vm, cue, waves[k], l, r, 0);
+    PeReSeTone t[8];
+    uint8_t cue = PE_RE_SOUND_ROOM;
+    unsigned nt = 0;
+    if ((bank == 1 || bank == 4) && vm->host && vm->host->bank_tones)
+        nt = vm->host->bank_tones(vm->host->ctx, bank, se, t, &cue);
+    for (unsigned k = 0; k < nt && k < 8; k++) {
+        sound_sides(vm, bank, flag, at, t[k].vol, &l, &r);
+        cue_tone(vm, cue, t[k].wave, l, r, t[k].semis);
+    }
 }
 
 /* SCE_AT.C Water_ck: the surface y of the room's water zone at (x, z), 0 for none */
@@ -3196,6 +3198,22 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
     return slot == 0xFF ? -1 : (int)slot;
 }
 
+int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                          const int16_t pos[3], int dir) {
+    Vm vm;
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return -1;
+    const PeReEspHost h = esp_host(&vm);
+    return pe_re_esp_flame_burst(&run->esp, &h, pos, dir);
+}
+
+int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                           int frame, const int16_t pos[3], int dir, int rise) {
+    Vm vm;
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return -1;
+    const PeReEspHost h = esp_host(&vm);
+    return pe_re_esp_flamethrower(&run->esp, &h, frame, pos, dir, rise);
+}
+
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
@@ -3457,15 +3475,17 @@ int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int
     if (camera < 0 || camera >= 256) return 0;
 
     /* RDT section 9 (pLight): 40-byte LIGHT_CUT_DATA per camera cut.
-     *   0x00 u16 mag[2], 0x04 u8 col[3][3], 0x0D u8 ambient[3], 0x10 s16 pos[3][3], 0x22 u16 l[3]. */
+     *   0x00 u8 mag, 0x01 u8 mode[3], 0x04 u8 col[3][3], 0x0D u8 ambient[3], 0x10 s16 pos[3][3], 0x22 u16 l[3]. */
     uint32_t rdt_size = 0, off = 0, len = 0;
     const uint8_t *rdt = logic ? pe_imp_logic_section(logic, PE_IMP_LOGIC_RDT0, NULL, &rdt_size) : NULL;
     if (rdt && !pe_imp_rdt_section(rdt, rdt_size, 9, &off, &len) && (uint32_t)(camera + 1) * 40u <= len) {
         const uint8_t *p = rdt + off + (uint32_t)camera * 40u;
+        out->mag = p[0];
         memcpy(out->ambient, p + 13, 3);
         int any = (out->ambient[0] | out->ambient[1] | out->ambient[2]) != 0;
         for (int k = 0; k < 3; k++) {
             PeReRoomLightSource *s = &out->light[k];
+            s->type = p[1 + k];
             memcpy(s->rgb, p + 4 + 3 * k, 3);
             s->pos[0] = pe_le16s(p + 16 + 6 * k);
             s->pos[1] = pe_le16s(p + 18 + 6 * k);
@@ -3498,6 +3518,52 @@ int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int
         }
     }
     return out->active;
+}
+
+/* SUB.C Set_light and Set_Light_data. A point light fades with its distance on the floor plane; its height
+ * only turns its direction. */
+void pe_re_light_model(const PeReRoomLight *light, double x, double y, double z, PeReModelLight *out) {
+    memset(out, 0, sizeof *out);
+    if (!light || !light->active) return;
+    out->on = 1;
+    const int at[3] = {(int)lround(x), (int)lround(y), (int)lround(z)};
+    for (int k = 0; k < 3; k++) {
+        const PeReRoomLightSource *s = &light->light[k];
+        int v[3];
+        uint8_t col[3] = {s->rgb[0], s->rgb[1], s->rgb[2]};
+        if (s->type) {
+            for (int a = 0; a < 3; a++) v[a] = s->pos[a];
+        } else {
+            for (int a = 0; a < 3; a++) v[a] = (at[a] - s->pos[a]) >> 4;
+            const int reach = s->kido >> 4;
+            int left = reach - (int)sqrt((double)v[0] * v[0] + (double)v[2] * v[2]);
+            if (left < 0) left = 0;
+            for (int c = 0; c < 3; c++) col[c] = reach ? (uint8_t)(s->rgb[c] * left / reach) : 0;
+        }
+        const double length = sqrt((double)v[0] * v[0] + (double)v[1] * v[1] + (double)v[2] * v[2]);
+        for (int a = 0; a < 3; a++) {
+            const int unit = length > 0 ? (int)(v[a] * 4096.0 / length) : 0;
+            out->dir[k][a] = (int16_t)(unit * -(int)light->mag);
+        }
+        for (int c = 0; c < 3; c++) out->color[k][c] = col[c] << 4;
+    }
+    for (int c = 0; c < 3; c++) out->back[c] = light->ambient[c] << 4;
+}
+
+void pe_re_light_corner(const PeReModelLight *light, const double normal[3], const uint8_t rgb[3], uint8_t out[3]) {
+    if (!light->on) { memcpy(out, rgb, 3); return; }
+    double falls[3];
+    for (int k = 0; k < 3; k++) {
+        const double d = (light->dir[k][0] * normal[0] + light->dir[k][1] * normal[1] + light->dir[k][2] * normal[2]) / 4096.0;
+        falls[k] = d < 0 ? 0 : d > 0x7FFF ? 0x7FFF : d;   /* the GTE's IR registers */
+    }
+    for (int c = 0; c < 3; c++) {
+        double sum = light->back[c];
+        for (int k = 0; k < 3; k++) sum += light->color[k][c] * falls[k] / 4096.0;
+        if (sum > 0x7FFF) sum = 0x7FFF;
+        const int v = (int)(rgb[c] * sum / 4096.0);
+        out[c] = (uint8_t)(v > 255 ? 255 : v);
+    }
 }
 
 void pe_re_light_sample(const PeReRoomLight *light, double x, double y, double z, uint8_t rgb[3]) {
@@ -3901,11 +3967,12 @@ int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
     if (!run->ran || !setup(&vm, l, flags, host, run)) return 0;
     uint8_t left, right;
     if (tofu && !run->player_water) {
-        uint8_t waves[8], code = 0;
+        PeReSeTone t[8];
+        uint8_t code = 0;
         const unsigned se = PE_RE_WALK_TOFU + (running ? 1u : 0u);
-        if (!host || !host->bank_waves || !host->bank_waves(host->ctx, 4, se, waves, &code)) return 0;
-        sound_sides(&vm, 4, 1, pos, 0x7F, &left, &right);
-        cue_tone(&vm, code, waves[0], left, right, 0);
+        if (!host || !host->bank_tones || !host->bank_tones(host->ctx, 4, se, t, &code)) return 0;
+        sound_sides(&vm, 4, 1, pos, t[0].vol, &left, &right);
+        cue_tone(&vm, code, t[0].wave, left, right, t[0].semis);
         return 1;
     }
     const unsigned se = pe_re_scd_walk_se(l, run, pos[0], pos[2], floor, run->player_water, running);

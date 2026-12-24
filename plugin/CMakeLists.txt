@@ -27,8 +27,11 @@ file(GLOB enemy_sources CONFIGURE_DEPENDS enemy/*.c)   # the blow and jump rules
 # so the plugin's own copy of the import library needs them too.
 file(GLOB reader_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../src/pe_src_re2/*.c ${CMAKE_CURRENT_SOURCE_DIR}/../src/pe_src_re2/world/*.c)
 include(pe_import_sources.cmake OPTIONAL)   # the game's import library files compiled in (pe_import_sources)
+# The game's enemy pack builder, for host-pe1/pe_re_enemy_packs.c
+set(pack_sources ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c
+    ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_target.c)
 
-add_library(re_play MODULE ${runtime_sources} ${import_sources} ${adapter_sources} ${shim_sources} ${enemy_sources} ${reader_sources} ${pe_import_sources}
+add_library(re_play MODULE ${runtime_sources} ${import_sources} ${adapter_sources} ${shim_sources} ${enemy_sources} ${reader_sources} ${pe_import_sources} ${pack_sources}
     ${PE_SOURCE}/third_party/psyz/decomp/src/libgpu/prim.c)   # the GPU packet setters: CPU only, no state
 add_dependencies(re_play re-kit-names)
 set_target_properties(re_play PROPERTIES PREFIX "" OUTPUT_NAME "re_play" C_VISIBILITY_PRESET hidden)

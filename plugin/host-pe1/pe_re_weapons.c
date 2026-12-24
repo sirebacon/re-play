@@ -5,6 +5,8 @@
 #include "pe_re_gear.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_melee.h"
+#include "pe_re_tuning.h"
+#include "pe_re_run.h"
 #include "pe_game.h"
 #include "pe_mod_host.h"
 #include "re_play_api.h"
@@ -565,11 +567,60 @@ static int refill_endless(void *ctx, void *user) {
     return 0;
 }
 
+/* A shot of an endless weapon: the run's rank remembers it (RE2 Tama_ck_i, as she aims one). */
+static int endless_shot(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    const int value = selected();
+    for (unsigned i = 0; progress && value && i < PE_RE_OWNED_WEAPONS; i++)
+        if (mounted[i] == value && endless_item(game_id, progress->weapons[i].item, progress->weapons[i].loaded))
+            pe_re_flag_set(&progress->flags, PE_RE_FG_STATUS, PE_RE_STAT_INF_AMMO, 1);
+    return 0;
+}
+
+/* ---- the starting pistol: the preset's extra Attack (PeReCombatTuning.starter_attack) ----
+ * Put on the hit's own power bonus as the game reaches the hit and taken off once it has landed, so the
+ * gun's record and the save never hold it. */
+static struct { BattleAction *action; u16 before, set; } starter_hit;
+
+static void starter_restore(void) {
+    if (starter_hit.action && starter_hit.action->powerBonus == starter_hit.set)
+        starter_hit.action->powerBonus = starter_hit.before;
+    starter_hit.action = NULL;
+}
+
+static int starter_hit_begin(void *ctx, void *user) {
+    const BattleEntity *entity = ctx;
+    (void)user;
+    starter_restore();
+    if (!progress || !entity || !entity->core || !g_PlayerEntity) return 0;
+    Combatant *aya = (Combatant *)g_PlayerEntity->state;   /* another's blow reads its own action, not hers */
+    if (!aya || (void *)entity->core == (void *)aya) return 0;
+    if ((aya->stateFlags & 0x180000) || !aya->action) return 0;      /* a power, not her gun */
+    const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
+    const int bonus = pe_re_tuning_active(game_id)->starter_attack;
+    if (!bonus || !gun || gun->itemId != ITEM_M84F) return 0;
+    starter_hit.action = aya->action;
+    starter_hit.before = aya->action->powerBonus;
+    starter_hit.set = (u16)(starter_hit.before + bonus);
+    aya->action->powerBonus = starter_hit.set;
+    return 0;
+}
+
+static int starter_hit_end(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    starter_restore();
+    return 0;
+}
+
 /* The game RE-Play is playing, or NULL: the shop's prices apply only then */
 const char *pe_re_weapon_game(void) { return progress ? game_id : NULL; }
 
 void pe_re_weapon_hooks(void) {
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, refill_endless, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_WEAPON_FIRED, endless_shot, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    /* outside the mods that change a hit at NORMAL and put it back (first on, last off), inside those at EARLY/LATE */
+    pe_hook_add(PE_HOOK_ENEMY_HIT, starter_hit_begin, NULL, PE_PRIORITY_EARLY / 2, "pe_re_play");
+    pe_hook_add(PE_HOOK_ENEMY_HIT_END, starter_hit_end, NULL, PE_PRIORITY_LATE / 2, "pe_re_play");
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, save_inventory, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_EQUIPMENT_GUARD, guard_equipment, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
 }

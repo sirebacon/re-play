@@ -46,6 +46,10 @@ int pe_menu_register_toggle(const char *sub, const char *label, const char *desc
 int pe_menu_register_action(const char *sub, const char *label, const char *description, PeMenuAction action) {
     return re_pe_host->menu_register_action(sub, label, description, action);
 }
+int pe_menu_register_choice(const char *sub, const char *label, const char *description, int *index,
+                            const char *const *names, unsigned count) {
+    return re_pe_host->menu_register_choice(sub, label, description, index, names, count);
+}
 int pe_menu_register_int(const char *sub, const char *label, const char *description, int *value, int minimum, int maximum,
                          int step) {
     return re_pe_host->menu_register_int(sub, label, description, value, minimum, maximum, step);

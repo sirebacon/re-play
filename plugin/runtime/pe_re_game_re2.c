@@ -41,11 +41,23 @@ static void re2_partner_tick(PeReSession *s) {
     if (pe_re_flag(f, RE2_COMMON, 0x6D) && !pe_re_flag(f, RE2_COMMON, 0x78)) pe_re_flag_set(f, PE_RE_FG_STATUS, 3, 0);
 }
 
+static int re2_is_extra_run(const PeReFlags *f) { return pe_re_flag(f, PE_RE_FG_STATUS, 6) != 0; }
+
+/* What he starts with (STATUS.C init_item_tbl_Leon's third set, "Hunk"), the handgun in hand. */
+static void hunk_kit(PeReProgress *p) {
+    static const PeReOwnedWeapon k_guns[] = {{0x02, 18, 0x14, 0}, {0x07, 5, 0x15, 0}, {0x05, 8, 0x16, 0}};
+    static const PeReHeld k_items[] = {{0x14, 150}, {0x15, 15}, {0x16, 8}, {0x2B, 1}, {0x2B, 1}};
+    memcpy(p->weapons, k_guns, sizeof k_guns);
+    p->equipped_weapon = k_guns[0].item;
+    for (size_t i = 0; i < sizeof k_items / sizeof *k_items; i++) pe_re_give(p, k_items[i].item, k_items[i].count);
+}
+
 /* The 4th Survivor: HUNK's run, as Title_game_init sets it up. */
 static int re2_extra_scenario(PeReSession *s, const char *store, char *why, size_t n) {
     pe_re_flag_set(&s->progress.flags, 0, 0x1C, 1);        /* SYS_TIMER (System_flg 1 << 3: script bit 0x1C) */
     pe_re_flag_set(&s->progress.flags, PE_RE_FG_STATUS, 6, 1);   /* STAT_SPECIAL_RUN (1 << 25) */
     s->player_id = 12;                                     /* HUNK (To-fu: 13) */
+    hunk_kit(&s->progress);
     free(s->logic), s->logic = NULL;                       /* his first room instead: 3-04, as Title_game_init puts him */
     memset(s->progress.flags.bits[PE_RE_FG_MAP], 0, sizeof s->progress.flags.bits[PE_RE_FG_MAP]);
     int16_t *w = s->progress.flags.work;
@@ -67,6 +79,10 @@ static void re2_new_game_kit(PeReSession *s, unsigned mode) {
             pe_re_give(p, 0x14, 120);                      /* Item_work[3]: handgun bullets */
             for (int i = 0; i < 3; i++) pe_re_box_add(p, PE_RE2_FIRST_AID_SPRAY, 1);   /* Item_boxwork[1-3]: first aid sprays */
             give_hints(s);
+        } else {
+            /* RE-Play: 18 handgun bullets, Leon's own starting load, on top of the 12 PE starts Aya with. They
+             * join her reserve with the first room up (pe_re_move_ammo). */
+            pe_re_give(p, 0x14, 18);
         }
         /* RE-Play: the scenario's own handgun waits in the first box with RE2's starting load
          * (init_item_tbl_Leon 18, Claire's 13); Aya's handgun stays in hand. Arrange has it already. */
@@ -254,6 +270,10 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .player_moves = pe_re2_player_moves,
     .kill_points = re2_kill_points,
     .drops = &pe_re_drops_re2,
+    .score_run = pe_re2_score_run,
+    .results = &pe_re_results_re2,
+    .rewards = &pe_re_rewards_re2,
+    .is_extra_run = re2_is_extra_run,
     .pursuer = pe_re2_pursuer,
     .list_enemy = pe_re2_list_enemy,
 };

@@ -7,7 +7,7 @@ kit's services (`pe1.*` and `pe.*`, `mods/host/pe_kit_pe1.h` and `pe_kit_host.h`
 
 ## Building
 
-You need a checkout of the game that has the kit: K1 to K9, or an integration branch of them.
+You need a checkout of the game that has the kit (its `main` since khasinski/parasite-eve-pc#426).
 `tools/pe_kit_checkout.sh` makes the one CI uses.
 
 ```bash
@@ -70,7 +70,7 @@ merges them all):
 | Up to 7 foes, a zombie's room move (behaviour 10) loaded into its pack | `enemy_battle` (`add_clip`) | #420 (K6b) |
 | G's arms leave with G; the Alligator's `canister` death; the Super Tyrant held in the pose it was hit in while its parts fly | `enemy_control` (`leave`, `set_death`, `set_death_pose`, `defeat`) | #419 (K6) |
 | RE2's finishing moves (Mr. X, the Super Tyrant, the Alligator) and the crows landing and feeding once Aya is down | `think_after_aya`, `PE_HOOK_PLAYER_DEFEAT` | #419 (K6), #415 (K3) |
-| The close shotgun, grenade splash and Sparkshot hitting more than the aimed foe | `PeHookEnemyDamage.spread` | #415 (K3) |
+| The shotguns, Custom Magnum, launcher, Sparkshot and rocket hitting RE2's foes, not only the aimed one | `PE_HOOK_ENEMY_DAMAGE` | #415 (K3) |
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
 | A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
@@ -83,20 +83,24 @@ Headless, with a save of the game and both discs, on Linux:
 - The street battle in 1-00 and a Game Over in 2-09.
 - Room music plays and changes from room to room (listened to only as a recording's levels).
 - Each gun's own ammo; a save made while RE2 plays holds PE's own counts and none of the plugin's stacks.
-- Every kind of RE2 enemy except G's arms, one at a time on PE's Fights page: each lands its blows. The crow,
-  the Alligator, Mr. X and the Super Tyrant finish Aya.
+- Every kind of RE2 enemy, one at a time on PE's Fights page: each lands its blows. The crow, the Alligator,
+  Mr. X and the Super Tyrant finish Aya. G's last form with its arms, in the train room (7-04).
+- The grenade launcher with each of its rounds and the fire a flame round leaves, the Sparkshot, both shotguns,
+  the Custom Magnum, the Rocket Launcher and the Flamethrower, fired into six zombies (a test build handed Aya the guns and
+  gathered the zombies).
 
 Install `resident-evil.pemod` as well, and scan the discs with it there: the plugin's readers and the
 library's have to be the same version.
 
 ## Not in this build yet
 
-- Not seen in the game: bosses in their own rooms, G's last form with its arms, the Alligator's canister, the
-  Super Tyrant's rocket launcher, the shotgun's spread, dialogue and door sounds, Claire's scenario.
-- RE2 rules left out of the enemies: G's arms have no body to bump into, and G's adult doesn't back off
-  from Aya when she is within 2000.
-- The grenade splash and Sparkshot numbers (radius, share, cone) were provisional in RE-Play too:
-  RE2's own weapon code isn't in the sources here to take them from.
+- Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
+  Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.
+- The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
+  Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
+- The Flamethrower sits on a PE machine gun, so PE's own shot is seen and heard along with its flames.
+- Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
+  takes RE2's lights as RE2 does, side by side.
 - **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in
   HD yet, nor is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds

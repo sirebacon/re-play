@@ -3,7 +3,8 @@
  * from the decompilation (Bio2/prog) with the game's own fields, numbers and order. What the effects
  * need from the game around them comes through PeReEspHost: the effect data, a work's matrix, the
  * ground and water under a point, sounds and a flag. Hits on enemies and on the player (Pos_em_at_ck,
- * PL_Hit_em, Pos_pl_at_ck, Oba_ck_em_at) find nothing here, since the host runs its own battles; the
+ * PL_Hit_em, Pos_pl_at_ck, Oba_ck_em_at) find nothing here, since the host runs its own battles, but for
+ * a flame round's fire and the Flamethrower's flames (pe_re_esp_on_fire, pe_re_esp_on_flame); the
  * screen flashes of the Spark Shot (Fade_set) and the light flag are not kept. docs/RE_PLAY_ROADMAP.md. */
 #ifndef PE_RE_ESP_H
 #define PE_RE_ESP_H
@@ -103,6 +104,22 @@ enum { PE_RE_ESP_RUN = 0x8000, PE_RE_ESP_SHOWN = 0xA000, PE_RE_ESP_FLAT = 0x200,
  * (with Cdir) and Esp_call3D2. `dir` is DirY, except for call2 and 3D2, where it is
  * (dir_y << 16) | Id2 as the game passes it. */
 enum { PE_RE_ESP_CALL, PE_RE_ESP_CALL2, PE_RE_ESP_CALL3, PE_RE_ESP_CALL3D, PE_RE_ESP_CALL3D2 };
+
+/* Asked each frame a flame on the floor is hot enough to burn (Esp_28): whether a foe is in the box around
+ * `pos`, turned by `dir`, `reach` ahead, behind and to each side, widened by the foe. The one asked hurts
+ * that foe; the flame stops where it is on a 1. NULL: none is. */
+typedef int (*PeReEspFire)(const int32_t pos[3], int dir, int reach);
+void pe_re_esp_on_fire(PeReEspFire fire);
+/* The burst of a flame round at `pos` (Esp_30), its three flames thrown out along `dir`: 0, or -1 */
+int pe_re_esp_flame_burst(PeReEspPool *pool, const PeReEspHost *host, const int16_t pos[3], int dir);
+/* Asked each frame of each of the Flamethrower's flames in flight (Esp_46): whether it meets a foe at `pos`,
+ * its box turned by `dir`. The one asked hurts that foe; the flame ends on a 1. */
+typedef int (*PeReEspFlame)(const int32_t pos[3], int dir);
+void pe_re_esp_on_flame(PeReEspFlame flame);
+/* Frame `frame` (from 1) of the Flamethrower's burst (PL_WEP2.C pl_w10_t2_move) with its nozzle at `pos`,
+ * pointing along `dir` and up by `rise` (its sine, in 4096ths): a flame every third frame, and its sounds.
+ * 0, or -1 */
+int pe_re_esp_flamethrower(PeReEspPool *pool, const PeReEspHost *host, int frame, const int16_t pos[3], int dir, int rise);
 
 void pe_re_esp_init(PeReEspPool *pool);
 /* EM_SUB.C Rnd on the pool's G.Random, for a host that calls an effect as the game's own code does */

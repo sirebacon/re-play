@@ -1,4 +1,5 @@
 #include "pe_re_config.h"
+#include "pe_re_sprite.h"
 #include "pe_re2_config.h"
 #include "re_host.h"
 
@@ -399,18 +400,6 @@ int pe_re_config_frame(PeReConfig *c, unsigned held, unsigned *sfx) {
 
 /* ---- drawing ---- */
 
-/* A texel scaled by a colour as the PlayStation does (0x80 leaves it as is); a semi-transparent
- * sprite mixes half and half with what's under it, only where the texel's STP bit is set (alpha 128). */
-static void put(uint8_t *rgb24, int x, int y, const uint8_t *texel, const int tint[3], int blend) {
-    if (x < 0 || y < 0 || x >= 320 || y >= 240 || !texel[3]) return;
-    uint8_t *d = rgb24 + 3 * (y * 320 + x);
-    for (int k = 0; k < 3; k++) {
-        int v = texel[k] * tint[k] / 0x80;
-        if (v > 255) v = 255;
-        d[k] = (uint8_t)(blend && texel[3] < 255 ? (d[k] + v) / 2 : v);
-    }
-}
-
 static int draw_glyph(uint8_t *rgb24, const uint8_t *sheet, unsigned sw, unsigned sh, unsigned glyph, int x, int y,
                       const int tint[3], int blend) {
     if (glyph >= 72) return x;
@@ -418,7 +407,7 @@ static int draw_glyph(uint8_t *rgb24, const uint8_t *sheet, unsigned sw, unsigne
     for (int v = 0; v < uv[3]; v++)
         for (int u = 0; u < uv[2]; u++) {
             const unsigned su = uv[0] + u, sv = uv[1] + v;
-            if (su < sw && sv < sh) put(rgb24, x + u, y + v, sheet + 4 * (sv * sw + su), tint, blend);
+            if (su < sw && sv < sh) pe_re_sprite_put(rgb24, x + u, y + v, sheet + 4 * (sv * sw + su), tint, blend);
         }
     return x + uv[2];
 }

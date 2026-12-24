@@ -52,6 +52,9 @@ typedef struct PeReCombatTuning {
      * own outside the bag and grows only with the player's level and BP. 0: no such weapon, the host's own
      * melee weapons stay as they are (a game or profile that gives none). */
     uint8_t melee_attack;
+    /* Added to the Attack of the gun the host starts the player with, on each hit it lands (never in the gun's
+     * record, so the host's save keeps its own number). 0: as the host has it. */
+    uint8_t starter_attack;
     /* The BP shop (inventory doc 13.3; pe_re_shop.h): what one step costs, by what it buys. 0: not for sale.
      * A profile with every price 0 has no shop (RE2's Classic). */
     uint16_t bp_gun_attack;                     /* a gun's Attack, a point */

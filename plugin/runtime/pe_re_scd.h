@@ -759,20 +759,37 @@ typedef struct PeReRoomLightSource {
     int16_t pos[3];             /* world position (x, y, z) in RE room units */
     uint16_t kido;              /* luminosity / falloff radius (0 = off) */
     uint8_t rgb[3];             /* light colour (0-255) */
-    uint8_t type;               /* 0 = point light */
+    uint8_t type;               /* RE2's Mode: 0 = a point light, else a fixed direction (pos) at full colour */
 } PeReRoomLightSource;
 
 typedef struct PeReRoomLight {
     int active;                 /* 1 when base LIT data or script edits apply to this camera */
     uint8_t ambient[3];         /* ambient RGB (0-255) */
+    uint8_t mag;                /* how strongly the lights fall on a model (RE2's Mag, 1 or 2) */
     PeReRoomLightSource light[3];
 } PeReRoomLight;
+
+/* The room's lights as they fall on one model (SUB.C Set_light): each light's direction towards the model's
+ * surfaces and its colour there, in the GTE's 4096ths. */
+typedef struct PeReModelLight {
+    int on;                     /* 0: no light data for this camera, a model keeps its own colour */
+    int16_t dir[3][3];          /* LIGHTMATRIX: light, axis */
+    int32_t color[3][3];        /* COLORMATRIX: light, channel */
+    int32_t back[3];            /* the ambient colour (SetBackColor) */
+} PeReModelLight;
 
 /* Resolve lighting for `camera` from `logic`'s RDT LIT section (section 9) overlaid with `run->looks.light`.
  * Returns 1 if active lighting was found, 0 if none (out->active == 0). */
 int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int camera, PeReRoomLight *out);
 
-/* Evaluate room light at room point (x, y, z) into 0-255 RGB (neutral 255,255,255 when inactive). */
+/* The lights on a model whose root stands at (x, y, z), as RE2 sets them before drawing it. */
+void pe_re_light_model(const PeReRoomLight *light, double x, double y, double z, PeReModelLight *out);
+/* One corner's colour (gte_ncct): `normal` in the room, 4096 long, `rgb` the model's own (128: its texture as
+ * it is). A surface turned away from a light gets none of it. */
+void pe_re_light_corner(const PeReModelLight *light, const double normal[3], const uint8_t rgb[3], uint8_t out[3]);
+
+/* The room's light at (x, y, z) as one colour, 0-255 (255 each with no light data): for Aya, whom the host
+ * lights itself with a single tint. What the mod draws takes pe_re_light_model. */
 void pe_re_light_sample(const PeReRoomLight *light, double x, double y, double z, uint8_t rgb[3]);
 
 /* What the scripts ask of the game. */
@@ -821,9 +838,9 @@ struct PeReScdHost {
      * the model's frame). 1 when known; NULL, or 0: the stand-ins don't move the body by its moves. */
     int (*clip_speed)(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, int16_t out[3]);
     /* SND.C Snd_se_stad for the banks the room file doesn't hold: sound `se` of Snd bank `bank` (1 the
-     * player's weapon, 4 the player's core bank) as its waves; *code is that bank's PE_RE_SOUND_* code.
-     * How many waves; NULL, or 0: not played. */
-    unsigned (*bank_waves)(void *ctx, unsigned bank, unsigned se, uint8_t out[8], uint8_t *code);
+     * player's weapon, 4 the player's core bank) as its tones; *code is that bank's PE_RE_SOUND_* code.
+     * How many tones; NULL, or 0: not played. */
+    unsigned (*bank_tones)(void *ctx, unsigned bank, unsigned se, PeReSeTone out[8], uint8_t *code);
     /* A body part's world matrix (RE2's pSin_parts_ptr[part].Workm), for works that Super_set or
      * Super_on put on a part (Sup_no bit 7): part `part` (RE2's own part numbering) of work `work`'s body
      * (0 the player, 1 the partner, 2 + n enemy n), as the frame now drawn poses it. m is its rotation in
@@ -873,6 +890,12 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
  * Not done: the sound for standing on an object (pOn_om, number 6), which the session doesn't track. */
 int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                          const int32_t pos[3], int floor, int running, int tofu);
+/* A frame of the Flamethrower's burst there (pe_re_esp_flamethrower): 0, or -1 */
+int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                           int frame, const int16_t pos[3], int dir, int rise);
+/* A flame round's burst there (pe_re_esp_flame_burst): 0, or -1 */
+int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                          const int16_t pos[3], int dir);
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run);
 /* The partner's life (SaveData Dummy[0]) and whether she's poisoned (Dummy1[1] bit 0). */
 int pe_re_scd_partner_life(const PeReFlags *flags);
