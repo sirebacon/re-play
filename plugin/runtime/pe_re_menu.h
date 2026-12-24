@@ -168,6 +168,9 @@ void pe_re_menu_init(PeReMenu *m);
 void pe_re_menu_close_all(PeReMenu *m);
 int pe_re_menu_active(const PeReMenu *m);
 PeReScreenKind pe_re_menu_screen(const PeReMenu *m);
+/* 1: the room stands still under the menu now. The game says whether its menus stop the room
+ * (PeReGamePack.menus_hold_room); battle recovery never does, as it follows the battle's own rules. */
+int pe_re_menu_holds_room(const PeReMenu *m, int menus_hold_room);
 
 /* Open top-level screens (resets stack to the requested screen). */
 void pe_re_menu_open_status(PeReMenu *m, int tab);

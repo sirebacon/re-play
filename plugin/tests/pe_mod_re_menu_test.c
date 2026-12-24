@@ -10,6 +10,7 @@
 #include "pe_re_session.h"
 #include "re_host.h"
 #include "pe_re_game_re2.h"
+#include "pe_re_game_pack.h"
 #include "pe_re2_decomp.h"
 
 const ReHost *re_host(void) { return NULL; }
@@ -407,6 +408,7 @@ static void test_battle_recovery_and_native_handoff(void) {
 
     /* Battle Recovery screen lists only Green Herb and consumes it on confirm */
     pe_re_menu_open_battle_recovery(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1), "Battle Recovery never stops the room (the battle's rules)");
     pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
     CHECK(f.screen == PE_RE_SCREEN_BATTLE_RECOVERY && f.row_count == 1, "Battle Recovery shows only recovery items");
     CHECK(f.rows[0].item == 0x26, "Green Herb listed in Battle Recovery");
@@ -661,6 +663,30 @@ static void test_gun_parts_combine(void) {
     CHECK(ev.kind == PE_RE_MENU_EV_SAY && !pe_re_menu_active(&m), "nothing to combine with when the host can't change guns");
 }
 
+/* The game's menus stop the room while they're open (RE2's status screen), whatever is on top; a game
+ * whose menus don't, and a closed menu, never do. */
+static void test_menus_hold_room(void) {
+    PeReMenu m;
+    pe_re_menu_init(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1) && !pe_re_menu_holds_room(NULL, 1), "No menu, nothing held");
+    pe_re_menu_open_status(&m, 0);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Status holds the room");
+    CHECK(!pe_re_menu_holds_room(&m, 0), "A game whose menus don't stop the room");
+    pe_re_menu_open_map(&m, 0);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Map holds the room");
+    pe_re_menu_open_item_box(&m);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Item box holds the room");
+    pe_re_menu_open_key_picker(&m);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Key picker holds the room");
+    pe_re_menu_open_pause(&m);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Pause holds the room");
+    pe_re_menu_close_all(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1), "Closed again: the room runs");
+    pe_re_menu_open_battle_recovery(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1), "Battle Recovery follows the battle");
+    CHECK(pe_re_game_pack("re2")->menus_hold_room, "RE2's menus stop the room");
+}
+
 int main(void) {
     test_status_flow();
     test_item_box_64_pagination();
@@ -673,6 +699,7 @@ int main(void) {
     test_read_files();
     test_re2_items_match_re2();
     test_gun_parts_combine();
+    test_menus_hold_room();
     if (s_fail) {
         fprintf(stderr, "pe_mod_re_menu_test: %d failure(s)\n", s_fail);
         return 1;

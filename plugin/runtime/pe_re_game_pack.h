@@ -56,6 +56,8 @@ typedef struct PeReGamePack {
     int walk_sounds;                               /* floors sound under the player's steps */
     int field_encounters;                          /* the room's enemies meet the player in the field */
     int field_chase;                               /* field enemies walk to the player on the room's floor */
+    int menus_hold_room;                           /* the room stands still under the menus (scripts, enemies,
+                                                    * the partner, zones, fades), as RE2's status screen */
     int door_scenes;                               /* a door plays its own scene file */
     unsigned rdt_moves;                            /* the room file's section of scripted moves, 0: none */
     uint16_t drawer_key;                           /* the key a locked drawer takes, 0: drawers don't lock */
