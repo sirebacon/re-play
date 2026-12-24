@@ -34,7 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 installer/package.py build
           cd build
-          sha256sum resident-evil.pemod re_play.so re_play.dll re_play.dylib > SHA256SUMS
+          sha256sum RE-Play-*.zip > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-              resident-evil.pemod re_play.so re_play.dll re_play.dylib SHA256SUMS ../NOTICES.md ../LICENSE
+              RE-Play-*.zip SHA256SUMS
