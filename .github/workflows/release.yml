@@ -37,5 +37,5 @@ jobs:
           python3 installer/package.py build
           cd build
           sha256sum RE-Play-*.zip > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file ../installer/release-notes.md --generate-notes \
               RE-Play-*.zip SHA256SUMS

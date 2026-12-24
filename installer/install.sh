@@ -63,9 +63,13 @@ case $game in *.app|*.app/) game=$(dirname "$game") ;; esac       # the applicat
 exe=$(program "$game")
 [ -n "$exe" ] || fail "Parasite Eve PC isn't in \"$game\"."
 game=$(cd "$game" && pwd)
+case "$(uname) $(uname -m)" in
+"Darwin "*|"Linux x86_64"|"Linux amd64") ;;
+*) fail "there is no RE-Play for this computer's processor ($(uname -m)) yet." ;;
+esac
 # Its own name for the switch below: a game without it can't load RE-Play
 LC_ALL=C grep -q "Allow native mods" "$exe" ||
-    fail "this version of Parasite Eve PC can't load RE-Play. It needs one newer than 0.17.3."
+    fail "this version of Parasite Eve PC can't load RE-Play. It needs 0.18 or newer."
 
 # ---- its settings folder, found as the game finds it (docs/MODS.md in the game) ----
 if [ -n "${PE_CONFIG_HOME:-}" ]; then data=$PE_CONFIG_HOME
