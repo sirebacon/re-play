@@ -1591,6 +1591,17 @@ static void through_door(void) {
     pe_re_door_skip(s_door_skip);
     show_caption(0);
     pe_re_door_begin(s_session.game->game, s_store, &s_session.door, &s_session.progress.flags);
+    if (RE_HOST_HAS(re_host(), room_ahead)) {
+        PeReEnemyPlacement placements[PE_RE_ENEMIES_MAX];
+        PeReSceneActor actors[16];
+        const int n = pe_re_session_enemies(&s_session, placements, PE_RE_ENEMIES_MAX);
+        const int scenes = pe_re_scd_scene_actors(&s_session.run, actors, 16);
+        for (int i = 0; i < scenes; i++) {
+            actors[i].bank[0] = 0;
+            if (actors[i].direct) scene_clip_asset(&actors[i]);
+        }
+        re_host()->room_ahead(placements, n, actors, scenes);
+    }
     snprintf(s_status, sizeof s_status, "Through the door to %x-%02X.%s%s", (unsigned)s_session.stage + 1,
              (unsigned)s_session.room, s_session.said[0] ? " " : "", s_session.said);
 }

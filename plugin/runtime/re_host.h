@@ -360,6 +360,10 @@ typedef struct ReHost {
      * it was, and keeps the change in the session's progress. 1 done; 0 refused, nothing changed.
      * Without it a part combines with nothing. */
     int (*weapon_upgrade)(const char *game, uint16_t from, uint16_t to, char *say, size_t n);
+    /* Optional. A door leads to a room with these people in it, as set_placements and set_scene_actors
+     * will give them when the door is through: a chance to read them from the disc meanwhile. */
+    void (*room_ahead)(const struct PeReEnemyPlacement *placements, int count,
+                       const struct PeReSceneActor *actors, int scenes);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

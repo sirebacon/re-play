@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "pe_re_session.h"
 #include "pe_re_game_pack.h"
@@ -48,10 +49,16 @@ void pe_re_room_id(const char *game, uint32_t stage, uint32_t room, char *out, s
 }
 
 int pe_re_imported(const char *store, const PeReGame *g) {
-    char logic[PE_IMP_ID_MAX], claire[PE_IMP_ID_MAX] = "", room[PE_IMP_ID_MAX];
+    /* the last answer, while the game's catalog is the same file: reading one takes a tenth of a second */
+    static struct { const PeReGame *game; char path[PE_IMP_PATH_MAX]; long long size, mtime; int is; } last;
+    char logic[PE_IMP_ID_MAX], claire[PE_IMP_ID_MAX] = "", room[PE_IMP_ID_MAX], path[PE_IMP_PATH_MAX];
     PeImpAsset *a = NULL;
+    struct stat st;
     int found = 0;
     if (!store || !g) return 0;
+    if (snprintf(path, sizeof path, "%s/%s/catalog.json", store, g->game) >= (int)sizeof path || stat(path, &st)) return 0;
+    if (last.game == g && last.size == (long long)st.st_size && last.mtime == (long long)st.st_mtime && !strcmp(last.path, path))
+        return last.is;
     pe_re_logic_id(g->game, g->stage, g->room, 0, logic, sizeof logic);
     if (g->players > 1) pe_re_logic_id(g->game, g->stage, g->room, 1, claire, sizeof claire);   /* either player's */
     pe_re_room_id(g->game, g->stage, g->room, room, sizeof room);
@@ -61,7 +68,9 @@ int pe_re_imported(const char *store, const PeReGame *g) {
         if (!strcmp(a[i].id, room)) found |= 2;
     }
     free(a);
-    return found == 3;
+    last.game = g, last.size = (long long)st.st_size, last.mtime = (long long)st.st_mtime, last.is = found == 3;
+    snprintf(last.path, sizeof last.path, "%s", path);
+    return last.is;
 }
 
 /* ---- zones ---- */

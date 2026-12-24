@@ -15,6 +15,7 @@
 
 #include "pe_re_director.h"
 #include "pe_re_enemy_rules.h"
+#include "pe_re_ahead.h"
 #include "pe_re_enemy_packs.h"
 #include "pe_battle_space.h"
 #include "pe_trip_result.h"
@@ -224,26 +225,29 @@ static int importer_free(const PeEnemyBuildApi *b) {
     return b && b->struct_size >= sizeof *b && b->ensure("re2:", why, sizeof why) && !strstr(why, "busy");
 }
 
-/* The packs a room's enemies would fight with, built as she comes in rather than as a battle starts (the
- * first of each kind takes a moment): at most one a frame. add_room_pack picks among the same names. */
-static void prepare_room(const PeRePlayApi *api, const PeReRoomEvent *room) {
-    static uint64_t ready;             /* the kinds seen to, one bit each */
-    static const char *ready_archive;  /* for this player's archive */
-    const char *archive = HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
-    if (archive != ready_archive) ready = 0, ready_archive = archive;
-    for (int i = 0; i < room->count; i++) {
-        const unsigned kind = room->enemies[i].kind;
-        char asset[PE_IMP_ID_MAX], variant[PE_IMP_ID_MAX];
-        if (kind >= 0x40 || (ready >> kind & 1)) continue;
-        if (!importer_free(pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION))) return;
-        ready |= 1ull << kind;
+/* The packs these enemies would fight with, made in the background as she comes in rather than as a battle
+ * starts (the first of each kind takes a moment). add_room_pack picks among the same names. */
+void pe_re_director_room_ahead(const PeReEnemyPlacement *enemies, int count) {
+    static uint64_t asked;             /* the kinds seen to, one bit each */
+    static const char *asked_archive;  /* for this player's archive */
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    const char *archive = api && HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
+    int free_now = -1;
+    if (archive != asked_archive) asked = 0, asked_archive = archive;
+    for (int i = 0; i < count; i++) {
+        const unsigned kind = enemies[i].kind;
+        char name[3][PE_IMP_ID_MAX], asset[PE_IMP_ID_MAX];
+        const char *names[3] = {name[0], name[1], name[2]};
+        int n = 0;
+        if (kind >= 0x40 || (asked >> kind & 1)) continue;
+        if (free_now < 0) free_now = importer_free(pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION));
+        if (!free_now) return;
+        asked |= 1ull << kind;
         if (pe_imp_enemy_kind_asset("re2", kind, asset, sizeof asset) || pe_imp_enemy_body(asset) == PE_IMP_ENEMY_SCENE) continue;
         for (int a = 0; archive && a < 2; a++)
-            if (snprintf(variant, sizeof variant, "%s-%s", asset, archive_name(archive, a)) < (int)sizeof variant &&
-                pe_re_enemy_pack_prepare(variant))
-                return;
-        pe_re_enemy_pack_prepare(asset);
-        return;
+            if (snprintf(name[n], sizeof name[n], "%s-%s", asset, archive_name(archive, a)) < (int)sizeof name[n]) n++;
+        snprintf(name[n++], sizeof name[0], "%s", asset);
+        if (pe_re_ahead_want_pack(names, n)) asked &= ~(1ull << kind);
     }
 }
 
@@ -253,7 +257,12 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
     char why[200] = "";
     if (pack_name(asset, pack, 64)) return 0;
     if (quiet && (!b || b->struct_size < sizeof *b)) return 0;
-    if (importer_free(b)) pe_re_enemy_pack_prepare(asset);   /* (the room's are ready since she came in) */
+    pe_re_ahead_packs(1);                  /* the room's, made since she came in: never two makers of one pack */
+    if (importer_free(b)) {
+        char said[256] = "";
+        pe_re_enemy_pack_prepare(asset, said, sizeof said);
+        if (said[0]) pe_mod_log(MOD_ID, "%s", said);
+    }
     if (b && b->struct_size >= sizeof *b && b->ensure(asset, why, sizeof why)) {
         if (quiet) return 0;
         pe_mod_log(MOD_ID, "the room's %s: no fresh build (%s); an older pack is used if there is one", asset, why);
@@ -632,7 +641,8 @@ static void check_approach(void) {
         s_ap.latched = 0;
         return;
     }
-    prepare_room(api, &room);
+    pe_re_ahead_packs(0);
+    pe_re_director_room_ahead(room.enemies, room.count);   /* those a door didn't bring */
     double x, z;
     int floor;
     if (api->encounter_position(&x, &z, &floor)) return;

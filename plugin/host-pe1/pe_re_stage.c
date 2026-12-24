@@ -14,6 +14,7 @@
 #include <SDL3/SDL.h>
 
 #include "pe_re_tex_slots.h"
+#include "pe_re_ahead.h"
 #include "pe_re_stage.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
@@ -2521,7 +2522,7 @@ static void load_field_moves(unsigned kind, const PeImpModel *model) {
     char id[PE_IMP_ID_MAX], why[160], game[16];
     PeImpAnimation animation = {0};
     snprintf(id, sizeof id, "%s:enemy/em%02x/moves", room_game(game, sizeof game), kind);
-    if (pe_imp_catalog_animation(s_store, id, &animation, why, sizeof why)) return;
+    if (pe_re_ahead_moves(s_store, id, &animation, why, sizeof why)) return;
     if (animation.bones == model->bones) {
         pe_re_story_fit_moves(&animation, s_field_mesh[kind].own_legs, s_field_mesh[kind].legs);
         s_field_mesh[kind].moves = animation;
@@ -2537,7 +2538,7 @@ static void wear_look(unsigned kind, const char *id, PeImpModel *model) {
     PeImpModel other = {0};
     char why[160] = "";
     if (!look) return;
-    if (pe_imp_catalog_model(s_store, look, &other, why, sizeof why) || pe_re_story_fits(model, &other, why, sizeof why) ||
+    if (pe_re_ahead_model(s_store, look, &other, why, sizeof why) || pe_re_story_fits(model, &other, why, sizeof why) ||
         (!field_texture_fits(&other) && snprintf(why, sizeof why, "its picture is too large"))) {
         pe_mod_log("pe_re_play", "story pack: %s can't look like %s: %s", id, look, why);
         pe_imp_model_free(&other);
@@ -2572,7 +2573,7 @@ static void load_field_meshes(void) {
         s_field_mesh[kind].tried = 1;
         char id[PE_IMP_ID_MAX], why[160] = "", game[16];
         snprintf(id, sizeof id, "%s:enemy/em%02x", room_game(game, sizeof game), kind);
-        if (pe_imp_catalog_model(s_store, id, model, why, sizeof why)) continue;
+        if (pe_re_ahead_model(s_store, id, model, why, sizeof why)) continue;
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
         unsigned first_page = 16, first_palette = 512;
@@ -2620,7 +2621,7 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
         pe_imp_animation_free(&s_actor_bank[slot].moves);
         snprintf(s_actor_bank[slot].asset, sizeof s_actor_bank[slot].asset, "%s", scene->bank);
         s_actor_bank[slot].kind = scene->kind;
-        if (!pe_imp_catalog_animation(s_store, scene->bank, &s_actor_bank[slot].moves, why, sizeof why))
+        if (!pe_re_ahead_moves(s_store, scene->bank, &s_actor_bank[slot].moves, why, sizeof why))
             pe_re_story_fit_moves(&s_actor_bank[slot].moves, s_field_mesh[scene->kind].own_legs, s_field_mesh[scene->kind].legs);
         else
             pe_mod_log("pe_re_play", "Scene actor %u EM%02x could not load %s: %s", slot, scene->kind, scene->bank, why);
@@ -2628,6 +2629,26 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
     const PeImpAnimation *room = &s_actor_bank[slot].moves;
     if (room->bones == model->bones && scene->move < room->moves) return room;
     return scene->room_clip ? NULL : stock;
+}
+
+/* The next room's people, while its door plays: what load_field_meshes and field_actor_moves will ask for. */
+void pe_re_stage_room_ahead(const PeReEnemyPlacement *placements, int count, const PeReSceneActor *actors, int scenes) {
+    char id[PE_IMP_ID_MAX], game[16];
+    pe_re_ahead_new_room();
+    if (!s_store) return;
+    room_game(game, sizeof game);
+    for (int i = 0; i < count; i++) {
+        const unsigned kind = placements[i].kind;
+        if (kind >= FIELD_MESH_KINDS) continue;
+        snprintf(id, sizeof id, "%s:enemy/em%02x", game, kind);
+        pe_re_ahead_want_model(s_store, id);
+        const char *look = pe_re_story_look(id);
+        if (look) pe_re_ahead_want_model(s_store, look);
+        snprintf(id, sizeof id, "%s:enemy/em%02x/moves", game, kind);
+        pe_re_ahead_want_moves(s_store, id);
+    }
+    for (int i = 0; i < scenes; i++)
+        if (actors[i].direct && actors[i].bank[0]) pe_re_ahead_want_moves(s_store, actors[i].bank);
 }
 
 /* Placements are independent of imported models: this replaces the renderer's cache only. */
@@ -2644,6 +2665,7 @@ static void reload_field_meshes(void) {
 static int on_import_published(void *ctx, void *user) {
     (void)ctx;
     (void)user;
+    pe_re_ahead_new_room();                    /* read from the discs as they were */
     reload_field_meshes();
     return 0;
 }
@@ -4929,6 +4951,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
 }
 
 void pe_re_stage_shutdown(void) {
+    pe_re_ahead_shutdown();
     pe_re_stage_movie_stop();
     pe_re_stage_title_movie_stop();
     clear_actor_banks();
