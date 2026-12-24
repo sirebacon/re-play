@@ -15,6 +15,7 @@
 
 #include "pe_re_director.h"
 #include "pe_re_enemy_rules.h"
+#include "pe_re_enemy_packs.h"
 #include "pe_battle_space.h"
 #include "pe_trip_result.h"
 #include "re_encounter_rooms.h"
@@ -212,12 +213,47 @@ typedef struct {
     int added;                      /* the roster number of the enemy added last */
 } RoomPacks;
 
+/* The archives an enemy's model is looked for in: the player's own, then the other set's */
+static const char *archive_name(const char *own, int i) {
+    return !i ? own : !strcmp(own, "cdemd1") ? "cdemd3" : "cdemd2";
+}
+
+/* While the importer works the packs and the catalog are its own: it refuses any enemy, and says so */
+static int importer_free(const PeEnemyBuildApi *b) {
+    char why[200] = "";
+    return b && b->struct_size >= sizeof *b && b->ensure("re2:", why, sizeof why) && !strstr(why, "busy");
+}
+
+/* The packs a room's enemies would fight with, built as she comes in rather than as a battle starts (the
+ * first of each kind takes a moment): at most one a frame. add_room_pack picks among the same names. */
+static void prepare_room(const PeRePlayApi *api, const PeReRoomEvent *room) {
+    static uint64_t ready;             /* the kinds seen to, one bit each */
+    static const char *ready_archive;  /* for this player's archive */
+    const char *archive = HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
+    if (archive != ready_archive) ready = 0, ready_archive = archive;
+    for (int i = 0; i < room->count; i++) {
+        const unsigned kind = room->enemies[i].kind;
+        char asset[PE_IMP_ID_MAX], variant[PE_IMP_ID_MAX];
+        if (kind >= 0x40 || (ready >> kind & 1)) continue;
+        if (!importer_free(pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION))) return;
+        ready |= 1ull << kind;
+        if (pe_imp_enemy_kind_asset("re2", kind, asset, sizeof asset) || pe_imp_enemy_body(asset) == PE_IMP_ENEMY_SCENE) continue;
+        for (int a = 0; archive && a < 2; a++)
+            if (snprintf(variant, sizeof variant, "%s-%s", asset, archive_name(archive, a)) < (int)sizeof variant &&
+                pe_re_enemy_pack_prepare(variant))
+                return;
+        pe_re_enemy_pack_prepare(asset);
+        return;
+    }
+}
+
 /* The roster's next enemy from the pack `asset` builds into (built first when it isn't current). 1, or 0 */
 static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
                     RoomPacks *p, char pack[64]) {
     char why[200] = "";
     if (pack_name(asset, pack, 64)) return 0;
     if (quiet && (!b || b->struct_size < sizeof *b)) return 0;
+    if (importer_free(b)) pe_re_enemy_pack_prepare(asset);   /* (the room's are ready since she came in) */
     if (b && b->struct_size >= sizeof *b && b->ensure(asset, why, sizeof why)) {
         if (quiet) return 0;
         pe_mod_log(MOD_ID, "the room's %s: no fresh build (%s); an older pack is used if there is one", asset, why);
@@ -260,9 +296,8 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
     const char *selected = asset;
     char *pack = p->packs[p->count];
     if (p->archive) {
-        const char *archives[] = {p->archive, !strcmp(p->archive, "cdemd1") ? "cdemd3" : "cdemd2"};
-        for (unsigned i = 0; i < sizeof archives / sizeof archives[0]; ++i)
-            if (snprintf(variant, sizeof variant, "%s-%s", asset, archives[i]) < (int)sizeof variant &&
+        for (int i = 0; i < 2; ++i)
+            if (snprintf(variant, sizeof variant, "%s-%s", asset, archive_name(p->archive, i)) < (int)sizeof variant &&
                 try_pack(p->build, variant, 1, e, p, pack)) {
                 selected = variant;
                 break;
@@ -597,6 +632,7 @@ static void check_approach(void) {
         s_ap.latched = 0;
         return;
     }
+    prepare_room(api, &room);
     double x, z;
     int floor;
     if (api->encounter_position(&x, &z, &floor)) return;
