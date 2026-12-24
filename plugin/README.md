@@ -7,7 +7,7 @@ kit's services (`pe1.*` and `pe.*`, `mods/host/pe_kit_pe1.h` and `pe_kit_host.h`
 
 ## Building
 
-You need a checkout of the game that has the kit: K1 to K9, or an integration branch of them.
+You need a checkout of the game that has the kit (its `main` since khasinski/parasite-eve-pc#426).
 `tools/pe_kit_checkout.sh` makes the one CI uses.
 
 ```bash

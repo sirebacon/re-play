@@ -111,19 +111,20 @@ static int s_title_ui_synced;
 static void sync_title_ui_info(void);
 static char s_status[200] = "Not playing.";
 
+/* The imported games that can be played: one that can't yet isn't offered, so a player with several
+ * discs doesn't start on it. */
 static void list_games(void) {
     if (s_listed) return;
     s_listed = 1, s_offers = 0;
     for (int i = 0; i < PE_RE_GAMES; i++)
-        if (pe_re_imported(s_store, pe_re_game(i))) s_offer[s_offers++] = pe_re_game(i);
+        if (pe_re_game(i)->playable && pe_re_imported(s_store, pe_re_game(i))) s_offer[s_offers++] = pe_re_game(i);
+    if (s_game_pick >= s_offers) s_game_pick = 0;      /* saved when the list was longer */
 }
 
 static unsigned game_count(void) { list_games(); return s_offers ? (unsigned)s_offers : 1; }
 static const char *game_name(unsigned i) {
-    static char name[80];
-    if (i >= (unsigned)s_offers) return "Nothing imported: scan a disc in F1 > Import";
-    snprintf(name, sizeof name, "%s%s", s_offer[i]->title, s_offer[i]->playable ? "" : " (not playable yet)");
-    return name;
+    if (i >= (unsigned)s_offers) return "Resident Evil 2 not found: add its disc in F1 > Import";
+    return s_offer[i]->title;
 }
 
 /* In the game's dialogue band; a toast if no box can be had (the font not loaded yet). */
@@ -1857,13 +1858,8 @@ static void start(void)
 {
     if (s_battle_paused) return;
     list_games();
-    if (s_game_pick >= s_offers) { snprintf(s_status, sizeof s_status, "Import a game first (F1 > Import)."); return; }
-    const PeReGame *game = s_offer[s_game_pick];
-    if (!game->playable) {
-        snprintf(s_status, sizeof s_status, "%s isn't playable yet: only RE2 rooms are.", game->title);
-        return;
-    }
-    start_game(game, (unsigned)s_player, 0, NULL);
+    if (s_game_pick >= s_offers) { snprintf(s_status, sizeof s_status, "Add your Resident Evil 2 disc first (F1 > Import)."); return; }
+    start_game(s_offer[s_game_pick], (unsigned)s_player, 0, NULL);
 }
 
 /* Where the save (or the last Stop) left off. */
@@ -2705,7 +2701,7 @@ static void to_room(void) {
     show_room(0);   /* no doorway either: says why it stopped */
 }
 
-static void refresh(void) { s_listed = 0; list_games(); }
+static void refresh(void) { s_listed = 0, s_title_ui_synced = 0; list_games(); }
 static void text_scripts(char *out, unsigned size) {
     const PeReScdRun *r = &s_session.run;
     if (!s_playing || !r->ran) { snprintf(out, size, s_playing ? "Not run (every zone counts)." : "-"); return; }

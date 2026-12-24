@@ -235,6 +235,10 @@ int pe_event_id(const char *name) {
     return !strcmp(name, RE_PLAY_EVENT_ROOM) ? 2 : 3;
 }
 int pe_event_emit(int id, void *ctx) { (void)id; (void)ctx; return 0; }
+int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod_id) {
+    (void)id; (void)fn; (void)user; (void)priority; (void)mod_id;
+    return 0;
+}
 int pe_service_publish(const char *name, int version, const void *api, const char *mod_id) {
     (void)mod_id;
     if (strcmp(name, RE_PLAY_SERVICE) || version != RE_PLAY_SERVICE_VERSION) return -1;
