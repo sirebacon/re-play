@@ -107,7 +107,7 @@ def main():
 
         c = Case(base, "too old", exe=b"an older game", portable="userdata")
         code, out = c.run("--game", str(c.game), "--yes")
-        check(code == 1 and "newer than 0.17.3" in out and not c.installed(), "a game without native mods is refused", out)
+        check(code == 1 and "0.18 or newer" in out and not c.installed(), "a game without native mods is refused", out)
 
         c = Case(base, "no game")
         code, out = c.run("--game", str(c.home), "--yes")

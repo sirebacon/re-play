@@ -1,7 +1,7 @@
 RE-Play: Resident Evil 2 in Parasite Eve PC
 
 You need:
-  - Parasite Eve PC, newer than 0.17.3, set up and working
+  - Parasite Eve PC, 0.18 or newer, set up and working
   - your own Resident Evil 2 PlayStation disc image (a .cue file with its .bin beside it)
 
 1. Unpack this whole zip.

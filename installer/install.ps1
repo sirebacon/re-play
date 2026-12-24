@@ -43,7 +43,7 @@ try {
     # Its own name for the switch below: a game without it can't load RE-Play
     $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($exe))
     if ($text.IndexOf('Allow native mods', [StringComparison]::Ordinal) -lt 0) {
-        Fail "this version of Parasite Eve PC can't load RE-Play. It needs one newer than 0.17.3."
+        Fail "this version of Parasite Eve PC can't load RE-Play. It needs 0.18 or newer."
     }
     $text = $null
 

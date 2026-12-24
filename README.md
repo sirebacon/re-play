@@ -8,7 +8,7 @@ RE-Play is a mod. It isn't part of Parasite Eve PC, and it isn't made or approve
 
 ## Install
 
-You need [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc), **newer than 0.17.3**, and your own
+You need [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc), **0.18 or newer**, and your own
 Resident Evil 2 PlayStation disc image (a `.cue` with its `.bin`).
 
 1. Download the zip for your system from [Releases](https://github.com/sirebacon/re-play/releases) and unpack it.
@@ -37,7 +37,7 @@ plays Resident Evil 2 only.
 
 ## Compatibility
 
-The plugin needs the game's mod kit, which joined Parasite Eve PC after 0.17.3 (khasinski/parasite-eve-pc#426).
+The plugin needs the game's mod kit, which Parasite Eve PC has since 0.18 (khasinski/parasite-eve-pc#426).
 `plugin/tools/pe_kit_checkout.sh` pins the exact commit it is built against. A game without the kit doesn't load
 the plugin, and the installer says so.
 
@@ -100,7 +100,8 @@ cmake --build build-game && ctest --test-dir build-game -R '^mod-addon-'
 
 ## Releases
 
-Set `VERSION`, commit, then push a tag with the same number (`git tag v0.3 && git push origin v0.3`). The `release`
+Set `VERSION`, say what's new for players in `installer/release-notes.md`, commit, then push a tag with the same
+number (`git tag v0.3 && git push origin v0.3`). The `release`
 workflow builds and tests the add-on and the plugin for every system, and publishes a zip for each with its
 installer (`installer/package.py`), and their SHA-256 sums.
 
