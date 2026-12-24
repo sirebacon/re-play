@@ -2,6 +2,7 @@
 #include "re_host.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_box.h"
+#include "pe_re_director.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
 
@@ -121,6 +122,11 @@ static uint16_t held_buttons(void) {
 
 static void consume_native_interact(void) {
     g_FieldPadPressed &= ~0x0100u;
+}
+
+static void room_ahead(const PeReEnemyPlacement *placements, int count, const struct PeReSceneActor *actors, int scenes) {
+    pe_re_stage_room_ahead(placements, count, actors, scenes);     /* what is seen first, then what fights */
+    pe_re_director_room_ahead(placements, count);
 }
 
 static void open_save_screen(int arrange) {
@@ -485,6 +491,7 @@ const ReHost *re_host(void) {
         .set_placement_idle = pe_re_stage_set_placement_idle,
         .battle_bystanders = pe_re_stage_battle_bystanders,
         .set_placements = pe_re_stage_set_placements,
+        .room_ahead = room_ahead,
         .say = pe_re_box_say,
         .choose = pe_re_box_choose,
         .dialogue_choice = pe_re_box_choice,

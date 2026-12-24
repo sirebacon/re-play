@@ -15,6 +15,7 @@
 #include "pe_mod_api.h"
 #include "re_field_audio.h"
 #include "pe_re_field_audio.h"
+#include "pe_re_worker.h"
 
 #define MOD_ID "pe_re_play"
 #define SLOTS 8
@@ -23,7 +24,7 @@ typedef struct {
     char id[PE_IMP_ID_MAX];
     uint32_t type;
     void *data;
-    SDL_Thread *worker;
+    int loading;               /* the worker has it, or will */
     SDL_AtomicInt result;
     unsigned refs;
     PeAssetHandle handle;
@@ -31,6 +32,7 @@ typedef struct {
 } Clip;
 
 static Clip s_clips[SLOTS];
+static PeReWorker s_worker = {.name = "pe_asset_clip"};
 static PeAssetHandle s_next;
 static char s_store[PE_IMP_PATH_MAX];
 
@@ -38,16 +40,15 @@ static void reap(void)
 {
     for (unsigned i = 0; i < SLOTS; ++i) {
         Clip *clip = &s_clips[i];
-        if (clip->worker && SDL_GetAtomicInt(&clip->result)) {
-            SDL_WaitThread(clip->worker, NULL);
-            clip->worker = NULL;
+        if (clip->loading && SDL_GetAtomicInt(&clip->result)) {
+            clip->loading = 0;
             static char said[PE_IMP_ID_MAX];             /* said once while the same one is asked for */
             if (SDL_GetAtomicInt(&clip->result) < 0 && strcmp(said, clip->id)) {
                 snprintf(said, sizeof said, "%s", clip->id);
                 pe_mod_log(MOD_ID, "%s: %s", clip->id, clip->why[0] ? clip->why : "can't be loaded");
             }
         }
-        if (!clip->refs && !clip->worker && clip->handle) {
+        if (!clip->refs && !clip->loading && clip->handle) {
             free(clip->data);
             memset(clip, 0, sizeof *clip);
         }
@@ -62,7 +63,7 @@ static Clip *lookup(PeAssetHandle handle)
     return NULL;
 }
 
-static int load_clip(void *arg)
+static void load_clip(void *arg)
 {
     Clip *clip = arg;
     int rc;
@@ -75,9 +76,7 @@ static int load_clip(void *arg)
         rc = pe_imp_catalog_sound(s_store, clip->id, &sound, clip->why, sizeof clip->why);
         clip->data = sound;
     }
-    pe_imp_catalog_release();   /* the catalog, files and open discs it kept for this thread, which ends here */
     SDL_SetAtomicInt(&clip->result, rc ? -1 : 1);
-    return 0;
 }
 
 static PeAssetHandle acquire(const char *id, uint32_t type)
@@ -100,8 +99,8 @@ static PeAssetHandle acquire(const char *id, uint32_t type)
     empty->handle = s_next;
     empty->refs = 1;
     empty->type = type;
-    empty->worker = SDL_CreateThread(load_clip, "pe_asset_clip", empty);
-    if (!empty->worker) {
+    empty->loading = 1;
+    if (pe_re_worker_add(&s_worker, load_clip, empty)) {
         memset(empty, 0, sizeof *empty);
         return 0;
     }
@@ -428,8 +427,8 @@ void pe_re_field_audio_shutdown(void)
 {
     for (unsigned i = 0; i < PE_FIELD_AUDIO_SLOTS; i++) stop_field_song(i);
     stop_effects();
+    pe_re_worker_stop(&s_worker);
     for (unsigned i = 0; i < SLOTS; ++i) {
-        if (s_clips[i].worker) SDL_WaitThread(s_clips[i].worker, NULL);
         free(s_clips[i].data);
     }
     memset(s_clips, 0, sizeof s_clips);

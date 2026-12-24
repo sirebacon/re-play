@@ -83,6 +83,13 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
     ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
     ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c ${reader_sources})
+# The next room read ahead on a thread of its own
+add_executable(test-re-ahead pe_re_ahead_test.c ../host-pe1/pe_re_ahead.c ../host-pe1/pe_re_worker.c)
+target_link_libraries(test-re-ahead PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-ahead PRIVATE ../host-pe1)
+add_test(NAME re-ahead COMMAND test-re-ahead)
+set_tests_properties(re-ahead PROPERTIES TIMEOUT 120)
+
 add_executable(test-re-session pe_mod_re_session_test.c ${headless_sources})
 add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
     pe_re_route_trace.c pe_frame_cost.c ${headless_sources})

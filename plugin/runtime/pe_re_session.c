@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "pe_re_session.h"
 #include "pe_re_game_pack.h"
@@ -48,10 +49,16 @@ void pe_re_room_id(const char *game, uint32_t stage, uint32_t room, char *out, s
 }
 
 int pe_re_imported(const char *store, const PeReGame *g) {
-    char logic[PE_IMP_ID_MAX], claire[PE_IMP_ID_MAX] = "", room[PE_IMP_ID_MAX];
+    /* the last answer, while the game's catalog is the same file: reading one takes a tenth of a second */
+    static struct { const PeReGame *game; char path[PE_IMP_PATH_MAX]; long long size, mtime; int is; } last;
+    char logic[PE_IMP_ID_MAX], claire[PE_IMP_ID_MAX] = "", room[PE_IMP_ID_MAX], path[PE_IMP_PATH_MAX];
     PeImpAsset *a = NULL;
+    struct stat st;
     int found = 0;
     if (!store || !g) return 0;
+    if (snprintf(path, sizeof path, "%s/%s/catalog.json", store, g->game) >= (int)sizeof path || stat(path, &st)) return 0;
+    if (last.game == g && last.size == (long long)st.st_size && last.mtime == (long long)st.st_mtime && !strcmp(last.path, path))
+        return last.is;
     pe_re_logic_id(g->game, g->stage, g->room, 0, logic, sizeof logic);
     if (g->players > 1) pe_re_logic_id(g->game, g->stage, g->room, 1, claire, sizeof claire);   /* either player's */
     pe_re_room_id(g->game, g->stage, g->room, room, sizeof room);
@@ -61,7 +68,9 @@ int pe_re_imported(const char *store, const PeReGame *g) {
         if (!strcmp(a[i].id, room)) found |= 2;
     }
     free(a);
-    return found == 3;
+    last.game = g, last.size = (long long)st.st_size, last.mtime = (long long)st.st_mtime, last.is = found == 3;
+    snprintf(last.path, sizeof last.path, "%s", path);
+    return last.is;
 }
 
 /* ---- zones ---- */
@@ -786,7 +795,7 @@ static PeReChange take_door(PeReSession *s, const char *store, const PeImpDoor *
 /* Message `m` of the room into said, in a story pack's words when one tells it anew: 0, or -1 for a blank
  * one. A message the game left blank stays so: it is a voice line's place for a subtitle, and a box
  * there would wait for a button in the middle of the scene. */
-static int tell(PeReSession *s, uint32_t m) {
+static int tell_message(PeReSession *s, uint32_t m) {
     if (pe_re_message(s->logic, m, s->said, sizeof s->said)) return -1;
     char again[sizeof s->said];
     if (s->retell && !s->retell(s, m, again, sizeof again)) memcpy(s->said, again, sizeof again);
@@ -795,7 +804,7 @@ static int tell(PeReSession *s, uint32_t m) {
 
 static PeReChange say_message(PeReSession *s, const uint8_t data[6]) {
     const uint32_t m = (uint32_t)data[0] | (uint32_t)data[1] << 8;
-    return tell(s, m) ? PE_RE_STAY : PE_RE_SAID;
+    return tell_message(s, m) ? PE_RE_STAY : PE_RE_SAID;
 }
 
 /* Sce_Event checks the event stop flag independently of the pad lock. */
@@ -1216,7 +1225,7 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
             return c;
         }
         const int message = pe_re_message_at(s->logic, &s->run, x, z);
-        if (message >= 0 && !tell(s, (uint32_t)message)) return PE_RE_SAID;
+        if (message >= 0 && !tell_message(s, (uint32_t)message)) return PE_RE_SAID;
     }
 every_frame:;                                              /* every frame: the zones that don't wait for an examine */
     s->run.player_water = 0;                               /* Sce_at clears G.Player.Water before the check */
@@ -1412,7 +1421,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
     }
     const int m = s->run.message;
     s->run.message = -1;
-    if (m >= 0 && !tell(s, (uint32_t)m)) {
+    if (m >= 0 && !tell_message(s, (uint32_t)m)) {
         /* a question holds the scripts until the player answers (MOJIDISP.C Branch_disp) */
         if (pe_re_question_for(s->game ? s->game->game : NULL, pe_re_message_choice(s->logic, (uint32_t)m), &s->question))
             s->run.asking = 1;

@@ -39,6 +39,8 @@ void pe_re_stage_set_placement_meshes(int on);
 void pe_re_stage_set_placement_idle(int on);
 void pe_re_stage_set_placements(const PeReEnemyPlacement *placements, int count);
 struct PeReSceneActor;
+/* Read the next room's people in the background (pe_re_ahead.h). */
+void pe_re_stage_room_ahead(const PeReEnemyPlacement *placements, int count, const struct PeReSceneActor *actors, int scenes);
 struct PeReEffect;
 struct PeReActorShadow;
 struct PeReDoorModelDraw;
