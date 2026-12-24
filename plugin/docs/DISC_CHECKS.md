@@ -1,0 +1,224 @@
+# Tests waiting on a disc
+
+Checks that need a Resident Evil 2 disc, or the running game, and couldn't be done where the change was made.
+
+**The rule:** a change whose check needs a disc or the game adds its row here, in the same commit. Whoever runs a
+check ticks it and says in the row what they saw, with the date. A check that finds a fault keeps its row open and
+names the fault, or points to an issue.
+
+This list was started fresh on 2026-12-24. It replaces the list on RE-Play's old branch of the game
+(sirebacon/parasite-eve-pc, `feat/re-play`, `docs/RE_PLAY_PLAYTEST.md`), which had 97 rows and a page of in-game
+checklists. Rows that are still open were rewritten for this repository; the rest are listed under
+[Dropped from the old list](#dropped-from-the-old-list) with the reason. [PLAN.md](PLAN.md) has the work that
+needs no disc.
+
+## Before a run
+
+- Build the plugin and the add-on from the same commit, install both, and scan the discs again with that add-on
+  (F1 > Import): the plugin's readers and the library's have to be the same version.
+- The disc tests: `PE_TEST_RE2_DISC=<disc image> ctest --test-dir build/plugin -R "re-session|re-route|re-ui-draw"
+  --output-on-failure`. Disc 1 is Leon's, disc 2 Claire's. `PE_TEST_RE_SCENARIO_B=1` plays the B scenario,
+  `PE_TEST_RE_HUNK=1` The 4th Survivor.
+- In the game, the options are under F1 > Mods > Play imported games, and Testing > Stage / Room / Go to that room jumps to a
+  room.
+- `pe_mods.log`, beside the settings, is where the log lines named below appear.
+
+## The disc tests in this repository
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | The disc tests pass here | The three disc tests above, on Leon's disc and on Claire's, then `re-route` with `PE_TEST_RE_SCENARIO_B=1` on both and `PE_TEST_RE_HUNK=1` on Leon's | All pass; all five routes reach their endings; `re-route` prints `scripts: 0 room(s)` and `zones: 0 room(s)`; `re-session` finds LRVT, PANVT and Div_prim_coord on both discs. Paste the `skipped (...)` lines | They passed on the old branch on 2026-12-22; nothing in this repository's history records a disc run of them since they came over in `803c29b` |
+| [ ] | Memory over a whole run | `re-route` on both discs, all five routes | It reports no room that keeps more memory on each visit and nothing kept after the session ends | old list, "Memory over a whole run" |
+| [ ] | Rooms to play first | `PE_TEST_RE_COVERAGE=first-rooms.txt` with `re-route`, on each route | A short list of rooms that between them show every kind of scene object, water, colour change and mirror. Paste it here, so the in-game checks below can name rooms | old list, "Rooms to play first" |
+
+## Fights and enemies
+
+The in-game run on Linux saw the street battle in 1-00, a Game Over in 2-09, and every kind of enemy landing its
+blows one at a time ([plugin/README.md](../README.md#seen-in-the-running-game)). These rows are what it didn't look
+at: timing on the frame, Aya's own moves, sounds, the pad, and how it feels.
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Grabs and holds | God mode off. Let a zombie catch Aya from the front, then from behind, then one lying on the floor; let roaches climb on her and a plant catch her; press buttons during each | Each hold starts on the frame the body reaches her, and her held clip starts with it. Front: she faces the zombie and struggles; behind: she faces away; when it lets go she pushes off. Roaches: she shakes them off until the last drops. The plant pulls her in, squeezes twice and lets go unless she breaks free first. Note how far from the zombie she stands (RE2 puts her against it) | old list, rows "Grabs, leaps and finishers" and "Aya held, struck..."; old page, "Fights" |
+| [ ] | Knocked about | Be hit by a dog, a spider and a moth (from the front and from behind), a small spider, a licker's tongue and leap, Mr. X's swing and punches, the Tyrant's swing and dash, and G's first form | The side pushes go to the side away from the blow; the staggers, throws and knockdowns play, and she gets up after; pressing keys gets her up sooner after G1. She stays where she stood: RE2 slides her and stops her at walls, which isn't built yet ([PLAN.md](PLAN.md)) | old page, "Fights" |
+| [ ] | Sounds, blood and the pad in fights | The same fights | A zombie's grab and each bite make their sounds and shake the pad (none with VIBRATION OFF on the option screen); killed while it feeds, blood comes from her neck; a licker's claw draws blood; Mr. X's swing and the Tyrant's dash make their sounds; crow pecks sound | old list, "Aya hit by the Licker, the crows and the adult G" |
+| [ ] | Aya's own death | Let a zombie kill her while it holds her, a plant kill her, and something else kill her | Held: the death in its arms; the plant: its own kill clip; otherwise Leon's or Claire's own death, lying still at the end, before Game Over | old page, "Fights" |
+| [ ] | Late-looking hits | Fight the giant spider, a G young, roaches and Mr. X | Each hit shows when the claw or body visibly reaches her; the roaches' cling starts cleanly; Mr. X's punches land as his fist arrives | old list, "Late-looking hits and the roaches' cling" |
+| [ ] | Moths hit by touch | Let a giant moth fly into Aya, then step aside as it passes | It hurts her (20) only when it flies into her from the front, once a pass; flying past her side does nothing | old list, "Moths hit by touch" |
+| [ ] | Crowds and furniture | In 1-00, 2-09 or any room with desks: keep a desk between Aya and a zombie, then a dog or licker; let three or more close in; run and walk off | They come round the desk without swinging back and forth or stopping at a corner; the first hit can be seen coming, hits come one at a time, and running gives time to get clear | old list, "Enemies going round furniture" |
+| [ ] | Full waves and floors | Claire B 1-1D (seven zombies) and 1-03 (nine) | Every zombie in view joins over the fight, past seven, by the waiting list; in 1-03 only those on Aya's floor take part | old page, "Fights" |
+| [ ] | Running away | Run from a fight, then stay in the room | No fight starts during the grace time (F1 > Mods > Play imported games > Battles); the ones left stand where the fight left them | old page, "Fights" |
+| [ ] | Crows a room sends in | The rooms whose script places crows for a scene: walk in and set each off | A perched one sits still until the script lets it go; a rushing one flies to its two spots with its wing sound, then comes for her; one that crashes in is out of sight until then. Ordinary crows wake only within 1800: note if that feels late | old list, "Crows the room sends in" |
+| [ ] | Battle camera in a room with an undrawable camera | Fight where the log shows `battle camera N:` and walk Aya across camera zones | That line shows once a camera, not every frame; the picture follows when the camera can be drawn | old list, same row |
+| [ ] | Stop then Continue after a battle | (a) In a fight press Select, Stop, then Continue; (b) win, then Stop and Continue in the room; (c) after each, fight again. Three times | No crash; Continue waits until Aya is back; she stands in the room with no battle pose, no shaking pad, music playing; the next fight starts and ends | Passed on the old branch on 2026-12-22. The plugin starts and stops sessions its own way, so it's checked again |
+| [ ] | The other target arrow | Fight with an enemy off the screen | Note whether the arrow still sits about 30 pixels low | old page, "Fights" |
+| [ ] | How hard RPG Balanced is late on | Preset RPG Balanced, a normal run into the lab: note Aya's level at the end of stages 4, 5 and 6, fight in 6-05; also 1-00 and 1-03 at the start | Level about 23, 28 and 33, Liberate usable before the last bosses; 6-05 is hard but not a wall; the first crowds can be beaten or got away from | old list, same row |
+| [ ] | Battle scale | Fight in a small room and a large one with the handgun and the shotgun | The guns reach as far as they look like they should in both. This is the open feel call on the fixed battle scale | old plan, T1-4 |
+
+## Bosses
+
+The in-game run saw Mr. X, the Super Tyrant, the Alligator and the crows finish Aya, and G's last form with its arms
+in 7-04. Not seen: the other bosses in their own rooms, the Alligator's canister and the Super Tyrant's launcher.
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Each boss in its own room | Play to each boss fight in Leon A and Claire A: the Alligator (sewers), Mr. X, the Super Tyrant, and G's five forms | Each fight starts where the story starts it, the boss comes in on its own move, and the fight ends as won when it dies | plugin/README.md, "Not in this build yet" |
+| [ ] | The Alligator's canister | Shoot the canister when the Alligator holds it in its mouth | Its "canister" death plays, and the fight ends as won | `c9bf07e`; needs PE #419 |
+| [ ] | The Super Tyrant's launcher | Fire the launcher the scene hands Aya | The Tyrant holds the pose it was hit in for 16 frames while its parts fly, then the fight ends as won | `c9bf07e`; needs PE #419 |
+| [ ] | The Alligator's bites she lives through | God mode off, full life. Be bitten from the front and from behind | From the front she plays the room's own bitten moves (a short one, then one at twice the speed); from behind two room moves, then she gets up on her own | old list, same row |
+| [ ] | G's kills on Aya | God mode off, low life. Let G's first form catch her as she reels, the second grab her, the third hit her, the fourth bite and claw her, and the fifth kill her | Each plays G's own kill on her from the right frame, in step with G, with its own pad shakes and not the ordinary death shakes too (G5 has none). G2's grab takes 15, or kills below about a tenth of her life; G4's claws take 15 each, its bite 70 | old list, "Boss kills on Aya" and "G's catch, grab, bite and claws land" |
+| [ ] | G's arms can't be hurt and leave with G | In 7-04, shoot the arms, then kill G | Shots at the arms do nothing and the aim goes to G first; when G dies the arms go too, and the fight ends as won | old list, same row; `c9bf07e`, `1a5a455` |
+| [ ] | G5 whole | The same fight | All seven of G5's parts show and turn with it; the arms sit on part 2 | old list, "G5 whole" |
+| [ ] | G4 jumps | Fight G's fourth form; stay more than about 3 m away in front of it | It crouches, leaps, lands, and rests a few seconds before jumping again; standing at its head as it takes off or falls hurts her (15, then 30), once a jump; its head bite reaches out from the head | old list, "G4 jumps" |
+| [ ] | G's embryos join | The G fight that has them | The embryos join the fight | old page, "Fights" |
+| [ ] | Adult G backs off | Fight adult G and its young in 3-03 | It walks through its young and strikes, then backs off as RE2's does; the young it gives birth to is as tough as the first one | `1a5a455`; old list, "Aya hit by the Licker, the crows and the adult G" |
+
+## The story and the rooms
+
+The in-game run loaded every room of Leon's scenario with no script instruction skipped. Claire's scenario wasn't
+played.
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Claire's scenario | Start Claire A from the title and play into the police station, then load a save further on | Her rooms load and play as Leon's did, with her own items and scenes | plugin/README.md, "Not in this build yet" |
+| [ ] | Kendo's scene in 1-01 | As Leon, enter 1-01 | The zombies walk in, lunge and grab Kendo; he plays his death held, lined up with the zombie, and ends lying still, with no stretched limbs; the zombies kneel and feed | old list, "Scripted zombies and Kendo's death" |
+| [ ] | 1-03 as you come in | Enter 1-03 as Claire | Everything its two 255-step loops set up is there on the first frame | old list, "1-03 plays as in RE2" |
+| [ ] | Sherry and the partner follow | As Claire with Sherry, go from 4-10 into 4-0A and walk about; enter 5-01 with either player; watch 2-02, 1-0E and 4-00 | Sherry comes in and follows; the partner isn't at a wrong spot in 5-01; in the scenes nobody waits for good or acts before arriving | old list, same row |
+| [ ] | People walking in scenes | Kendo's scene, and any scene where someone backs away | Legs step the way the body moves, and they go to their idle when they stop; backing away is a back step, not a walk played in reverse | old page, "People walking in scenes" |
+| [ ] | Heads turn | Scenes where Ada, Ben, Marvin, Annette or a zombie look at someone | The head turns over a few frames, no further than RE2 lets it; parts a scene hides or turns do so | old page, "Head turns and part edits" |
+| [ ] | The lift into 6-05 | Ride the lift down into 6-05, walk, fight there, ride it back up | She rides down with the platform and steps off on the walkway, not in the air; the ride up works | old list, same row |
+| [ ] | Rooms start with nothing frozen | As Claire, go between 3-09 and 3-0A by the way that asks first, pressing the button again as you answer, then ride 3-0A's lift. Then save while a question is on screen in a room with enemies, and load | Her partner walks onto the lift and it goes to 4-00; after the load the enemies move | old list, same row |
+| [ ] | Room questions | Answer No to a "Will you...?" question, then ask again and answer Yes | Its own words with no `@00`, and a list of answers; No leaves things as they were, Yes does it; Back doesn't close it | old list, "Room questions take the answer" |
+| [ ] | Computers | Use the door lock computer with and without the Blue Card; in the lab, type a wrong name in the staff registry, then GUEST, and go on to the fingerprint scanner | The registry refuses the wrong name, takes GUEST, then registers the guest and the room goes on | old list, "Computers by their zone" |
+| [ ] | Move and damage zones | Walk where RE2 carries or hurts the player, and stay in a hurting spot | A carrying spot moves Aya as RE2 moves Leon; a hurting spot takes life once, shakes the pad, and hurts again only after a short pause. Note the rooms | old list, same row |
+| [ ] | Mr. X breaks through the walls | Play a B scenario to where Mr. X comes through the Press Room wall, and to 2-06 | The wall flies apart in its own colours, the pieces are gone about a second later, and the wall stays broken | old list, same row |
+| [ ] | Hands through the walls and windows | Walk the 1F police station hallways past the boarded windows; let an arm grab Aya and press buttons | Each arm is out of sight until she comes near, then breaks out with its sound, holds her while the pad shakes, lets go sooner with buttons pressed, then pulls back for good; one at a time | old list, same row |
+| [ ] | Zombies climbing in through windows | The 1F hallways and the first street rooms | A climber waits at the window, then climbs in on the room's own move and comes after her; a reacher claws at the window for a few seconds before turning | old list, same row |
+| [ ] | Doors a script opens | As Claire, Testing > Stage 5, Room 3, Go to that room; Go to the next event zone and press Cross until she leaves | The door plays, then 5-08 with its zombies; a fight there starts and ends | old list, same row |
+| [ ] | Fades, flashes and shakes | Story scenes that fade, flash white or red, or shake the room; leave a room mid-fade | Fades are smooth; flashes clear by themselves; the picture and its foreground shake together and come back; no tint is left on the next room or on PE | old page, "Fades" and "Shake" |
+| [ ] | Wavy and sliding lines, and background scrolls | Scenes that ripple or slide the screen, and a lift or long corridor shot that slides the background | The picture and its foreground move together, with no gaps or tears once it ends | old page, "Wavy and sliding lines" and "Not expected to show yet" |
+| [ ] | Shadows, effects and the mirror | Rooms with actor shadows, 3D sprite effects (sparks, smoke), effects on the player's hand or head, and a mirror | Shadows follow the actors and clear on leaving; effects show where the scene puts them, at a sensible size, and end; an effect on her hand follows her hand; Aya and those near her show dimmed in the mirror | old page, sections on shadows, 3D sprites, effects on Aya's body and the mirror |
+| [ ] | Effects in place | Look at the panel lamps in 4-0A and 6-0A, the window breaking in 1-01, then shoot a licker, a crow and a G young | Lamps sit in their housings; glass falls; blood comes from the body and the aim marker is on it | old list, "Effects in place" |
+| [ ] | Scene objects, water and changing props | The sewers, a room with a flashing panel, and the rooms from "Rooms to play first" | Props the scripts place show in place, lit like the room, only from the cameras that should see them; see-through ones are see-through; a prop that changes looks steps through them as in RE2; wading breaks the water around Aya, the partner and enemies | old list, "Scene objects, water and changing props" |
+| [ ] | Room lights on everyone but Aya | Walk between camera cuts and through lit and dark parts of a room, with people and enemies about; then Stop | RE2's people, enemies and objects take each camera's light and the scripts' light changes; PE's own lighting is back after Stop. Aya still takes PE's lights ([PLAN.md](PLAN.md)) | `2ba58ea`; old page, "Room lights per camera" |
+| [ ] | The pad in scenes | Scenes that rumbled on the PlayStation | Short bumps and longer ramps rumble the pad, and stop when the scene ends, on leaving the room and after Stop | old page, "Controller vibration" |
+| [ ] | Healing and poison | A scene that restores the player; poison from a fight | The scene fills Aya's life and clears poison; poison from a fight is gone once it ends | old page, "Healing and poison" |
+| [ ] | Aya's size | Start from a new game and stand beside a zombie; then Stop | She is as tall as the zombie in the field and in the fight and walks at her usual pace; after Stop she is her own size in PE's room | old list, same row |
+
+## Walking and controls
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Walking through camera cuts | In the main hall and the 1F hallways, walk and run across each cut with the stick and with the buttons, then steer round corners just after a cut | She keeps going the way she was through every cut; she never turns round on her own; letting go and pressing again walks by the new picture | old list, same row |
+| [ ] | Tank controls | Turn on Tank controls; walk, run, step back and turn on the spot with the buttons and with the stick, across cuts; once badly hurt | Up walks the way she faces, left and right turn her, down steps back slower than a walk; a full turn takes a little under 2 seconds, slower when badly hurt; off gives the screen-relative walk back | old list, same row |
+| [ ] | Ask before taking, and Button prompts | Turn on Ask before taking; answer No at an item, then Yes; try a locked drawer with a Small Key, and an item a scene gives. Turn off Button prompts. Restart the game | No leaves the item, Yes takes it once; the scene's item comes without a question; no prompt with the option off; both are kept after the restart | old list, same row |
+
+## Sound
+
+The in-game run heard room music change from room to room, only as a recording's levels. Not heard: dialogue and
+door sounds.
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Dialogue | Play scenes with voices in Leon A and Claire A | Each line is heard once, in step with its subtitle, at a level that matches the room | plugin/README.md, "Not in this build yet"; `fbf6179` |
+| [ ] | Doors | Go through each kind of door (wooden, double, metal, shutters, stairs, ladders); then turn on Skip doors | The door scene plays with its opening and closing sounds, fills the screen about as in RE2, is lit, and keeps RE2's timing; Skip doors goes to black and into the next room within half a second, with no door sound; Aya comes in at the right place either way. Note any `door: no scene for` or `Door model N: no` line | `fbf6179`; old page, "Doors" |
+| [ ] | No burst at a sound's end | Doors, footsteps and a looping room sound (rain, machinery) | No click or buzz at the end of any sound | `b1443d8` (the decoder now stops at a sound's end marker) |
+| [ ] | Footsteps by floor | Walk and run across concrete, puddles, metal grates and stairs | Each floor plays its own step, a different one running | old page, "Footstep sounds by floor" |
+| [ ] | Sound turned down in scenes | Scenes that turn the effects down | They dip and come back | old page, "Weapon change and effects volume" |
+
+## Menus, the map and files
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Item icons | Open the status screen, Combine, the item box, a locked door's key picker and the battle recovery list | Each item has its own picture, two-slot guns a wide one | old list, "Item icons in the menus" |
+| [ ] | The map | Open the Map tab in several rooms, before and after finding a map; Up and Down on floors, X for the room list; pick up a map; load an older save | RE2's own map: this room red with an arrow where she stands and faces, visited rooms blue, the rest outlined once the map is found; picking up a map opens it; an old save's rooms are still blue | old list, "The map picture"; old page, "Map screen" |
+| [ ] | Locked doors and keys on the map | Find the police station's map, try a door that needs a key you don't have, open the Map tab, save and load, then unlock it | A bar on each key-locked door; the key's name beside the door you tried, still there after loading; both gone once unlocked | old list, "Locked doors on the map" and "Keys on the map" |
+| [ ] | Items left | Turn on Items left; take some items in a room, leave some, look at the map | "2 items still here" where the prompt goes, gone after the last; rooms with items left are orange on the map. Note any room that counts an item nobody can get | old list, same row |
+| [ ] | Reading files | Pick up a file with all eight slots full; read it in the Files tab with Left, Right, X and O; on Easy, read the hint file now and after a few rooms | The file uses no slot; its cover and text as in RE2; only files you have are listed; the hint file grows | old list, "Reading files" |
+| [ ] | Saving and loading | Save at a typewriter with an Ink Ribbon, quit to the title, Continue, load | The title reads "LEON A - <room>"; the save takes a ribbon; the load puts Aya in the right room with her items and each gun's own ammo | old list, rows on T0-22 |
+
+## Inventory and the shop
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | The Side Pack | On Leon's disc pick the Side Pack, fill the case, save, load, fill it again | The case takes a 9th and 10th item and still holds 10 after loading; the Machine Gun keeps 8 | old list, same row |
+| [ ] | Herbs and spray | Take a few hits, then use a First Aid Spray, a Green Herb and a Green+Red mix; try a Red Herb alone and Handgun Parts | Spray and Green+Red heal fully, Green a quarter of her life; Red alone and the parts can't be used | old list, same row |
+| [ ] | Ammo carry cap | Classic RE2: pick up handgun bullets to near 250, then one more; come back with fewer. RPG Balanced: cap 500 | Over the cap the bullets stay on the floor with "Can't carry any more"; with fewer, they are taken | old list, same row |
+| [ ] | The baton | New game on each preset: open the equip screen and the item menu, fill the bag, try to drop and store the baton, fight a zombie with it, save, load, Stop. Then load a save with a full bag and start | One baton, Attack 22 on Classic and RPG Balanced, 18 on Survival Hard; it doesn't count in the bag; it can't be dropped or stored; it's there after a load; Aya's PE bag has none after Stop; a full bag isn't pushed out | old list, "Baton in its own slot" and "Baton with a full bag" |
+| [ ] | The BP screen | Open PE's Bonus Point screen on each preset; buy and take back a point of a gun's Attack, the baton's, a gun's Range or Bullets, and Item Capacity; buy Item Capacity until it stops | RPG Balanced: 100 BP a gun point, 50 a baton point, 100 the rest; Survival Hard 150, 75, 150; a point back returns its cost; Item Capacity stops at a bag of 20 (RPG) or 16 (Hard). Classic: every step refused and kills pay no BP | old list, rows on the BP screen, Classic and Item Capacity |
+| [ ] | BP per kill | On RPG Balanced kill a zombie, a dog and a licker, checking BP after each; play the first stage, then the whole of Leon A, noting BP at each stage's end | Each kill pays once, and PE's own reward adds no BP of its own. Note what each kind really pays and the totals: the prices are guesses (zombie 12, dog 15, licker 40; about 4,750 for a full RPG clear) until this row is done | old list, "BP per kill", "How much BP RE2 kills pay" and "Rough BP over a real run" |
+| [ ] | Enemy life cut and the level band | RPG Balanced and Survival Hard: a lone zombie in stage 1 and a licker later, with the same gun; then a level-7 Aya in stage 3 and a level-16 one | A few percent fewer shots (life 0.94 in stage 1 down to 0.81 from stage 6); at level 7 the log says `band: ... enemy HP x0.75` (Hard x0.85), at 16 no band line; Classic unchanged and no band line | old list, "Enemy HP cut" and "Level band" |
+| [ ] | The rare bullet drop | Carry only the handgun and kill about 60 on RPG Balanced, then on Survival Hard and Classic; then carry only the shotgun; then fill handgun bullets to the cap | About 2 drops on RPG, 1 on Hard, none on Classic, each "Found Handgun Bullets xN" with N 4 to 8; with only the shotgun, no handgun bullets drop; at the cap the log says `refused` | old list, both drop rows |
+| [ ] | No PE rewards, no Requisition | 5 fights on RPG Balanced with PE's Rewards and Economy mods on; look under F1 > Economy; then 5 fights in a normal PE game | During RE-Play no Junk, Tool or booster after a win and no Requisition page; in PE both are back. Needs PE #422 | old list, two rows |
+| [ ] | Leon's handgun in the first box | New game as Leon on Normal, Easy and Arrange, and as Claire | Leon's handgun is in the box with 18 loaded (Claire's with 13), once, also on Arrange; Aya still holds her own | old list, same row |
+| [ ] | Gun parts | Combine each of the three parts with its gun, both ways; as Claire try the Handgun Parts on her handgun; fire 3 from the Custom Handgun, save, quit and load | Each says "Made the Custom ..."; the custom gun is full (18, 8, 7) and takes fewer shots than the plain one; the wrong gun says "Those can't be combined."; the custom handgun comes back with 15 | old list, three rows on parts |
+| [ ] | Where Leon's gun parts lie | On Leon's disc, note the room and story point where each part is picked up | The design sim guessed stages 2, 4 and 6. If they differ, note them, so the sim can be put right | old list, same row |
+
+## Weapons
+
+The in-game run fired the grenade launcher with each round, the Sparkshot, both shotguns, the Custom Magnum, the
+Rocket Launcher and the Flamethrower into six zombies, and each gun used its own ammo.
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | RE2's weapon in Aya's hand | With the RE2 weapon models imported, carry an RE2 gun in the field; load each launcher round (Testing > Load the next rounds); take a scene that hands her a weapon and one that empties her hand; turn RE2's knife on and off; switch to a PE weapon; Stop | The gun is RE2's, in her grip, pointing where she aims, about life size; the launcher's model follows its rounds; the scene's weapon shows until she picks another, and an empty hand shows nothing in the field; the knife shows only with the switch on; a PE weapon or Stop brings her own look back; in a fight she shows the gun she fires. Needs PE #423 | old list, "RE2 knife and weapon models"; old page, "Weapon change" |
+| [ ] | Area guns past more than one foe | Fire the close shotgun, a grenade and the Sparkshot into a group | Up to two more foes are hit on the aimed hit; the Super Tyrant isn't, while it waits for the launcher. Needs PE #415 | `c9bf07e`, `e98c5d3` |
+| [ ] | A flame round's fire | Fire a flame round at the floor near zombies | The fire stays where it lands and hurts what walks in it | `ce900dc` |
+
+## HD packs
+
+The tools are in [tools/hd](../../tools/hd/README.md), the format in [HD_PACKS.md](HD_PACKS.md). Use only a pack you
+own; nothing from it goes in the repository.
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | HD room pictures show | Write the originals with `re-hd-originals`, map a pack with `tools/hd/hd.py`, put it in `hd-packs`, run at internal resolution 2x or more | Those rooms are sharp, the rest as before; F1 > Mods > Play imported games > HD pictures names the pack | `be37e31`, `ac10993` |
+| [ ] | They line up | In an HD room walk Aya behind the foreground, set off a shake, start a battle | The foreground covers her at the same edges, no seam in the middle, the battle backdrop is HD too; a scrolling picture shows the original | old list, same row |
+| [ ] | The originals show where they should | The same pack at 1x; a picture of the wrong size; the pack folder renamed | Originals each time, with the reason on the menu page or in the log, and no errors | old list, same row |
+| [ ] | An HD mod made for another program | Map one you own with `tools/hd` | The review page matches most rooms; in the game the matched rooms are HD | old list, "Another program's HD mod mapped" |
+
+## Story packs
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Barry as Kendo | Import RE1 and RE2; copy `plugin/docs/re_story_example/barry_at_kendos` into `re_story`; enter 1-01; then turn Story packs off and Start again | Barry stands where Kendo did; Kendo's lines are silent with a subtitle, Leon's are heard; the scene waits as before; off, it plays as RE2. Subtitles need PE #425 | old list, "Story packs: RE1's Barry as Kendo"; `b83691a` |
+| [ ] | A note in new words | With that pack, read the Memo to Leon in Files, then with Story packs off | It is Barry's Memo, two pages; off, the original | old list, same row |
+| [ ] | Your own recording | Put a WAV in the pack as `hold_it.wav`, set `play = hold_it.wav` under `[voice both/1/0]`, Read story packs again, enter 1-01; then rename the file and read again | Your recording plays with the subtitle and the scene waits for it; with it gone, Kendo's own voice and one mistake counted | old list, same row |
+| [ ] | Switching mid-scene, and the menu page | Turn Story packs off and on in the gun shop scene; on Your story packs, Open the packs folder, Write the lists of names, Check the packs, Use this pack off and on | Kendo and Barry swap at once in the same pose; the folder opens; the lists appear; the check finds no mistakes; rows aren't cut off | old list, two rows |
+| [ ] | The guide | Make a pack from [RE_STORY_GUIDE.md](RE_STORY_GUIDE.md), better still have someone new to it do it | It works without help. Note every place where you had to guess | old list, same row |
+
+## Other systems
+
+| Done | Check | Run or do | Looks right when | From |
+| --- | --- | --- | --- | --- |
+| [ ] | Windows | Build the game with the kit and take `re_play.dll` from CI; install it with the add-on; play a few rooms and a fight | The plugin loads (`pe_mods.log` says so), and rooms, a fight, music and a save work as on Linux | plugin/README.md, "Not in this build yet" |
+| [ ] | macOS | The same with `re_play.dylib` | The same | plugin/README.md, "Not in this build yet" |
+
+## Dropped from the old list
+
+The old list's 97 rows and its in-game checklists, by what became of each. "Rewritten" rows are in the tables above,
+sometimes several in one.
+
+| Old row or section | What became of it | Why |
+| --- | --- | --- |
+| Sound audit (T0-4) | Dropped | Done on 2026-12-22. The end bursts it found are fixed here in `b1443d8`, and `re-audio` checks that without a disc. The audit tool didn't come over: [PLAN.md](PLAN.md) |
+| RE2 tables found in the player's program | In "The disc tests pass here" | Done on 2026-12-22; `re-session` checks it with a disc |
+| Every room's scripts run until they yield (T0-6) | Dropped | Done on 2026-12-22, and the in-game run loaded every Leon room with no script instruction skipped |
+| Every skipped command named (T0-18); the Scripts line | In "The disc tests pass here" | Done on 2026-12-22, and seen in the game as above |
+| Story route and session test go on past messages | In "The disc tests pass here" | Done on 2026-12-22 |
+| Attack-clip audits after T0-1, T0-2 and T0-8 | Dropped | Done on 2026-12-22. The audit script didn't come over: [PLAN.md](PLAN.md) |
+| Battle texture map (T0-7); every mod's texture memory writes; custom font with a glyph cache (T0-12) | Dropped | The release of the game has no `game_vram` service, so the plugin's claims go nowhere and nothing logs a map. Whether to offer the ledger to the game is in [PLAN.md](PLAN.md) |
+| Frame cost in heavy rooms; scripted run's frame cost (T0-5) | Dropped | Done on 2026-12-22. The release keeps no frame cost log (`plugin/shim/re_plugin_misc.c`); `re-route` keeps its own meter |
+| Aya behind and in front of the foreground (T0-7) | Dropped | Done on 2026-12-22, standing and moving, in battle and in the field |
+| G's arms on G in the train fight (T0-8) | Dropped | Seen in the game: G's last form with its arms in 7-04 |
+| G's arms not matched yet (T0-8) | Moved to [PLAN.md](PLAN.md) | It was a list of known differences, not a check |
+| G's blows on an old pack (T1-2) | Dropped | The plugin needs the add-on of its own version and the discs scanned again with it, so an old pack isn't a case any more |
+| Boss kills on Aya: the Alligator, Mr. X and the Tyrant | Dropped | Seen in the game. G's kills are kept |
+| Grabs, leaps and finishers: "each lands" | Rewritten | Seen in the game that every kind lands its blows; the timing, Aya's clips and the feel are kept |
+| The game still builds on Windows and on a Mac (T0-14) | Rewritten as "Windows" and "macOS" | That was the game's own build. The plugin builds for all three in this repository's CI; what's left is a run in the game |
+| One-click RE-Play packages (T2-8) | Moved to [PLAN.md](PLAN.md) | It was the old branch's workflow. This repository has its own `release` workflow, which needs no disc, only a tag |
+| RE2 plays as before after the game pack change (T0-22) and its follow-up | Rewritten as "Saving and loading", "Leon's handgun", "Claire's scenario" and "Doors" | Most of it was seen in the game (rooms, music, guns, ammo, fights); what wasn't is in those rows |
+| Rooms start with nothing frozen; the lift; Aya's size; Stop then Continue | Rewritten | Not seen in the game. Stop then Continue was done on the old branch, and is kept because the plugin's session handling is new |
+| Map screen (the text list) | Rewritten into "The map" | The text list was replaced by RE2's own map picture |
+| Room lights per camera | Rewritten as "Room lights on everyone but Aya" | Aya takes PE's lights for now, as plugin/README.md says |
+| Every other open row and section | Rewritten | Not seen in the game yet |
