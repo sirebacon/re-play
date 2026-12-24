@@ -79,6 +79,7 @@ void pe_re_stage_screen_lines(const int16_t *dx, const int16_t *dy);
 void pe_re_stage_screen_scroll(int rows, const uint8_t *above);
 void pe_re_stage_screen_fade(unsigned layer, int blend, uint8_t r, uint8_t g, uint8_t b);
 void pe_re_stage_fade(int shade, int curtain, int hold);
+void pe_re_stage_show_clock(const char *text, int colour);   /* re_host show_clock */
 /* Aya's size in the room, percent of an RE person's height (100: as tall as Leon). */
 void pe_re_stage_set_size(int percent);
 void pe_re_stage_collision_id(unsigned slot, unsigned id);   /* a script's wall switch (Sca_id_set) */

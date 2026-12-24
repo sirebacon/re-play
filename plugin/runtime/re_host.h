@@ -367,6 +367,9 @@ typedef struct ReHost {
      * (then only `kinds`). */
     void (*room_ahead)(const char *game, const struct PeReEnemyPlacement *placements, int count,
                        const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others);
+    /* Optional. The game's escape clock over the picture, in a room or a battle: its characters and the
+     * message font's colour (pe_re_card.h), where the game prints it. NULL: none. */
+    void (*show_clock)(const char *text, int colour);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

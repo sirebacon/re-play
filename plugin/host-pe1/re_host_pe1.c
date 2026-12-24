@@ -588,6 +588,7 @@ const ReHost *re_host(void) {
         .weapon_withdraw = pe_re_weapon_withdraw,
         .player_recover = pe1_player_recover,
         .open_native_menu = pe1_open_native_menu,
+        .show_clock = pe_re_stage_show_clock,
     };
     return &host;
 }

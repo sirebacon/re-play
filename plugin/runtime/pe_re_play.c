@@ -43,6 +43,7 @@
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_battle.h"
+#include "pe_re_clock.h"
 #include "pe_re_session.h"
 #include "pe_re_story.h"
 #include "pe_re_title.h"
@@ -145,6 +146,8 @@ static PeReMovieState s_movie_rules;          /* MOVIE.C: skip and end rules, ke
 static unsigned s_black_room;                 /* the room (stage << 8 | room, + 1) a movie left black */
 enum { ENDING_NONE, ENDING_MOVIE, ENDING_RESULTS };
 static int s_ending;
+static PeReClock s_clock;                     /* RE2's escape clock */
+static int s_time_up;                         /* frames since it ran out, 0: it hasn't */
 static int s_placement_markers;
 static int s_placement_meshes;
 static int s_placement_idle = 1;
@@ -203,7 +206,7 @@ static unsigned s_trip_out_frames;
 static int battle_current(void) { return s_playing && s_battle_serial && s_battle_serial == s_session_serial; }
 static void battle_owned(void) { s_battle_serial = s_session_serial; }
 
-static int scene_locked(void) { return s_ending || s_movie_playing || s_session.run.movie_request || pe_re_session_controls_locked(&s_session); }
+static int scene_locked(void) { return s_ending || s_time_up || s_movie_playing || s_session.run.movie_request || pe_re_session_controls_locked(&s_session); }
 
 /* Aya's pose while a scene has her: a scripted walk's mode, else a scripted clip from her sub bank 0,
  * which holds the walk (move 0), run (1) and idle (2) as Spl_sce04-06 play them (SPL_SCE.C); other
@@ -753,6 +756,22 @@ static int api_battle_headshot(uint8_t slot, int weapon_class, int cur_hp, int m
 static unsigned tuning_preset_count(void) { return (unsigned)pe_re_tuning_preset_count(); }
 static const char *tuning_preset_name(unsigned i) { return pe_re_tuning_preset_name((int)i); }
 
+/* The escape clock on the picture as it stands, or off it. The host keeps it off its own menus. */
+static void show_clock(int on) {
+    const ReHost *h = re_host();
+    char text[16];
+    int colour = 0;
+    if (!RE_HOST_HAS(h, show_clock)) return;
+    if (on && s_playing && pe_re_clock_text(&s_clock, &s_session.progress.flags, text, &colour)) h->show_clock(text, colour);
+    else h->show_clock(NULL, 0);
+}
+
+static void api_battle_clock(int half_frames) {
+    if (!battle_current() || !s_battle_paused) return;
+    pe_re_clock_step(&s_clock, &s_session.progress.flags, half_frames, 1);
+    show_clock(1);
+}
+
 static unsigned api_session_id(void) { return s_playing ? s_session_serial : 0; }
 
 static uint32_t api_field_ready(void) {
@@ -768,7 +787,8 @@ static const PeRePlayApi s_api = {
     api_battle_target_order, api_battle_encounter_allowed_for, api_battle_settings, api_battle_point,
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
-    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames
+    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
+    api_battle_clock
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
@@ -985,6 +1005,11 @@ static void advance_enemies(double x, double z, int floor) {
         host->set_placements(s_enemies, s_nenemies);
 }
 
+static void log_clock(const char *when) {
+    if (pe_re_flag(&s_session.progress.flags, PE_RE_FG_STATUS, PE_RE_STAT_TIMER))
+        pe_mod_log(MOD_ID, "clock: %d s left, %s", s_session.progress.flags.work[PE_RE_WORK_COUNT_DOWN], when);
+}
+
 static void show_caption(int on);
 static int pause_for_battle(void) {
     if (!s_playing) return 0;
@@ -992,6 +1017,7 @@ static int pause_for_battle(void) {
         pe_re_door_busy() || re_host()->dialogue_busy() || s_typing != TYPE_NONE) return -1;
     re_host()->player_pose(&s_session.x, &s_session.z, &s_session.facing);
     s_session.floor = re_host()->player_floor();
+    log_clock("a battle starts");
     s_battle_paused = 1;
     show_caption(0);
     battle_owned();
@@ -1035,6 +1061,7 @@ static void resume_after_battle(void) {
     const int paused = s_battle_paused;
     battle_leave();
     if (!paused) return;
+    log_clock("back from the battle");
     snprintf(s_status, sizeof s_status, "Room %x-%02X, camera %d.", (unsigned)s_session.stage + 1,
              (unsigned)s_session.room, s_session.camera);
     s_cross_held = s_square_held = 1;
@@ -1751,6 +1778,8 @@ static int movie_frame(void) {
 static void stop(void) {
     show_caption(0);
     show_fades(1);
+    show_clock(0);
+    s_clock = (PeReClock){0}, s_time_up = 0;
     s_ending = ENDING_NONE;
     stop_movie();
     s_black_room = 0;
@@ -2158,6 +2187,47 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
 
 /* ENDING.C selects the full B movie or the silent A excerpt. Both go to
  * the results after playback. Keep the field scripts parked from SYS_ENDING. */
+/* The escape clock ran out (DIEDEMO.C): the picture goes to black by RE2's own steps (Die_move_wait:
+ * Free from 0x400 until 0x7FFF, its speed growing by 2 a frame more each frame), then the title menu, as
+ * the host's own Game Over goes to its title. Continue there is the last room as she came into it: the
+ * save beside it stands at the clock's last second. */
+static void tick_time_up(void) {
+    static int position, speed, step;
+    const ReHost *host = re_host();
+    if (s_time_up == 1) {
+        position = 0x400, speed = step = 0;
+        if (RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
+        show_caption(0);
+        pe_re_music_stop();
+        pe_re_menu_close_all(&s_menu);
+        hide_rich_ui();
+        hide_field_prompt();
+        host->forget_dialogue();
+        s_pick = PICK_NONE;
+        sync_scene_controls();
+        pe_mod_log(MOD_ID, "clock: time ran out in room %u-%02X", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
+        snprintf(s_status, sizeof s_status, "Time ran out.");
+    }
+    s_time_up++;
+    if (position < 0x7FFF) {
+        speed += step, step += 2, position += speed;
+        if (position >= 0x7FFF) position = 0x7FFF, s_time_up = 2;
+    }
+    const uint8_t dark = (uint8_t)(position >> 7);
+    if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(3, 2, dark, dark, dark);
+    if (position < 0x7FFF || s_time_up < 32) return;        /* black for a second */
+    if (s_time_up == 32) {
+        static const char *const choices[] = {"Return to title"};
+        show_clock(0);
+        if (host->choose("Time ran out.", choices, 1, 0)) return;
+    } else if (host->dialogue_choice() == -1 && host->dialogue_busy()) {
+        return;
+    }
+    stop();
+    if (load_checkpoint()) pe_mod_log(MOD_ID, "clock: no checkpoint for the last room");
+    s_title = TITLE_WAIT_FIELD;
+}
+
 static int tick_ending(void)
 {
     if (!s_ending && !pe_re_flag(&s_session.progress.flags, 0, 0x0A)) return 0;
@@ -2328,6 +2398,10 @@ static int on_frame(void *ctx, void *user) {
         tick_ending();
         return 0;
     }
+    if (s_time_up) {
+        tick_time_up();
+        return 0;
+    }
     if (movie_frame() || tick_ending()) return 0;
     s_session.talking = re_host()->dialogue_busy;
     s_session.retell = pe_re_story_text;
@@ -2374,6 +2448,21 @@ static int on_frame(void *ctx, void *user) {
     show_fades(0);
     pe_re_music_update(&s_session);
     show_caption(1);
+    {   /* the escape clock: it waits for a fade, as RE2's does, and for a menu or a movie */
+        const int waits = pe_re_scd_fade(&s_session.run, 0, NULL, NULL) || s_ui_rich || s_pick != PICK_NONE ||
+                          s_movie_playing || s_session.run.movie_request;
+        const int was_on = s_clock.was_on;
+        const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : 2, 0);
+        if (clock == PE_RE_CLOCK_OUT) {
+            s_time_up = 1;
+            tick_time_up();
+            return 0;
+        }
+        if (s_clock.was_on != was_on)
+            pe_mod_log(MOD_ID, "clock: %s, %d s left", was_on ? "off" : "on",
+                       s_session.progress.flags.work[PE_RE_WORK_COUNT_DOWN]);
+        show_clock(!s_ui_rich && !s_movie_playing);   /* RE2's own menus don't show it either */
+    }
     switch (script_change) {
     case PE_RE_SAID: say_or_ask(); break;
     case PE_RE_ZONE: zone_handed(); break;

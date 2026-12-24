@@ -17,7 +17,7 @@ if(NOT MSVC)
 endif()
 
 # Still in the game's history: the Python audits and the captures of the running game.
-foreach(name re_depth re_card re_config re_esp mod_re_inv re_save re_audio mod_re_menu)
+foreach(name re_depth re_card re_clock re_config re_esp mod_re_inv re_save re_audio mod_re_menu)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -26,6 +26,7 @@ foreach(name re_depth re_card re_config re_esp mod_re_inv re_save re_audio mod_r
     add_test(NAME ${test_name} COMMAND test-${test_name})
 endforeach()
 target_sources(test-re-audio PRIVATE re_host_none.c)
+target_sources(test-re-clock PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
 # SDL from the game's checkout, for its files, threads and strings only.

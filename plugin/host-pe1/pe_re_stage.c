@@ -4455,6 +4455,61 @@ void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int fra
     s_bolts[at].seed = ++seed;
 }
 
+/* RE2's escape clock (pe_re_clock.h) as GAME.C prints it: Print14 at 0x68, 0x20 in the message font, 14
+ * dots a character. The font is read from the disc the first time and drawn as runs of one colour, so it
+ * needs no room in texture memory. */
+enum { CLOCK_X = 0x68, CLOCK_Y = 0x20 - PIC_TOP, CLOCK_CELL = 14, CLOCK_CHARS = 8, CLOCK_COLOURS = 3 };
+static struct { char text[16]; int colour; } s_clock;
+static struct { uint8_t *rgba; unsigned h; int tried; } s_clock_font[CLOCK_COLOURS];
+static BlackoutTile s_clock_tiles[2][CLOCK_CHARS * CLOCK_CELL * CLOCK_CELL];
+
+void pe_re_stage_show_clock(const char *text, int colour) {
+    snprintf(s_clock.text, sizeof s_clock.text, "%s", text ? text : "");
+    s_clock.colour = colour >= 0 && colour < CLOCK_COLOURS ? colour : 0;
+    for (int i = 0; text && i < CLOCK_COLOURS; i++) {      /* all of them now: none is read mid-escape */
+        unsigned w = 0;
+        if (s_clock_font[i].tried) continue;
+        s_clock_font[i].tried = 1;
+        if (!card_font(i, &s_clock_font[i].rgba, &w, &s_clock_font[i].h))
+            pe_mod_log(NULL, "re play: the escape clock's font (colour %d) isn't in the import", i);
+    }
+}
+
+/* Aya's menu, in a room or a fight, has its title bar where the clock is: no clock while it's printed. The bar is
+ * printed after the picture is drawn, so what one frame hears holds for the next. */
+static int s_menu_bar;
+static int on_menu_bar(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    s_menu_bar = 2;
+    return 0;
+}
+
+static void draw_clock(RenderNativeTag *ordering, int slot) {
+    const uint8_t *font = s_clock_font[s_clock.colour].rgba;
+    if (s_menu_bar > 0) { s_menu_bar--; return; }
+    if (!s_clock.text[0] || !font) return;
+    int used = 0;
+    for (int i = 0; i < CLOCK_CHARS && s_clock.text[i]; i++) {
+        const unsigned code = pe_re_card_code(s_clock.text[i]);
+        const unsigned u = code % 18 * CLOCK_CELL, v = code / 18 * CLOCK_CELL + 0x1C;
+        if (!code || v + CLOCK_CELL > s_clock_font[s_clock.colour].h) continue;
+        for (int y = 0; y < CLOCK_CELL; y++) {
+            const uint8_t *row = font + 4 * ((size_t)(v + y) * 256 + u);
+            for (int x = 0, end; x < CLOCK_CELL; x = end) {
+                for (end = x + 1; end < CLOCK_CELL && !memcmp(row + 4 * x, row + 4 * end, 4);) end++;
+                if (!row[4 * x + 3]) continue;
+                BlackoutTile *t = &s_clock_tiles[slot][used++];
+                t->tag.length = 3;
+                t->r = row[4 * x], t->g = row[4 * x + 1], t->b = row[4 * x + 2], t->code = 0x60;
+                t->x0 = (s16)(CLOCK_X + i * CLOCK_CELL + x), t->y0 = (s16)(CLOCK_Y + y);
+                t->w = (s16)(end - x), t->h = 1;
+                t->tag.address = ordering[FIELD_UI_OT_LAST + 1].address;
+                ordering[FIELD_UI_OT_LAST + 1].address = (uintptr_t)t;
+            }
+        }
+    }
+}
+
 static int on_background(void *ctx, void *user) {
     (void)user;
     PeHookFieldBackground *b = ctx;
@@ -4505,6 +4560,7 @@ static int on_background(void *ctx, void *user) {
                 m->color.bytes.r = m->color.bytes.g = m->color.bytes.b = 128;
                 pe_re_hd_link(&((RenderNativeTag *)b->ordering)[s_masks[i].depth], b->slot, m);
             }
+        draw_clock((RenderNativeTag *)b->ordering, b->slot);
         draw_marks((RenderNativeTag *)b->ordering, b->slot);
         draw_bolts((RenderNativeTag *)b->ordering, b->slot);
         return 1;
@@ -4574,6 +4630,7 @@ static int on_background(void *ctx, void *user) {
             pe_re_hd_link(&ordering[s_masks[i].depth], b->slot, m);
         }
     }
+    draw_clock(ordering, b->slot);                      /* linked first: drawn last */
     for (int i = 2; i < 4; i++) link_fade(&ordering[FIELD_UI_OT_LAST + 1], b->slot, i);   /* over everything */
     if (s_curtain) {                                   /* the picture's texels at colour 0: black, Aya too */
         RenderTexturedQuad *c = s_curtain_quads[b->slot];
@@ -4990,6 +5047,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
     pe_re_story_files_check_with(field_texture_fits);
     memset(s_mask_groups, 0xff, sizeof s_mask_groups);
     pe_imp_mdec_set_table(MdecDiag_ExpandDecoderTable);
+    pe_hook_add(PE_HOOK_HELP_TEXT, on_menu_bar, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_BACKGROUND, on_background, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_CAMERA, on_camera, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_MOVE, on_move, NULL, PE_PRIORITY_LATE, mod_id);
@@ -5020,6 +5078,9 @@ void pe_re_stage_shutdown(void) {
     pe_re_hd_clear();
     free(s_picture);
     s_picture = NULL;
+    for (int i = 0; i < CLOCK_COLOURS; i++) free(s_clock_font[i].rgba);
+    memset(s_clock_font, 0, sizeof s_clock_font);
+    s_clock.text[0] = 0;
 }
 
 /* The backdrop's mapping: room = room_at_start + (host - anchor) * k, with the anchor where Aya
