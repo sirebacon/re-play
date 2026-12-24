@@ -15,6 +15,8 @@
 
 #include "pe_re_tex_slots.h"
 #include "pe_re_ahead.h"
+#include "pe_re_clips.h"
+#include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
@@ -356,7 +358,7 @@ static struct {
 } s_field_mesh[FIELD_MESH_KINDS];
 static struct {
     char asset[PE_IMP_ID_MAX];
-    PeImpAnimation moves;
+    PeImpAnimation moves;                      /* only for a body with other legs than theirs, fitted to it */
     unsigned kind;                             /* whose body they were loaded for */
 } s_actor_bank[PE_RE_ENEMIES_MAX];
 
@@ -669,19 +671,19 @@ static int retarget_re2_row(const char *asset, unsigned move_index, unsigned pla
     snprintf(model_id, sizeof model_id, "%s:%s", game, player_asset);
     char why[160];
     PeImpModel model = {0};
-    PeImpAnimation animation = {0};
+    const PeImpAnimation *animation = NULL;
     int (*packed)[3] = NULL;
     double (*root)[3] = NULL;
     int ok = 0;
     if (pe_imp_catalog_model(s_store, model_id, &model, why, sizeof why) ||
-        pe_imp_catalog_animation(s_store, asset, &animation, why, sizeof why)) {
+        !(animation = pe_re_clips(s_store, asset, why, sizeof why))) {
         pe_mod_log("pe_re_play", "player clip asset %s: %s", asset, why);
         goto done;
     }
     static const int16_t parent[] = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 0, 9, 10, 0, 12, 13};
     if (model.bones != sizeof parent / sizeof *parent || memcmp(model.parent, parent, sizeof parent) ||
-        animation.bones != model.bones || move_index >= animation.moves) goto done;
-    const PeImpMove *move = &animation.move[move_index];
+        animation->bones != model.bones || move_index >= animation->moves) goto done;
+    const PeImpMove *move = &animation->move[move_index];
     if (!move->frames || (expected_frames && move->frames != expected_frames)) goto done;
     const unsigned nframes = move->frames;
     int8_t commands[3 * PE_IMP_PARTS_MAX];
@@ -762,7 +764,6 @@ done:
     free(packed);
     free(root);
     pe_imp_model_free(&model);
-    pe_imp_animation_free(&animation);
     return ok;
 }
 
@@ -2550,6 +2551,13 @@ static void wear_look(unsigned kind, const char *id, PeImpModel *model) {
     pe_mod_log("pe_re_play", "story pack: %s looks like %s", id, look);
 }
 
+/* Models once read are kept while the game runs, in whatever room they're next: a read takes a store that
+ * lives on the disc two frames, and rooms share most of their kinds. Only their textures go with the room. */
+static char s_mesh_game[16];                   /* whose they are */
+static int field_mesh_kept(const char *game, unsigned kind) {
+    return s_field_mesh[kind].tried && s_field_mesh[kind].model.bones && !strcmp(s_mesh_game, game);
+}
+
 static unsigned s_story;                       /* the packs everyone was dressed by (pe_re_story_version) */
 static void reload_field_meshes(void);
 static void load_field_meshes(void) {
@@ -2559,6 +2567,12 @@ static void load_field_meshes(void) {
         return;
     }
     int wanted[FIELD_MESH_KINDS] = {0};
+    char game[16];
+    if (s_placement_count && strcmp(s_mesh_game, room_game(game, sizeof game))) {
+        for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
+            if (s_field_mesh[kind].tried) free_field_mesh(kind);
+        snprintf(s_mesh_game, sizeof s_mesh_game, "%s", game);
+    }
     for (int i = 0; i < s_placement_count; i++) {
         const unsigned kind = s_placements[i].kind;
         if (show_placement_mesh(&s_placements[i])) wanted[kind] = 1;
@@ -2566,13 +2580,15 @@ static void load_field_meshes(void) {
     for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++) {
         PeImpModel *model = &s_field_mesh[kind].model;
         if (!wanted[kind]) {
-            if (s_field_mesh[kind].tried) free_field_mesh(kind);
+            if (!s_field_mesh[kind].tried) continue;
+            if (model->bones) release_field_texture(kind);
+            else free_field_mesh(kind);          /* it couldn't be read: asked for again another time */
             continue;
         }
         if (s_field_mesh[kind].tried) continue;
         s_field_mesh[kind].tried = 1;
-        char id[PE_IMP_ID_MAX], why[160] = "", game[16];
-        snprintf(id, sizeof id, "%s:enemy/em%02x", room_game(game, sizeof game), kind);
+        char id[PE_IMP_ID_MAX], why[160] = "";
+        snprintf(id, sizeof id, "%s:enemy/em%02x", s_mesh_game, kind);
         if (pe_re_ahead_model(s_store, id, model, why, sizeof why)) continue;
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
@@ -2616,39 +2632,67 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
     if (!scene->direct || (!scene->room_clip && !banked && scene->move < stock->moves)) return stock;
     if (!scene->bank[0] || scene->slot >= PE_RE_ENEMIES_MAX || !field_rig_supported(model)) return scene->room_clip ? NULL : stock;
     const unsigned slot = scene->slot;
-    if (strcmp(s_actor_bank[slot].asset, scene->bank) || s_actor_bank[slot].kind != scene->kind) {
+    const int32_t own_legs = s_field_mesh[scene->kind].own_legs, legs = s_field_mesh[scene->kind].legs;
+    const int fitted = own_legs && own_legs != legs;      /* another person's body: moves of its own */
+    const PeImpAnimation *room = fitted ? &s_actor_bank[slot].moves : NULL;
+    const int changed = strcmp(s_actor_bank[slot].asset, scene->bank) || s_actor_bank[slot].kind != scene->kind;
+    if (!fitted || changed) {
         char why[160];
-        pe_imp_animation_free(&s_actor_bank[slot].moves);
-        snprintf(s_actor_bank[slot].asset, sizeof s_actor_bank[slot].asset, "%s", scene->bank);
-        s_actor_bank[slot].kind = scene->kind;
-        if (!pe_re_ahead_moves(s_store, scene->bank, &s_actor_bank[slot].moves, why, sizeof why))
-            pe_re_story_fit_moves(&s_actor_bank[slot].moves, s_field_mesh[scene->kind].own_legs, s_field_mesh[scene->kind].legs);
-        else
-            pe_mod_log("pe_re_play", "Scene actor %u EM%02x could not load %s: %s", slot, scene->kind, scene->bank, why);
+        const PeImpAnimation *read = pe_re_clips(s_store, scene->bank, why, sizeof why);
+        if (changed) {
+            pe_imp_animation_free(&s_actor_bank[slot].moves);
+            snprintf(s_actor_bank[slot].asset, sizeof s_actor_bank[slot].asset, "%s", scene->bank);
+            s_actor_bank[slot].kind = scene->kind;
+            if (!read)
+                pe_mod_log("pe_re_play", "Scene actor %u EM%02x could not load %s: %s", slot, scene->kind, scene->bank, why);
+        }
+        if (!fitted) room = read;
+        else if (read && !pe_re_clips_copy(read, &s_actor_bank[slot].moves))
+            pe_re_story_fit_moves(&s_actor_bank[slot].moves, own_legs, legs);
     }
-    const PeImpAnimation *room = &s_actor_bank[slot].moves;
-    if (room->bones == model->bones && scene->move < room->moves) return room;
+    if (room && room->bones == model->bones && scene->move < room->moves) return room;
     return scene->room_clip ? NULL : stock;
 }
 
-/* The next room's people, while its door plays: what load_field_meshes and field_actor_moves will ask for. */
-void pe_re_stage_room_ahead(const PeReEnemyPlacement *placements, int count, const PeReSceneActor *actors, int scenes) {
-    char id[PE_IMP_ID_MAX], game[16];
-    pe_re_ahead_new_room();
-    if (!s_store) return;
-    room_game(game, sizeof game);
-    for (int i = 0; i < count; i++) {
-        const unsigned kind = placements[i].kind;
-        if (kind >= FIELD_MESH_KINDS) continue;
-        snprintf(id, sizeof id, "%s:enemy/em%02x", game, kind);
+static void want_kind_ahead(const char *game, unsigned kind) {
+    char id[PE_IMP_ID_MAX];
+    if (kind >= FIELD_MESH_KINDS) return;
+    snprintf(id, sizeof id, "%s:enemy/em%02x", game, kind);
+    if (!field_mesh_kept(game, kind)) {
         pe_re_ahead_want_model(s_store, id);
         const char *look = pe_re_story_look(id);
         if (look) pe_re_ahead_want_model(s_store, look);
         snprintf(id, sizeof id, "%s:enemy/em%02x/moves", game, kind);
         pe_re_ahead_want_moves(s_store, id);
     }
+    static const char *const k_set[] = {"own", "sub0", "sub1"};      /* what its routine plays from */
+    for (int k = 0; k < 3; k++) {
+        snprintf(id, sizeof id, "%s:enemy/em%02x/%s", game, kind, k_set[k]);
+        if (!pe_re_clips_kept(s_store, id)) pe_re_ahead_want_moves(s_store, id);
+    }
+}
+static void want_sounds_ahead(const char *game, unsigned kind) {
+    char id[PE_IMP_ID_MAX];
+    uint8_t banks[8];
+    const int n = pe_re_enemy_sound_banks(game, kind, banks, 8);
+    for (int k = 0; k < n; k++) {
+        snprintf(id, sizeof id, "%s:soundtable/enemy%02u", game, banks[k]);
+        if (!pe_re_enemy_sound_table_kept(s_store, game, banks[k])) pe_re_ahead_want_table(s_store, id);
+    }
+}
+
+/* The next room's people, while its door plays: what load_field_meshes and field_actor_moves will ask for.
+ * Those there as she comes in first, then what they sound like, then the kinds that may come later. */
+void pe_re_stage_room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
+                            const PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
+    pe_re_ahead_new_room();
+    if (!s_store) return;
+    for (int i = 0; i < count; i++) want_kind_ahead(game, placements[i].kind);
     for (int i = 0; i < scenes; i++)
-        if (actors[i].direct && actors[i].bank[0]) pe_re_ahead_want_moves(s_store, actors[i].bank);
+        if (actors[i].bank[0] && !pe_re_clips_kept(s_store, actors[i].bank)) pe_re_ahead_want_moves(s_store, actors[i].bank);
+    for (int i = 0; i < count; i++) want_sounds_ahead(game, placements[i].kind);
+    for (int i = 0; i < others; i++) want_kind_ahead(game, kinds[i]);
+    for (int i = 0; i < others; i++) want_sounds_ahead(game, kinds[i]);
 }
 
 /* Placements are independent of imported models: this replaces the renderer's cache only. */
@@ -2666,6 +2710,8 @@ static int on_import_published(void *ctx, void *user) {
     (void)ctx;
     (void)user;
     pe_re_ahead_new_room();                    /* read from the discs as they were */
+    pe_re_clips_clear();
+    pe_re_enemy_sound_clear();
     reload_field_meshes();
     return 0;
 }
@@ -4939,6 +4985,8 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
     s_trace_scene = SDL_getenv("PE_TEST_RE_SCENE") != NULL;
     pe_re_ammo_register();                     /* RE2's ammo types, when "ammo_types" is up */
     s_store = store, s_scale = 3;
+    pe_re_clips_reader(pe_re_ahead_moves);
+    pe_re_enemy_sound_reader(pe_re_ahead_table);
     pe_re_story_files_check_with(field_texture_fits);
     memset(s_mask_groups, 0xff, sizeof s_mask_groups);
     pe_imp_mdec_set_table(MdecDiag_ExpandDecoderTable);

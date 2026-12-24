@@ -361,9 +361,12 @@ typedef struct ReHost {
      * Without it a part combines with nothing. */
     int (*weapon_upgrade)(const char *game, uint16_t from, uint16_t to, char *say, size_t n);
     /* Optional. A door leads to a room with these people in it, as set_placements and set_scene_actors
-     * will give them when the door is through: a chance to read them from the disc meanwhile. */
-    void (*room_ahead)(const struct PeReEnemyPlacement *placements, int count,
-                       const struct PeReSceneActor *actors, int scenes);
+     * will give them when the door is through: a chance to read them from the disc meanwhile. An actor's
+     * `bank` is the move set it plays, or the one the room keeps for it. `kinds`: every kind the room's
+     * scripts can place, now or later on. Also before a new game's first room, and before a loaded save's
+     * (then only `kinds`). */
+    void (*room_ahead)(const char *game, const struct PeReEnemyPlacement *placements, int count,
+                       const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

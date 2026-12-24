@@ -6490,10 +6490,31 @@ static void test_game_packs(void) {
     CHECK(!pe_re_game_pack("fixture") && !pe_re_item_rules("fixture"));
 }
 
+/* Everyone a room's scripts can place, for reading ahead: each kind once, in order, two instructions alike. */
+static void test_room_kinds(void) {
+    static const uint8_t kinds[] = {0x10, 0x1f, 0x10, 0x48, 0x1f, 0x00, 0xff};
+    uint8_t records[7 * PE_IMP_LOGIC_ENEM_BYTES] = {0}, out[8];
+    for (unsigned i = 0; i < 7; i++) records[i * PE_IMP_LOGIC_ENEM_BYTES] = 0x44, records[i * PE_IMP_LOGIC_ENEM_BYTES + 3] = kinds[i];
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    CHECK(!pe_imp_logic_add(builder, PE_IMP_LOGIC_ENEM, 7, records, sizeof records));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
+    CHECK(logic != NULL);
+    CHECK(pe_re_room_kinds(logic, out, 8) == 5);
+    CHECK(out[0] == 0x10 && out[1] == 0x1f && out[2] == 0x48 && out[3] == 0x00 && out[4] == 0xff);
+    CHECK(pe_re_room_kinds(logic, out, 2) == 2);
+    free(logic);
+    CHECK(!pe_re_room_kinds(NULL, out, 8));
+    builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    logic = pe_imp_logic_finish(builder);                 /* an empty room */
+    CHECK(!pe_re_room_kinds(logic, out, 8));
+    free(logic);
+}
+
 int main(int argc, char **argv) {
     pe_imp_world_types_register();   /* the room types a scan stores (pe_imp_world.h) */
     if (argc == 3 && !strcmp(argv[1], "--host-store")) return re_headless_smoke(argv[2], 0) != 0;
     test_game_packs();
+    test_room_kinds();
     test_re2_rig_mapping();
     test_player_reaction();
     test_player_struck();

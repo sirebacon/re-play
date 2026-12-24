@@ -22,6 +22,7 @@
  * the field is free. */
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stddef.h>
 #include <math.h>
 #include <string.h>
@@ -92,7 +93,7 @@ static void save_settings(void) {
     const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
     if (fclose(f) || !ok) pe_mod_log("pe_re_play", "option settings: write failed");
 }
-static const ReHostProgress s_progress = {"pe_re_play/progress", PE_RE_SAVE_VERSION, PE_RE_SAVE_VERSION,
+static const ReHostProgress s_progress = {PE_RE_SAVE_KEY, PE_RE_SAVE_VERSION, PE_RE_SAVE_READER,
                                           sizeof s_saved, s_saved, pe_re_save_upgrade};
 static int s_registered, s_enabled, s_resume;
 static int s_playing, s_cross_held, s_square_held, s_reshown, s_start_pending;
@@ -1584,6 +1585,38 @@ static void room_shown(void) {
              (unsigned)s_session.room, s_session.camera);
 }
 
+enum { ROOM_KINDS = 16 };
+/* The session's room is up next: its people are read while a door or a movie plays. Its scripts can bring in
+ * others later on; they're read too, after those she'll see first. */
+static void read_room_ahead(void) {
+    if (!RE_HOST_HAS(re_host(), room_ahead)) return;
+    PeReEnemyPlacement placements[PE_RE_ENEMIES_MAX];
+    PeReSceneActor actors[16];
+    uint8_t kinds[ROOM_KINDS];
+    const int n = pe_re_session_enemies(&s_session, placements, PE_RE_ENEMIES_MAX);
+    const int scenes = pe_re_scd_scene_actors(&s_session.run, actors, 16);
+    for (int i = 0; i < scenes; i++) {
+        actors[i].bank[0] = 0;
+        if (actors[i].direct) scene_clip_asset(&actors[i]);
+        else pe_re_session_enemy_room_move(&s_session, actors[i].slot, actors[i].bank, sizeof actors[i].bank);
+    }
+    re_host()->room_ahead(s_session.game->game, placements, n, actors, scenes, kinds,
+                          pe_re_room_kinds(s_session.logic, kinds, ROOM_KINDS));
+}
+
+/* The same for the room a loaded save is in, while the game brings its own field up. Its scripts haven't
+ * run, so it's everyone they can place. */
+static void read_saved_room_ahead(const PeReSaved *saved) {
+    char id[PE_IMP_ID_MAX], why[160];
+    uint8_t kinds[ROOM_KINDS];
+    PeImpRoomLogic *logic = NULL;
+    if (!RE_HOST_HAS(re_host(), room_ahead)) return;
+    pe_re_logic_id(saved->game->game, saved->stage, saved->room, saved->player, id, sizeof id);
+    if (pe_imp_catalog_roomlogic(s_store, id, &logic, why, sizeof why)) return;     /* resume says why */
+    re_host()->room_ahead(saved->game->game, NULL, 0, NULL, 0, kinds, pe_re_room_kinds(logic, kinds, ROOM_KINDS));
+    free(logic);
+}
+
 /* The session is in the next room: the door plays, and its transition puts that room up at black. */
 static void through_door(void) {
     s_room_reported = 0;
@@ -1591,17 +1624,7 @@ static void through_door(void) {
     pe_re_door_skip(s_door_skip);
     show_caption(0);
     pe_re_door_begin(s_session.game->game, s_store, &s_session.door, &s_session.progress.flags);
-    if (RE_HOST_HAS(re_host(), room_ahead)) {
-        PeReEnemyPlacement placements[PE_RE_ENEMIES_MAX];
-        PeReSceneActor actors[16];
-        const int n = pe_re_session_enemies(&s_session, placements, PE_RE_ENEMIES_MAX);
-        const int scenes = pe_re_scd_scene_actors(&s_session.run, actors, 16);
-        for (int i = 0; i < scenes; i++) {
-            actors[i].bank[0] = 0;
-            if (actors[i].direct) scene_clip_asset(&actors[i]);
-        }
-        re_host()->room_ahead(placements, n, actors, scenes);
-    }
+    read_room_ahead();
     snprintf(s_status, sizeof s_status, "Through the door to %x-%02X.%s%s", (unsigned)s_session.stage + 1,
              (unsigned)s_session.room, s_session.said[0] ? " " : "", s_session.said);
 }
@@ -1855,8 +1878,10 @@ static void start_game(const PeReGame *game, unsigned player, int scenario_b, co
     }
     if (RE_HOST_HAS(host, start_from_title) && host->start_from_title()) {
         snprintf(s_status, sizeof s_status, "Starting %s...", s_session.game->title);
+        read_room_ahead();                     /* while New Game loads */
     } else if (!RE_HOST_HAS(host, start_ready) || host->start_ready()) {
         advance_start();
+        if (s_movie_playing) read_room_ahead();     /* with no movie she's in the room already */
     } else {
         s_start_pending = 0;
         s_opening_movies = NULL;
@@ -2109,10 +2134,12 @@ static int on_save_read(void *ctx, void *user) {
         s_start_pending = 0;
         s_opening_movies = NULL;
     }
+    s_enabled = 0;                              /* the host's section is as the loaded save has it */
     s_resume = !pe_re_save_decode(s_saved, &saved) && saved.game && saved.playing;
     if (s_resume && saved.game) {
         if (!s_title_ui_synced) sync_title_ui_info();
         pe_re_title_remember_game_id(&s_title_ui, saved.game->game);
+        read_saved_room_ahead(&saved);
     }
     snprintf(s_status, sizeof s_status, s_resume ? "Back to %s when the field is free." : "Not playing.",
              saved.game ? saved.game->title : "");
@@ -2125,6 +2152,7 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
     if (!s_start_pending && s_title != TITLE_WAIT_FIELD) stop();
     memset(s_saved, 0, sizeof s_saved);
     s_resume = 0;
+    s_enabled = 0;
     return 0;
 }
 
