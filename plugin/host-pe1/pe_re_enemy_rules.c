@@ -2305,7 +2305,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     s_pace.gap = v->slot >= 0 && api && api->struct_size >= offsetof(PeRePlayApi, battle_attack_gap) + sizeof api->battle_attack_gap &&
                  api->battle_attack_gap ? api->battle_attack_gap() : 0;
     const unsigned now = (unsigned)g_BattleFrameCounter;
-    const int may = v->ready && pe_attack_ready(&s_pace, now) && !grab_busy(f);
+    const int busy = grab_busy(f);
+    if (busy) pe_attack_started(&s_pace, now);   /* the others' gap runs from when she's let go, not from the grab */
+    const int may = v->ready && !busy && pe_attack_ready(&s_pace, now);
     if (f->habit == &k_g_arm) {
         if (step_arm(f, may)) pe_attack_started(&s_pace, now);
         if (riding || f->arm) return PE_CONTROL_DONE;

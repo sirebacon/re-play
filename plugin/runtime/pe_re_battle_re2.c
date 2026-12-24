@@ -78,7 +78,7 @@ static void chase_step(PeReSession *s, PeReEnemyPlacement *foes, int count, doub
 const PeReBattleRules pe_re_battle_re2_rules = {
     .game = "re2",
     .alert_radius = 2400,
-    .pursuit_radius = 4000,
+    .pursuit_radius = 0,        /* each by its own notice (pe_re2_pursuer), so nobody freezes as a fight starts */
     .victory_ticks = 60,
     .attack_gap = 24,
     .hearing_radius = 4000,

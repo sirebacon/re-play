@@ -522,9 +522,23 @@ static void battle_cues_off(void) {
     memset(&s_react_memo, 0, sizeof s_react_memo);
     s_react_memo.lie_step = -1;
 }
+/* The room's picture is back a moment before the room itself, which is when its beaten enemies count as
+ * beaten: until then it shows without them. */
+static void show_without_beaten(const PeReBattle *b) {
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    int left = 0;
+    for (int i = 0; i < n; i++)
+        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD)
+            enemies[left++] = enemies[i];
+    if (left < n) re_host()->set_placements(enemies, left);
+}
+
 static void api_battle_end(int escaped) {
     battle_cues_off();
-    if (battle_current()) pe_re_battle_end(battle(), &s_session, escaped);
+    if (!battle_current()) return;
+    if (s_battle_paused) show_without_beaten(battle());
+    pe_re_battle_end(battle(), &s_session, escaped);
 }
 static int api_battle_target_order(uint8_t *slots, int max) {
     return battle_current() ? pe_re_battle_target_order(battle(), slots, max) : 0;
@@ -535,6 +549,9 @@ static int api_battle_encounter_allowed_for(uint8_t slot) {
 static void api_battle_settings(double seconds, double distance, int halve) {
     PeReBattle *b = battle();
     b->settings.seconds = seconds, b->settings.distance = distance, b->settings.halve_on_repeat = halve;
+}
+static void api_battle_outside_pace(int percent) {
+    battle()->settings.outside_pace = percent - 100;
 }
 static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
     const ReHost *host = re_host();
@@ -691,8 +708,7 @@ static void api_battle_noise(double x, double z) {
 static unsigned api_attack_gap(void) {
     const PeReBattle *b = battle();
     if (!b->rules || b->boss_fight) return 0;
-    const PeReCombatTuning *t = pe_re_tuning_active(b->rules->game);
-    return t && t->attack_gap_ticks ? t->attack_gap_ticks : b->rules->attack_gap;
+    return pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined);
 }
 
 static int foe_is_boss_kind(const char *game, int kind) {
@@ -768,7 +784,8 @@ static const PeRePlayApi s_api = {
     api_battle_target_order, api_battle_encounter_allowed_for, api_battle_settings, api_battle_point,
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
-    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames
+    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
+    api_battle_outside_pace
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

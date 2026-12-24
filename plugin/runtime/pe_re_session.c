@@ -1728,7 +1728,7 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
         *alerted = 1;
         *state = PE_RE_ENEMY_CLOSE;
         const double radius = how.radius;
-        const double speed = pack->walk_speed ? pack->walk_speed(e, how.zombie_mode) : 0;
+        const double speed = pack->walk_speed ? pack->walk_speed(e, how.zombie_mode) * (1 + s->chase_pace / 100.0) : 0;
         const int heading = chase_heading(s, e->slot, collision, floor, radius, speed, e->x, e->z, x, z, target_dir);
         if (heading == target_dir && distance <= how.stop_distance) continue;
         const int steering = ((heading - e->dir + 2048) & 4095) - 2048;

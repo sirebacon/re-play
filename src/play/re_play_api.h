@@ -208,6 +208,9 @@ typedef struct PeRePlayApi {
      * battle_fire's is; that flame then ends. 0, or -1. */
     int (*battle_flames)(int frame, double x, double z, double up, int dir, int rise,
                          int (*burns)(double x, double z, double up, int dir));
+    /* How fast the room's enemies outside the fight walk while its clock runs, in percent of their field
+     * pace: 100 as before the fight (the default), 0 they stand still. */
+    void (*battle_outside_pace)(int percent);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1
