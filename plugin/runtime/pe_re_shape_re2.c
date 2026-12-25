@@ -6,7 +6,7 @@
 
 #include "pe_bytes.h"
 
-int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x30 || kind == 0x34 || kind == 0x36; }
+int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x2B || kind == 0x30 || kind == 0x34 || kind == 0x36; }
 
 /* The tongue's shapes as RE2 blends them (Tongue_Rno 1 to 6): 17 frames' wait, the first shape in two frames,
  * the second in four, the last seven one a frame, then all but the last cleared, and that one out in a frame */
@@ -310,6 +310,24 @@ void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShape
     s->weight[ADULT_G_BODY][0] = (int16_t)(w < -32768 ? -32768 : w > 32767 ? 32767 : w);
     breathe(m);
     pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+}
+
+/* ---- the Super Tyrant ---- */
+
+enum { TYRANT_CHEST = 5 };
+
+void pe_re2_shape_tyrant(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
+}
+
+/* Its heart beats in its chest every 40 frames: its shape eases in to half over 10 frames, then on to all of it
+ * over 10 more, and back out the same way, each quarter as the square of the frames from its still end */
+void pe_re2_shape_tyrant_step(PeReShape *s, PeReShapeMotion *m) {
+    const int at = m->t0 % 40, quarter = at / 10, in = at % 10, t = quarter & 1 ? 9 - in : in;
+    const int low = 2048 * t * t / 100;
+    s->weight[TYRANT_CHEST][0] = (int16_t)(quarter == 0 || quarter == 3 ? low : 0x1000 - low);
+    m->t0 = (int16_t)((at + 1) % 40);
+    pe_re_shape_move(s, TYRANT_CHEST);
 }
 
 /* ---- G's last form ---- */

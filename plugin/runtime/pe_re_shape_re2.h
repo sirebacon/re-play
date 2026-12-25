@@ -60,6 +60,10 @@ void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded);
 
+/* The Super Tyrant (EM2B.C): its heart beats in its chest (part 5) while it lives, a frame at a time. */
+void pe_re2_shape_tyrant(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_tyrant_step(PeReShape *s, PeReShapeMotion *m);
+
 /* G's last form (EM36.C): its mouth, which sways (Em37_K_mv00) until it bites (Em37_K_mv01). */
 void pe_re2_shape_g5(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g5_bite(PeReShapeMotion *m);

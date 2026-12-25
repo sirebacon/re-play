@@ -281,6 +281,19 @@ static void test_adult_g(void) {
     assert(moved);
 }
 
+/* The Super Tyrant's heart (Breast_move): 40 frames a beat, half at 10 and 30, all of it at 20 */
+static void test_tyrant(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    int16_t w[80];
+    assert(pe_re2_shape_kind(0x2B));
+    pe_re2_shape_tyrant(&s, &m);
+    for (int f = 0; f < 80; f++) pe_re2_shape_tyrant_step(&s, &m), w[f] = s.weight[5][0];
+    assert(w[0] == 0 && w[1] == 20 && w[9] == 1658 && w[10] == 2438 && w[19] == 4096 && w[20] == 4096);
+    assert(w[29] == 2438 && w[30] == 1658 && w[39] == 0 && (s.shown >> 5 & 1));
+    for (int f = 0; f < 40; f++) assert(w[f] == w[f + 40] && w[f] >= 0 && w[f] <= 4096);
+}
+
 /* A part whose shapes can't be read lies at its joint */
 static void test_pack_fold(void) {
     PeEnemyVertex vertex[3] = {{0, 50, 0, 0, 0}, {10, 20, 30, 1, 1}, {-5, 5, 5, 1, 1}};
@@ -405,6 +418,7 @@ int main(void) {
     test_g5_scenes();
     test_licker_tongue();
     test_adult_g();
+    test_tyrant();
     test_pack();
     test_pack_fold();
     test_slide_pack();
