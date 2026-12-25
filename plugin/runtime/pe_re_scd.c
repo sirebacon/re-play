@@ -956,6 +956,10 @@ static int esp_player_hit(void *ctx, const int32_t pos[3], int radius, unsigned 
 static void esp_poison_player(void *ctx, unsigned timer) {
     Vm *vm = ctx;
     if (timer > vm->run->esp_poison_timer) vm->run->esp_poison_timer = (uint16_t)(timer > 0xFFFFu ? 0xFFFFu : timer);
+    if (vm->flags && timer > 0 && !vm->flags->work[PE_RE_WORK_POISON]) {
+        vm->flags->work[PE_RE_WORK_POISON] = (int16_t)(timer > 0x7FFFu ? 0x7FFFu : timer);
+        vm->flags->work[PE_RE_WORK_POISON_DOWN] = 30;
+    }
 }
 
 static void esp_screen_flash(void *ctx, int active, uint32_t color, unsigned alpha) {

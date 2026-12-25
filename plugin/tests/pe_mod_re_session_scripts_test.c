@@ -1096,6 +1096,7 @@ static void test_esp_poison_and_flash(void) {
     pe_re_scd_tick(room, &flags, NULL, &run);
     CHECK(pe_re_scd_take_esp_poison(&run) == 0x1518);
     CHECK(pe_re_scd_take_esp_poison(&run) == 0);
+    CHECK(flags.work[PE_RE_WORK_POISON] == 0x1518);
     CHECK(!run.esp.slot[10].Be_flg);
 
     /* Place an active Esp_0e Spark Shot flash at Free0 = 1 (Fade_adjust 0x1800) */

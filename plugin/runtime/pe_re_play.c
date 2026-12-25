@@ -42,6 +42,7 @@
 #include "pe_mod_api.h"
 #include "pe_re_assist.h"
 #include "pe_re_play_runtime.h"
+#include "pe_re_diedemo.h"
 #include "pe_re_door.h"
 #include "pe_re_pad.h"
 #include "pe_re_tank.h"
@@ -1754,10 +1755,12 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
  * the host's own Game Over goes to its title. Continue there is the last room as she came into it: the
  * save beside it stands at the clock's last second. */
 static void tick_time_up(void) {
-    static int position, speed, step;
+    static PeReDieDemo demo;
     const ReHost *host = re_host();
     if (s_time_up == 1) {
-        position = 0x400, speed = step = 0;
+        static const PeReDieCut plain = {.delay_frames = 0, .hold_frames = 30};
+        pe_re_diedemo_start(&demo, &plain, 0, 0);
+        s_time_up = 2;
         if (RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
         show_caption(0);
         pe_re_music_stop();
@@ -1770,15 +1773,14 @@ static void tick_time_up(void) {
         pe_mod_log(MOD_ID, "clock: time ran out in room %u-%02X", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
         snprintf(s_status, sizeof s_status, "Time ran out.");
     }
-    s_time_up++;
-    if (position < 0x7FFF) {
-        speed += step, step += 2, position += speed;
-        if (position >= 0x7FFF) position = 0x7FFF, s_time_up = 2;
-    }
-    const uint8_t dark = (uint8_t)(position >> 7);
+    PeReDieStep step;
+    pe_re_diedemo_tick(&demo, &step);
+    if (step.clear_esp) pe_re_esp_die(&s_session.run.esp);
+    const uint8_t dark = (uint8_t)step.fade_alpha;
     if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(3, 2, dark, dark, dark);
-    if (position < 0x7FFF || s_time_up < 32) return;        /* black for a second */
-    if (s_time_up == 32) {
+    if (!step.done) return;
+    if (s_time_up == 2) {
+        s_time_up = 3;
         static const char *const choices[] = {"Return to title"};
         pe_re_play_battle_show_clock(0);
         if (host->choose("Time ran out.", choices, 1, 0)) return;
