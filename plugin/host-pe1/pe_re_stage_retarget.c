@@ -1,0 +1,173 @@
+/* Skeleton animation retargeting (imported human clips -> live PE1 Aya skeleton).
+ * Split from pe_re_stage.c to isolate bone-chain calibration and quaternion/Euler math. */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pe_re_stage_internal.h"
+#include "pe_re_ahead.h"
+#include "pe_re_clips.h"
+#include "pe_re_game_pack.h"
+#include "pe_imp.h"
+#include "pe_imp_pe.h"
+#include "pe_mod_host.h"
+#include "pe1/player_entity.h"
+
+#define RETARGET_TURN_RADIANS (3.14159265358979323846 / 2048.0)
+
+static void climb_source_tree(const PeImpModel *model, int bone, int8_t *commands, int *count) {
+    commands[(*count)++] = -1;
+    commands[(*count)++] = (int8_t)bone;
+    for (unsigned child = (unsigned)bone + 1; child < model->bones; child++)
+        if (model->parent[child] == bone) climb_source_tree(model, (int)child, commands, count);
+    commands[(*count)++] = -2;
+}
+
+void pe_re_stage_source_rotation(const int16_t angle[3], PeM3 out) {
+    const double sx = sin(angle[0] * RETARGET_TURN_RADIANS), cx = cos(angle[0] * RETARGET_TURN_RADIANS);
+    const double sy = sin(angle[1] * RETARGET_TURN_RADIANS), cy = cos(angle[1] * RETARGET_TURN_RADIANS);
+    const double sz = sin(angle[2] * RETARGET_TURN_RADIANS), cz = cos(angle[2] * RETARGET_TURN_RADIANS);
+    const double rotation[3][3] = {
+        {cy * cz, -cy * sz, sy},
+        {sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy},
+        {sx * sz - cx * sy * cz, cx * sy * sz + sx * cz, cx * cy}
+    };
+    memcpy(out, rotation, sizeof rotation);
+}
+
+static void climb_source_angles(const int16_t *sample, unsigned bones, int angles[][3]) {
+    /* Convert imported XYZ Euler order and align source +X with PE -Z. */
+    const PeM3 basis = {{0, 0, 1}, {0, 1, 0}, {-1, 0, 0}};
+    for (unsigned i = 0; i < bones; i++) {
+        PeM3 rotation;
+        pe_re_stage_source_rotation(sample + 3 + 3 * i, rotation);
+        if (i == 0) pe_imp_mm(basis, rotation, rotation);
+        pe_imp_to_yxz(rotation, angles[i]);
+    }
+}
+
+int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
+                             const char *asset, unsigned move_index, unsigned player,
+                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames) {
+    if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;
+    const RenderObjectEntity *aya = &g_PlayerEntity->render_object;
+    RenderAnimationDataHeader *pose = g_PlayerEntity->action_data;
+    if (!aya->header || !aya->matrix_commands || !aya->parts ||
+        aya->header->part_count > PE_IMP_PARTS_MAX || pose->last_bone_index >= aya->header->part_count) return 0;
+    const int parts = aya->header->part_count;
+    /* Live room Aya can use a different mesh and skeleton than the model viewer. */
+    const unsigned channels = 3 + 3 * (pose->last_bone_index + 1u);
+    const PeImpBuf idle_row = {(uint8_t *)pose, sizeof *pose + channels * 4 * ((pose->frame_count >> 1) + 1u)};
+    PeImpFrame idle;
+    if (pe_imp_anim_frame(&idle_row, 0, (s16)g_PlayerEntity->anim.parts.integer, &idle)) return 0;
+
+    char model_id[PE_IMP_ID_MAX];
+    const PeReGamePack *pack = pe_re_game_pack(game);
+    const char *player_asset = !pack ? NULL : pack->extra_player_asset && player == pack->extra_player ?
+                               pack->extra_player_asset : pack->player_assets[player ? 1 : 0];
+    if (!player_asset) return 0;
+    snprintf(model_id, sizeof model_id, "%s:%s", game, player_asset);
+    char why[160];
+    PeImpModel model = {0};
+    const PeImpAnimation *animation = NULL;
+    int (*packed)[3] = NULL;
+    double (*root)[3] = NULL;
+    int ok = 0;
+    if (pe_imp_catalog_model(store, model_id, &model, why, sizeof why) ||
+        !(animation = pe_re_clips(store, asset, why, sizeof why))) {
+        pe_mod_log("pe_re_play", "player clip asset %s: %s", asset, why);
+        goto done;
+    }
+    static const int16_t parent[] = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 0, 9, 10, 0, 12, 13};
+    if (model.bones != sizeof parent / sizeof *parent || memcmp(model.parent, parent, sizeof parent) ||
+        animation->bones != model.bones || move_index >= animation->moves) goto done;
+    const PeImpMove *move = &animation->move[move_index];
+    if (!move->frames || (expected_frames && move->frames != expected_frames)) goto done;
+    const unsigned nframes = move->frames;
+    int8_t commands[3 * PE_IMP_PARTS_MAX];
+    PeImpMd from = {.parts = model.bones, .cmds = commands};
+    PeImpMd to = {.parts = parts, .ncmds = aya->header->matrix_command_bytes, .cmds = aya->matrix_commands};
+    for (unsigned i = 0; i < model.bones; i++) {
+        if (model.parent[i] >= (int)i) goto done;
+        if (model.parent[i] == -1) climb_source_tree(&model, i, commands, &from.ncmds);
+        if (i < model.parts) from.ptab[i].vc = model.part[i].tris + model.part[i].quads;
+    }
+    for (int i = 0; i < parts; i++) to.ptab[i].vc = aya->parts[i].vertex_count;
+    PeImpChain chains[CH_COUNT];
+    PeImpMap map;
+    if (pe_imp_chains(&to, chains)) {
+        pe_mod_log("pe_re_play", "retarget target does not have the expected Aya bone chains");
+        goto done;
+    }
+    for (int i = 0; i < PE_IMP_PARTS_MAX; i++) map.map[i] = -1;
+    map.map[chains[CH_ROOT].p[0]] = 0;
+    map.map[chains[CH_CHEST].p[0]] = 0;
+    map.map[chains[CH_PELVIS].p[0]] = 1;
+    map.map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
+    static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
+    static const int first[] = {9, 12, 2, 5};
+    for (unsigned i = 0; i < 4; i++) {
+        const PeImpChain *chain = &chains[limbs[i]];
+        const int skip = i < 2 && chain->n > 3;
+        const int expected_root = i < 2 ? 0 : 1;
+        for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
+            const int src = first[i] + bone;
+            if (bone == 0 && model.parent[src] != expected_root) {
+                pe_mod_log("pe_re_play", "retarget bone %d parent %d != expected %d",
+                           src, model.parent[src], expected_root);
+                goto done;
+            }
+            map.map[chain->p[bone + skip]] = src;
+        }
+    }
+    packed = calloc((size_t)nframes * (size_t)parts, sizeof *packed);
+    root = calloc(nframes, sizeof *root);
+    if (!packed || !root) goto done;
+    int input[PE_IMP_PARTS_MAX][3];
+    PeM3 source_rest[PE_IMP_PARTS_MAX], target_rest[PE_IMP_PARTS_MAX];
+    uint8_t source_has[PE_IMP_PARTS_MAX], target_has[PE_IMP_PARTS_MAX];
+    PeImpCorr correction = {0};
+    char stand_id[PE_IMP_ID_MAX];
+    const int stand = pack->moves_stand ? pack->moves_stand(asset, stand_id, sizeof stand_id) : -1;
+    if (stand >= 0) {
+        PeImpAnimation still = {0};
+        const int read = !pe_re_ahead_moves(store, stand_id, &still, why, sizeof why);
+        const int usable = read && still.bones == model.bones && (unsigned)stand < still.moves && still.move[stand].frames;
+        if (usable) climb_source_angles(still.move[stand].data, model.bones, input);
+        else pe_mod_log("pe_re_play", "player clip asset %s: no standing pose in %s", asset, stand_id);
+        if (read) pe_imp_animation_free(&still);
+        if (!usable) goto done;
+    } else {
+        climb_source_angles(move->data, model.bones, input);
+    }
+    pe_imp_world_rotations(&from, input, model.bones, source_rest, source_has);
+    pe_imp_world_rotations(&to, idle.ang, idle.n, target_rest, target_has);
+    for (int i = 0; i < parts; i++) {
+        int source = map.map[i];
+        if (source < 0 || !source_has[source] || !target_has[i]) continue;
+        PeM3 inverse;
+        pe_imp_transpose(source_rest[source], inverse);
+        pe_imp_mm(inverse, target_rest[i], correction.m[i]);
+        correction.has[i] = 1;
+    }
+    for (unsigned f = 0; f < nframes; f++) {
+        const int16_t *sample = move->data + f * (3 + 3 * model.bones);
+        climb_source_angles(sample, model.bones, input);
+        pe_imp_retarget_world(&from, input, model.bones, &to, &map, idle.ang, idle.n,
+                              &correction, NULL, packed + f * parts);
+        for (int k = 0; k < 3; k++) root[f][k] = idle.tr[k];
+        root[f][0] += (sample[2] - move->data[2]) / scale;
+        root[f][1] += (sample[1] - move->data[1]) / scale;
+        root[f][2] -= (sample[0] - move->data[0]) / scale;
+    }
+    const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};
+    ok = !pe_imp_encode_row(nframes, root, packed, parts, hit, out_row);
+    if (ok && out_frames) *out_frames = nframes;
+done:
+    free(packed);
+    free(root);
+    pe_imp_model_free(&model);
+    return ok;
+}
