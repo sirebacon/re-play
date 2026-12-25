@@ -5,6 +5,7 @@
 #include "pe_re_menu.h"
 #include "pe_re_session.h"
 
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
@@ -317,6 +318,13 @@ static void stub_show_clock(const char *text, int colour) {
     s.clock_calls++, snprintf(s.clock, sizeof s.clock, "%s", text ? text : "");
 }
 static uint32_t stub_vblanks(void) { return s.vblanks; }
+static int stub_picture_file(const char *path, uint8_t **rgba, unsigned *w, unsigned *h) {
+    (void)path;
+    *w = *h = 1;
+    return (*rgba = calloc(1, 4)) != NULL;
+}
+static int stub_window_size(unsigned *w, unsigned *h) { *w = 640, *h = 360; return 1; }
+static int stub_show_window(const uint8_t *rgba, unsigned w, unsigned h) { (void)w, (void)h; s.window_on = rgba != NULL; return 0; }
 static int stub_show_picture(const uint8_t *rgb24) { s.picture_calls++, s.picture_on = rgb24 != NULL; return 0; }
 
 /* ---- a cut host on a guard page ---- */
@@ -455,6 +463,9 @@ const ReHost *re_host(void) {
         .show_clock = stub_show_clock,
         .vblanks = stub_vblanks,
         .show_picture = stub_show_picture,
+        .picture_file = stub_picture_file,
+        .window_size = stub_window_size,
+        .show_window = stub_show_window,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

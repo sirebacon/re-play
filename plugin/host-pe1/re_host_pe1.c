@@ -7,6 +7,7 @@
 #include "pe_re_key_pocket.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
+#include "pe_hd_host.h"
 
 #include "pe_game.h"
 #include "pe_extension_section.h"
@@ -515,6 +516,17 @@ static void shutdown_host(void) {
 /* the game's music mute is the kit's, read at run time: not a constant for the table */
 static void set_native_music_muted(int muted) { Akao_SetMusicMuted(muted); }
 
+static int pe1_picture_file(const char *path, uint8_t **out_rgba, unsigned *out_w, unsigned *out_h) {
+    PeImage picture;
+    char why[160] = "";
+    if (pe_hd_host_file(path, &picture, why, sizeof why)) {
+        pe_mod_log("pe_re_play", "%s: %s", path, why);
+        return 0;
+    }
+    *out_rgba = picture.rgba, *out_w = (unsigned)picture.w, *out_h = (unsigned)picture.h;
+    return 1;
+}
+
 const ReHost *re_host(void) {
     static const ReHost host = {
         .struct_size = sizeof host,
@@ -639,6 +651,9 @@ const ReHost *re_host(void) {
         .show_clock = pe_re_stage_show_clock,
         .vblanks = vblanks,
         .show_picture = pe_re_stage_show_picture,
+        .picture_file = pe1_picture_file,
+        .window_size = pe_re_ui_pe1_window_size,
+        .show_window = pe_re_ui_pe1_show_window,
     };
     return &host;
 }

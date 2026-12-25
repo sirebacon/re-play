@@ -1,8 +1,8 @@
 #ifndef PE_RE_STORY_H
 #define PE_RE_STORY_H
 /* Story packs (docs/RE_STORY_PACKS.md): text files that change who is in an imported game and what they
- * say. This holds the packs' rules and answers four questions, each asked where the game's own data is
- * read: what a message says, how a voice line plays, whose model a person wears, what a note says. With no answer the
+ * say. This holds the packs' rules and answers five questions, each asked where the game's own data is
+ * read: what a message says, how a voice line plays, whose model a person wears, what a note says, which picture ends the game. With no answer the
  * original is used, so a missing or wrong pack changes nothing. Host-free: the host reads the files and
  * hands their text over. Names no game: people, rooms and voices are named by the pack's `game`. */
 #include <stddef.h>
@@ -18,7 +18,7 @@ typedef void (*PeReStoryProblem)(void *user, const char *file, int line, const c
  * finds the people and looks the rules name in the import `store`. add: how many rules it took. */
 void pe_re_story_begin(void);
 int pe_re_story_add(const char *pack, const char *file, const char *text, size_t size, PeReStoryProblem say, void *user);
-/* The folder packs are in, for the recordings they name; NULL: none can be used. Before the first add. */
+/* The folder packs are in, for the recordings and pictures they name; NULL: none can be used. Before the first add. */
 void pe_re_story_folder(const char *path);
 void pe_re_story_end(const char *store, PeReStoryProblem say, void *user);
 int pe_re_story_rules(void);                       /* how many are in use */
@@ -57,6 +57,9 @@ int pe_re_story_voice(const char *id, int scenario, PeReStoryVoice *out);
 const char *pe_re_story_note(const PeReSession *s, uint16_t item, int page, int *pages);
 /* What that note is called: 0, or -1 as the game has it (pe_re_item_renamer). */
 int pe_re_story_note_title(const char *game, uint16_t item, char *out, size_t n);
+
+/* The PNG file to show behind the results at the end of the session's run, or NULL: the game's own. */
+const char *pe_re_story_ending(const PeReSession *s);
 
 /* The model asset person `id` ("<game>:enemy/em48") wears instead, or NULL. */
 const char *pe_re_story_look(const char *id);

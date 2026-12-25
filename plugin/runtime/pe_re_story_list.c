@@ -13,6 +13,7 @@
 #include "pe_imp_world.h"
 #include "pe_re_docs.h"
 #include "pe_re_item_rules.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_rules.h"
 #include "pe_re_story.h"
 
@@ -223,6 +224,14 @@ int pe_re_story_list(const char *store, const char *game, const char *like, int 
         pe_re_item_own_name(items, docs.doc[k].item, name, sizeof name);
         pe_re_story_slug(name, s, sizeof s);
         put(o, "[note %s]  ; %s, item %u, %u page%s\n", s, name, docs.doc[k].item, docs.doc[k].pages, docs.doc[k].pages == 1 ? "" : "s");
+    }
+    put(o, "\n==== endings\n");
+    const PeReGamePack *pack = pe_re_game_pack(g->game);
+    for (unsigned p = 0; pack && p < 2; p++) {
+        char s[48];
+        if (!pack->player_names[p]) continue;
+        pe_re_story_slug(pack->player_names[p], s, sizeof s);
+        put(o, "[ending %s]  ; the picture behind the results; picture = file.png, scenario = a or b\n", s);
     }
     looks(o, store, g->game, a, n, like);
     unsigned unplayed = 0;

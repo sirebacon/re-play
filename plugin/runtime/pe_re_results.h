@@ -46,6 +46,17 @@ typedef struct PeReResultsRules {
     void (*start)(PeReResults *r);
     int (*step)(PeReResults *r, int skip);      /* a 60th of a second, `skip`: the button is held; 1 once it is over */
     void (*draw)(const PeReResults *r, const PeReResultsArt *art, uint8_t rgb24[PE_RE_RESULTS_W * PE_RE_RESULTS_H * 3]);
+    /* the backdrops that show who played, which a story pack may replace, ending with NULL */
+    const char *const *portraits;
 } PeReResultsRules;
+
+/* A story pack's picture, `w` x `h` of any size, for a window `win_w` x `win_h`. As much of it shows as fits: a wide one
+ * fills a wide window, a 4:3 one keeps its shape between black bars, and in a narrower window a wide one loses its
+ * sides. Never less than its middle 4:3, where the words go. Black where it is see-through. malloc'd RGBA32, or NULL. */
+uint8_t *pe_re_results_fit(const uint8_t *rgba, unsigned w, unsigned h, unsigned win_w, unsigned win_h);
+/* Where the 320 x 240 screen lies in such a window: the largest 4:3 in its middle. */
+void pe_re_results_middle(unsigned win_w, unsigned win_h, unsigned *x, unsigned *y, unsigned *w, unsigned *h);
+/* The words over it: what of `page` (320 x 240 RGB, as the rules drew it over `bare`, RGBA) isn't the backdrop. */
+void pe_re_results_words(uint8_t *window, unsigned win_w, unsigned win_h, const uint8_t *page, const uint8_t *bare);
 
 #endif

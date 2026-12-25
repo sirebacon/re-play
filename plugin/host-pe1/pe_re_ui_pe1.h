@@ -2,6 +2,8 @@
 #define PE_RE_UI_PE1_H
 /* PE1 GPU overlay renderer for RE-Play Phase C: renders PeReUiFrame (Two-Column Item Box,
  * Status, Submenus, Key Picker, Map, Pause) and the Field Context Prompt Pill via pe_ui.h. */
+#include <stdint.h>
+
 struct PeReUiFrame;
 struct PeReFieldPrompt;
 
@@ -19,5 +21,8 @@ int pe_re_ui_pe1_answer(void);
 void pe_re_ui_pe1_ask_forget(void);
 void pe_re_ui_pe1_prompt_show(const struct PeReFieldPrompt *prompt);
 void pe_re_ui_pe1_caption_show(const char *text);
+/* ReHost window_size and show_window: a picture over the whole window. A menu takes its place. */
+int pe_re_ui_pe1_window_size(unsigned *w, unsigned *h);
+int pe_re_ui_pe1_show_window(const uint8_t *rgba, unsigned w, unsigned h);
 
 #endif
