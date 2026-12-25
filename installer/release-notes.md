@@ -2,6 +2,36 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
+**New in v0.5: enemies fight by RE2's own rules**
+- **G:** the last form fights with all four arms, which can drag Aya in or throw her into a wall. The second and third forms have their missing attacks, and the later forms die as in RE2.
+- **Dogs** prowl, leap, bite and kill as in RE2. In some rooms they wander, eat or pace in their kennels until they notice Aya.
+- **Holds:** crows, G's young, the giant moth and crawling zombies can get hold of Aya.
+- **What bosses do to Aya** shows on her: their knock-downs, throws and kills.
+- **Lickers, the giant spider and the moth** use walls and ceilings, and lickers hunt by sound.
+- **Fire, acid and electricity** wear enemies down, and enemies can lose limbs.
+- **More RE2 behaviour:** Mr. X walks after Aya in his rooms, larvae drop from the nest in the lab, the giant spider leaves small ones behind, plants breathe gas, and the Alligator bites properly.
+- **Walls count.** Enemies go round furniture, Aya can't aim or shoot through walls, and enemies outside the camera's area aren't drawn, as in RE2.
+
+**Also new in v0.5**
+- **Puzzles:** Aya pushes, climbs and drops things as in RE2. Stopping in the middle of a puzzle scene no longer loses its item. Up and Down on the d-pad are the right way round with tank controls.
+- **A tidier F1 menu:** Play imported games is split into pages, with one for each game's own options.
+- **HD packs** can be turned on and off one by one, added from any folder, and can replace items, documents and scrolling rooms.
+- **RE-Play tells you when an update needs a new scan.**
+- **A Linux arm64 version.**
+
+**Good to know**
+- This version's new parts were tried in test runs without sound or a gamepad, not played through. Please report what you find, with your `pe_mods.log`.
+- **Updating? Scan your discs again:** press F1, open Import and choose Scan again. Aya's new knock-downs, holds and deaths and the dogs' sounds are read from your disc then. Without it she only gets RE-Play's older reactions.
+- Three parts need a change to Parasite Eve PC that isn't in 0.18 yet. RE-Play runs without them:
+  - HD pictures for enemies, people, doors, objects and weapons. On 0.18 the original pictures show. HD room pictures work.
+  - Hiding the game's gunfire while the Flamethrower fires. On 0.18 you see and hear it along with the flames.
+  - RE2's own names for its guns in Aya's equipment list. On 0.18 Parasite Eve's names show there.
+- **Replace both files.** The installer does this for you. If you copy them by hand, copy the plugin and `resident-evil.pemod` together.
+- Saves from v0.3.2 and later load in this version.
+- If the only enemy left is behind a wall, attacking shows the game's NO TARGET box. Circle closes it.
+- The macOS version isn't signed, so macOS may refuse to open it.
+- On Linux, take the zip for the same processor as your game: `linux` for x86-64, `linux-arm64` for arm64. The arm64 version is new, and nobody has played it yet.
+
 **New in v0.4**
 - **Every story boss can be fought and beaten,** and the story goes on afterwards.
 - **The bosses change shape as in RE2.** G's five forms, the Super Tyrant, adult G and the lickers move their bodies, eyes, hearts and tongues. G's last form comes in with its own scene, can swallow Aya, and dies with its mouth and eyes moving. The Super Tyrant's launcher and death scenes play.
@@ -12,17 +42,6 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 - **HD packs** can replace room pictures, enemies, people, doors, objects and weapons with larger pictures.
 - **Story packs** can add words for each scenario and player, and a picture of their own at the end of each scenario.
 - **An all weapons cheat.**
-
-**Good to know**
-- Nobody has played this version's new parts in the game yet. Please report what you find, with your `pe_mods.log`.
-- **Updating? Scan your discs again:** press F1, open Import and choose Scan again. The new status, results and ending pictures are read from your disc then.
-- Three parts need a change to Parasite Eve PC that isn't in 0.18 yet. RE-Play runs without them:
-  - HD pictures for enemies, people, doors, objects and weapons. On 0.18 the original pictures show. HD room pictures work.
-  - Hiding the game's gunfire while the Flamethrower fires. On 0.18 you see and hear it along with the flames.
-  - RE2's own names for its guns in Aya's equipment list. On 0.18 Parasite Eve's names show there.
-- Saves from v0.3.2 load in this version.
-- The macOS version isn't signed, so macOS may refuse to open it.
-- On Linux, take the zip for the same processor as your game: `linux` for x86-64, `linux-arm64` for arm64. The arm64 version is new, and nobody has played it yet.
 
 **Fixed in v0.3.2**
 - **Your RE2 saves load again.** In v0.3 and v0.3.1, loading a save made while playing RE2 turned RE-Play off instead of bringing you back. Memory card saves made with those versions load now.
