@@ -587,6 +587,19 @@ int pe_enemy_g5_lives(Foe *f, int damage, int hp) {
     return 1;
 }
 
+/* Em37_mv03 and Em37_pldm01: she is turned to 0x280 or 0xD80 by the arm's side, and flies backward at 800 a frame and
+ * 100 more down the room's x */
+static void throw_her(Foe *f, const PeGArm *a, const int32_t at[3]) {
+    const int turned = a->no < 2 ? 0x280 : 0xD80;
+    const double t = turned * PE_PI / 2048;
+    const int32_t ahead[3] = {at[0] + (int32_t)lround(cos(t) * 4096), at[1], at[2] - (int32_t)lround(sin(t) * 4096)};
+    const int32_t flies[3] = {at[0] - (int32_t)lround(cos(t) * 4096 + 512), at[1], at[2] + (int32_t)lround(sin(t) * 4096)};
+    double from[3], to[3], end[3];
+    from_room(f, at, from), from_room(f, ahead, to), from_room(f, flies, end);
+    f->throw_x = (end[0] - from[0]) * f->per / 4096, f->throw_z = (end[2] - from[2]) * f->per / 4096;
+    if (g_PlayerEntity) g_PlayerEntity->rot_y = (short)(dir_xz(from[0], from[2], to[0], to[2]) & 0xFFF);
+}
+
 /* A frame of G's arm: its own rules (pe_enemy_arm_re2.h), on RE2's own moves. One on its own, on PE's Fights
  * page, which RE2 hasn't, waves about and sweeps when Aya is as near as its tip goes. */
 void pe_enemy_g5_step_arm(Foe *f) {
@@ -618,8 +631,11 @@ void pe_enemy_g5_step_arm(Foe *f) {
     const PeGArmHost h = arm_host(f);
     const int hit = pe_g_arm_step(a, moves, &v, &h);
     if (hit) {
-        f->move = a->move;
-        f->own_blow = (PeBlow){.move = a->move, .damage = hit};
+        enum { FAR = 6000 };                               /* a sweep that meets her further out throws her */
+        const int far = a->act == PE_G_ARM_SWEEPS && s_v->aya_dist * f->per > FAR;
+        f->move = far ? PE_RE_BLOW_THROWN : a->act == PE_G_ARM_STABS && a->again ? PE_RE_BLOW_AGAIN : a->move;
+        if (far) throw_her(f, a, aya);
+        f->own_blow = (PeBlow){.move = f->move, .damage = hit};
         f->blow = &f->own_blow;
         hit_with(f, f->pack->attacks ? f->pack->attack[0].power : 1);
         f->blow = NULL;

@@ -1368,13 +1368,14 @@ int pe_re_session_enemies(const PeReSession *s, PeReEnemyPlacement *out, int max
     if (!s->logic || !s->run.ran) return 0;
     const uint8_t *rdt = pe_imp_logic_section(s->logic, PE_IMP_LOGIC_RDT0, NULL, &size);
     for (int i = 0; rdt && i < s->run.nenemy && n < max; i++) {
-        const uint32_t at = s->run.enemy[i];
+        const uint32_t at = s->run.enemy[i] & PE_RE_ENEMY_AT;
         if (at + 22 > size) continue;
         const uint8_t *e = rdt + at;                        /* SCE_EM_SET_WORK, 22 bytes */
         if (e[9] != 0xFF && pe_re_flag(&s->progress.flags, enemy_group(s), e[9])) continue;   /* killed */
-        if (e[2] < 16 && s->run.em_dead[e[2]]) continue;
+        const uint8_t slot = (uint8_t)pe_re_scd_enemy_slot(rdt, s->run.enemy[i]);
+        if (slot < 16 && s->run.em_dead[slot]) continue;
         PeReEnemyPlacement *p = &out[n++];
-        p->slot = e[2], p->kind = e[3], p->behaviour = (uint16_t)(e[4] | e[5] << 8);
+        p->slot = slot, p->kind = e[3], p->behaviour = (uint16_t)(e[4] | e[5] << 8);
         p->floor = e[6], p->sound = e[7], p->model = e[8], p->killed_flag = e[9];
         p->x = (int16_t)(e[10] | e[11] << 8), p->y = (int16_t)(e[12] | e[13] << 8);
         p->z = (int16_t)(e[14] | e[15] << 8), p->dir = (int16_t)(e[16] | e[17] << 8);
@@ -1578,6 +1579,21 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
         PeReEnemyPlacement *e = &enemies[i];
         if (e->slot >= 16 || s->run.em_dead[e->slot]) continue;
         double x = player_x, z = player_z;
+        int16_t *own = s->run.works[2 + e->slot];
+        if (pack->field_enemy && own[0] && own[PE_RE_MEMBER_ID] == e->kind && !s->run.camera_lock &&
+            !s->run.enemy_dest[e->slot].owned && !s->run.actor_stopped[2 + e->slot] &&
+            !(s->run.scene[e->slot].active && !s->run.scene[e->slot].routine)) {
+            const ReHost *h = re_host();
+            const PeReFieldSight sight = {player_x, player_z, hypot(player_x - e->x, player_z - e->z), e->floor == floor,
+                                          h && RE_HOST_HAS(h, player_running) && h->player_running(),
+                                          investigating && investigating[e->slot]};
+            const PeReScdHost host = host_of(s);
+            if (pack->field_enemy(s, &host, collision, e, &sight)) {
+                s->enemy_state[e->slot] = PE_RE_ENEMY_SCRIPTED;
+                moved++;
+                continue;
+            }
+        }
         if (investigating && investigating[e->slot]) {
             --investigating[e->slot];
             if (hypot(player_x - e->x, player_z - e->z) > alert_radius) {

@@ -60,7 +60,7 @@ static void run(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)(
     }
     d->spd = upto(d->spd, 40, RUN_SPEED);
     if (!d->straight) {
-        s->turn = pe_re2_goto(v->bearing, d->turn);
+        s->turn = pe_re2_goto(v->way_bearing, d->turn);
         if (d->stuck >= STUCK && !s->turn) s->turn = d->turn;
     } else if (!--d->straight || v->walled) {
         d->straight = 0;
@@ -95,7 +95,7 @@ static void run(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)(
 
 /* It slides on the way it was going as it comes round to her */
 static void wheel(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s) {
-    const int turn = pe_re2_goto(v->bearing, 0x60);
+    const int turn = pe_re2_goto(v->way_bearing, 0x60);
     s->turn = turn, s->ahead = d->spd, s->along = -d->turned - turn;
     run_clip(d, s, turn);
     if (d->slow) {
@@ -282,4 +282,30 @@ int pe_re2_dog_kill_step(PeRe2Dog *d, int age, int clip_done, PeRe2DogStep *out)
     if (++d->at > 3) return 0;
     play(d, out, PE_RE2_DOG_KILL + (d->at < 2 ? d->at : 2), 0);
     return 1;
+}
+
+PeRe2DogStep pe_re2_dog_gather_step(PeRe2Dog *d, const PeRe2DogView *v, int touches, int (*rnd)(void)) {
+    PeRe2DogStep s = {.clip = -1, .freeze = -1, .sound = -1};
+    if (d->does != PE_RE2_DOG_GATHERS) {
+        go_to(d, PE_RE2_DOG_GATHERS);
+        play(d, &s, PE_RE2_DOG_WALK, 1);
+        s.from = rnd() & 0x3F;
+    }
+    if (d->at) return s;
+    s.turn = pe_re2_goto(v->way_bearing, 0x10), s.ahead = 30;
+    if (touches || (v->dist < 2500 && !pe_re2_goto(v->bearing - s.turn, 0x100))) {
+        d->at = 1;
+        play(d, &s, PE_RE2_DOG_STAND, 1);
+    }
+    return s;
+}
+
+PeRe2DogStep pe_re2_dog_eat_step(PeRe2Dog *d, int (*rnd)(void)) {
+    PeRe2DogStep s = {.clip = -1, .freeze = -1, .sound = -1};
+    if (d->does != PE_RE2_DOG_EATS) {
+        go_to(d, PE_RE2_DOG_EATS);
+        play(d, &s, PE_RE2_DOG_EAT, 1);
+        s.from = rnd() & 0x3F;
+    }
+    return s;
 }

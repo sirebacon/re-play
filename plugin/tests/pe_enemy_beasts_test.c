@@ -69,14 +69,17 @@ static PeRe2Dog running(void) {
 static void test_dog_runs(void) {
     PeRe2Dog d = running();
     PeRe2DogView v = k_far;
-    v.bearing = 0x400;
+    v.bearing = v.way_bearing = 0x400;
     PeRe2DogStep s = pe_re2_dog_step(&d, &v, rnd);
     assert(s.turn == 0x60 && s.ahead == 240 && s.clip == PE_RE2_DOG_RUN_TO && s.loop);
-    v.bearing = -0x400;
+    v.bearing = v.way_bearing = -0x400;
     s = pe_re2_dog_step(&d, &v, rnd);
     assert(s.turn == -0x60 && s.clip == PE_RE2_DOG_RUN_FRO);
+    v.bearing = 0, v.way_bearing = 0x300;       /* she is ahead but behind furniture: it goes round */
+    s = pe_re2_dog_step(&d, &v, rnd);
+    assert(s.turn == 0x60 && d.does == PE_RE2_DOG_RUNS);
     /* passing her by, it wheels: slower, then faster, until it faces her or has gone half round */
-    v.dist = 2000, v.bearing = 0x700;
+    v.dist = 2000, v.bearing = v.way_bearing = 0x700;
     int wheeled = 0, least = 240, turned = 0;
     for (int i = 0; i < 200 && !(wheeled && d.does == PE_RE2_DOG_RUNS); i++) {
         s = pe_re2_dog_step(&d, &v, rnd);
@@ -88,7 +91,7 @@ static void test_dog_runs(void) {
 
 /* It leaps: 8 frames gathering, 7 rising. Returns the frame it bit on, or 0; checks how it comes down. */
 static int leaps(PeRe2Dog *d, PeRe2DogView v, int head, int *bites) {
-    v.dist = 2500, v.bearing = 0;
+    v.dist = 2500, v.bearing = v.way_bearing = 0;
     PeRe2DogStep s = pe_re2_dog_step(d, &v, rnd);
     assert(d->does == PE_RE2_DOG_LEAPS && !s.leaps);
     int bit = 0, up = 0;
@@ -153,7 +156,7 @@ static void test_dog_hurt(void) {
     for (int side = 0; side < 2; side++) {
         PeRe2Dog d = running();
         PeRe2DogView v = k_far;
-        v.hit = 1, v.bearing = side ? 0x700 : 0;
+        v.hit = 1, v.bearing = v.way_bearing = side ? 0x700 : 0;
         PeRe2DogStep s = pe_re2_dog_step(&d, &v, rnd);
         assert(d.does == PE_RE2_DOG_IS_HURT && s.clip == PE_RE2_DOG_HURT && s.sound == 1);
         v.hit = 0;
@@ -188,6 +191,27 @@ static void test_dog_kill(void) {
     assert(!pe_re2_dog_kill_step(&d, 43, 1, &s));
 }
 
+/* Once she is dead: the others walk to her body by their way and stand facing it, or against another; the killer eats */
+static void test_dog_after(void) {
+    PeRe2Dog d = running();
+    PeRe2DogView v = {.dist = 6000, .bearing = 0x300, .way_bearing = -0x200};
+    s_byte = 0x45;
+    PeRe2DogStep s = pe_re2_dog_gather_step(&d, &v, 0, rnd);
+    assert(s.clip == PE_RE2_DOG_WALK && s.from == 5 && s.loop && s.ahead == 30 && s.turn == -0x10);
+    v.dist = 2400;
+    assert(pe_re2_dog_gather_step(&d, &v, 0, rnd).clip == -1);           /* near, but it faces away */
+    v.bearing = 0x80, v.way_bearing = 0;
+    s = pe_re2_dog_gather_step(&d, &v, 0, rnd);
+    assert(s.clip == PE_RE2_DOG_STAND && s.loop);
+    s = pe_re2_dog_gather_step(&d, &v, 0, rnd);
+    assert(s.clip == -1 && !s.ahead && !s.turn);
+    d = running();
+    v.dist = 6000, s_byte = 0;
+    assert(pe_re2_dog_gather_step(&d, &v, 1, rnd).clip == PE_RE2_DOG_STAND);
+    s = pe_re2_dog_eat_step(&d, rnd);
+    assert(s.clip == PE_RE2_DOG_EAT && s.loop && pe_re2_dog_eat_step(&d, rnd).clip == -1);
+}
+
 int main(void) {
     test_larva_circles();
     test_larva_spits();
@@ -195,6 +219,7 @@ int main(void) {
     test_dog_leaps();
     test_dog_hurt();
     test_dog_kill();
+    test_dog_after();
     puts("ok: RE2's dog and larvae");
     return 0;
 }

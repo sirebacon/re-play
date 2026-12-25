@@ -26,6 +26,7 @@
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_game_pack.h"
+#include "re_encounter_rooms.h"
 #include "pe_re_computer.h"
 #include "pe_re_question.h"
 #include "pe_re_item_rules.h"
@@ -368,6 +369,14 @@ static void test_partner_route(void) {
     PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
     CHECK(logic);
     if (!logic) return;
+    /* an enemy's way there (pe_re_scd_route): the same doorway, only when it looks; an area's middle; none outside */
+    int to[2];
+    CHECK(pe_re_scd_route(logic, 0, 2000, 2000, 6000, 7000, -1, to) == 0);
+    CHECK(pe_re_scd_route(logic, 1, 2000, 2000, 6000, 7000, -1, to) == 1 && to[0] == 6000 && to[1] == 4000);
+    CHECK(pe_re_scd_route(logic, 0, 7000, 5000, 6000, 7000, -1, to) == 1 && to[0] == 6000 && to[1] == 7000);
+    CHECK(pe_re_scd_route(logic, 0, 7000, 5000, 0, 0, 5, to) == 1 && to[0] == 6000 && to[1] == 6000);
+    CHECK(pe_re_scd_route(logic, 1, 9000, 9000, 6000, 7000, -1, to) == 0);
+    CHECK(pe_re_scd_route(NULL, 1, 2000, 2000, 6000, 7000, -1, to) == -1);
     static PeReScdRun run;
     memset(&run, 0, sizeof run);
     PeReFlags flags = {0};
@@ -387,6 +396,69 @@ static void test_partner_route(void) {
     CHECK(run.partner_way_set && run.partner_way[0] > 4000 && run.partner_way[1] > 4000);
     free(logic);
     printf("ok: the partner follows the room's walking areas\n");
+}
+
+/* The nest over 6-14 (pe_re_larvae_re2.c): while the room lets it, it drops two or five larvae where she is, sooner as
+ * she moves; they fall, crawl to her and spit, one at a time; no more than the room has slots for, and no fights */
+static void test_larva_nest(void) {
+    static uint8_t rdt[200];
+    memset(rdt, 0, sizeof rdt);
+    static const uint8_t nest[22] = {0x44, 0, 0, 0x3b, 2, 0x60, 0, 0x28, 0, 0xff, 0, 0, 0x84, 0xea};   /* 5500 up */
+    memcpy(rdt + 104, nest, sizeof nest);
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    CHECK(builder && !pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    if (!builder) return;
+    static PeReSession s;
+    static PeRe2RoomCollision room;
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2"), s.logic = pe_imp_logic_finish(builder), s.stage = 5, s.room = 0x14;
+    CHECK(s.game && s.logic);
+    if (!s.game || !s.logic) return;
+    s.run.ran = 1, s.run.nenemy = 1, s.run.enemy[0] = 104, s.run.esp.random = 0x1234;
+    int16_t *w = s.run.works[2];
+    w[0] = 1, w[PE_RE_MEMBER_ID] = 0x3b, w[PE_RE_MEMBER_TYPE] = 0x6002, w[PE_RE_MEMBER_POS_Y] = -5500;
+    PeReEnemyPlacement e[PE_RE_ENEMIES_MAX];
+    double x = 1000;
+    int took[2] = {0};
+    for (int pass = 0; pass < 3; pass++) {                          /* not let; let, standing; let, walking */
+        s.run.nenemy = 1, s.run.em_routine[0] = (PeReEnemyRoutine){0};
+        memset(s.run.works[3], 0, sizeof s.run.works[3] * 15);
+        w[PE_RE_MEMBER_SCE_FREE0] = pass > 0;
+        int tick = 0;
+        for (; tick < 600 && s.run.nenemy == 1; tick++) {
+            pe_re_session_chase_field(&s, &room, e, pe_re_session_enemies(&s, e, PE_RE_ENEMIES_MAX), x, 0, 0, NULL, 0, 0, 0);
+            if (pass == 2) x += 50;
+        }
+        if (!pass) CHECK(s.run.nenemy == 1);
+        else took[pass - 1] = tick;
+    }
+    CHECK(took[0] >= 269 && took[0] < 330 && took[1] >= 25 && took[1] < 45);
+    int n = pe_re_session_enemies(&s, e, PE_RE_ENEMIES_MAX);
+    CHECK(n >= 2 && e[1].slot == 1 && e[1].kind == 0x3b && e[1].behaviour == 0x6001 && e[1].y <= -5400 && fabs(e[1].x - x) < 200);
+    CHECK(!pe_re2_proximity_enemy(&e[1], 0));
+    int fell = 0, spits = 0;
+    while (fell < 100 && e[1].y < 0) {
+        n = pe_re_session_enemies(&s, e, PE_RE_ENEMIES_MAX);
+        pe_re_session_chase_field(&s, &room, e, n, x, 0, 0, NULL, 0, 0, 0), fell++;
+    }
+    CHECK(fell > 10 && fell < 25 && s.run.works[3][PE_RE_MEMBER_TYPE] == 0x2001);
+    CHECK(!pe_re2_proximity_enemy(&e[1], 0));
+    const double was = e[1].x;
+    for (int tick = 0; tick < 4000; tick++) {
+        n = pe_re_session_enemies(&s, e, PE_RE_ENEMIES_MAX);
+        s.run.em_drip_count = 0;
+        pe_re_session_chase_field(&s, &room, e, n, x + 1500, 0, 0, NULL, 0, 0, 0);
+        spits += s.run.em_drip_count;
+        CHECK(s.run.em_drip_count < 2);
+    }
+    CHECK(spits > 5 && fabs(e[1].x - was) + fabs((double)e[1].z) > 100 && e[1].y == 0);
+    CHECK(s.run.nenemy == PE_RE_ENEMIES_MAX && n == PE_RE_ENEMIES_MAX);        /* it stops at a full room */
+    s.run.em_dead[7] = 1;                                               /* one gone makes room for one more */
+    for (int tick = 0; tick < 2000 && s.run.em_dead[7]; tick++)
+        pe_re_session_chase_field(&s, &room, e, pe_re_session_enemies(&s, e, PE_RE_ENEMIES_MAX), x, 0, 0, NULL, 0, 0, 0);
+    CHECK(!s.run.em_dead[7] && s.run.works[9][PE_RE_MEMBER_TYPE] & 1);
+    free((void *)s.logic);
+    puts("ok: the nest drops its larvae");
 }
 
 /* Plc_heal, Poison_clr, Evt_next2 and Break_point run (none is skipped); Poison_clr ends the player's
@@ -1000,6 +1072,7 @@ int main(void) {
     test_bgm_control_bytes();
     test_partner_held();
     test_partner_route();
+    test_larva_nest();
     test_heal_and_poison_clear();
     test_cut_be_set();
     test_ex_data_groups();

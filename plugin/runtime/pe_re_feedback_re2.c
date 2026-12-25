@@ -39,6 +39,7 @@
  * - knocked back from the front by G's first form (PLAYER.C pl_dm02) or by the Super Tyrant's swing or dash
  *   (Em2b_pl_dm_f): into a wall, the room's sound 0x29, with G's the small motor 1 frame and the large 250 for
  *   5; with none in the way the room's sound 0x2A as she lands, on frame 4 or 5. A room without them is silent.
+ * - thrown into a wall by G's arm (Em37_pldm01): the room's sound 0x29, the small motor 3 frames, the large 250 for 6.
  * Not here: the player's own core bank sounds (Leon's and Claire's voices and falls), which aren't hers. */
 #define V0(when, state, lo, hi, blow, time, delay) \
     {state, lo, hi, blow, when, 0, PE_RE_CUE_SHAKE, 0, PE_RE_MOTOR_SMALL, time, 255, 255, delay}
@@ -97,6 +98,10 @@ static const PeReCue k_re2[] = {
     V0(ON, STRUCK, 0x37, 0x37, -1, 3, 0), V1(ON, STRUCK, 0x37, 0x37, 2, 5, 250, 0),   /* (2: as G lunges, mv0b) */
     V1(ON, STRUCK, 0x37, 0x37, 7, 10, 250, 0), V1(ON, STRUCK, 0x37, 0x37, 8, 10, 250, 0),
     V1(ON, STRUCK, 0x37, 0x37, 21, 10, 250, 0), V1(ON, STRUCK, 0x37, 0x37, 23, 10, 250, 0),
+    SE(ON, STRUCK, 0x37, 0x37, PE_RE_BLOW_THROWN, 25, 3), V1(ON, STRUCK, 0x37, 0x37, PE_RE_BLOW_THROWN, 10, 250, 0),
+    SE(ON, STRUCK, 0x37, 0x37, PE_RE_BLOW_AGAIN, 25, 3), V1(ON, STRUCK, 0x37, 0x37, PE_RE_BLOW_AGAIN, 10, 250, 0),
+    THUD(MEETS, 0, 0x37, PE_RE_BLOW_THROWN, 0x2290001), V0(MEETS, STRUCK, 0x37, 0x37, PE_RE_BLOW_THROWN, 3, 0),
+    V1(MEETS, STRUCK, 0x37, 0x37, PE_RE_BLOW_THROWN, 6, 250, 0),
     SE(ON, STRUCK, 0x3A, 0x3A, 4, 18, 4), V0(ON, STRUCK, 0x3A, 0x3A, 4, 3, 0), V1(ON, STRUCK, 0x3A, 0x3A, 4, 8, 250, 0),
     /* the kills with shakes of their own (pe_re_reaction.c), each ending the cues for its kill */
     VF(ON, DIED, 0x23, 0x23, 4, 10, 40, 150, 11), V0(ON, DIED, 0x23, 0x23, 4, 3, 22), V0(ON, DIED, 0x23, 0x23, 4, 3, 26),

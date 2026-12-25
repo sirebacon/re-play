@@ -51,6 +51,13 @@
  *   15 less a frame for 2 frames, then 25, through its 6.
  * - the alligator's bite (EM23 Em2a_pl_dm_f and pl_dm_b): from the front 800 back, 150 less a frame for 4
  *   frames, then 15; from behind 800 ahead, 120 less a frame, through 0x14.
+ * - G's arm (EM37), its own routines for her on its own sub set: a sweep (Em37_pldm00), her own 4, or 3 from
+ *   behind, dragged toward G at 800, half that each frame. A sweep that meets her over 6000 from it throws her
+ *   (Em37_pldm01): turned to 0x280 or 0xD80, she flies backward at 800, and 100 along the room's x as well, in its 2
+ *   from frame 6 at twice the speed, until a wall from the fifth frame on: its 0, its 1, her own 6. Stabbed
+ *   (func_801046AC): its 4 from frame 7 at half the speed, 16 frames of its 3 at twice, its 1, her own 6,
+ *   dragged toward G at 600, half that each frame; stabbed again while she reels (Em37_pldm03), its 5 for the 4.
+ *   As it lashes out on G's lunge (0x202) it pushes her aside as the rest do.
  * The wall's own sounds and pad shake are cues (pe_re_feedback_re2.c). Not followed here: the adult G's and
  * G's fourth form's moves (Em28_pldm00, Em34_pldm00), which take their speed from the move's own data
  * (Spd_get); the facing she keeps (Neck_flg) is the battle's.
@@ -110,6 +117,14 @@
                            {SL(-200, 0, 0, 0, 1, 3), SL(200, 0, 0, 0, 1, 3)}}
 #define MR_X(blow) {PE_RE_PLAYER_STRUCK, 0x2A, 0x2A, 0, 0, blow, SUB1, {{RG(2, 0, 0, 4, 0), F(3), E}, {S(4), F(1), O(6), E}}, \
                     PE_RE_REACT_END_NONE, {0, 0}, {SL(-600, 112, 15, 4, 2, 0), SL(500, -30, -60, 2, 1, 0)}}
+/* G's arm: SL's, with flags */
+#define SLX(v, steps, how) {v, 0, 0, 0, steps, 0, how}
+#define DRAGGED(v) {SLX(v, 1, PE_RE_SLIDE_TOWARD | PE_RE_SLIDE_HALVES), SLX(v, 1, PE_RE_SLIDE_TOWARD | PE_RE_SLIDE_HALVES)}
+#define SWEPT(blow) {PE_RE_PLAYER_STRUCK, 0x37, 0x37, 0, 0, blow, OWN, {{S(4), E}, {S(3), E}}, PE_RE_REACT_END_NONE, {0, 0}, DRAGGED(800)}
+#define STABBED(blow, ...) {PE_RE_PLAYER_STRUCK, 0x37, 0x37, 0, 0, blow, SUB1, \
+                       {{__VA_ARGS__, F(3), RG(3, PE_RE_STEP_FAST, 0, 6, 0), F(1), O(6), E}, \
+                        {__VA_ARGS__, F(3), RG(3, PE_RE_STEP_FAST, 0, 6, 0), F(1), O(6), E}}, \
+                       PE_RE_REACT_END_NONE, {0, 0}, DRAGGED(600), .fallback = 1}
 #define TYRANT(blow) {PE_RE_PLAYER_STRUCK, 0x2B, 0x2B, 0, 0, blow, SUB1, {{RG(3, PE_RE_STEP_FAST, 0, 10, 0), F(4), E}, \
                       {S(6), F(2), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0}, \
                       {SLF(700, -100, -10, 5, 2), SLF(300, -15, -25, 2, 1)}, {1, 0}, \
@@ -151,6 +166,13 @@ static const PeReReactRule k_re2[] = {
     STAGGER(0x22, 0x22, 7), STAGGER(0x24, 0x24, 7),
     PUSH(0x22, 0x22, 32), PUSH(0x24, 0x24, 32),
     PUSH(0x20, 0x20, ANY), PUSH(0x25, 0x25, ANY), PUSH(0x3A, 0x3A, ANY),
+    SWEPT(7), SWEPT(8),
+    {PE_RE_PLAYER_STRUCK, 0x37, 0x37, 0, 0, PE_RE_BLOW_THROWN, SUB1,
+     {{RG(2, PE_RE_STEP_FAST, 6, 0, 250), F(0), F(1), O(6), E}, {RG(2, PE_RE_STEP_FAST, 6, 0, 250), F(0), F(1), O(6), E}},
+     PE_RE_REACT_END_NONE, {0, 0}, {SLX(800, 1, PE_RE_SLIDE_THROWN), SLX(800, 1, PE_RE_SLIDE_THROWN)}, {1, 1},
+     {{F(0), F(1), O(6), E}, {F(0), F(1), O(6), E}}, .fallback = 1, .wall_after = 4},
+    STABBED(PE_RE_BLOW_AGAIN, RG(5, PE_RE_STEP_SLOW, 0, 0, 0)),
+    STABBED(21, RG(4, PE_RE_STEP_SLOW, 7, 0, 0)), STABBED(23, RG(4, PE_RE_STEP_SLOW, 7, 0, 0)),
     PUSH(0x31, 0x31, ANY), PUSH(0x33, 0x34, ANY), PUSH(0x36, 0x37, ANY),
     STAGGER(0x2A, 0x2A, 12), MR_X(6), MR_X(7), MR_X(3), MR_X(2),
     STAGGER(0x2B, 0x2B, 2), STAGGER(0x2B, 0x2B, 9), TYRANT(4), TYRANT(8),
@@ -159,6 +181,10 @@ static const PeReReactRule k_re2[] = {
      {{S(0), L(4), S(1), O(6), E}, {E}}},
 };
 #undef MR_X
+#undef SLX
+#undef DRAGGED
+#undef SWEPT
+#undef STABBED
 #undef SL
 #undef SLF
 #undef KILL

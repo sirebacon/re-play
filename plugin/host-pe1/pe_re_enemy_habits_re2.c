@@ -337,7 +337,7 @@ int pe_enemy_g_adult_back_off(Foe *f, int may) {
     return 1;
 }
 
-void pe_enemy_g_adult_walk(Foe *f) {
+void pe_enemy_g_adult_walk(Foe *f, int way) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     const int walk = f->pack->role[PE_ANIM_WALK], b = abs(v->aya_bearing);
     if (walk < 0) { f->state = ST_IDLE; return; }
@@ -351,7 +351,7 @@ void pe_enemy_g_adult_walk(Foe *f) {
     if (an->travel && a < z) {
         const double step = hypot(an->travel[3 * z] - an->travel[3 * a], an->travel[3 * z + 2] - an->travel[3 * a + 2]) *
                             f->per / (z - a);
-        pe_enemy_turn_by(f, pe_enemy_want_facing(), step >= 16 ? 16 : step >= 11 ? 8 : 0);
+        pe_enemy_turn_by(f, f->facing + way, step >= 16 ? 16 : step >= 11 ? 8 : 0);
     }
     pe_enemy_step_travel(f);
 }

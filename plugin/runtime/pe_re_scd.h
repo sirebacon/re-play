@@ -503,7 +503,8 @@ typedef struct {
                                                 * the command) */
     uint8_t zone_nothing[PE_RE_SLOTS / 8];     /* zone ids an item zone set as Nothing: its item was already taken
                                                 * when Item_aot_set ran (until the id is set or reset again) */
-    uint32_t enemy[PE_RE_ENEMIES_MAX];         /* sce_em_set instructions that ran (RDT offsets) */
+    uint32_t enemy[PE_RE_ENEMIES_MAX];         /* sce_em_set instructions that ran (RDT offsets); of one another
+                                                * enemy bore, that one's, with its own slot + 1 above PE_RE_ENEMY_AT */
     uint8_t sound_cues[16], sound_count;
     /* each cue's bank: PE_RE_SOUND_ROOM (the room's own, bank 2), or the core bank (Snd bank 4) or a
      * weapon's bank (Snd bank 1) or'ed with that bank's file number (COREnn, ARMSnn) */
@@ -597,6 +598,9 @@ typedef struct {
     PeReShapeMotion em_shaping[16];
     struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part; } em_burst[8];
     uint8_t em_burst_count;
+    /* blood a field enemy's routine asked for since the last tick, at a part of it (pe_re_scd_enemy_blood) */
+    struct { uint32_t bit; int16_t dir; uint8_t slot, part; } em_drip[8];
+    uint8_t em_drip_count;
     /* The Super Tyrant's launcher and end (scd.c boss_end): whether it has been worn down enough for the launcher
      * to be thrown, the step its end is at (0 not begun), that step's frames, and what the end puts back. */
     struct {
@@ -946,8 +950,22 @@ int pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdH
 /* A frame of the Flamethrower's burst there (pe_re_esp_flamethrower): 0, or -1 */
 int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                            int frame, const int16_t pos[3], int dir, int rise);
+/* What a game's own field enemies do in their routines (PeReGamePack.field_enemy), as the stand-ins here do: a frame of
+ * its own move `move` (1 as it ends; PeReEnemyRoutine.move_cnt is the frame it shows), that frame's travel, the end of
+ * the routine; a sound of the game's bank `bank`, and an effect (Esp_call's bits) at one of its parts */
+/* A new enemy of `parent`'s kind and model (Set_enemy_work): its slot, -1 when the room has no more */
+int pe_re_scd_enemy_child(PeReScdRun *run, const PeImpRoomLogic *l, int parent, unsigned type, int x, int y, int z, int dir);
+int pe_re_scd_routine_clip(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move);
+void pe_re_scd_routine_travel(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, int16_t spd[3]);
+void pe_re_scd_routine_end(PeReScdRun *run, int slot);
+void pe_re_scd_enemy_sound(PeReScdRun *run, int bank, unsigned se);
+void pe_re_scd_enemy_blood(PeReScdRun *run, int slot, int part, uint32_t bit, int dir);
 /* The middle (x, z) of the room's walking area `pick`, counted round (ROOT_CK.C Rnd_area): 0, or -1 if it has none */
 int pe_re_scd_walk_area(const PeImpRoomLogic *l, unsigned pick, int out[2]);
+/* The point an enemy at (x, z) heads for to reach (gx, gz) by the room's walking areas, or area `area`'s middle when
+ * that isn't -1 (ROOT_CK.C Root_ck): 1 with it; 0 to keep the last one (it or its goal is outside every area, no way
+ * leads there, or they are in different areas and it isn't time to `look`: every 7th frame); -1: the room has none */
+int pe_re_scd_route(const PeImpRoomLogic *l, int look, int x, int z, int gx, int gz, int area, int out[2]);
 /* A flame round's burst there (pe_re_esp_flame_burst): 0, or -1 */
 int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                           const int16_t pos[3], int dir);
@@ -1024,5 +1042,10 @@ int pe_re_scd_part_fx(const PeReScdRun *run, PeRePartFx *out, int max);
 /* Scene object n (work 18 + n) bursting: drawn as its flying pieces, not whole, until it goes. Its burst
  * (colour and the rest as Sce_parts_bomb gave them) and in *frame the frames it has burst for; NULL if not. */
 const PeRePartCommand *pe_re_scd_object_bursting(const PeReScdRun *run, int object, int *frame);
+
+#define PE_RE_ENEMY_AT 0xFFFFFFu               /* PeReScdRun.enemy's RDT offset */
+static inline int pe_re_scd_enemy_slot(const uint8_t *rdt, uint32_t enemy) {
+    return enemy >> 24 ? (int)(enemy >> 24) - 1 : rdt[enemy + 2];
+}
 
 #endif

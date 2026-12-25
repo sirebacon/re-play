@@ -49,7 +49,10 @@ typedef struct PeReReactStep {
  * many frames. A side with wall_steps meets a wall the host reports (PeRePlayerState.wall) only during
  * its first wall_steps steps: from then on it plays its `wall` steps instead, from their start, and
  * she moves no more. */
-enum { PE_RE_SLIDE_FOE = 1 };
+enum { PE_RE_SLIDE_FOE = 1,
+       PE_RE_SLIDE_TOWARD = 2,       /* toward the foe's body (what it is a part of), as she stands when struck */
+       PE_RE_SLIDE_HALVES = 4,       /* half the speed after each frame, in whole units (early and late unused) */
+       PE_RE_SLIDE_THROWN = 8 };     /* the way the foe's blow throws her (the host knows it) */
 typedef struct PeReReactSlide {
     int16_t speed, early, late;
     uint8_t early_frames, steps, frames, flags;
@@ -67,6 +70,8 @@ typedef struct PeReReactRule {
     PeReReactSlide slide[2];                /* all zero: she stays where she stood */
     uint8_t wall_steps[2];                  /* per side, as step; 0: no wall changes what she plays */
     PeReReactStep wall[2][PE_RE_REACT_STEPS];
+    uint8_t fallback;                       /* 1: without its enemy's clips the next rule that fits is played */
+    uint8_t wall_after;                     /* frames of the state before a wall counts */
 } PeReReactRule;
 
 typedef struct PeReReactRules {
@@ -89,7 +94,7 @@ typedef struct PeRePlayerClip {
     /* how far she moves this frame, in the source game's units (PeReReactSlide), and whether along the
      * foe's facing; and whether a wall the host meets now would change what she plays */
     double slide;
-    int slide_by_foe, wall_counts;
+    int slide_by_foe, wall_counts;          /* slide_by_foe: battle_player_slide's by_foe */
 } PeRePlayerClip;
 
 /* A move's length in frames in an asset (0: not there). */

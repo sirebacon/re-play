@@ -147,6 +147,11 @@ struct Foe {
     PeRe2Larva larva;                /* the moth's larvae */
     PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
     double dog_x, dog_z, dog_goal[2];
+    double throw_x, throw_z;         /* the way its last blow throws her, a unit of the slide's speed */
+    unsigned dog_marked;             /* the frame whose marks were last seen to (move << 16 | frame) */
+    int dog_area;                    /* the walking area it flees to, -1 none */
+    int way_count, way_set;          /* the way round the room: frames until it looks again (RE2's Root_ck_cnt) */
+    double way_x, way_z;             /* the point it heads for */
     int dog_asked, dog_leapt, dog_doomed;
     int dog_kill;                    /* its kill's frames so far, 0 none */
     double dog_base[2], dog_root[2]; /* its kill: the point it and Aya are placed about */
@@ -161,6 +166,9 @@ const PeEnemyFoeView *pe_enemy_cur_view(void);
 const PeEnemyControlApi *pe_enemy_ctl(void);
 int pe_enemy_cur_index(void);
 Foe *pe_enemy_foes(void);
+/* The point it heads for to reach (gx, gz) round the room's furniture (RE2's Root_ck; area: see battle_route), counted
+ * once a frame. (gx, gz) itself for a kind that goes straight, or in a room without walking areas. */
+void pe_enemy_route(Foe *f, double gx, double gz, int area, double out[2]);
 void pe_enemy_go(double dx, double dz);
 void pe_enemy_face(Foe *f, int facing);
 void pe_enemy_set_frame(double frame);
@@ -221,6 +229,7 @@ int pe_enemy_placed_type(int slot);
 int pe_enemy_beast_is(const Foe *f);
 int pe_enemy_beast_step(Foe *f, int may);
 int pe_enemy_beast_lives(Foe *f, int damage, int hp);
+void pe_enemy_dog_after(Foe *f, int killer);
 int pe_enemy_dog_devours(Foe *f);
 
 /* The walls between Aya's gun and it (pe_re_enemy_walls_re2.c) */
@@ -234,4 +243,4 @@ const PeHabit *pe_enemy_habit_g4_upright(void);
 const PeBody *pe_enemy_body_of(int kind);
 const PeBodyBox *pe_enemy_aya_body(void);
 int pe_enemy_g_adult_back_off(Foe *f, int may);
-void pe_enemy_g_adult_walk(Foe *f);
+void pe_enemy_g_adult_walk(Foe *f, int way);   /* way: its way to Aya, off its facing */

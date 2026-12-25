@@ -5119,6 +5119,71 @@ int main(int argc, char **argv) {
         CHECK(dog.x > 2000);
     }
 
+    /* RE2's dogs before they notice her (pe_re_dogs_re2.c) */
+    {
+        static PeRe2RoomCollision pen = {.count = 4, .entries = {
+            {-3000, -3000, -2900, 3000, 0, 0, 1, 0x8000, 0}, {2900, -3000, 3000, 3000, 0, 0, 1, 0x8000, 1},
+            {-3000, -3000, 3000, -2900, 0, 0, 1, 0x8000, 2}, {-3000, 2900, 3000, 3000, 0, 0, 1, 0x8000, 3}
+        }};
+        static const struct { unsigned type, near, far; int then; } k_dogs[] = {
+            {0, 3900, 9000, 0}, {4, 3900, 9000, 4}, {5, 3400, 3600, 1}
+        };
+        for (int k = 0; k < 3; k++) {
+            PeReEnemyPlacement dog = foes[1];
+            int16_t *w = chase.run.works[3];
+            dog.x = dog.z = dog.dir = 0, dog.behaviour = (uint16_t)k_dogs[k].type;
+            w[PE_RE_MEMBER_TYPE] = (int16_t)k_dogs[k].type;
+            w[PE_RE_MEMBER_POS_X] = w[PE_RE_MEMBER_POS_Z] = w[PE_RE_MEMBER_CDIR_Y] = 0;
+            chase.run.em_alerted[1] = 0, chase.run.scene[1] = (PeReSceneMotion){0};
+            chase.run.em_routine[1] = (PeReEnemyRoutine){0};
+            double most = 0;
+            for (int tick = 0; tick < 400; tick++) {
+                pe_re_session_chase(&chase, &pen, &dog, 1, dog.x + k_dogs[k].far, dog.z, 0);
+                CHECK(!chase.run.em_alerted[1] && dog.x == w[PE_RE_MEMBER_POS_X]);
+                CHECK(!pe_imp_re2_blocked_on(&pen, 0, dog.x, dog.z, 209));
+                if (hypot(dog.x, dog.z) > most) most = hypot(dog.x, dog.z);
+            }
+            CHECK(chase.run.scene[1].move == (k == 2 ? 14 : chase.run.em_routine[1].step == 2 ? 0 : 1));
+            CHECK(k == 2 ? most == 0 : most > 2000);           /* it goes about, or stays at its meal */
+            for (int tick = 0; tick < 31; tick++) pe_re_session_chase(&chase, &pen, &dog, 1, dog.x + k_dogs[k].near, dog.z, 0);
+            CHECK(chase.run.em_alerted[1] && w[PE_RE_MEMBER_TYPE] == k_dogs[k].then);
+        }
+        static PeRe2RoomCollision cage = {.count = 4, .entries = {
+            {-1600, -1600, -1500, 1600, 0, 0, 1, 0x8000, 0}, {1500, -1600, 1600, 1600, 0, 0, 1, 0x8000, 1},
+            {-1600, -1600, 1600, -1500, 0, 0, 1, 0x8000, 2}, {-1600, 1500, 1600, 1600, 0, 0, 1, 0x8000, 3}
+        }};
+        /* in a kennel: it goes round, and leaps at the wire; nothing of hers wakes it; then the script lets it out */
+        PeReEnemyPlacement dog = foes[1];
+        int16_t *w = chase.run.works[3];
+        dog.x = dog.z = dog.dir = 0, dog.behaviour = 7, w[PE_RE_MEMBER_TYPE] = 7;
+        w[PE_RE_MEMBER_POS_X] = w[PE_RE_MEMBER_POS_Z] = w[PE_RE_MEMBER_CDIR_Y] = 0;
+        chase.run.em_alerted[1] = 0, chase.run.scene[1] = (PeReSceneMotion){0}, chase.run.em_routine[1] = (PeReEnemyRoutine){0};
+        chase.run.esp.random = 0x1234;
+        int hits = 0;
+        for (int tick = 0; tick < 6000; tick++) {
+            pe_re_session_chase(&chase, &cage, &dog, 1, dog.x + 500, dog.z, 0);
+            CHECK(!pe_imp_re2_blocked_on(&cage, 0, dog.x, dog.z, 209) && dog.y <= 0 && dog.y > -1500 && dog.behaviour == 7);
+            if (w[PE_RE_MEMBER_SCE_FREE0]) hits++, w[PE_RE_MEMBER_SCE_FREE0] = 0;
+        }
+        CHECK(hits > 2);
+        CHECK(!pe_re2_proximity_enemy(&dog, 0));
+        w[PE_RE_MEMBER_ROUTINE1] = 14;
+        int out = 0;
+        while (out < 200 && dog.behaviour == 7) pe_re_session_chase(&chase, &pen, &dog, 1, dog.x + 500, dog.z, 0), out++;
+        CHECK(out > 20 && out < 120 && dog.behaviour == 2 && dog.y == 0 && chase.run.em_alerted[1]);
+        CHECK(pe_re2_proximity_enemy(&dog, 0));
+        w[PE_RE_MEMBER_ROUTINE1] = 0;
+        chase.run.em_routine[1] = (PeReEnemyRoutine){0};
+        dog.behaviour = 8, w[PE_RE_MEMBER_TYPE] = 8;                       /* the other waits, then runs */
+        const int at = dog.x;
+        for (int tick = 0; tick < 100; tick++) pe_re_session_chase(&chase, &pen, &dog, 1, dog.x + 500, dog.z, 0);
+        CHECK(dog.x == at && dog.behaviour == 8);
+        w[PE_RE_MEMBER_ROUTINE1] = 2;
+        pe_re_session_chase(&chase, &pen, &dog, 1, dog.x + 500, dog.z, 0);
+        CHECK(dog.behaviour == 2);
+        w[PE_RE_MEMBER_ROUTINE1] = 0, w[PE_RE_MEMBER_TYPE] = 0, chase.run.scene[1] = (PeReSceneMotion){0};
+    }
+
     /* Use the behaviour words from the opening street's room script. */
     chase.stage = 0;
     foes[4].behaviour = 0x1040;

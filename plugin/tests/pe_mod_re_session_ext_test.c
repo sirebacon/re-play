@@ -914,7 +914,54 @@ static void test_wall_thuds(void) {
     CHECK(knocked(0x2B, 4, 0, 5, &code, &at, &shakes) == 1 && code == 0x2290001 && at == 4 && !shakes);
     CHECK(knocked(0x2B, 8, 0, 0, &code, &at, &shakes) == 1 && code == 0x22A0001 && at == 5 && !shakes);
     CHECK(!knocked(0x30, 1, 1, 0, &code, &at, &shakes) && !knocked(0x2B, 8, 1, 0, &code, &at, &shakes));
+    CHECK(knocked(0x37, PE_RE_BLOW_THROWN, 0, 7, &code, &at, &shakes) == 1 && code == 0x2290001 && at == 6 && shakes == 2);
     CHECK(!knocked(0x2B, 2, 0, 0, &code, &at, &shakes) && !knocked(0x2A, 12, 0, 0, &code, &at, &shakes));
+}
+
+/* G's arm (EM37's own routines for her): a sweep drags her toward G in her own 4 or 3, half as fast each frame; one
+ * that meets her far out throws her in its 2 until a wall, which counts from the fifth frame; a stab drags her into its
+ * 4 (5 the second time); without its clips, the push the rest give her */
+static int arm_length(void *ctx, const char *asset, unsigned move) {
+    static const int k_sub1[6] = {24, 16, 10, 25, 21, 50};
+    if (strcmp(asset, "re2:enemy/em37/sub1")) return move < 7 ? 20 : 0;
+    return !ctx && move < 6 ? k_sub1[move] : 0;
+}
+static void test_arm_throw(void) {
+    const PeReReactFoe arm = {0x37, 0, 0, NULL};
+    PeRePlayerState st = {sizeof st, PE_RE_PLAYER_STRUCK, 1, 0, 0, 7, 1, 1000, 0};
+    PeReReactMemo memo = {-1, 0, 0, 0};
+    PeRePlayerClip c;
+#define ARM() pe_re_player_reaction_ex("re2", &st, &arm, 0, arm_length, NULL, &memo, &c)
+    CHECK(ARM() && c.move == 4 && !strcmp(c.asset, "re2:player/pl00/moves") && c.slide == 800 && c.slide_by_foe == 2);
+    st.frames = 3;
+    CHECK(ARM() && c.slide == 100);
+    st.frames = 0, st.behind = 1;
+    CHECK(ARM() && c.move == 3 && c.slide == 800);
+    st.behind = 0, st.blow = PE_RE_BLOW_THROWN;
+    CHECK(ARM() && c.move == 2 && c.frame == 6 && !strcmp(c.asset, "re2:enemy/em37/sub1") && c.slide == 800 && c.slide_by_foe == 3);
+    st.frames = 3, st.wall = 1;
+    CHECK(ARM() && c.move == 2 && c.frame == 9 && c.slide == 800 && !memo.wall_at);
+    st.frames = 60, st.wall = 0;
+    CHECK(ARM() && c.move == 2 && c.frame == 9 && c.slide == 800 && c.wall_counts);
+    st.frames = 61, st.wall = 1;
+    CHECK(ARM() && c.move == 0 && !c.frame && !c.slide);
+    st.frames = 61 + 12, st.wall = 0;
+    CHECK(ARM() && c.move == 1 && !c.slide);
+    st.frames = 61 + 12 + 8;
+    CHECK(ARM() && c.move == 6 && !strcmp(c.asset, "re2:player/pl00/moves"));
+    st.frames = 61 + 12 + 8 + 20;
+    CHECK(!ARM());
+    memset(&memo, 0, sizeof memo), memo.lie_step = -1;
+    st.frames = 0, st.blow = 21;
+    CHECK(ARM() && c.move == 4 && c.frame == 7 && c.slide == 600 && c.slide_by_foe == 2);
+    st.frames = 28;                                                   /* 14 frames at half the speed */
+    CHECK(ARM() && c.move == 3 && !c.slide);
+    st.frames = 28 + 16;
+    CHECK(ARM() && c.move == 1);
+    st.frames = 0, st.blow = PE_RE_BLOW_AGAIN;
+    CHECK(ARM() && c.move == 5 && !c.frame);
+    CHECK(pe_re_player_reaction("re2", &st, &arm, 0, arm_length, &st, &c) && c.move == 3 && c.slide == -200);
+#undef ARM
 }
 
 /* The sounds, shakes and blood with what a battle does to her (pe_re_feedback.c, RE2): a zombie taking
@@ -1317,6 +1364,7 @@ int main(void) {
     test_kill_shakes();
     test_battle_feedback();
     test_wall_thuds();
+    test_arm_throw();
     test_title_switcher();
     test_title_keeps_its_place();
     test_move_pocket_ammo();

@@ -16,6 +16,10 @@
 
 #include "pe_re_session.h"
 
+/* What a field enemy knows of the player: how far she is, on its floor or not, whether she runs, and whether it just
+ * heard a shot */
+typedef struct { double x, z, dist; int same_floor, runs, heard; } PeReFieldSight;
+
 struct PeReItemRules;
 struct PeReBattleRules;
 struct PeReCueRules;
@@ -133,6 +137,10 @@ typedef struct PeReGamePack {
     /* how an enemy walks to the player in the field: PE_RE_ENEMY_SCRIPTED and *out when it does, else why
      * it stays (PE_RE_ENEMY_FAMILY: not a kind that does). Needs field_chase. */
     PeReEnemyState (*pursuer)(const PeReSession *s, const PeReEnemyPlacement *e, const int16_t *work, PeRePursuer *out);
+    /* what a field enemy does by its own routine before it walks to the player (a dog that wanders or eats), once a
+     * frame: 1 when it did and `e` and its work say where it is now, 0 when it is the pursuer's */
+    int (*field_enemy)(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                       const PeReFieldSight *sight);
     /* an enemy as the room lists it (work: its script's, or NULL): 0 leaves it out; it may change its
      * behaviour bits */
     int (*list_enemy)(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work);

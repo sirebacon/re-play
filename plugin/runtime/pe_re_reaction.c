@@ -15,10 +15,10 @@ const PeReReactRules *pe_re_react_rules(const char *game) {
 
 #define HAS(st, field) ((st)->struct_size >= offsetof(PeRePlayerState, field) + sizeof (st)->field)
 
-static const PeReReactRule *find_rule(const PeReReactRules *rules, const PeRePlayerState *st, int kind,
-                                      unsigned type) {
+static const PeReReactRule *find_rule(const PeReReactRules *rules, const PeReReactRule *after, const PeRePlayerState *st,
+                                      int kind, unsigned type) {
     const int blow = HAS(st, blow) ? st->blow : PE_RE_REACT_ANY_BLOW;
-    for (size_t i = 0; i < rules->rules; i++) {
+    for (size_t i = after ? (size_t)(after - rules->rule) + 1 : 0; i < rules->rules; i++) {
         const PeReReactRule *c = &rules->rule[i];
         if (c->state != st->state || (type & c->type_mask) != c->type_is) continue;
         if (c->blow != PE_RE_REACT_ANY_BLOW && c->blow != blow) continue;
@@ -30,6 +30,7 @@ static const PeReReactRule *find_rule(const PeReReactRules *rules, const PeRePla
 /* The speed a slide has on frame f of its rule (PeReReactSlide) */
 static double slide_speed(const PeReReactSlide *sl, unsigned f) {
     long v = sl->speed;
+    if (sl->flags & PE_RE_SLIDE_HALVES) return f < 16 ? (double)(v >> f) : 0;
     for (unsigned i = 0; i < f && v; i++) {
         const long n = v + (i < sl->early_frames ? sl->early : sl->late);
         v = (v > 0 && n < 0) || (v < 0 && n > 0) ? 0 : n;
@@ -131,16 +132,22 @@ int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const 
     const int kind = foe ? foe->kind : -1;
     const unsigned type = foe ? foe->type : 0, model = foe && foe->model ? foe->model : kind < 0 ? 0u : (unsigned)kind;
     if (!rules || !st || !out || !length || st->state == PE_RE_PLAYER_FREE) return 0;
-    const PeReReactRule *r = find_rule(rules, st, kind, type);
-    if (!r) return 0;
+    const PeReReactRule *r = find_rule(rules, NULL, st, kind, type);
     const int side = st->behind ? 1 : 0;
+    /* a blow of the enemy's own set that isn't imported: the next rule for it, rather than nothing */
+    while (r && r->fallback && r->bank == PE_RE_REACT_FOE_SUB1) {
+        char asset[PE_IMP_ID_MAX];
+        if (!rules->asset(r->bank, model, player, asset, sizeof asset) && length(ctx, asset, r->step[side][0].move) > 0) break;
+        r = find_rule(rules, r, st, kind, type);
+    }
+    if (!r) return 0;
     memset(out, 0, sizeof *out);
     int at, shown;
     if (memo && memo->wall_at && r->wall_steps[side] && st->frames + 1 >= memo->wall_at)
         return play_steps(rules, r, r->wall[side], st->frames + 1 - memo->wall_at, st, foe, model, player, length, ctx,
                           memo, out, &at);
     shown = play_steps(rules, r, r->step[side], st->frames, st, foe, model, player, length, ctx, memo, out, &at);
-    const int counts = shown && r->wall_steps[side] && at >= 0 && at < r->wall_steps[side];
+    const int counts = shown && r->wall_steps[side] && at >= 0 && at < r->wall_steps[side] && st->frames >= r->wall_after;
     if (counts && memo && HAS(st, wall) && st->wall) {   /* she met a wall: its own steps from now */
         memo->wall_at = st->frames + 1, memo->lie_step = -1, memo->lie_len = 0;
         memset(out, 0, sizeof *out);
@@ -149,7 +156,8 @@ int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const 
     if (!shown) return 0;
     const PeReReactSlide *sl = &r->slide[side];
     if (at >= 0 && at < sl->steps && (!sl->frames || st->frames < sl->frames))
-        out->slide = slide_speed(sl, st->frames), out->slide_by_foe = !!(sl->flags & PE_RE_SLIDE_FOE);
+        out->slide = slide_speed(sl, st->frames), out->slide_by_foe =
+            sl->flags & PE_RE_SLIDE_FOE ? 1 : sl->flags & PE_RE_SLIDE_TOWARD ? 2 : sl->flags & PE_RE_SLIDE_THROWN ? 3 : 0;
     out->wall_counts = counts && memo;
     return 1;
 }
