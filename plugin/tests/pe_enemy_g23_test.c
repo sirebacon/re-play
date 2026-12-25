@@ -95,7 +95,8 @@ static void test_g2_roar(void) {
 static void test_g2_claws(void) {
     static const struct { int move, damage, from, to; } k[] = {
         {PE_G2_SWING, 20, 27, 34}, {PE_G2_SWING_AGAIN, 20, 11, 21}, {PE_G2_LUNGE, 30, 0, 13},
-        {PE_G2_CLAWS, 10, 27, 34}, {PE_G2_CLAWS_ALT, 10, 26, 43}};
+        {PE_G2_CLAWS, 10, 27, 34}, {PE_G2_CLAWS_ALT, 10, 26, 43},
+        {PE_G2_CEIL_STAB, 10, 8, 20}, {PE_G2_CEIL_SWEEP, 7, 21, 33}};
     for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
         const PeG2Claw *c = pe_g2_claw(k[i].move);
         CHECK(c && c->damage == k[i].damage);

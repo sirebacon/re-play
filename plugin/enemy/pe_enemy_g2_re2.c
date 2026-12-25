@@ -80,7 +80,8 @@ int pe_g2_threat(PeG2 *g, const PeG2Sees *s, int count, int done, int nearing, i
     return PE_G2_WALKS;
 }
 
-/* Em31_mv02, Em31_mv0b, Em31_mv06; the frames are each clip's marks on the disc (both the same) */
+/* Em31_mv02, Em31_mv0b, Em31_mv06, Em31_mv09 (lab elevator ceiling claw); the frames are each clip's
+ * marks on the disc (both the same) */
 const PeG2Claw *pe_g2_claw(int move) {
     static const PeG2Claw k[] = {
         {PE_G2_SWING, 27, 34, 1200, -300, 400, 20, 0x20, 0},
@@ -89,6 +90,8 @@ const PeG2Claw *pe_g2_claw(int move) {
         {PE_G2_LUNGE, 0, 13, 800, 0, 500, 30, 0x20, 0},
         {PE_G2_CLAWS, 27, 34, 800, 0, 500, 5 + 5, 0x10, 8},      /* 5, twice in the frame it lands */
         {PE_G2_CLAWS_ALT, 26, 43, 800, 0, 500, 5 + 5, 0x10, 8},
+        {PE_G2_CEIL_STAB, 8, 20, 800, 0, 0, 5 + 5, 0x80, 0},     /* Em31_mv09 case 1: 5 + 5 through lift ceiling */
+        {PE_G2_CEIL_SWEEP, 21, 33, 800, 0, 0, 5 + 2, 8, 0},      /* Em31_mv09 case 3: 5 + 2 follow-up sweep */
     };
     for (size_t i = 0; i < sizeof k / sizeof *k; i++)
         if (k[i].move == move) return &k[i];

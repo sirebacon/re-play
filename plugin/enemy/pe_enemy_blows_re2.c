@@ -11,6 +11,10 @@ const PeBlow pe_re2_g1_blows[] = {{2, 20}, {8, 30},
                                   {6, PE_BLOW_KILLS, .reach = 3300, .test = PE_TEST_NEAR, .part = 6, .near = 600,
                                    .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
                                   PE_BLOWS_END};
+/* EM30.C Em30_die00: G1's dying lunge/swipe (move 8 from frame 0x2E) deals 30 with its claw (part 6,
+ * Sv0={500, 0x183, 0}..Sv1={0x44C, 0x183, 0}) on marked frames (0x30000). */
+const PeBlow pe_re2_g1_die_blow = {8, 30, .test = PE_TEST_NEAR, .part = 6, .near = 1100, .marked = 1,
+                                   .clip = "die_swipe"};
 /* EM31.C: its swings, lunge, claws, threat and roar are pe_enemy_g2_re2.h's. Its grab (move 5, the named clip
  * "grab"): on the frames its clip marks, its left hand (the chain ending at part 11) within 800 holds her, and its
  * follow-up takes 15, or kills her with less than 21 of her life. RE-Play takes the hold and the strike as one
@@ -24,6 +28,8 @@ const PeBlow pe_re2_g2_blows[] = {{7, 20, .test = PE_TEST_OWN},
                                   {12, 10, .test = PE_TEST_OWN, .clip = "claws"},
                                   {13, 10, .test = PE_TEST_OWN, .clip = "claws_alt"},
                                   {14, 0, .test = PE_TEST_OWN, .clip = "roar"},
+                                  {16, 10, .test = PE_TEST_OWN, .clip = "ceil_stab"},
+                                  {18, 7, .test = PE_TEST_OWN, .clip = "ceil_sweep"},
                                   {23, 0, .test = PE_TEST_OWN, .clip = "threat"},
                                   PE_BLOWS_END};
 /* EM33.C: every one is pe_enemy_g3_re2.h's */

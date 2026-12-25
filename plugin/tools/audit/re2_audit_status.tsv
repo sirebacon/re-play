@@ -19,10 +19,10 @@ EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
 EM2E	Em2e_Mv_catch10	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 9 + PE_IVY_HOLD (20 dmg, gacha)
 EM2F	hit_ck_main	covered	pe_re_enemy_habits_re2.c k_vine_blows move 4 (5 dmg) + poison still
-EM30	Em30_die00	todo	EM30.C:3135 Pl_life_down(30, 1) — G1 dying swipe damage
+EM30	Em30_die00	done	pe_enemy_blows_re2.c pe_re2_g1_die_blow (move 8, 30 dmg, part 6)
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
-EM31	Em31_mv09	todo	EM31.C:1792 Pl_life_down(5, 0; 5, 0; 5, 0; 2, 0) — G2 4-tick multi-hit grab/slash
+EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
 EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
 EM34	Em34_mv04	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 0 (20 dmg swipe)
 EM34	Em34_mv0e	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 26 (20 dmg lunge)

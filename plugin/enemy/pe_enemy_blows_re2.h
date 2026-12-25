@@ -6,6 +6,7 @@
 #include "pe_enemy_blow.h"
 
 extern const PeBlow pe_re2_g1_blows[];   /* G's first form (EM30) */
+extern const PeBlow pe_re2_g1_die_blow;  /* G's first form dying swipe (EM30.C Em30_die00) */
 extern const PeBlow pe_re2_g2_blows[];   /* G's second form (EM31) */
 extern const PeBlow pe_re2_g3_blows[];   /* G's third form (EM33) */
 extern const PeBlow pe_re2_g4_blows[];   /* G's fourth form (EM34), changed */
