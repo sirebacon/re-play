@@ -6453,6 +6453,7 @@ static void test_game_packs(void) {
     CHECK(!pe_re_battle_rules("fixture") && !pe_re_tank_rule("fixture") && !pe_re_reach_rules("fixture"));
     CHECK(!pe_re_skip_rules("fixture") && !pe_re_react_rules("fixture") && !pe_re_computer_rules("fixture"));
     CHECK(pe_re_tuning_for("fixture", 0) != &re2->tuning[0]);
+    CHECK(re2->menus_hold_room && !fixture.menus_hold_room);   /* RE2's menus stop the room; one left out doesn't */
 
     static const PeReGame game = {"fixture", "Fixture", 0, 0, 1, .players = 0};
     static PeReSession s;

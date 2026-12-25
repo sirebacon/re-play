@@ -59,6 +59,11 @@ PeReScreenKind pe_re_menu_screen(const PeReMenu *m) {
     return l ? l->screen : PE_RE_SCREEN_NONE;
 }
 
+int pe_re_menu_holds_room(const PeReMenu *m, int menus_hold_room) {
+    if (!menus_hold_room || !pe_re_menu_active(m)) return 0;
+    return m->stack[0].screen != PE_RE_SCREEN_BATTLE_RECOVERY;   /* what was opened, whatever is on top */
+}
+
 static void open_root(PeReMenu *m, PeReMenuLayer layer) {
     if (!m) return;
     m->depth = 0;

@@ -240,6 +240,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .walk_sounds = 1,
     .field_encounters = 1,
     .field_chase = 1,
+    .menus_hold_room = 1,                                  /* the status screen, map, files, item box */
     .door_scenes = 1,
     .rdt_moves = 22,                                       /* Rbj_set's records (RDT section 22) */
     .drawer_key = 0x1F,                                    /* the small key */

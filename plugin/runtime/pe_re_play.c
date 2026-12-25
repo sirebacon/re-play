@@ -1382,6 +1382,13 @@ static void handle_menu_event(const PeReMenuEvent *ev) {
     }
 }
 
+/* One of RE-Play's menus is open over the room and the game's menus stop it (RE2's status screen,
+ * map, files and item box): no scripts, enemies, partner, zones or fades run under it. */
+static int room_held(void) {
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    return s_pick == PICK_MENU && pack && pe_re_menu_holds_room(&s_menu, pack->menus_hold_room);
+}
+
 static void picked(void) {
     if (s_pick == PICK_MENU && s_ui_rich) {
         const ReHost *h = re_host();
@@ -2706,6 +2713,12 @@ static int on_frame(void *ctx, void *user) {
     }
     picked();
     if (!s_playing) return 0;                    /* the pause menu ended play (Back to Parasite Eve, the title menu) */
+    if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
+        pe_re_music_update(&s_session);
+        show_clock(0);
+        if (s_enabled) encode_saved(1);
+        return 0;
+    }
     const PeReChange script_change = pe_re_session_tick(&s_session);
     if (script_change == PE_RE_ROOM) {           /* a script opened a door: as one she opens herself */
         s_session.moved = 0;
