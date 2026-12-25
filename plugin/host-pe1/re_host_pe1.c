@@ -654,6 +654,8 @@ const ReHost *re_host(void) {
         .picture_file = pe1_picture_file,
         .window_size = pe_re_ui_pe1_window_size,
         .show_window = pe_re_ui_pe1_show_window,
+        .set_actor_shapes = pe_re_stage_set_actor_shapes,
+        .hide_player = pe_re_stage_hide_player,
     };
     return &host;
 }

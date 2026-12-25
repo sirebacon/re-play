@@ -177,7 +177,8 @@ static int re2_ready_boss(const PeReSession *s) {
     /* EM30.C: it attacks as soon as it has changed (3-03 proc 17, 3-09 proc 11). */
     if (birkin && kind == 0x30 && s->run.em_ready[0] && !pe_re_scd_running(&s->run, s->room == 3 ? 17 : 11)) return 0;
     /* EM2B.C: the platform entrance's last command hands the Tyrant over to combat. */
-    if (tyrant && kind == 0x2b && command == 3 && !pe_re_scd_running(&s->run, 7)) return 0;
+    if (tyrant && kind == 0x2b && command == 3 && !pe_re_scd_running(&s->run, 7) &&
+        pe_re_scd_tyrant_waits(&s->run, &s->progress.flags, 0)) return 0;
     if (train && kind == 0x36 && (command & 1) && !(command & 2) &&
         !(work[PE_RE_MEMBER_TYPE] & 0x8000)) return 0;
     return -1;
@@ -185,6 +186,12 @@ static int re2_ready_boss(const PeReSession *s) {
 
 /* EM34.C: G's fourth form starts with 1000 (US; Easy 900) and changes below 700, to go on with 700 (Easy 500). */
 static int re2_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out) {
+    if (slot < 16 && re2_final_boss(s, slot)) {
+        /* EM2B.C: 200 until the launcher is thrown down; then only its rocket ends it, whatever life it has */
+        out->last = s->run.em_end.worn;
+        out->life = out->listed = 200, out->all = 400;     /* pe_src_re2_enemies.c */
+        return 1;
+    }
     if (s->stage != 5 || s->room != 0x17 || slot >= 16) return 0;
     const int16_t *work = s->run.works[2 + slot];
     if (!work[0] || work[PE_RE_MEMBER_ID] != 0x34) return 0;
@@ -198,6 +205,13 @@ static int re2_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out)
 }
 static int re2_boss_change(PeReSession *s, unsigned slot) {
     PeReBossPart part;
+    if (re2_final_boss(s, slot)) {
+        const int fired = s->run.em_end.worn;
+        if (!pe_re_scd_tyrant_goes_on(&s->run, slot)) return 0;
+        /* the launcher she picked up is hers (room 7-02's zone 5: two rounds), a round spent on it */
+        if (fired) pe_re_session_hand_over(s, 5, 1);       /* no room for it: it stays where it lies */
+        return 1;
+    }
     return re2_boss_part(s, slot, &part) && !part.last && pe_re_scd_g4_change(&s->run, slot);
 }
 
@@ -207,8 +221,22 @@ static int re2_weapon_look(unsigned player, uint16_t item, uint16_t ammo_item, c
     else if (item == 0x09 && ammo_item == 0x1A) item = 0x0B;     /* ... with acid rounds */
     const unsigned pl = player < 11 ? (player & 1) : player;
     if (pl > 15) return -1;
-    snprintf(out, n, "re2:weapon/pl%02xw%02x", pl, (unsigned)item);
+    snprintf(out, n, "re2:weapon/pl%02xw%02x/held", pl, (unsigned)item);   /* the weapon alone, out of the hand */
     return 0;
+}
+
+/* The moves in the weapon's own file (PLxxWyy.PLW), as the importer files them */
+static int re2_weapon_moves(unsigned player, unsigned item, char *out, size_t n) {
+    if (!item || item > 0x12) return -1;
+    snprintf(out, n, "re2:weapon/pl%02xw%02x/moves", player < 11 ? player & 1u : player, item);
+    return 0;
+}
+
+/* The bare hand's file has her standing with nothing in it (its move 2, the idle) */
+static int re2_moves_stand(const char *asset, char *out, size_t n) {
+    if (strncmp(asset, "re2:weapon/pl", 13) || strlen(asset) < 15) return -1;
+    snprintf(out, n, "re2:weapon/pl%.2sw00/moves", asset + 13);
+    return 2;
 }
 
 /* bio2-ds EM_SET.C, Emd_load_file: Leon (including HUNK) and Claire use different enemy archives. */
@@ -306,6 +334,8 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .renumber_old_save = pe_re2_renumber_old_save,
     .tofu_steps = re2_tofu_steps,
     .player_moves = pe_re2_player_moves,
+    .weapon_moves = re2_weapon_moves,
+    .moves_stand = re2_moves_stand,
     .kill_points = re2_kill_points,
     .drops = &pe_re_drops_re2,
     .score_run = pe_re2_score_run,

@@ -183,6 +183,36 @@ static int find_exe(PeImpDisc *d, const char *path) {
     return -1;
 }
 
+/* Where enemy `em`'s model lies in the archive `path` of an open disc: the archive (malloc'd), and in it the
+ * EMD's section 0 (its key shapes, SABUN.C: `len` bytes, few enemies have any), its mesh and how many bones
+ * its skeleton has. 0, or -1. */
+int pe_re2_enemy_shape_data(PeImpDisc *d, const char *path, uint32_t em, uint8_t **file, uint32_t *size,
+                            uint32_t *at, uint32_t *len, uint32_t *mesh, uint32_t *bones) {
+    uint8_t *data = NULL, *exe = NULL;
+    uint32_t n = 0, exe_size = 0, pt[128], pe[128], np = 0, last = 0;
+    char why[160];
+    const int i = pe_imp_disc_find(d, path), x = find_exe(d, path);
+    int seen = 0, found = 0;
+    if (i < 0 || x < 0 || pe_imp_disc_read(d, i, &data, &n, why, sizeof why)) return -1;
+    if (!pe_imp_disc_read(d, x, &exe, &exe_size, why, sizeof why)) {
+        uint32_t sec[9];
+        for (uint32_t o = 0; o + 64 <= n && np < 128; o += 2048) {
+            if (is_tim8(data + o, n - o)) { last = o, seen = 1; continue; }
+            if (seen && emd_at(data, n, o, sec)) pt[np] = last / 2048, pe[np] = o / 2048, np++, seen = 0;
+        }
+        const int64_t table = find_table(exe, exe_size, pt, pe, np);
+        for (uint32_t k = 0; table >= 0 && em >= 0x10 && k < np && !found; k++) {
+            if (!is_record(exe, exe_size, (uint64_t)table + 32 * (uint64_t)(em - 0x10), pt[k], pe[k])) continue;
+            found = emd_at(data, n, pe[k] * 2048, sec);
+            if (found) *at = sec[0], *len = sec[1] - sec[0], *mesh = sec[7], *bones = pe_le16(data + sec[2] + 4);
+        }
+    }
+    free(exe);
+    if (!found) { free(data); return -1; }
+    *file = data, *size = n;
+    return 0;
+}
+
 static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint32_t exe_size, const char *path,
                     PeImpSink *sink, char *why, size_t n) {
     const char *base = strrchr(path, '/');

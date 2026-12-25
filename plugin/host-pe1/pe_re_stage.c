@@ -31,6 +31,7 @@
 #include "pe_re_box.h"
 #include "pe_re_depth_pe1.h"
 #include "pe_re_hd.h"
+#include "pe_re_shapes.h"
 
 #include "pe_imp.h"
 #include "pe_imp_mdec.h"
@@ -85,7 +86,7 @@ enum { PE_RE_PAL = 1 };
 #define RE_PERSON_HEIGHT 3037.0  /* an RE2 person, standing, in room units (Leon's mesh, the model audit) */
 #define PE_AYA_BANK 10           /* her day-1 bundle: the model measured for her height */
 #define AYA_ROOM_RADIUS 280
-#define FIELD_MESH_TRIANGLES 1024
+#define FIELD_MESH_TRIANGLES PE_RE_STAGE_BODY_TRIANGLES
 /* One 128-pixel column of an RE2 atlas (one native texture page): 64 words of 8-bit texels. */
 #define FIELD_TEX_COLUMNS 4
 #define FIELD_TEX_COLUMN_WORDS 64
@@ -304,7 +305,7 @@ static FieldTexturedTriangle s_door_div_packets[2][DOOR_DIV_PIECES];
 static RenderColorTrianglePacket s_door_packets[2][PE_RE_DOOR_MODELS][DOOR_TRIANGLES];
 static FieldTexturedTriangle s_object_tex_packets[2][OBJECT_TRIANGLES];
 static RenderColorTrianglePacket s_object_packets[2][OBJECT_TRIANGLES];
-enum { PART_FX_TRIANGLES = 128, PART_BURST_SHARDS = 12, PART_BURST_TICKS = 24 };
+enum { PART_FX_TRIANGLES = PE_RE_STAGE_PART_TRIANGLES, PART_BURST_SHARDS = 12, PART_BURST_TICKS = 24 };
 typedef struct {
     uint32_t seq;
     uint8_t spawned, settled;
@@ -312,6 +313,7 @@ typedef struct {
     uint8_t rgb[3];
     double x, y, z, vx, vy, vz, gravity, drag, floor_y;
     double rot[3], spin[3];
+    double push;                               /* SCATTERED: how far its faces are along their normals */
     double age;
     uint32_t last_vblank;
 } StagePartFx;
@@ -320,7 +322,7 @@ static int s_part_fx_count;
 static FieldTexturedTriangle s_part_tex_packets[2][PE_RE_PART_FX_MAX][PART_FX_TRIANGLES];
 static RenderColorTrianglePacket s_part_color_packets[2][PE_RE_PART_FX_MAX][PART_FX_TRIANGLES];
 static PeReMirror s_mirror;
-enum { MIRROR_TRIANGLES = 128 };
+enum { MIRROR_TRIANGLES = FIELD_MESH_TRIANGLES };
 static RenderColorTrianglePacket s_mirror_packets[2][PE_RE_ENEMIES_MAX][MIRROR_TRIANGLES];
 enum { FIELD_MESH_KINDS = 256 };
 static int s_trace_scene;                      /* PE_TEST_RE_SCENE: log effect starts and scripted clip frames */
@@ -359,7 +361,10 @@ static struct {
     PeImpAnimation moves;
     int16_t ground_y[64];
     uint8_t ground_valid[64];
+    PeReShaped *shaped;                        /* the model in another shape (pe_re_shapes.h), once it takes one */
 } s_field_mesh[FIELD_MESH_KINDS];
+static const PeReShape *s_shapes;              /* the enemies' bodies, by placement slot (ReHost.set_actor_shapes) */
+static int s_shape_count;
 static struct {
     char asset[PE_IMP_ID_MAX];
     PeImpAnimation moves;                      /* only for a body with other legs than theirs, fitted to it */
@@ -744,7 +749,19 @@ static int retarget_re2_row(const char *asset, unsigned move_index, unsigned pla
     PeImpCorr correction = {0};
     /* Use the opening pose to calibrate each joint against the live PE
      * skeleton. RE2 and PE meshes use different axes for the same bones. */
-    climb_source_angles(move->data, model.bones, input);
+    char stand_id[PE_IMP_ID_MAX];
+    const int stand = pack->moves_stand ? pack->moves_stand(asset, stand_id, sizeof stand_id) : -1;
+    if (stand >= 0) {                              /* it opens in a pose of its own: standing is in another set */
+        PeImpAnimation still = {0};
+        const int read = !pe_re_ahead_moves(s_store, stand_id, &still, why, sizeof why);
+        const int usable = read && still.bones == model.bones && (unsigned)stand < still.moves && still.move[stand].frames;
+        if (usable) climb_source_angles(still.move[stand].data, model.bones, input);
+        else pe_mod_log("pe_re_play", "player clip asset %s: no standing pose in %s", asset, stand_id);
+        if (read) pe_imp_animation_free(&still);
+        if (!usable) goto done;
+    } else {
+        climb_source_angles(move->data, model.bones, input);
+    }
     pe_imp_world_rotations(&from, input, model.bones, source_rest, source_has);
     pe_imp_world_rotations(&to, idle.ang, idle.n, target_rest, target_has);
     for (int i = 0; i < parts; i++) {
@@ -971,6 +988,9 @@ static void host_size_back(void) {
     s_host_actor_size = 0;
 }
 
+static int s_player_hidden;   /* ReHost.hide_player */
+void pe_re_stage_hide_player(int hide) { s_player_hidden = hide != 0; }
+
 static int on_player_scene_render(void *ctx, void *user) {
     (void)user;
     const PeHookActorDraw *draw = ctx;
@@ -1021,6 +1041,7 @@ static int on_player_scene_render(void *ctx, void *user) {
     Render_TransformVertices(object);
     Render_TransformSkinnedVertices(object, view);
     Render_TransformMorphVertices(object, view);
+    if (s_player_hidden) return 1;                 /* posed, for what hangs on her limbs, and not drawn */
     PeModelTextures_Actor(aya);
     Render_DrawEntity(object, view);
     return 1;
@@ -2367,6 +2388,7 @@ static void release_field_texture(unsigned kind) {
 
 static void free_field_mesh(unsigned kind) {
     release_field_texture(kind);
+    pe_re_shaped_free(s_field_mesh[kind].shaped);
     pe_imp_model_free(&s_field_mesh[kind].model);
     pe_imp_animation_free(&s_field_mesh[kind].moves);
     memset(&s_field_mesh[kind], 0, sizeof s_field_mesh[kind]);
@@ -2612,9 +2634,10 @@ static void load_field_meshes(void) {
         snprintf(s_field_mesh[kind].asset, sizeof s_field_mesh[kind].asset, "%s", id);
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
-        unsigned first_page = 16, first_palette = 512;
+        unsigned first_page = 16, first_palette = 512, triangles = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             const PeImpPart *part = &model->part[b];
+            triangles += part->tris + 2 * part->quads;
             for (int quad = 0; quad < 2; quad++) {
                 const PeImpFace *faces = quad ? part->quad : part->tri;
                 const uint32_t count = quad ? part->quads : part->tris;
@@ -2630,12 +2653,25 @@ static void load_field_meshes(void) {
                 }
             }
         }
+        if (triangles > FIELD_MESH_TRIANGLES)
+            pe_mod_log("pe_re_play", "%s has %u triangles, a room draws %d of a body: its last parts are left out",
+                       s_field_mesh[kind].asset, triangles, FIELD_MESH_TRIANGLES);
         s_field_mesh[kind].foot_y = foot == INT64_MIN ? 0 : foot;
         s_field_mesh[kind].first_page = first_page;
         s_field_mesh[kind].first_palette = first_palette;
         load_field_moves(kind, model);
+        /* a body that changes shape: its own, not a look's */
+        const PeReShapes *shapes = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_shapes_of(s_store, s_mesh_game, kind);
+        if (shapes) s_field_mesh[kind].shaped = pe_re_shaped_new(model, shapes);
     }
 }
+
+/* The body placement `p` has now, or NULL: its model's */
+static const PeReShape *shape_of(const PeReEnemyPlacement *p) {
+    return s_shapes && p->slot < s_shape_count && s_shapes[p->slot].on && s_field_mesh[p->kind].shaped ?
+           &s_shapes[p->slot] : NULL;
+}
+void pe_re_stage_set_actor_shapes(const PeReShape *shapes, int count) { s_shapes = shapes, s_shape_count = shapes ? count : 0; }
 
 static void clear_actor_banks(void) {
     for (unsigned i = 0; i < PE_RE_ENEMIES_MAX; i++) {
@@ -2732,6 +2768,9 @@ static int on_import_published(void *ctx, void *user) {
     pe_re_ahead_new_room();                    /* read from the discs as they were */
     pe_re_clips_clear();
     pe_re_enemy_sound_clear();
+    for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
+        pe_re_shaped_free(s_field_mesh[kind].shaped), s_field_mesh[kind].shaped = NULL;
+    pe_re_shapes_clear();
     reload_field_meshes();
     return 0;
 }
@@ -3604,6 +3643,12 @@ static double field_ground_offset(unsigned kind, unsigned index, const PeImpMode
     return (double)s_field_mesh[kind].ground_y[index];
 }
 
+/* JOINT.C Joint_move: the root's height in a move is scaled by the body's (Parts0_pos_y) */
+static void shape_root(const PeReShape *shape, const PeImpModel *model, int root_y, FieldBonePose *pose) {
+    const double by = (root_y * shape->root_y >> 12) - root_y;
+    for (uint32_t b = 0; b < model->bones; b++) pose[b].t[1] += by;
+}
+
 static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned shade) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     const uint64_t vblanks = (uint32_t)Psyz_VideoVSync(-1);
@@ -3617,7 +3662,9 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         } else if (p->slot < 32 && s_hidden_actors >> p->slot & 1) continue;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
-        const PeImpModel *model = &s_field_mesh[p->kind].model;
+        const PeReShape *shape = shape_of(p);
+        const PeImpModel *as_read = &s_field_mesh[p->kind].model;
+        const PeImpModel *model = shape ? pe_re_shaped_model(s_field_mesh[p->kind].shaped, shape) : as_read;
         const double world_x = scene ? scene->x : p->x;
         double world_y = scene && !scene->field_pose ? scene->y : p->y - (double)s_field_mesh[p->kind].foot_y;
         const double world_z = scene ? scene->z : p->z;
@@ -3669,6 +3716,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                     world_y = scene->y;
                     field_pose(model, move->data + frame * (3u + 3u * model->bones), move->data,
                                scene->field_pose && !scene->room_clip ? NULL : scene, scene, pose);
+                    if (shape) shape_root(shape, model, move->data[frame * (3u + 3u * model->bones) + 1], pose);
                     animated = 1;
                 }
             }
@@ -3698,8 +3746,9 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                 const int animate = moving || (zombie &&
                                                (mode == PE_RE_ZOMBIE_IDLE || mode == PE_RE_ZOMBIE_PURSUIT));
                 const unsigned frame = animate ? (s_field_sample[i].clock * moves->fps / 60 + 7u * p->slot) % move->frames : 0;
-                world_y = p->y - field_ground_offset(p->kind, index, model, move);
+                world_y = p->y - field_ground_offset(p->kind, index, as_read, move);
                 field_pose(model, move->data + frame * (3u + 3u * model->bones), move->data, NULL, scene, pose);
+                if (shape) shape_root(shape, model, move->data[frame * (3u + 3u * model->bones) + 1], pose);
                 animated = 1;
             }
         }
@@ -3833,7 +3882,8 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
     const uint32_t vblanks = (uint32_t)Psyz_VideoVSync(-1);
     for (int i = 0; i < s_part_fx_count; i++) {
         StagePartFx *pf = &s_part_fx[i];
-        if (!pf->spawned) {
+        const int placed = pf->action == PE_RE_PART_PLACED || pf->action == PE_RE_PART_SCATTERED;   /* the game moves it */
+        if (!pf->spawned && !placed) {
             if (pf->slot < PE_RE_ENEMIES_MAX && pf->part < s_effect_pose[pf->slot].bones) {
                 const FieldBonePose *bp = &s_effect_pose[pf->slot].pose[pf->part];
                 const double cs = s_effect_pose[pf->slot].cs, sn = s_effect_pose[pf->slot].sn;
@@ -3892,7 +3942,7 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
             continue;
         }
 
-        if (!pf->settled && dt > 0.0) {
+        if (!placed && !pf->settled && dt > 0.0) {
             pf->x += pf->vx * dt;
             pf->z += pf->vz * dt;
             pf->y += pf->vy * dt;
@@ -3921,7 +3971,10 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
         };
         PeReModelLight light;
         pe_re_light_model(&s_room_light, pf->x, pf->y, pf->z, &light);
-        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+        uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+        if (placed)
+            for (int k = 0; k < 3; k++) own[k] = (uint8_t)(shade * pf->rgb[k] / 128u > 255 ? 255 : shade * pf->rgb[k] / 128u);
+        if (pf->action == PE_RE_PART_SCATTERED) light = (PeReModelLight){0};   /* at its own colour */
         const unsigned first_page = s_field_mesh[pf->kind].first_page;
         const unsigned first_palette = s_field_mesh[pf->kind].first_palette;
         if (field_texture_of(s_texture_by_kind[pf->kind]) && !field_texture_ready(&s_texture_by_kind[pf->kind]))
@@ -3936,7 +3989,8 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                 double screen[4][3];
                 int visible = 0;
                 for (int k = 0; k < 3 + quad; k++) {
-                    const double mx = f->v[k][0], my = f->v[k][1], mz = f->v[k][2];
+                    const double mx = f->v[k][0] + (f->n[0][0] >> 10) * pf->push, my = f->v[k][1] + (f->n[0][1] >> 10) * pf->push,
+                                 mz = f->v[k][2] + (f->n[0][2] >> 10) * pf->push;
                     const double wx = pf->x + rm[0][0] * mx + rm[0][1] * my + rm[0][2] * mz;
                     const double wy = pf->y + rm[1][0] * mx + rm[1][1] * my + rm[1][2] * mz;
                     const double wz = pf->z + rm[2][0] * mx + rm[2][1] * my + rm[2][2] * mz;
@@ -4232,6 +4286,31 @@ static void turn_by_part(double v[3], const FieldBonePose *joint, double cs, dou
     for (int row = 0; row < 3; row++)
         local[row] = joint->r[row][0] * v[0] + joint->r[row][1] * v[1] + joint->r[row][2] * v[2];
     v[0] = cs * local[0] + sn * local[2], v[1] = local[1], v[2] = -sn * local[0] + cs * local[2];
+}
+
+uint32_t pe_re_stage_battle_parts(unsigned slot) {
+    uint32_t parts = 0;
+    for (int i = 0; s_backdrop.on && i < s_effect_count; i++)
+        if ((s_effects[i].attachment & 0xe0) == 0xc0 && s_effects[i].target == slot) parts |= 1u << (s_effects[i].attachment & 31);
+    return parts;
+}
+void pe_re_stage_battle_parts_off(unsigned slot) {
+    if (slot < PE_RE_ENEMIES_MAX) s_effect_pose[slot].bones = 0;
+}
+void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3], double axis[3][3], double arm) {
+    if (slot >= PE_RE_ENEMIES_MAX || part >= PE_IMP_MODEL_BONES_MAX || !s_backdrop.on || arm <= 0) return;
+    const double k = RE_UNITS_PER_PE_UNIT;
+    static const double as_is[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    s_effect_pose[slot].x = s_effect_pose[slot].y = s_effect_pose[slot].z = s_effect_pose[slot].sn = 0;
+    s_effect_pose[slot].cs = 1;
+    memcpy(s_effect_pose[slot].rm, as_is, sizeof as_is);
+    s_effect_pose[slot].drawn = (uint32_t)Psyz_VideoVSync(-1);
+    s_effect_pose[slot].bones = PE_IMP_MODEL_BONES_MAX;
+    FieldBonePose *to = &s_effect_pose[slot].pose[part];
+    for (int r = 0; r < 3; r++) {
+        to->t[r] = s_backdrop.room[r] + (joint[r] - s_backdrop.anchor[r]) * k;
+        for (int c = 0; c < 3; c++) to->r[r][c] = (axis[c][r] - joint[r]) / arm;
+    }
 }
 
 static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned shade);
@@ -4875,7 +4954,7 @@ void pe_re_stage_set_part_fx(const PeRePartFx *fx, int count) {
         int found = -1;
         for (int j = 0; j < s_part_fx_count; j++)
             if (s_part_fx[j].seq == fx[i].seq) { found = j; break; }
-        if (found >= 0) {
+        if (found >= 0 && fx[i].action != PE_RE_PART_PLACED && fx[i].action != PE_RE_PART_SCATTERED) {
             next[next_count++] = s_part_fx[found];
             continue;
         }
@@ -4891,6 +4970,11 @@ void pe_re_stage_set_part_fx(const PeRePartFx *fx, int count) {
             .rot = {0.0, fx[i].actor_dir, 0.0},
             .spin = {fx[i].spin[0], fx[i].spin[1], fx[i].spin[2]}
         };
+        if (fx[i].action == PE_RE_PART_PLACED || fx[i].action == PE_RE_PART_SCATTERED) {
+            StagePartFx *p = &next[next_count - 1];
+            p->x = fx[i].at[0], p->y = fx[i].at[1], p->z = fx[i].at[2], p->push = fx[i].push;
+            for (int k = 0; k < 3; k++) p->rot[k] = fx[i].turn[k], p->spin[k] = 0;
+        }
     }
     memcpy(s_part_fx, next, (size_t)next_count * sizeof *next);
     s_part_fx_count = next_count;
@@ -5130,6 +5214,8 @@ void pe_re_stage_shutdown(void) {
     clear_field_texture();
     for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
         if (s_field_mesh[kind].tried) free_field_mesh(kind);
+    s_shapes = NULL, s_shape_count = 0;
+    pe_re_shapes_clear();
     free_masks();
     free(s_original_picture);
     s_original_picture = NULL;

@@ -56,6 +56,8 @@
 #include "pe_re2_decomp.h"
 #include "pe_re_esp.h"
 #include "pe_re_run_guard.h"
+#include "pe_re_blast_re2.h"
+#include "pe_re_shape_re2.h"
 
 #define PE_RE_FLAG_GROUPS 40                   /* SCE1.C Flg_addr: groups 0-39 */
 #define PE_RE_FG_EX0 36                        /* ExData0-3 (36-39): the Dual Shock disc's Item_aot_set2 and
@@ -76,6 +78,7 @@
 #define PE_RE_STOP_OM 4                        /* (1 << 27): pause room object updates (STOP_OM) */
 #define PE_RE_FG_PRI 13
 #define PE_RE_PRI_CAMERAS 16
+#define PE_RE_STOP_PLAYER 0                     /* (1 << 31): the player's own move doesn't run */
 #define PE_RE_STOP_PAD_LOCK 7
 #define PE_RE_STOP_EVENTS 6
 #define PE_RE_STAT_CINESCO 27
@@ -195,7 +198,7 @@ int pe_re_scd_direction(int32_t bx, int32_t bz, int32_t tx, int32_t tz);
 
 typedef struct { uint8_t id, sce, sat; uint8_t data[6]; } PeReReset;
 
-enum { PE_RE_KENDO = 0x48, PE_RE_ACTOR_PARTS = 32, PE_RE_PART_FX_MAX = 16 };
+enum { PE_RE_KENDO = 0x48, PE_RE_ACTOR_PARTS = 32, PE_RE_PART_FX_MAX = 32 };
 /* Works whose models have parts a script can burst or drop (Sce_parts_bomb / Sce_parts_down act on
  * pSin_parts_ptr + part of any work): the player (0), the partner (1) and the enemies (2-17). The scene
  * objects (works 18-49) each have one piece, Parts, embedded in OBJ_MODEL_WORK: OM.C only reads its
@@ -203,7 +206,9 @@ enum { PE_RE_KENDO = 0x48, PE_RE_ACTOR_PARTS = 32, PE_RE_PART_FX_MAX = 16 };
  * when the object's own Be_flg goes to 0 and it is gone. A drop (Be_flg 0x20) on one shows nothing. */
 enum { PE_RE_PART_WORKS = 2 + PE_RE_ENEMIES_MAX, PE_RE_OBJECT_WORK0 = 18, PE_RE_OBJECT_WORKS = 32,
        PE_RE_OBJECT_BURST_FRAMES = 30, PE_RE_PART_NO_SLOT = 0xFF };
-typedef enum { PE_RE_PART_ATTACHED, PE_RE_PART_BURST, PE_RE_PART_FALL } PeRePartAction;
+/* PLACED: drawn where `at` and `turn` say, which its own game's code moves; SCATTERED: the same with each face
+ * `push` along its normal, at colour `rgb`, unlit */
+typedef enum { PE_RE_PART_ATTACHED, PE_RE_PART_BURST, PE_RE_PART_FALL, PE_RE_PART_PLACED, PE_RE_PART_SCATTERED } PeRePartAction;
 
 /* Why a command was stepped over. Every place RE-Play steps over a command names one of these, and each
  * game's list (pe_re_skip.h) says what that costs the player, so nothing is skipped without a name and a
@@ -238,6 +243,9 @@ typedef struct PeRePartFx {
     int16_t heading, speed, vertical_speed, gravity, drag;
     int16_t spin[3];
     int16_t actor_x, actor_y, actor_z, actor_dir;
+    int32_t at[3];                             /* PLACED and SCATTERED: in the room */
+    int16_t turn[3];                           /* about x, y and z, 4096 to a circle */
+    int32_t push;                              /* SCATTERED: times each face's normal >> 10 */
 } PeRePartFx;
 
 /* the neck's turn limits, for the player and the people (PLAYER.C / SPL.C: L_rot_y, L_rot_z of part 8) */
@@ -319,7 +327,9 @@ typedef struct PeReEffect {
  * bank as Spl_Scenario does (SPL_SCE.C): 0 the room's clips, 1 the actor's own, 2 and 3 its two sub
  * banks; 10-13 the same with authored root motion (not applied yet). Sce_flg: 0x04 loops it (else it
  * holds its last frame), 0x08 plays it at double speed, 0x10 at half (EM_SUB.H SCE_FLG_*). */
-enum { PE_RE_CLIP_ROOM, PE_RE_CLIP_OWN, PE_RE_CLIP_SUB0, PE_RE_CLIP_SUB1, PE_RE_CLIP_LEGACY = 0xFF };
+enum { PE_RE_CLIP_ROOM, PE_RE_CLIP_OWN, PE_RE_CLIP_SUB0, PE_RE_CLIP_SUB1,
+       PE_RE_CLIP_WEAPON,                      /* the player's only: the moves of the weapon in run->scene_weapon */
+       PE_RE_CLIP_LEGACY = 0xFF };
 typedef struct {
     uint8_t active, move, reverse, next;
     uint8_t routine;                           /* a walk or idle clip the actor's scenario routine plays, not a script's */
@@ -575,6 +585,25 @@ typedef struct {
      * (the frame Joint_move shows next) and Timer0. */
     uint32_t em_generation[16]; /* increases on placement, scoped to this room run */
     PeReEnemyRoutine em_routine[16];
+    /* Bodies that change shape (pe_re_shape.h): how each stands, what moves it, and the blood its change
+     * throws this tick, on a part of enemy `slot` (Esp_call's bits and direction). */
+    PeReShape em_shape[16];
+    PeReShapeMotion em_shaping[16];
+    struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part; } em_burst[8];
+    uint8_t em_burst_count;
+    /* The Super Tyrant's launcher and end (scd.c boss_end): whether it has been worn down enough for the launcher
+     * to be thrown, the step its end is at (0 not begun), that step's frames, and what the end puts back. */
+    struct {
+        uint8_t slot, worn, step, timer, shot, let_go, aim, aim_frame;
+        int16_t body[2], her[4], camera;
+    } em_end;
+    PeReBlast blast;                           /* the body it blows apart */
+    uint8_t em_kill_group, em_kill_flag;       /* the flag a kill sets, for an end the room plays (pe_re_session_beaten) */
+    uint16_t scene_weapon;                     /* the weapon a scene has her hold, over the one in hand (0 none) */
+    uint8_t player_hidden;                     /* her Be_flg 0x80400: neither she nor her shadow is drawn */
+    uint8_t frame_vblanks;                     /* MAIN.C Main.Vloop: how long a frame lasts (0: the usual 2) */
+    uint8_t em_burning;                        /* bit n: enemy n's flames are lit (scd.c body_flames) */
+    uint8_t em_glow;                           /* which of its two strengths a burning body's light is at */
     PeReSceneMotion scene[16];
     /* Enemies that come at the player through the room (pe_re_reach.h): those whose own code has them
      * out of sight now (EM2D's Hand_display sets Be_flg 2: in the wall), the parts each keeps hidden (the
@@ -782,6 +811,8 @@ typedef struct PeReModelLight {
 /* Resolve lighting for `camera` from `logic`'s RDT LIT section (section 9) overlaid with `run->looks.light`.
  * Returns 1 if active lighting was found, 0 if none (out->active == 0). */
 int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int camera, PeReRoomLight *out);
+/* The enemy whose flames light the room now (light 2, at its place), or -1 */
+int pe_re_scd_glowing(const PeReScdRun *run);
 
 /* The lights on a model whose root stands at (x, y, z), as RE2 sets them before drawing it. */
 void pe_re_light_model(const PeReRoomLight *light, double x, double y, double z, PeReModelLight *out);
@@ -853,6 +884,8 @@ struct PeReScdHost {
     /* The shown camera's eye and look-at point (RCUT View_p, View_r). 1 when known; NULL, or 0: a 3D
      * sound plays at full volume on both sides. */
     int (*camera_view)(void *ctx, int32_t eye[3], int32_t target[3]);
+    /* How many frames move `move` of the player's moves with weapon `item` has; NULL, or 0: not known. */
+    int (*weapon_frames)(void *ctx, unsigned item, unsigned move);
 };
 
 /* Ask the host again where the body parts that works ride on are (PeReScdHost.part_matrix). Each tick
@@ -951,6 +984,11 @@ extern uint32_t pe_re_scd_met[256];
 /* G's fourth form (enemy 0x34), beaten in its first fight, changes instead of dying (EM34.C Em34_mv00). 1 when it
  * does; 0 when this enemy isn't it, or it has changed already. */
 int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot);
+/* The Super Tyrant's fights (boss_end): the first over, the room throws the launcher down; the second, it shows its
+ * end. 1 when it goes on with one. */
+int pe_re_scd_tyrant_goes_on(PeReScdRun *run, unsigned slot);
+/* Whether that enemy waits to be fought: neither being shown the launcher nor its end. */
+int pe_re_scd_tyrant_waits(const PeReScdRun *run, const PeReFlags *flags, unsigned slot);
 /* Start procedure `proc` of the main script on task `level` (10 and up: the first free task 2-9),
  * as an event zone does (Event_exec). It runs from the next tick. */
 void pe_re_scd_exec(const PeImpRoomLogic *l, PeReScdRun *run, unsigned level, unsigned proc);
