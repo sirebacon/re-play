@@ -191,6 +191,58 @@ int main(void) {
     pe_re_hd_picture("re2:room/200", 0, pix, W, H, VX, VY);      /* a view the pack hasn't: the original */
     assert(!pe_re_hd_ready() && !pe_re_hd_begin(0, 1) && s_held == 6);
     s_has = 1;
+
+    /* scrolling room picture: top strip above scroll stays native, lower part tiles with shifted v0 */
+    pe_re_hd_picture("re2:room/100", 3, pix, W, H, VX, VY);
+    pe_re_hd_set_scroll(40);
+    assert(pe_re_hd_begin(0, 1));
+    RenderTexturedQuad sq = quad(0, 8, 192, 232, 0, 0);
+    memset(&entry, 0, sizeof entry);
+    pe_re_hd_link(&entry, 0, &sq);
+    int native_top = 0, hd_scroll_pieces = 0;
+    for (uintptr_t at = entry.address; at; at = ((const RenderNativeTag *)at)->address) {
+        const RenderNativeTag *t = (const RenderNativeTag *)at;
+        if (t->length == 9) {
+            RenderTexturedQuad top;
+            memcpy((uint8_t *)&top + sizeof top.tag, t + 1, 36);
+            assert(top.v0 == 8 && top.v2 == 40 && top.y0 == 0 && top.y2 == 32);
+            native_top++;
+        } else {
+            assert(t->length == PE_HD_SELECT_WORDS + 9);
+            const uint32_t *words = (const uint32_t *)(t + 1);
+            RenderTexturedQuad pq;
+            memcpy((uint8_t *)&pq + sizeof pq.tag, words + PE_HD_SELECT_WORDS, 36);
+            assert(pq.v0 >= 40 && pq.v2 <= 232);
+            const int iy = pq.v0 - 40;
+            assert(words[0] == (uint32_t)(iy / 16 * (W / 16) + pq.u0 / 16));
+            assert(words[2] == (uint32_t)(iy / 16 * 16 + 40));
+            hd_scroll_pieces++;
+        }
+    }
+    assert(native_top == 1 && hd_scroll_pieces == 12 * 12);
+    /* a quad entirely inside the scrolled-in strip falls back to native */
+    RenderTexturedQuad top_only = quad(0, 8, 64, 32, 0, 0);
+    memset(&entry, 0, sizeof entry);
+    pe_re_hd_link(&entry, 0, &top_only);
+    assert(native(&entry, &top_only));
+    pe_re_hd_set_scroll(0);
+
+    /* full-screen overlay picture (PE_HD_PICTURE): separate from room, never leaks room HD when missing */
+    const int held_before_ov = s_held;
+    pe_re_hd_overlay("re2", "picture/deadbeef00000001", pix, W, H, VX, VY);
+    assert(pe_re_hd_ready() && s_held == held_before_ov + 1 && !strcmp(s_asked, "re2 3 picture/deadbeef00000001"));
+    assert(pe_re_hd_begin(0, 1));
+    memset(&entry, 0, sizeof entry);
+    pe_re_hd_link(&entry, 0, &q);
+    assert(check(&entry, &q, 0, 8) > 0);
+    /* missing HD overlay disables HD rather than drawing the underlying room's HD tiles */
+    s_has = 0;
+    pe_re_hd_overlay("re2", "picture/missing", pix, W, H, VX, VY);
+    assert(!pe_re_hd_ready() && !pe_re_hd_begin(0, 1) && s_held == held_before_ov);
+    pe_re_hd_overlay_clear();
+    assert(pe_re_hd_ready() && pe_re_hd_begin(0, 1));   /* room HD resumes immediately */
+    s_has = 1;
+
     pe_re_hd_clear();
     pe_re_hd_again();
     assert(!s_held);

@@ -4702,6 +4702,7 @@ int pe_re_stage_show_picture(const uint8_t *rgb24) {
     RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
     if (!rgb24) {
         if (!s_full) return 0;
+        pe_re_hd_overlay_clear();
         DrawSync(0);
         if (s_original_picture || s_backdrop.on) picture_upload(&r, s_full->saved);
         else picture_give_back(&r, s_full->saved);
@@ -4716,9 +4717,17 @@ int pe_re_stage_show_picture(const uint8_t *rgb24) {
         DrawSync(0);
         StoreImage(&r, s_full->saved);
     }
-    for (int i = 0; i < PIC_W * PIC_H; i++, rgb24 += 3)       /* bit 15 keeps black from being see-through */
-        s_full->pixels[i] = (uint16_t)(0x8000 | rgb24[0] >> 3 | (rgb24[1] >> 3) << 5 | (rgb24[2] >> 3) << 10);
+    uint64_t h = 14695981039346656037u;
+    for (int i = 0; i < PIC_W * PIC_H; i++, rgb24 += 3) {     /* bit 15 keeps black from being see-through */
+        const uint16_t px = (uint16_t)(0x8000 | rgb24[0] >> 3 | (rgb24[1] >> 3) << 5 | (rgb24[2] >> 3) << 10);
+        s_full->pixels[i] = px;
+        h = (h ^ (px & 0xFFu)) * 1099511628211u;
+        h = (h ^ (px >> 8)) * 1099511628211u;
+    }
     upload_movie_picture(s_full->pixels);
+    char key[40];
+    snprintf(key, sizeof key, "picture/%016llx", (unsigned long long)h);
+    pe_re_hd_overlay(pe_re_stage_game(), key, s_full->pixels, PIC_W, PIC_H, VRAM_X, VRAM_Y);
     return 0;
 }
 
@@ -4730,8 +4739,9 @@ static int on_background(void *ctx, void *user) {
         RenderTexturedQuad *q = s_full->quads[b->slot];
         picture_quad(&q[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
         picture_quad(&q[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
-        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[0]);      /* in front of the whole field */
-        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[1]);
+        pe_re_hd_begin(b->slot, 1);
+        pe_re_hd_link(&((RenderNativeTag *)b->ordering)[0], b->slot, &q[0]);      /* in front of the whole field */
+        pe_re_hd_link(&((RenderNativeTag *)b->ordering)[0], b->slot, &q[1]);
         return 1;
     }
     if (s_card && !s_card->title && card_frame(b)) return 1;            /* RE2's save screen in place of PE's */
@@ -4822,8 +4832,9 @@ static int on_background(void *ctx, void *user) {
     /* System_trans puts fades 0 and 1 in the background's ordering (pOt2): over the picture, under the
      * actors and masks. Linked ahead of the picture, they draw after it; 0 last, as AddPrim stacks them. */
     for (int i = 0; i < 2; i++) link_fade(&ordering[ROOM_BACKGROUND_OT], b->slot, i);
-    /* HD pieces only for the picture as installed: line moves and scrolling draw other texels there */
-    pe_re_hd_begin(b->slot, !s_lines_on && !s_scroll_rows);
+    /* HD pieces for the picture (including while scrolling; line moves still draw native) */
+    pe_re_hd_set_scroll(s_scroll_rows);
+    pe_re_hd_begin(b->slot, !s_lines_on);
     if (s_lines_on) {
         link_line_strips(ordering, b->slot, shade);
     } else {

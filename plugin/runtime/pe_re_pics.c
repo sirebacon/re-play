@@ -7,6 +7,10 @@
 
 #include "pe_imp_pictures.h"
 
+static PeRePicsHd s_pics_hd;
+
+void pe_re_pics_set_hd(PeRePicsHd fn) { s_pics_hd = fn; }
+
 void pe_re_pics_clear(PeRePics *p) {
     for (int i = 0; i < PE_RE_PICS_MAX; i++) free(p->pic[i].rgba);
     free(p->record);
@@ -36,10 +40,13 @@ const uint8_t *pe_re_pics_tim(PeRePics *p, const char *store, const char *asset,
 const uint8_t *pe_re_pics_get(PeRePics *p, const char *store, const char *asset, int index, unsigned *w, unsigned *h) {
     if (index < 0 || index >= PE_RE_PICS_MAX || !hold(p, store, asset) || p->pic[index].bad) return NULL;
     if (!p->pic[index].rgba) {
-        uint32_t size = 0;
         unsigned pw = 0, ph = 0;
-        const uint8_t *tim = pe_imp_picture_tim(p->record, (uint32_t)index, &size);
-        uint8_t *rgba = tim ? pe_imp_tim_decode(tim, size, &pw, &ph) : NULL;
+        uint8_t *rgba = NULL;
+        if (!s_pics_hd || !s_pics_hd(asset, index, &rgba, &pw, &ph) || !rgba) {
+            uint32_t size = 0;
+            const uint8_t *tim = pe_imp_picture_tim(p->record, (uint32_t)index, &size);
+            rgba = tim ? pe_imp_tim_decode(tim, size, &pw, &ph) : NULL;
+        }
         if (!rgba) { p->pic[index].bad = 1; return NULL; }
         p->pic[index].rgba = rgba, p->pic[index].w = (uint16_t)pw, p->pic[index].h = (uint16_t)ph;
     }
