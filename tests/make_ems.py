@@ -15,12 +15,14 @@ def moves(bones):
     lst += b'\0' * (-len(lst) % 4); kf = arm + len(table) + len(lst)
     emr = struct.pack('<HHHH', arm, kf, bones, ks) + b''.join(struct.pack('<3h', *(r.randrange(-300, 300) for _ in range(3))) for _ in range(bones)) + table + lst
     return edd + body, emr + bytes(r.randrange(256) for _ in range(ks*keys))
-def md1(parts):
+def md1(parts, lists=None):
     head = b''; data = b''; base = 56*parts
     for p in range(parts):
         for k in (3, 4):
             vc, fc = 24, 20; o = base + len(data)
-            v = b''.join(struct.pack('<4h', *(r.randrange(-200, 200) for _ in range(3)), 0) for _ in range(vc)); nn = b''.join(struct.pack('<4h', *(r.randrange(-4096, 4096) for _ in range(3)), 0) for _ in range(vc))
+            v = b''.join(struct.pack('<4h', *(r.randrange(-200, 200) for _ in range(3)), 0) for _ in range(vc))
+            if lists is not None: lists.append(v)
+            nn = b''.join(struct.pack('<4h', *(r.randrange(-4096, 4096) for _ in range(3)), 0) for _ in range(vc))
             f = b''.join(struct.pack('<HH', r.randrange(vc), r.randrange(vc)) for _ in range(fc*k))
             t = b''
             for _ in range(fc):
@@ -35,7 +37,14 @@ for i in range(N):
     bones = (15, 17, 22)[i % 3]; t = len(ems)//2048; ems += pad(tim()); e = len(ems)//2048
     secs = [b'\0'*8]
     for _ in range(3): secs += list(moves(bones))
-    secs.append(md1(bones)); off = []; body = b'\0'*8
+    lists = []; secs.append(md1(bones, lists))
+    if 0x10 + i == 0x36:                                 # G's last form: its part 2 (the mouth) bends between 5 frames
+        v = lists[2*2]; frames = [v]
+        for g in range(4): frames.append(b''.join(struct.pack('<4h', *(c + (40*(g+1) if j % 3 == 0 else 0) for c in struct.unpack_from('<3h', v, 8*j)), 0) for j in range(24)))
+        frames[2] = frames[2][:8] + struct.pack('<4h', 9, 9, 9, 0) + frames[2][16:]
+        heads = struct.pack('<7I', 12+28, 8*24, 4, 0x10000, 0x20000, 0x30000, 0x40000)
+        secs[0] = struct.pack('<III', 1 << 2, 0, 0) + heads + b''.join(frames)
+    off = []; body = b'\0'*8
     for s in secs: off.append(len(body)); body += s + b'\0' * (-len(s) % 4)
     ems += pad(struct.pack('<I', len(body)) + body[4:] + struct.pack('<8I', *off))
     struct.pack_into('<8I', exe, T+32*i, 1, 1, 1, 1, t, 9, e, 9)

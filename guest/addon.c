@@ -18,6 +18,7 @@
 #define EXPORT(name) __attribute__((export_name(name)))
 IMPORT("emit") int host_emit(uint32_t type, const char *id, const char *name, const void *data, uint32_t size);
 IMPORT("emit_alias") int host_emit_alias(const char *id, const char *name);
+IMPORT("emit_record") int host_emit_record(const char *id, const char *name, const char *schema, uint32_t version, const void *data, uint32_t size);
 IMPORT("indexing") int host_indexing(void);
 IMPORT("disc_files") int host_disc_files(void);
 IMPORT("disc_name") int host_disc_name(int i, char *out, uint32_t cap);
@@ -186,7 +187,14 @@ int pe_imp_disc_read(PeImpDisc *d, int i, uint8_t **data, uint32_t *size, char *
 /* ---- what a reader decodes ---- */
 int pe_imp_emit(PeImpSink *s, uint32_t type, const char *id, const char *name, void *obj) {
     (void)s;
+    if (!obj && type == PE_IMP_RECORD) return host_indexing() ? host_emit_record(id, name, "record", 0, "", 0) : -1;
     if (!obj) return host_indexing() ? host_emit(type, id, name, "", 0) : -1;      /* only the IDs are wanted */
+    if (type == PE_IMP_RECORD) {                         /* records go as they are: their reader is the game's */
+        PeImpRecord *r = obj;
+        const int rc = pe_imp_record_check(r) ? -1 : host_emit_record(id, name, r->schema, r->version, r->bytes, r->size);
+        free(r);
+        return rc;
+    }
     Out o = {0};
     if (type == PE_IMP_MODEL) flat_model(&o, obj), pe_imp_model_free(obj);
     else if (type == PE_IMP_ANIMATION) flat_anim(&o, obj), pe_imp_animation_free(obj);
