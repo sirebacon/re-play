@@ -158,7 +158,7 @@ typedef struct PeReGamePack {
     const struct PeRePushRule *(*push_rule)(unsigned player);
     /* the player's moves with weapon `item` (aim, fire, lower); 0, or -1: none */
     int (*weapon_moves)(unsigned player, unsigned item, char *out, size_t size);
-    /* a player's clip set whose moves don't start from standing (aiming): the set, and as the result its move, whose
+    /* a player's clip set whose moves don't all start from standing (aiming, lying): the set, and as the result its move, whose
      * first frame is that person standing with empty arms; -1: they start from standing. NULL: all do. */
     int (*moves_stand)(const char *asset, char *out, size_t size);
     /* the BP a kill of this enemy kind pays where the preset has a BP shop (pe_re_shop.h), 0: none; NULL:

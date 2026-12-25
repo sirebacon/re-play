@@ -68,29 +68,64 @@ static int keeps_room_move(const PeReEnemyPlacement *foe) {
 /* G's last form (EM36.C): move 5 is its lunge up the tunnel, move 2 how it rears after one and as it backs off
  * (and flails, and chews); the rest its scenes play (pe_enemy_scene_re2.h): 1, 3 and 4 as it comes in (mv02),
  * 9 as it takes Aya (mv04), 6, 7, 8 and 10 as it dies (die00) */
-static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
+#define CLIPS(list) (*n = sizeof list / sizeof *list, list)
+static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned *n) {
     static const PeReBattleClip k_g5[] = {{"lunge", 5},        {"rear", 2},        {"enter_slide", 1}, {"enter_rise", 3},
                                           {"enter_advance", 4}, {"dying", 6},       {"dying_wait", 7},  {"dying_alt", 8},
                                           {"finish", 9},        {"dying_end", 10}};
     /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
     static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16}};
     static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}};
+    /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h) */
+    static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},
+                                          {"lunge", 11},        {"claws", 12},     {"claws_alt", 13}, {"roar", 14},
+                                          {"threat", 23}};
+    static const PeReBattleClip k_g3[] = {{"stride", 1},  {"low_stride", 3}, {"arm_left", 8}, {"finish", 11},
+                                          {"missed", 12}, {"leap", 13},      {"lands", 14}};
+    static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1}};   /* pe_enemy_alligator_re2.h */
     /* the dog's (EM20.C), each named by its number (pe_re_enemy_beasts_re2.c) */
     static const PeReBattleClip k_dog[] = {{"dog_14", 14}, {"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},
                                            {"dog_7", 7},   {"dog_9", 9},   {"dog_12", 12}, {"dog_13", 13},
                                            {"dog_17", 17}, {"dog_18", 18}, {"dog_20", 20}, {"dog_21", 21},
                                            {"dog_22", 22}, {"dog_23", 23}, {"dog_24", 24}, {"dog_25", 25}, {"dog_0", 0}};
-    *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : kind == 0x28 ? sizeof k_adult / sizeof *k_adult :
-         kind == 0x34 ? sizeof k_g4 / sizeof *k_g4 : kind == 0x20 ? sizeof k_dog / sizeof *k_dog : 0;
-    return kind == 0x36 ? k_g5 : kind == 0x28 ? k_adult : kind == 0x34 ? k_g4 : kind == 0x20 ? k_dog : NULL;
+    /* a zombie on the floor (EM10.C, an odd type; its moves are in its first sub set): lying (0x17), crawling
+     * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03) */
+    static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},
+                                               {"crawl_die", 7, "sub0"}, {"crawl_grab", 14, "sub0"},
+                                               {"crawl_hold", 15, "sub0"}, {"crawl_off", 16, "sub0"}};
+    /* those that get onto her (pe_enemy_grip_re2.c) */
+    static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}};
+    static const PeReBattleClip k_young[] = {{"grip_climb", 7}, {"grip_bite", 8}, {"grip_drop", 3}, {"grip_devour", 15}};
+    static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}};
+    *n = 0;
+    if (kind >= 0x10 && kind < 0x20) return behaviour < 0 || (behaviour & 1) ? CLIPS(k_crawler) : NULL;
+    switch (kind) {
+    case 0x20: return CLIPS(k_dog);
+    case 0x21: return CLIPS(k_crow);
+    case 0x23: return CLIPS(k_alligator);
+    case 0x27: return CLIPS(k_young);
+    case 0x28: return CLIPS(k_adult);
+    case 0x31: return CLIPS(k_g2);
+    case 0x33: return CLIPS(k_g3);
+    case 0x34: return CLIPS(k_g4);
+    case 0x36: return CLIPS(k_g5);
+    case 0x3A: return CLIPS(k_moth);
+    default: return NULL;
+    }
 }
+#undef CLIPS
 
 /* The banks of the dog, the moth's larvae and G's forms, as the importer reads them (pe_src_re2_enemies.c).
  * The adult G shares set 59 with its young, whose sounds come first: its own go from 16 on (SND.C Snd_se_enem, Be_flg 0x2000). */
 static int battle_sounds(unsigned kind, unsigned *first) {
+    if (kind >= 0x10 && kind < 0x20) { *first = 0; return 0; }   /* the zombies share one set */
     *first = kind == 0x28 ? 16 : 0;
-    return kind == 0x20 ? 6 : kind == 0x3B ? 27 : kind == 0x28 ? 59 : kind == 0x34 ? 24 : kind == 0x36 ? 25 : -1;
+    return kind == 0x20 ? 6 : kind == 0x3B ? 27 : kind == 0x28 ? 59 : kind == 0x31 ? 21 : kind == 0x33 ? 23 : kind == 0x34 ? 24 :
+           kind == 0x36 ? 25 : kind == 0x21 ? 7 : kind == 0x27 ? 16 : kind == 0x3A ? 18 : -1;
 }
+
+/* EM3A.C: the moth flies at her from its perch (Em3a_Move_fly) */
+static int flies_over(const PeReEnemyPlacement *foe) { return foe->kind == 0x3A; }
 
 /* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
 static int approach_reach(unsigned stage, unsigned room, int path_check, double *lead, double *group) {
@@ -177,6 +212,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .keeps_room_move = keeps_room_move,
     .battle_clips = battle_clips,
     .battle_sounds = battle_sounds,
+    .flies_over = flies_over,
     .approach_reach = approach_reach,
     .zone_names = k_zone_names,
     .zone_help = k_zone_help,

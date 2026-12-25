@@ -394,6 +394,14 @@ static void test_partner_route(void) {
     w[PE_RE_MEMBER_POS_X] = 7000, w[PE_RE_MEMBER_POS_Z] = 5000;
     CHECK(pe_re_scd_partner_follow(logic, &run, &flags, 0, &dx, &dz));
     CHECK(run.partner_way_set && run.partner_way[0] > 4000 && run.partner_way[1] > 4000);
+    /* any other walker's: the area, its box, and the way there (straight on in the same one, none outside) */
+    int areas, box[4], wx, wz;
+    CHECK(pe_re_scd_area(logic, 5000, 5000, &areas) == 2 && areas == 3 && pe_re_scd_area(logic, 100, 7000, NULL) == -1);
+    CHECK(!pe_re_scd_area_box(logic, 1, box) && box[0] == 4000 && box[1] == 0 && box[2] == 8000 && box[3] == 4000);
+    CHECK(pe_re_scd_area_box(logic, 3, box) && pe_re_scd_area_box(logic, -1, box));
+    CHECK(pe_re_scd_way(logic, 2000, 2000, 6000, 7000, &wx, &wz) && wx == 6000 && wz == 4000);
+    CHECK(pe_re_scd_way(logic, 5000, 5000, 7000, 7000, &wx, &wz) && wx == 7000 && wz == 7000);
+    CHECK(!pe_re_scd_way(logic, 100, 7000, 7000, 7000, &wx, &wz));
     free(logic);
     printf("ok: the partner follows the room's walking areas\n");
 }

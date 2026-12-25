@@ -2580,6 +2580,28 @@ int pe_re_scd_route(const PeImpRoomLogic *l, int look, int x, int z, int gx, int
     }
     return at != 0xFF && goal != 0xFF && look && route_find(&r, at, goal, x, z, gx, gz, &out[0], &out[1]);
 }
+int pe_re_scd_area(const PeImpRoomLogic *logic, int x, int z, int *count) {
+    RouteRoom r;
+    const int known = route_room(logic, &r);
+    if (count) *count = known ? (int)r.n : 0;
+    const unsigned at = known ? route_area(&r, x, z) : 0xFF;
+    return at == 0xFF ? -1 : (int)at;
+}
+int pe_re_scd_area_box(const PeImpRoomLogic *logic, int area, int box[4]) {
+    RouteRoom r;
+    if (area < 0 || !route_room(logic, &r) || area >= (int)r.n) return -1;
+    box[0] = r.a[area].x0, box[1] = r.a[area].z0, box[2] = r.a[area].x1, box[3] = r.a[area].z1;
+    return 0;
+}
+int pe_re_scd_way(const PeImpRoomLogic *logic, int x, int z, int gx, int gz, int *ox, int *oz) {
+    RouteRoom r;
+    if (!route_room(logic, &r)) return 0;
+    const unsigned at = route_area(&r, x, z), goal = route_area(&r, gx, gz);
+    if (at == 0xFF || goal == 0xFF) return 0;
+    if (at != goal) return route_find(&r, at, goal, x, z, gx, gz, ox, oz);
+    *ox = gx, *oz = gz;
+    return 1;
+}
 
 /* Root_ck for the partner: in the goal's own area she heads for it; in another, the route is looked at
  * again every seventh frame and she keeps to the last one between; outside every area she keeps her last

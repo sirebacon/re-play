@@ -249,6 +249,8 @@ typedef struct PeRePlayApi {
     /* Optional. 1 when a place in the room (room units) is in the area of its camera `camera`, else 0: the game draws
      * no enemy or effect outside the area of the camera in use. */
     int (*in_camera_area)(int camera, double x, double z);
+    /* Optional. The game's own number for the player it is played with (RE2: 0 Leon, 1 Claire). */
+    int (*player)(void);
     /* Optional. The way through the room's walking areas from (x, z) to (gx, gz), or to the area
      * `battle_walk_area(area)` names when `area` isn't -1, places in the battle: 1 with the point to head for now;
      * 0 to keep the last one (looked up again only with `look`, or when both are in one area); -1: no areas. */

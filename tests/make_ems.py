@@ -34,7 +34,7 @@ exe[T:T+32*0x70] = bytes(32*0x70)
 for i in range(N):
     bones = (15, 17, 22)[i % 3]; t = len(ems)//2048; ems += pad(tim()); e = len(ems)//2048
     secs = [b'\0'*8]
-    for _ in range(3): secs += list(moves(bones))
+    for k in range(3): secs += list(moves(15 if k == 2 and i % 3 == 1 else bones))   # the player's clips keep her bones
     secs.append(md1(bones)); off = []; body = b'\0'*8
     for s in secs: off.append(len(body)); body += s + b'\0' * (-len(s) % 4)
     ems += pad(struct.pack('<I', len(body)) + body[4:] + struct.pack('<8I', *off))

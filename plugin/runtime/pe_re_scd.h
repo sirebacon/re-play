@@ -986,6 +986,13 @@ int pe_re_scd_partner_poisoned(const PeReFlags *flags);
  * 1 when she's hers to move this frame. */
 int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const PeReFlags *flags, int water,
                              double *dx, double *dz);
+/* The room's walking areas (RDT section 12). The one at (x, z), or -1: in none, or the room has none; `count`:
+ * how many it has (NULL: not asked). Area `area`'s box (x0, z0, x1, z1): 0, or -1. */
+int pe_re_scd_area(const PeImpRoomLogic *logic, int x, int z, int *count);
+int pe_re_scd_area_box(const PeImpRoomLogic *logic, int area, int box[4]);
+/* Where a walker at (x, z) heads for (gx, gz), as RE2 routes one between the areas (Root_ck): there itself from
+ * the same area, else the next doorway. 0 when no route is known. */
+int pe_re_scd_way(const PeImpRoomLogic *logic, int x, int z, int gx, int gz, int *ox, int *oz);
 /* A door transition (DOOR.C Door_init / Door_move / Door_scheduler_main): the door file's own script,
  * run on this interpreter with the game's flags and work variables. `scene` is the file's scene as the
  * importer keeps it (DoorScene SCN0, DOOR.H DOOR_DATA: u32 offsets of the door's model and texture,

@@ -129,6 +129,8 @@ static void mark_blows(const uint8_t *b, uint32_t size, uint32_t edd, PeImpAnima
     }
 }
 
+#define PLAYER_BONES 15              /* a player's skeleton (pe_src_re2_pld.c's) */
+
 /* What the dog's code (EM20.C) reads in its own set's frames, in the event word's high bits (pe_src_re2.h): each step
  * of its feet (0x40000, its sound 8); where it tears at a body or its kennel, a sound by number (0x8000000, the
  * number at the top; Em_seq_sound) and blood (0x10000; 0x20000 at times more) */
@@ -315,8 +317,11 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
         }
         static const char *const k_set[3] = {"own", "sub0", "sub1"};
         for (int s = 0; s < 3; s++) {
+            /* sub bank 1 is the player's: what she plays while this enemy holds, strikes or kills her (each
+             * EMxx.C hands her pSub1_kan_t_ptr), so it has her bones, whatever the enemy's own skeleton is */
             PeImpAnimation *one = set_moves(data, size, sec, skeleton, s, em);
-            if (one && widen_moves(one, joints, em)) { pe_imp_animation_free(one), free(one), one = NULL; }
+            if (!one && s == 2) one = set_moves(data, size, sec, PLAYER_BONES, s, em);
+            if (one && one->bones == skeleton && widen_moves(one, joints, em)) { pe_imp_animation_free(one), free(one), one = NULL; }
             if (!one) continue;
             char set_name[64];
             snprintf(mid, sizeof mid, "%s/%s", id, k_set[s]);
@@ -334,7 +339,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
 const PeImpReader g_re2_emd_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "ems",
-    .version = 9, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues; 9: the dog's sounds */
+    .version = 10, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues; 9: the player's clips of every enemy; 10: the dog's sounds */
     .tags = "enemy", .read_pair = read_ems, .find_companion = find_exe
 };
 

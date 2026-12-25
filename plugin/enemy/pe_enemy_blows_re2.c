@@ -1,6 +1,7 @@
 /* RE2's enemy blows (pe_enemy_blows_re2.h): numbers read from the decompilation as behaviour facts, in
  * RE-Play's own tables; no RE2 code is copied. */
 #include "pe_enemy_blows_re2.h"
+#include "pe_enemy_g3_re2.h"
 
 /* EM30.C: move 2 20, move 8 30. Its catch (move 6, the named clip "catch"): while Aya reels within 3300
  * of it and 0x100 of its facing it lunges, and on the frames its clip marks its hand (the part chain
@@ -10,13 +11,30 @@ const PeBlow pe_re2_g1_blows[] = {{2, 20}, {8, 30},
                                   {6, PE_BLOW_KILLS, .reach = 3300, .test = PE_TEST_NEAR, .part = 6, .near = 600,
                                    .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
                                   PE_BLOWS_END};
-/* EM31.C: move 7 20. Its grab (move 5, the named clip "grab"): within 2500 and 0x4C8 of its facing,
- * while Aya isn't reeling; on the frames its clip marks, its left hand (the chain ending at part 11)
- * within 800 holds her, and its follow-up takes 15, or kills her with less than 21 of her life. RE-Play
- * takes the hold and the strike as one blow. */
-const PeBlow pe_re2_g2_blows[] = {{7, 20},
-                                  {5, 15, .reach = 2500, .test = PE_TEST_NEAR, .part = 11, .near = 800, .marked = 1,
-                                   .face = 0x4C8, .when = PE_WHEN_STEADY, .kill_below = 21, .clip = "grab"},
+/* EM31.C: its swings, lunge, claws, threat and roar are pe_enemy_g2_re2.h's. Its grab (move 5, the named clip
+ * "grab"): on the frames its clip marks, its left hand (the chain ending at part 11) within 800 holds her, and its
+ * follow-up takes 15, or kills her with less than 21 of her life. RE-Play takes the hold and the strike as one
+ * blow. */
+const PeBlow pe_re2_g2_blows[] = {{7, 20, .test = PE_TEST_OWN},
+                                  {5, 15, .test = PE_TEST_NEAR, .part = 11, .near = 800, .marked = 1,
+                                   .kill_below = 21, .clip = "grab"},
+                                  {6, 20, .test = PE_TEST_OWN, .clip = "swing"},
+                                  {9, 30, .test = PE_TEST_OWN, .clip = "lunge_rears"},
+                                  {11, 30, .test = PE_TEST_OWN, .clip = "lunge"},
+                                  {12, 10, .test = PE_TEST_OWN, .clip = "claws"},
+                                  {13, 10, .test = PE_TEST_OWN, .clip = "claws_alt"},
+                                  {14, 0, .test = PE_TEST_OWN, .clip = "roar"},
+                                  {23, 0, .test = PE_TEST_OWN, .clip = "threat"},
+                                  PE_BLOWS_END};
+/* EM33.C: every one is pe_enemy_g3_re2.h's */
+const PeBlow pe_re2_g3_blows[] = {{7, 20, .test = PE_TEST_OWN},
+                                  {8, 20, .test = PE_TEST_OWN, .clip = "arm_left"},
+                                  {9, 20, .test = PE_TEST_OWN},
+                                  {PE_G3_AIMS, 0, .test = PE_TEST_OWN, .clip = "hurt_alt"},
+                                  {11, 10, .test = PE_TEST_OWN, .clip = "finish"},
+                                  {12, 0, .test = PE_TEST_OWN, .clip = "missed"},
+                                  {PE_G3_GLOATS, 0, .test = PE_TEST_OWN, .clip = "hurt_alt"},
+                                  {PE_G3_RESTS, 0, .test = PE_TEST_OWN, .clip = "idle"},
                                   PE_BLOWS_END};
 /* EM34.C. Changed: its swipe (move 0) 20 and its lunge (move 26) 20. Upright, before that:
  * its claws (Em34_mv02, moves 3 and 4): within 4000 and 0x200 of its facing, within 2500 only move 4;

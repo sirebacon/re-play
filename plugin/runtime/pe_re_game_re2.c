@@ -250,10 +250,15 @@ static int re2_weapon_moves(unsigned player, unsigned item, char *out, size_t n)
     return 0;
 }
 
-/* The bare hand's file has her standing with nothing in it (its move 2, the idle) */
+/* The bare hand's file has her standing with nothing in it (its move 2, the idle). Her own moves and the ones an
+ * enemy hands her (its second sub set, from the archive that goes with her) can open lying, bent or held too. */
 static int re2_moves_stand(const char *asset, char *out, size_t n) {
-    if (strncmp(asset, "re2:weapon/pl", 13) || strlen(asset) < 15) return -1;
-    snprintf(out, n, "re2:weapon/pl%.2sw00/moves", asset + 13);
+    const size_t len = strlen(asset);
+    const char *who = !strncmp(asset, "re2:weapon/pl", 13) || !strncmp(asset, "re2:player/pl", 13) ? asset + 13 : NULL;
+    if (!strncmp(asset, "re2:enemy/", 10) && len > 5 && !strcmp(asset + len - 5, "/sub1"))
+        who = strstr(asset, "-cdemd1/") ? "01" : "00";
+    if (!who || strlen(who) < 2) return -1;
+    snprintf(out, n, "re2:weapon/pl%.2sw00/moves", who);
     return 2;
 }
 
