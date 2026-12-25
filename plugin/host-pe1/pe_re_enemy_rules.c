@@ -31,6 +31,8 @@
 #include "pe_re_stage.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_shapes.h"
+#include "pe_enemy_scene_re2.h"
+#include "pe_enemy_stage.h"
 #include "pe_re_clips.h"
 #include "pe_re_battle_rules.h"
 #include "pe_crowd.h"
@@ -390,9 +392,12 @@ struct Foe {
     const PeBlow *blow;              /* the habit's numbers for the attack under way, or NULL */
     PeReShape shape;                 /* its body now, and what moves it (pe_re_shape_re2.h) */
     PeReShapeMotion shaping;
+    int shaped_attacks;              /* attacks_started as its shape last saw it: a new attack can move it */
     int cried, bite, mouth_rest;     /* its mouth's step (PE_RE2_G5_*), and frames before it bites again */
     int lane, lane_left, lane_quiet, lane_at, lane_speed;   /* what it does in its tunnel (step_lane) */
     int reach_out;                   /* how far ahead of it its mouth is (Atd[1].Ofs_x) */
+    int g5, g5_due, g5_at, g5_move;  /* the scene it plays (G5_*), a death to start, the frame of its clip, and its move */
+    PeStageRun g5_run;
     PeBlow own_blow;                 /* a still attack's or a leap bite's */
     int move, blow_done;
     double part_at[2][4][2];         /* where its blow's parts stood, the latest frame first */
@@ -1398,7 +1403,9 @@ static int arms_out(void) {
     return n;
 }
 /* Whether its arms may be sent out: as it rests, and as it backs off */
-static int lane_sends(const Foe *f) { return !f->lane || (f->lane == LANE_RESTS && !f->lane_quiet) || f->lane == LANE_BACKS_OFF; }
+static int lane_sends(const Foe *f) {
+    return !f->g5 && (!f->lane || (f->lane == LANE_RESTS && !f->lane_quiet) || f->lane == LANE_BACKS_OFF);
+}
 
 static void lane_clip(Foe *f, int lane, const char *name) {
     const int clip = name ? pack_anim(f->pack, name) : -1;
@@ -1406,13 +1413,26 @@ static void lane_clip(Foe *f, int lane, const char *name) {
     restart(f, clip >= 0 ? clip : f->pack->role[PE_ANIM_IDLE], !name);
 }
 
-/* How far its lunge has carried it by its frame n, from the disc */
-static int lunge_travel(int n) {
+/* Its own moves, from the disc */
+static const PeImpAnimation *g5_moves(unsigned move) {
     char why[120];
     const PeImpAnimation *a = pe_re_clips(import_store(), "re2:enemy/em36/own", why, sizeof why);
-    if (!a || a->moves <= 5 || !a->move[5].speed || !a->move[5].frames) return 0;
-    const int last = (int)a->move[5].frames - 1;
-    return n < 0 ? 0 : a->move[5].speed[3 * (n < last ? n : last)];
+    return a && move < a->moves && a->move[move].frames ? a : NULL;
+}
+/* How far move `move` has carried it by its frame n */
+static int move_travel(unsigned move, int n) {
+    const PeImpAnimation *a = g5_moves(move);
+    if (!a || !a->move[move].speed) return 0;
+    const int last = (int)a->move[move].frames - 1;
+    return n < 0 ? 0 : a->move[move].speed[3 * (n < last ? n : last)];
+}
+static int lunge_travel(int n) { return move_travel(5, n); }
+/* How low its root is on frame n of move `move` (+ down; Pos_y of its part 0), 0 when it can't be read */
+static int root_y(unsigned move, int n) {
+    const PeImpAnimation *a = g5_moves(move);
+    if (!a || !a->move[move].data) return 0;
+    const int last = (int)a->move[move].frames - 1;
+    return a->move[move].data[(size_t)(n < 0 ? 0 : n < last ? n : last) * (3 + 3 * (size_t)a->bones) + 1];
 }
 
 static void step_lane(Foe *f, int may) {
@@ -1482,6 +1502,124 @@ static void lane_bite(Foe *f) {
         }
     } else if (f->bite == PE_RE2_G5_DRAWS_BACK) f->reach_out = f->reach_out - 15 < 2200 ? 2200 : f->reach_out - 15;
     else if (f->bite == PE_RE2_G5_SHAKES && !f->cried) f->cried = 1, s_ctl->sound(s_cur, f->pack->attack_sound);
+}
+
+/* ---- G's last form: its scenes (pe_enemy_scene_re2.h) ---- */
+
+/* G5_FIGHT: none; the rest play to their ends, but for G5_GONE, which is over */
+enum { G5_FIGHT, G5_ENTERS, G5_TAKES, G5_DIES, G5_GONE };
+enum { G5_START_X = -9000, G5_START_Z = -23400 };   /* the room's (Em36_mv02's Pos) */
+
+static void step_shape(Foe *f);
+static int leaves_for_scene(void);
+
+/* its own sound n (Snd_se_enem: its set's), and its blood */
+static void g5_cry(void *ctx, int n) {
+    const Foe *f = ctx;
+    if (n >= 0 && n < f->pack->sounds && f->pack->sound[n].pcm) s_ctl->sound(s_cur, n);
+}
+static void g5_burst(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]) {
+    (void)bit, (void)dir, (void)part, (void)ofs;
+    if ((Foe *)ctx == &s_foe[s_cur]) bleed(ctx, 1);
+}
+
+/* the scene's clips are all in its pack (the battle adds them from its moves) */
+static int g5_can(const Foe *f, const PeStage *list, int n) {
+    if (f->kind != 0x36 || !f->shape.on) return 0;
+    for (int i = 0; i < n; i++)
+        if ((list[i].clip && pack_anim(f->pack, list[i].clip) < 0) || (list[i].again_clip && pack_anim(f->pack, list[i].again_clip) < 0) ||
+            (list[i].alt_clip && pack_anim(f->pack, list[i].alt_clip) < 0))
+            return 0;
+    return 1;
+}
+static unsigned g5_move_of(const char *clip) {
+    for (int i = 0; clip && i < pe_g5_scene_clip_count; i++)
+        if (!strcmp(pe_g5_scene_clips[i].name, clip)) return pe_g5_scene_clips[i].move;
+    return 0;
+}
+
+static void g5_begin(Foe *f, int scene) {
+    f->g5 = scene, f->g5_at = 0, f->lane = LANE_NONE, f->state = ST_IDLE;
+    pe_stage_begin(&f->g5_run);
+    pe_mod_log(MOD_ID, "battle: %s %s", f->pack->name, scene == G5_ENTERS ? "comes in" : scene == G5_TAKES ? "takes Aya" : "dies");
+}
+
+/* A frame of the scene it plays: 1 while it goes on */
+static int g5_stage(Foe *f, const PeStage *list, int n) {
+    PeStageDo d;
+    if (!pe_stage_step(list, n, &f->g5_run, s_v->clip_done, rnd(), &d)) return 0;
+    const PeStage *st = d.stage;
+    if (d.start) {
+        restart(f, d.clip ? pack_anim(f->pack, d.clip) : f->pack->role[d.role], d.loop);
+        f->g5_at = 0, f->g5_move = (int)g5_move_of(d.clip);
+    } else f->g5_at++;
+    if (st->hold) s_ctl->set_frame(s_cur, 0);
+    if (st->mark == PE_G5_MARK_SLOW) s_ctl->set_frame(s_cur, f->g5_at / 2.0);   /* (JointMove every other frame) */
+    if (st->travel) {                                                            /* Spd_get, Add_speedXZ */
+        const int step = move_travel((unsigned)f->g5_move, f->g5_at) - move_travel((unsigned)f->g5_move, f->g5_at - 1);
+        step_along(f, step / f->per);
+    }
+    for (int c = 0; c < d.fired; c++) {
+        const PeStageCue *q = d.cue[c];
+        if (q->what == PE_CUE_SOUND) g5_cry(f, q->value);
+        if (q->what == PE_CUE_MOUTH) pe_re2_shape_g5_mouth(&f->shaping, q->value);
+        if (q->what == PE_CUE_EYES) pe_re2_shape_g5_hold_eyes(&f->shaping);
+    }
+    int16_t *rise = &f->shape.weight[2][1];
+    if (st->mark == PE_G5_MARK_RISE)   /* how far its root has gone since it started to come in */
+        *rise = pe_re2_shape_g5_rise(root_y((unsigned)f->g5_move, f->g5_at) - root_y(1, 0)), pe_re_shape_move(&f->shape, 2);
+    if (st->mark == PE_G5_MARK_FLAT) *rise = 0, pe_re_shape_move(&f->shape, 2);
+    if (st->mark == PE_G5_MARK_SINK) {
+        if (pe_re2_shape_g5_sink(&f->shape)) pe_stage_next(&f->g5_run);
+        s_ctl->set_lift(s_cur, (int)lround(-pe_re2_shape_g5_sunk(&f->shape) / f->per));   /* its body goes down */
+    }
+    return 1;
+}
+
+/* Its scene for this frame: 1 while one has it (its own rules wait) */
+static int g5_step(Foe *f) {
+    if (f->g5_due && f->g5 != G5_DIES && f->g5 != G5_GONE) f->g5_due = 0, g5_begin(f, G5_DIES);
+    if (f->g5 == G5_ENTERS && !g5_stage(f, pe_g5_entrance, pe_g5_entrance_stages)) {
+        f->g5 = G5_FIGHT, f->lane = LANE_ARRIVES;
+        idle(f);
+    }
+    if (f->g5 == G5_DIES && !g5_stage(f, pe_g5_death, pe_g5_death_stages)) {
+        f->g5 = G5_GONE;
+        leaves_for_scene();   /* its sunk pose holds for the fade */
+    }
+    return f->g5 != G5_FIGHT;
+}
+
+/* Em36_mv00_br: Aya down within 6000 in front of it, up the tunnel (x past 9000), and it isn't dying */
+static int g5_takes(const Foe *f) {
+    double x;
+    return f->used && f->hp > 0 && !f->g5 && f->per > 0 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages) &&
+           in_room(f, &x) && x > 9000 && hypot(s_v->aya_x - f->x, s_v->aya_z - f->z) * f->per < 6000 &&
+           abs(turn_diff(f->facing, dir_xz(f->x, f->z, s_v->aya_x, s_v->aya_z))) <= 128;
+}
+
+/* mv04: it takes her (she goes where its mouth is) and chews, until its mouth is open less than 6000 */
+static int g5_swallow(Foe *f) {
+    if (f->g5 != G5_TAKES) g5_begin(f, G5_TAKES);
+    step_shape(f);
+    if (!g5_stage(f, pe_g5_swallow, pe_g5_swallow_stages)) {
+        if (f->shape.weight[2][0] < 6000) pe_re2_shape_g5_mouth(&f->shaping, PE_RE2_G5_MOUTH_SWAYS);
+        s_fin.over = 1;
+        return PE_CONTROL_DONE;
+    }
+    double pos[2];
+    FieldActor *aya = g_PlayerEntity;
+    if (f->g5_run.at == 0 && f->g5_at >= 16 && f->g5_at < 30) bleed(f, 1);
+    if (aya && !part_xz(f, 2, 0, pos))   /* she is in its mouth */
+        aya->pos_x = (s32)lround(pos[0] * 65536), aya->pos_z = (s32)lround(pos[1] * 65536);
+    return PE_CONTROL_DONE;
+}
+
+/* A blow that would kill it plays its death instead, which leaves it alive until it has sunk */
+static int g5_lives(Foe *f, int damage, int hp) {
+    if (f->g5 == G5_GONE || !g5_can(f, pe_g5_death, pe_g5_death_stages)) return 0;
+    if (damage >= hp) f->g5_due = 1;
+    return 1;
 }
 
 static int angle_to(double fx, double fz, double tx, double tz, int same) {
@@ -1930,7 +2068,12 @@ static EnemyCombatant *standing(const Foe *f) {
 
 /* As the game takes a hook's `spread` from another foe, which carries two at most: its life, and its hit
  * reaction (Battle_ApplyDamage) */
+static int g5_lives(Foe *f, int damage, int hp);
 static void hurt(EnemyCombatant *core, int damage) {
+    for (int i = 0; i < FOES; i++)   /* G's last form plays its death */
+        if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
+            g5_lives(&s_foe[i], damage, core->hpAlive) && damage >= core->hpAlive)
+            damage = core->hpAlive - 1;
     core->hpAlive -= damage;
     core->coreFlags = (core->coreFlags & ~0x6000) | 0x4000;
 }
@@ -2242,8 +2385,9 @@ static int on_enemy_damage(void *ctx, void *user) {
     }
     if (aya && hit->ordinary && flames_in_hand(api, gun)) s_flames.damage = *hit->damage, s_flames.aimed = f->actor;
     area_hit(hit, f, core);
-    if (tyrant_stands(f)) {
-        /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too) */
+    if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive)) {
+        /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); EM36.C: G's last form
+         * until its death is over */
         core->coreFlags &= ~0x400u;
         if (*hit->damage >= core->hpAlive) *hit->damage = core->hpAlive - 1;
     }
@@ -2300,7 +2444,8 @@ static int step_launcher(Foe *f) {
 
 /* A kind that finishes her, by the move that took the last of her life */
 static int finisher_kind(const Foe *f) {
-    return f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_mr_x || f->habit == &k_super_tyrant;
+    return f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_mr_x || f->habit == &k_super_tyrant ||
+           g5_can(f, pe_g5_swallow, pe_g5_swallow_stages);
 }
 static int finishes(const Foe *f, int move) {
     return f->habit == &k_crow || f->habit == &k_alligator || (f->habit == &k_mr_x && move == 2) ||
@@ -2325,6 +2470,9 @@ static int finish(Foe *f) {
             s_fin.foe = k, s_fin.crow = s_foe[k].habit == &k_crow;
             pe_mod_log(MOD_ID, "battle: %s finishes Aya (move %d)", s_foe[k].pack->name, move);
         }
+        /* G's last form takes her, whatever brought her down (Em36_mv00_br) */
+        for (int i = 0; i < FOES && s_fin.foe < 0; i++)
+            if (g5_takes(&s_foe[i])) s_fin.foe = i, pe_mod_log(MOD_ID, "battle: %s takes Aya", s_foe[i].pack->name);
     }
     const int in = s_fin.foe == s_cur ||
                    (s_fin.foe >= 0 && s_fin.crow && f->habit == &k_crow && f->per > 0 && s_v->aya_dist * f->per < 1800);
@@ -2334,6 +2482,7 @@ static int finish(Foe *f) {
     }
     if (!s_fin.asked) return -1;
     step_flecks(s_cur);
+    if (f->kind == 0x36 && f->shape.on) return g5_swallow(f);
     const PeEnemyPack *p = f->pack;
     const int age = s_fin.asked - 1;
     if (s_fin.crow && age < 120) {   /* EM21: the flock waits 120 frames before landing near the body */
@@ -2442,25 +2591,82 @@ static void fit_size(const Foe *f) {
 
 /* Its body as the fight begins: G's fourth form upright or on all fours, its last form's mouth */
 static void begin_shape(Foe *f) {
-    if (!shapes_of(f)) return;
-    if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
+    const int licker = f->kind == 0x22 || f->kind == 0x24;
+    if (!shapes_of(f)) {   /* nothing to grow it with: its tongue stays in, as when it isn't out */
+        if (licker) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, 1u << PE_RE2_LICKER_TONGUE);
+        return;
+    }
+    f->shaped_attacks = f->attacks_started;
+    if (licker) pe_re2_shape_licker(&f->shape, &f->shaping);
+    else if (f->kind == 0x28) pe_re2_shape_adult_g(&f->shape, &f->shaping);
+    else if (f->kind == 0x2B) pe_re2_shape_tyrant(&f->shape, &f->shaping);
+    else if (f->kind == 0x30) pe_re2_shape_g1(&f->shape, &f->shaping);
+    else if (f->kind == 0x31) pe_re2_shape_g2(&f->shape, &f->shaping);
+    else if (f->kind == 0x33) pe_re2_shape_g3(&f->shape, &f->shaping);
+    else if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
     else if (f->habit == &k_g4_upright) pe_re2_shape_g4_upright(&f->shape, &f->shaping);
     else if (f->kind == 0x34) pe_re2_shape_g4_beast(&f->shape, &f->shaping);
     else return;
     wear_shape(f, &f->shape);
 }
 
+/* Its move made a sound in the frames it played since the last: a frame the clip marks with one */
+static int move_sounded(const Foe *f) {
+    const PeEnemyPack *p = f->pack;
+    if (!p || f->anim < 0 || f->anim >= p->anims || !p->anim[f->anim].event || p->anim[f->anim].frames <= 0) return 0;
+    const int n = p->anim[f->anim].frames, to = (int)f->frame, from = (int)f->prev_frame;
+    if (to == from) return 0;
+    for (int i = from + 1, k = 0; k < n; i++, k++) {
+        const int at = ((i % n) + n) % n;
+        if (p->anim[f->anim].event[at] & PE_ENEMY_EVENT_SOUND) return 1;
+        if (at == ((to % n) + n) % n) break;
+    }
+    return 0;
+}
+
 static unsigned shape_rnd(void *ctx) { (void)ctx; return (unsigned)(rnd() * 256); }
 
 /* A frame of what moves by itself: the fourth form's jaws, the last form's mouth */
 static void step_shape(Foe *f) {
-    static const PeReShapeHost h = {NULL, shape_rnd, NULL};
+    static const PeReShapeHost h = {NULL, shape_rnd, NULL, NULL};
     if (!f->shape.on) return;
-    if (f->kind == 0x36) {
+    if (f->kind == 0x36) {   /* its mouth, then its eyes (Em36_core_me_mv, its Move_cnt) */
+        const PeReShapeHost g5 = {f, shape_rnd, g5_burst, g5_cry};
         const int was = f->bite;
         if (f->mouth_rest) f->mouth_rest--;
-        f->bite = pe_re2_shape_g5_step(&f->shape, &f->shaping, mouth_from_aya(f) < 3000);
+        f->shaping.facing = (int16_t)f->facing;
+        f->bite = pe_re2_shape_g5_step(&f->shape, &f->shaping, &g5, mouth_from_aya(f) < 3000);
+        pe_re2_shape_g5_eyes(&f->shape, &f->shaping, &g5, (unsigned)f->frames);
         if (was != PE_RE2_G5_SWAYS && f->bite == PE_RE2_G5_SWAYS) f->mouth_rest = 5;
+    } else if (f->kind == 0x28) {                       /* its breath, and its eye as its move makes a sound */
+        pe_re2_shape_adult_g_step(&f->shape, &f->shaping, &h, shapes_of(f), move_sounded(f));
+    } else if (f->kind == 0x30) {                       /* its eye opens wide when hit, flutters dying */
+        if (f->hp <= 0) pe_re2_shape_g2_dies(&f->shaping);
+        else if (s_v->hurt) pe_re2_shape_g2_hurt(&f->shaping);
+        pe_re2_shape_g1_step(&f->shape, &f->shaping, &h);
+    } else if (f->kind == 0x31) {                       /* its roar fills it out; its eye blinks when hit */
+        if (f->hp <= 0 && f->shaping.mode == 2 && s_v->clip_done) pe_re2_shape_g2_dead(&f->shaping);
+        else if (f->hp <= 0 && f->shaping.mode != 2) pe_re2_shape_g2_dies(&f->shaping);
+        else if (s_v->hurt) pe_re2_shape_g2_hurt(&f->shaping);
+        if (f->move == 7 && f->anim >= 0) pe_re2_shape_g2_roar(&f->shape, &f->shaping, shapes_of(f), (int)f->frame);
+        pe_re2_shape_g2_step(&f->shape, &f->shaping, &h);
+    } else if (f->kind == 0x33) {                       /* its heart beats; its eye looks at Aya, blinks when hit */
+        const int holds = (s_re.state == PE_RE_PLAYER_HELD || s_re.state == PE_RE_PLAYER_DIED_HELD) &&
+                          s_re.foe == (int)(f - s_foe);
+        if (s_v->hurt && f->hp > 0) pe_re2_shape_g3_hurt(&f->shaping);
+        pe_re2_shape_g3_twitch(&f->shaping, holds);
+        pe_re2_shape_g3_step(&f->shape, &f->shaping, &h, f->state != ST_ENTER, s_v->aya_bearing);
+    } else if (f->kind == 0x2B) {                       /* its heart beats while it lives */
+        if (f->hp <= 0) return;
+        pe_re2_shape_tyrant_step(&f->shape, &f->shaping);
+    } else if (f->kind == 0x22 || f->kind == 0x24) {   /* the tongue lashes out as its tongue attack starts */
+        if (f->attacks_started != f->shaped_attacks && f->state == ST_ATTACK && f->move == 7)
+            pe_re2_shape_licker_tongue(&f->shaping);
+        f->shaped_attacks = f->attacks_started;
+        if (!pe_re2_shape_licker_step(&f->shape, &f->shaping)) return;
+    } else if (f->kind == 0x34) {                       /* its jaws, and its three eyes looking about */
+        if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
+        pe_re2_shape_g4_eyes(&f->shape, &f->shaping, &h, f->anim >= 0 ? (int)f->frame : 0, f->hp <= 0 && s_v->clip_done);
     } else if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
     else return;
     wear_shape(f, &f->shape);
@@ -2592,7 +2798,15 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         tune_life(f);
         begin_shape(f);
         double at;
-        if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) f->lane = LANE_ARRIVES;
+        if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
+            f->facing = LANE_FACING, s_ctl->face(s_cur, f->facing);
+            if (g5_can(f, pe_g5_entrance, pe_g5_entrance_stages)) {   /* mv02: its mouth's weights from 0 */
+                double sx, sz;   /* where mv02 starts it: up the tunnel, out of sight */
+                memset(f->shape.weight[2], 0, sizeof f->shape.weight[2]), pe_re_shape_move(&f->shape, 2);
+                if (!pe_re_stage_battle_point(0, G5_START_X, G5_START_Z, &sx, &sz)) go(sx - f->x, sz - f->z);
+                g5_begin(f, G5_ENTERS);
+            } else f->lane = LANE_ARRIVES;
+        }
         if (f->habit == &k_alligator && s_battle.canister) pe_toast("The Alligator has the canister. Shoot it.");
         if (start_clip(f)) return PE_CONTROL_DONE;
     }
@@ -2608,6 +2822,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (riding < 0) return PE_CONTROL_DONE;   /* it left with its parent */
     step_flecks(foe);
     if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
+    if (g5_step(f)) return PE_CONTROL_DONE;
     for (int i = 0; i < 4; i++) if (f->wait[i] > 0) f->wait[i]--;
     f->tally++;
     if (f->leap_rest > 0 && f->state != ST_LEAP) f->leap_rest--;

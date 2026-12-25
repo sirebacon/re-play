@@ -10,6 +10,7 @@ typedef struct {
     void *ctx;
     unsigned (*rnd)(void *ctx);
     void (*burst)(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]);
+    void (*cry)(void *ctx, int sound);             /* its own sound n (Snd_se_enem); NULL: none */
 } PeReShapeHost;
 
 typedef struct {
@@ -19,6 +20,11 @@ typedef struct {
     int8_t sign, turned;
     int16_t t0, t1, t3;
     int16_t m0, m1;
+    int16_t t2;
+    int16_t facing;                                /* which way it faces (Cdir_y), for its blood; the caller keeps it */
+    uint8_t looks_still;                           /* its eyes go to the places they were given and stay */
+    PeReDrift look[PE_RE_SHAPE_SLIDES][2];         /* its eyes, down (v) and across (u) */
+    PeReRamp ramp;                                 /* a part it grows and draws back (a licker's tongue) */
 } PeReShapeMotion;
 
 /* Whether an enemy's body changes shape in RE-Play: its shapes are worth reading. */
@@ -31,6 +37,12 @@ void pe_re2_shape_g1_before(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int frame,
                             int frame_after, int left, int dir);
 
+/* G's first form in a fight (Type changed): its eye (part 4) slides within -17..20 texels; a hit opens its lid
+ * (block 1) wide and shuts it, dying it flutters on (Em30_core_mv01, mv02), with pe_re2_shape_g2_hurt and
+ * pe_re2_shape_g2_dies, which work the same for it. */
+void pe_re2_shape_g1(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g1_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+
 /* G's fourth form (EM34.C): upright, and on all fours without its old head (Em34_Init, Types 0 and 3). */
 void pe_re2_shape_g4_upright(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m);
@@ -39,17 +51,81 @@ void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int left, int frame_after);
 void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
 void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the jaws close and then breathe */
+/* Its three eyes, on parts 16, 5 and 10, each frame: `frame` its move's frame (Move_cnt), `dead` once its death
+ * has played (they go to set places and stay). */
+void pe_re2_shape_g4_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame, int dead);
+
+/* Both lickers (EM22.C, EM24.C): the tongue (part 22) isn't drawn until it lashes out. It starts as the tongue
+ * attack (move 7) does; a frame of it after each of the licker's own, 1 while it is out (Em2x_tongue_move). */
+enum { PE_RE2_LICKER_TONGUE = 22 };
+void pe_re2_shape_licker(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_licker_tongue(PeReShapeMotion *m);
+int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m);
+
+/* Adult G (EM28.C): its body breathes (part 1's first shape, by a 64-frame breath) and its eye looks about,
+ * somewhere new each time its move makes a sound (`sounded`), within 3 texels down and 15 across. `data` gives
+ * the first shape's weight as the file has it, which the breath takes from. A frame of each. */
+void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
+                               int sounded);
+
+/* G's second form (EM31.C). It breathes only once its roar (move 7) has filled its body out: each frame of the
+ * roar, by the move's frame. Then its arm trembles and its eye looks about. A hit makes its eye open wide and
+ * shut (Em31_core_mv01); dying, it flutters (mv02), and once its death has played it is still (dead). Its eye
+ * slides within -17..20 texels. */
+void pe_re2_shape_g2(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g2_roar(PeReShape *s, PeReShapeMotion *m, const PeReShapes *data, int frame);
+void pe_re2_shape_g2_hurt(PeReShapeMotion *m);
+void pe_re2_shape_g2_dies(PeReShapeMotion *m);
+void pe_re2_shape_g2_dead(PeReShapeMotion *m);
+void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+
+/* G's third form (EM33.C). Its heart (part 2) beats while `beats` (not in its entrance), twenty frames
+ * filling and six emptying. Its eye (part 11) looks up and down and across toward Aya (`aya_side`, which
+ * side of its facing she is); a hit makes it blink (Em33_Mv_core20); twitch on, while it kills her, makes it
+ * jump about (core10). Its eye slides within -17..20 texels. */
+void pe_re2_shape_g3(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g3_hurt(PeReShapeMotion *m);
+void pe_re2_shape_g3_twitch(PeReShapeMotion *m, int on);
+void pe_re2_shape_g3_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int beats, int aya_side);
+
+/* The Super Tyrant (EM2B.C): its heart beats in its chest (part 5) while it lives, a frame at a time. */
+void pe_re2_shape_tyrant(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_tyrant_step(PeReShape *s, PeReShapeMotion *m);
 
 /* G's last form (EM36.C): its mouth, which sways (Em37_K_mv00) until it bites (Em37_K_mv01). */
 void pe_re2_shape_g5(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g5_bite(PeReShapeMotion *m);
-enum { PE_RE2_G5_SWAYS, PE_RE2_G5_REARS, PE_RE2_G5_REACHES, PE_RE2_G5_SHAKES, PE_RE2_G5_DRAWS_BACK };
+enum { PE_RE2_G5_SWAYS, PE_RE2_G5_REARS, PE_RE2_G5_REACHES, PE_RE2_G5_SHAKES, PE_RE2_G5_DRAWS_BACK, PE_RE2_G5_IN_SCENE };
+/* Its mouth as its scenes have it (Kuchi_r0): coming in (Em37_K_mv03: a wider sway, then a slow chew, over and
+ * over), chewing what it took (mv04), dying (mv05: it shuts hard, gasps for 300 frames, gapes and falls shut).
+ * PE_RE2_G5_MOUTH_SWAYS puts it back to its sway. */
+enum { PE_RE2_G5_MOUTH_SWAYS, PE_RE2_G5_MOUTH_ENTERS = 3, PE_RE2_G5_MOUTH_CHEWS, PE_RE2_G5_MOUTH_DIES };
+void pe_re2_shape_g5_mouth(PeReShapeMotion *m, int mode);
 /* A frame of it; `near`: the player is within 3000 of the mouth, which then draws back faster. What it does
- * after the frame (PE_RE2_G5_*). It can hurt while it reaches. */
-int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, int near);
+ * after the frame (PE_RE2_G5_*; PE_RE2_G5_IN_SCENE while a scene's mouth has it). It can hurt while it reaches.
+ * `h` gives its chances, its cries and its blood. */
+int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int near);
+/* Its two eyes (Em36_core_me_mv): each looks somewhere new every 16 frames (eye 1 eight frames after eye 0),
+ * unless they are held, and slides its picture up to 15 texels each way; `frame` is its Move_cnt. Holding them
+ * sends them back to where they were drawn. */
+void pe_re2_shape_g5_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, unsigned frame);
+void pe_re2_shape_g5_hold_eyes(PeReShapeMotion *m);
+/* How far its mouth lifts with its body as it comes in (mv02): from how far its root has gone down (+) or up (-)
+ * since its first frame, in its own units */
+int16_t pe_re2_shape_g5_rise(int root_dy);
+/* A frame of its mouth sinking as it dies (die00); 1 once it has sunk all the way. Its mouth keeps its place
+ * while its body goes down by pe_re2_shape_g5_sunk, in its own units, which the caller does. */
+int pe_re2_shape_g5_sink(PeReShape *s);
+int pe_re2_shape_g5_sunk(const PeReShape *s);
 
 /* The key shapes in an enemy's file: section 0 at `at` (SABUN.C), `len` bytes, beside its mesh (MD1) at `mesh`,
  * both in `b`. 0, or -1 when there are none or they don't read; `out` is then empty. */
 int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t len, uint32_t mesh, uint32_t bones,
                         PeReShapes *out);
+/* The faces whose picture slides on a kind's body (its eyes), from its mesh (MD1) at `mesh` in `b`, into `out`:
+ * how many (0: none, or they don't read; then there are none). */
+/* Every eye in the table fits its lists (a list longer than its array is cut short by the compiler). */
+int pe_re2_shape_slide_sets_ok(void);
+unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uint32_t mesh, PeReShapes *out);
 #endif

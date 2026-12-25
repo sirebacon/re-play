@@ -60,7 +60,42 @@ void pe_re_shape_places(const PeReShapes *data, const PeReShape *s, const int16_
         if (up >= 0 && up < PE_RE_SHAPE_PARTS && (s->moved >> up & 1) && data->part[up].blocks)
             place_by(data, s, (unsigned)up, b, 0, rel[b]);
         else if (s->placed_by) place_by(data, s, s->placed_by - 1u, b, 1, rel[b]);
+        if (b < PE_RE_SHAPE_PARTS) rel[b][1] += s->lift[b];
     }
+}
+
+void pe_re_ramp_start(PeReRamp *r) { *r = (PeReRamp){.on = 1}; }
+
+int pe_re_ramp_step(PeReShape *s, unsigned part, const PeReShapeRamp *steps, unsigned n, PeReRamp *r) {
+    if (!r->on || part >= PE_RE_SHAPE_PARTS) return 0;
+    if (r->step >= n) { r->on = 0; return 0; }
+    const PeReShapeRamp *st = &steps[r->step];
+    if (r->waited < st->wait) { r->waited++; return 1; }
+    if (r->block < st->first) r->block = st->first;
+    if (st->then & PE_RE_RAMP_SHOWS) s->hidden &= ~(1u << part);
+    int16_t *w = &s->weight[part][r->block < PE_RE_SHAPE_BLOCKS ? r->block : PE_RE_SHAPE_BLOCKS - 1];
+    const int now = *w + st->by;
+    *w = (int16_t)(now > 32767 ? 32767 : now < -32768 ? -32768 : now);
+    pe_re_shape_move(s, part);
+    if (st->by >= 0 ? *w < 0x1000 : *w > 0) return 1;
+    if (r->block < st->last) { r->block++; return 1; }
+    if (st->then & PE_RE_RAMP_CLEARS)
+        for (unsigned b = 0; b < st->last && b < PE_RE_SHAPE_BLOCKS; b++) s->weight[part][b] = 0;
+    if (st->then & PE_RE_RAMP_HIDES) s->hidden |= 1u << part;
+    r->step++, r->block = 0, r->waited = 0;
+    if (r->step >= n) r->on = 0;
+    return 1;
+}
+
+void pe_re_drift_step(const PeReDriftRule *r, PeReDrift *d) {
+    const int was = d->push;
+    if (d->at > d->to) d->push = -1;
+    if (d->at < d->to) d->push = 1;
+    if (was && d->push == -was && r->keep_den) d->pace = (int16_t)(d->pace * r->keep_num / r->keep_den);
+    if (d->at == d->to && abs(d->pace) < r->settle) d->push = 0, d->pace = 0;
+    d->pace = (int16_t)(d->pace + d->push);
+    const int at = d->at + d->pace;
+    d->at = (int8_t)(at > r->hi ? r->hi : at < r->lo ? r->lo : at);
 }
 
 void pe_re_shapes_free(PeReShapes *data) {

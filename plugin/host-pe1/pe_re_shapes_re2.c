@@ -19,6 +19,7 @@ static int read_shapes(const char *store, const char *asset, unsigned kind, PeRe
         int bad = pe_re2_enemy_shape_data(d, from[i].path, kind, &b, &size, &at, &len, &mesh, &bones);
         pe_imp_disc_close(d);
         if (!bad) bad = pe_re2_shapes_parse(b, size, at, len, mesh, bones, out);
+        if (!bad) pe_re2_shape_slides(kind, b, size, mesh, out);   /* its eyes, if it has any */
         free(b);
         if (!bad) return 0;
         snprintf(why, n, "%s has none that read", from[i].path);

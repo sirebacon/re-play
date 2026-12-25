@@ -32,6 +32,12 @@ target_sources(test-re-results PRIVATE re_host_none.c)
 target_sources(test-re-rewards PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
+# An enemy's scenes (a game-neutral list of stages), RE2's G last form's on them.
+add_executable(test-enemy-stage pe_enemy_stage_test.c)
+target_link_libraries(test-enemy-stage PRIVATE re-play-core)
+target_compile_options(test-enemy-stage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-stage COMMAND test-enemy-stage)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)

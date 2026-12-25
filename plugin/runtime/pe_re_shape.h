@@ -6,11 +6,12 @@
  * how one actor's body stands now, which its game's own code moves (pe_re_shape_re2.h). No game is named here. */
 #include <stdint.h>
 
-enum { PE_RE_SHAPE_PARTS = 32, PE_RE_SHAPE_BLOCKS = 9 };
+enum { PE_RE_SHAPE_PARTS = 32, PE_RE_SHAPE_BLOCKS = 9, PE_RE_SHAPE_SLIDES = 4, PE_RE_SHAPE_SLIDE_FACES = 32 };
 
 typedef struct {
     uint16_t verts, blocks;                        /* blocks: the shapes that blend into the first; 0: it has none */
     uint16_t place[PE_RE_SHAPE_BLOCKS];            /* the set of parts' places each block goes with */
+    int16_t rest[PE_RE_SHAPE_BLOCKS];              /* each block's weight as the file gives it */
     int16_t (*base)[3];                            /* verts: as the model has them */
     int16_t (*frame)[3];                           /* (1 + blocks) * verts */
     /* the vertices as the part's faces first use them (triangles, then quads), each place once: a model built
@@ -18,10 +19,23 @@ typedef struct {
     uint16_t *order, ordered;
 } PeReShapePart;
 
+/* Some of a part's faces whose picture slides over them (an eye that looks about): each face by its number among
+ * the part's triangles or quads, and its corners as the places the part's faces first use (PeReShapePart.order),
+ * which is how a model built from the faces alone numbers its vertices */
+typedef struct {
+    uint8_t part, faces;
+    uint16_t ordered;                              /* the part's places in all */
+    uint8_t quad[PE_RE_SHAPE_SLIDE_FACES];         /* 0: a triangle, 1: a quad */
+    uint16_t face[PE_RE_SHAPE_SLIDE_FACES];
+    uint16_t at[PE_RE_SHAPE_SLIDE_FACES][4];
+} PeReShapeSlide;
+
 typedef struct {
     PeReShapePart part[PE_RE_SHAPE_PARTS];
     uint32_t bones, places;
     int16_t (*place)[3];                           /* places * bones: each part's place on its parent */
+    uint32_t slides;
+    PeReShapeSlide slide[PE_RE_SHAPE_SLIDES];
 } PeReShapes;
 
 typedef struct PeReShape {
@@ -34,7 +48,28 @@ typedef struct PeReShape {
     int16_t size[PE_RE_SHAPE_PARTS][3];            /* 4096ths, on the part's own axes; what hangs on it stays */
     int16_t root_y;                                /* the root's height, 4096ths of its move's */
     int16_t weight[PE_RE_SHAPE_PARTS][PE_RE_SHAPE_BLOCKS];
+    int8_t slide[PE_RE_SHAPE_SLIDES][2];           /* texels each slide's picture has moved: across (u), down (v) */
+    int16_t lift[PE_RE_SHAPE_PARTS];               /* a part moved down (+) or up (-) on its parent, model units */
 } PeReShape;
+
+/* One axis of a slide that wanders to places its game picks (an eye): it pushes a texel a frame faster toward
+ * where it is to go; a push that turns round keeps `keep_num`/`keep_den` of its pace; there with a pace below
+ * `settle` it stops. It stays within lo..hi. */
+typedef struct { int8_t lo, hi, settle, keep_num, keep_den; } PeReDriftRule;
+typedef struct { int8_t at, to, push; int16_t pace; } PeReDrift;
+void pe_re_drift_step(const PeReDriftRule *r, PeReDrift *d);
+
+/* A part's shapes blended in one after another, as some bodies grow a part and draw it back (a tongue that
+ * lashes out). A step waits `wait` frames, then each frame adds `by` to block `first`'s weight (a negative `by`
+ * takes it away) until it is full (4096, or 0), then goes on to the next block up to `last`. PE_RE_RAMP_SHOWS:
+ * the part is drawn from this step; PE_RE_RAMP_CLEARS: once the step is done, the blocks below `last` go to 0;
+ * PE_RE_RAMP_HIDES: once it is done, the part isn't drawn. */
+enum { PE_RE_RAMP_SHOWS = 1, PE_RE_RAMP_CLEARS = 2, PE_RE_RAMP_HIDES = 4 };
+typedef struct { uint8_t wait, first, last, then; int16_t by; } PeReShapeRamp;
+typedef struct { uint8_t on, step, block, waited; } PeReRamp;
+void pe_re_ramp_start(PeReRamp *r);
+/* A frame of `steps` on `part`: 1 while it runs (this frame included), 0 once it is over or not started */
+int pe_re_ramp_step(PeReShape *s, unsigned part, const PeReShapeRamp *steps, unsigned n, PeReRamp *r);
 
 void pe_re_shape_begin(PeReShape *s);              /* on, with nothing blended */
 void pe_re_shape_move(PeReShape *s, unsigned part);       /* the part takes its weights */

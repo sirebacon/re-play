@@ -64,10 +64,14 @@ static int keeps_room_move(const PeReEnemyPlacement *foe) {
     return foe->kind >= 0x10 && foe->kind < 0x20 && (foe->behaviour & 0x3f) == 10;
 }
 
-/* G's last form (EM36.C): move 5 is its lunge up the tunnel, move 2 how it rears after one and as it backs off */
+/* G's last form (EM36.C): move 5 is its lunge up the tunnel, move 2 how it rears after one and as it backs off
+ * (and flails, and chews); the rest its scenes play (pe_enemy_scene_re2.h): 1, 3 and 4 as it comes in (mv02),
+ * 9 as it takes Aya (mv04), 6, 7, 8 and 10 as it dies (die00) */
 static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
-    static const PeReBattleClip k_g5[] = {{"lunge", 5}, {"rear", 2}};
-    *n = kind == 0x36 ? 2 : 0;
+    static const PeReBattleClip k_g5[] = {{"lunge", 5},        {"rear", 2},        {"enter_slide", 1}, {"enter_rise", 3},
+                                          {"enter_advance", 4}, {"dying", 6},       {"dying_wait", 7},  {"dying_alt", 8},
+                                          {"finish", 9},        {"dying_end", 10}};
+    *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : 0;
     return *n ? k_g5 : NULL;
 }
 
