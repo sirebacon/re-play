@@ -154,3 +154,17 @@ int pe_enemy_perch_step(const PePerchProfile *prof, PePerchState *st, int dist, 
     }
     return 0;
 }
+
+int pe_enemy_perch_water(const PePerchProfile *prof, PePerchState *st, int water_y, int ground_y) {
+    if (!prof || !st || !prof->swims) return 0;
+    if (water_y != 0 && water_y < ground_y && st->phase == PE_PERCH_GROUND) {
+        st->swimming = 1;
+        st->lift = (int16_t)(ground_y - water_y);
+        return 1;
+    }
+    if (st->swimming) {
+        st->swimming = 0;
+        if (st->phase == PE_PERCH_GROUND) st->lift = 0;
+    }
+    return 0;
+}

@@ -41,9 +41,13 @@ static void test_zombie_elements_and_limbs(void) {
     assert((legs & PE_LIMB_LEGS) && st.crawling == 1 && st.speed_scale_pct == 35);
     assert((parts & p->legs_mask) == p->legs_mask);
 
-    /* Decapitation headshot severs head bone. */
+    /* Decapitation headshot severs head bone and spawns rolling head physics. */
     uint32_t head = pe_enemy_damage_hit(p, &st, PE_ELEM_NONE, 1, 1, 0, 200, 50, &parts);
     assert(head == PE_LIMB_HEAD && (parts & p->head_mask) == p->head_mask);
+    int slot = pe_enemy_severed_spawn(&st, PE_LIMB_HEAD, 0, -1400, 0, 60, -80, 20);
+    assert(slot == 0 && st.severed[0].active);
+    for (int f = 0; f < 40; f++) assert(pe_enemy_severed_step(&st, 0) == 1);
+    assert(st.severed[0].y == 0 && st.severed[0].bounces >= 1 && st.severed[0].x > 200);
 }
 
 static void test_moth_spider_ivy_and_bosses(void) {

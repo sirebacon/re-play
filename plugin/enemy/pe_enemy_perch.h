@@ -48,6 +48,7 @@ typedef struct PePerchProfile {
     int16_t drip_reach;        /* horizontal source units within which it drips poison from above (0 = none) */
     uint16_t drip_every;       /* frames between poison drips while perched */
     uint8_t sound_hunter;      /* 1: hunts by sound (slows & holds leaps when target is quiet and far) */
+    uint8_t swims;             /* 1: floats and swims on water surface when entering water */
     int16_t close_sense;       /* source units within which sound_hunter senses target even if quiet */
 } PePerchProfile;
 
@@ -61,6 +62,7 @@ typedef struct PePerchState {
     uint8_t hops_left;         /* remaining ledge-to-ledge hops */
     int8_t hop_dir;            /* +1 or -1 lateral direction for ledge hop */
     uint16_t heard_frames;     /* frames remaining that a sound-hunter is alerted */
+    uint8_t swimming;          /* 1: currently swimming on water surface */
 } PePerchState;
 
 typedef struct PePerchOut {
@@ -85,5 +87,8 @@ void pe_enemy_perch_init(PePerchState *st, const PePerchProfile *prof);
  * Returns 1 while the enemy is off the ground (CLIMB/HOLD/LEAP_LEDGE/DROP), 0 on normal ground. */
 int pe_enemy_perch_step(const PePerchProfile *prof, PePerchState *st, int dist, int base_speed, int loud, int hurt,
                         int ready, unsigned roll100, PePerchOut *out);
+
+/* Update swimming state when an enemy is over water (`water_y != 0` and above `ground_y`, y grows downward). */
+int pe_enemy_perch_water(const PePerchProfile *prof, PePerchState *st, int water_y, int ground_y);
 
 #endif

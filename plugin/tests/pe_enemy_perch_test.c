@@ -116,12 +116,14 @@ static void test_g4_ledges_hop_and_drop(void) {
 }
 
 static void test_small_spider_and_ivy_ceiling(void) {
-    /* Small spider (0x26): climbs ceiling and drops for 1 damage. */
+    /* Small spider (0x26): climbs ceiling, drops for 1 damage, and swims on sewer water surface. */
     const PePerchProfile *sp = pe_re2_perch_profile(0x26);
-    assert(sp && sp->surface == PE_SURFACE_CEILING && sp->drop_damage == 1);
+    assert(sp && sp->surface == PE_SURFACE_CEILING && sp->drop_damage == 1 && sp->swims == 1);
     PePerchState st;
     PePerchOut out;
     pe_enemy_perch_init(&st, sp);
+    assert(pe_enemy_perch_water(sp, &st, -400, 0) == 1 && st.swimming == 1 && st.lift == 400);
+    assert(pe_enemy_perch_water(sp, &st, 0, 0) == 0 && st.swimming == 0 && st.lift == 0);
     st.timer = 0;
     assert(pe_enemy_perch_step(sp, &st, 1500, 90, 0, 0, 1, 5, &out) == 1);
     int hit = 0;

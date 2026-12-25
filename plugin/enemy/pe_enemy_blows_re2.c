@@ -8,8 +8,8 @@
  * ending at part 6) catches her within 600 and kills her (PE_BLOW_KILLS). Not followed: its walk up
  * first and its hand missing in the ground. */
 const PeBlow pe_re2_g1_blows[] = {{2, 20}, {8, 30},
-                                  {6, PE_BLOW_KILLS, .reach = 3300, .test = PE_TEST_NEAR, .part = 6, .near = 600,
-                                   .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
+                                  {6, PE_BLOW_KILLS, .reach = 3300, .least = 2000, .test = PE_TEST_NEAR, .part = 6,
+                                   .near = 600, .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
                                   PE_BLOWS_END};
 /* EM30.C Em30_die00: G1's dying lunge/swipe (move 8 from frame 0x2E) deals 30 with its claw (part 6,
  * Sv0={500, 0x183, 0}..Sv1={0x44C, 0x183, 0}) on marked frames (0x30000). */
