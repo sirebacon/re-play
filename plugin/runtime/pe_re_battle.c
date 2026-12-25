@@ -80,7 +80,7 @@ void pe_re_battle_reset(PeReBattle *battle) {
 static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2, double contact, int advance) {
     const double radius = fmax(contact, b->rules->alert_radius);
     unsigned *ticks = &b->alert[e->slot];
-    if (distance2 > radius * radius || (b->reachable && !b->reachable(b->aya_x, b->aya_z, e->x, e->z))) {
+    if (distance2 > radius * radius || (b->reachable && !(b->rules->flies_over && b->rules->flies_over(e)) && !b->reachable(b->aya_x, b->aya_z, e->x, e->z))) {
         *ticks = 0;
         return 0;
     }

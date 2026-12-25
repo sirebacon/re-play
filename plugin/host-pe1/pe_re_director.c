@@ -314,10 +314,10 @@ static void battle_moves(const RoomPacks *p, const char *asset, const PeReEnemyP
     char game[PE_IMP_ID_MAX], moves[PE_IMP_ID_MAX];
     const PeReBattleRules *rules = pe_re_battle_rules(asset_game(asset, game));
     unsigned n = 0;
-    const PeReBattleClip *clip = rules && rules->battle_clips ? rules->battle_clips(e->kind, &n) : NULL;
-    if (!clip || snprintf(moves, sizeof moves, "%s/own", asset) >= (int)sizeof moves) return;
-    for (unsigned i = 0; i < n; i++)
-        if (s_eb->add_clip(p->added, moves, clip[i].move, clip[i].name) < 0)
+    const PeReBattleClip *clip = rules && rules->battle_clips ? rules->battle_clips(e->kind, e->behaviour, &n) : NULL;
+    for (unsigned i = 0; clip && i < n; i++)
+        if (snprintf(moves, sizeof moves, "%s/%s", asset, clip[i].set ? clip[i].set : "own") >= (int)sizeof moves ||
+            s_eb->add_clip(p->added, moves, clip[i].move, clip[i].name) < 0)
             pe_mod_log(MOD_ID, "battle: %s's move %u couldn't be loaded", asset, clip[i].move);
 }
 

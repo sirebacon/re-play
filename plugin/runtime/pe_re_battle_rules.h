@@ -11,7 +11,7 @@ typedef struct {
     int needs_choice; /* The adapter may ask about the canister. */
 } PeReBossFight;
 
-typedef struct { const char *name; unsigned move; } PeReBattleClip;
+typedef struct { const char *name; unsigned move; const char *set; } PeReBattleClip;   /* set NULL: "own" */
 typedef struct PeReBattleRules {
     const char *game;
     int max_foes;
@@ -49,14 +49,18 @@ typedef struct PeReBattleRules {
     /* a foe that walks up to her in the field and starts a fight. NULL: none does */
     int (*approaches)(unsigned stage, unsigned room, const PeReEnemyPlacement *foe);
     /* Optional: moves a kind fights with that its pack doesn't have, by the names the enemy rules play them
-     * by, from its own set of moves ("<asset>/own"): `n` of them, or NULL. */
-    const PeReBattleClip *(*battle_clips)(unsigned kind, unsigned *n);
+     * by, from its own set of moves ("<asset>/own") or the set each names: `n` of them, or NULL. For one placed
+     * with `behaviour`, or (-1) all the kind may have. */
+    const PeReBattleClip *(*battle_clips)(unsigned kind, int behaviour, unsigned *n);
     /* Optional: the bank a kind's own numbered sounds come from (soundtable/enemyNN) in the scenes it plays in a
      * battle, and in `first` where its numbers start in it; -1: none. An imported pack has only three cues. */
     int (*battle_sounds)(unsigned kind, unsigned *first);
     /* a foe busy at something in the room when the fight starts (RE2's feeding zombie) that goes on with it
      * in the battle, as the room's move names it. NULL: none does */
     int (*keeps_room_move)(const PeReEnemyPlacement *foe);
+    /* Optional: a foe that flies to her over what stands in the way, so no walkable path between them is asked for
+     * (RE2's moth, perched on a solid heap). NULL: none does */
+    int (*flies_over)(const PeReEnemyPlacement *foe);
     /* how near the one that reaches her comes before the fight starts and how far round it its group
      * gathers, in source units: 1, or 0 when the room has no such fights. `path_check`: the host can tell
      * whether a foe can walk to her */

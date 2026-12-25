@@ -238,6 +238,8 @@ typedef struct PeRePlayApi {
     /* Optional. Plays an enemy of `kind`'s own sound `n`, as its game numbers them, in the battle. 0 when it has
      * that sound, -1 when it hasn't. */
     int (*battle_sound)(unsigned kind, unsigned n);
+    /* Optional. The game's own number for the player it is played with (RE2: 0 Leon, 1 Claire). */
+    int (*player)(void);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

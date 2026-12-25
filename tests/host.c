@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
     CHECK(addon_companion(ems, path) == 2 && call("pe_addon_companion", 2, (uint32_t)ems, gp, 0, 0, 0, 0) == 2);
     s_items = 0;
     CHECK(both(ems, s_ems, s_ems_size, s_exe, s_exe_size, path));
-    CHECK(s_items == 2 * 57 * 5);                          /* 57 enemies: model, moves and the three move sets, twice */
+    CHECK(s_items == 2 * 57 * 5);                          /* 57 enemies: model, moves and the three move sets, twice (the player's set too, where its bones aren't the enemy's) */
     printf("%d readers; made-up archive: %d items, the same both ways\n", readers, s_items / 2);
 
     /* damaged files into every reader: the same answer, and nothing breaks */

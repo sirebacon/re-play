@@ -63,6 +63,12 @@ target_link_libraries(test-re-game-options PRIVATE re-play-core)
 target_compile_options(test-re-game-options PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME re-game-options COMMAND test-re-game-options)
 
+# Enemies that get onto her: RE2's crow, the adult G's young and the moth on the shared grip.
+add_executable(test-enemy-grip pe_enemy_grip_test.c)
+target_link_libraries(test-enemy-grip PRIVATE re-play-core)
+target_compile_options(test-enemy-grip PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-grip COMMAND test-enemy-grip)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)

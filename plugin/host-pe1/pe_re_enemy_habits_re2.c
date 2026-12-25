@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "pe_enemy_blows_re2.h"
+#include "pe_enemy_grip_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
@@ -25,11 +26,29 @@ static void pe_g4_upright_ended(Foe *f, int move);
  * Esp_call(0x17D0) at the part hit. */
 static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2, .hold_press = 5,
                                  .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10, .blood = 0x17D0};
+/* kinds 0x11 and 0x17: the same, for 30 (Em10_mv03_atck) */
+static const PeHabit k_strong_zombie = {"stronger zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2,
+                                        .hold_press = 5, .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 30,
+                                        .bleed = 10, .blood = 0x17D0};
+/* An odd type is on the floor (Em10_Move_type01): with her within 1300 and 0x200 of its facing it takes her leg
+ * (Em10_mv04_br; its moves 14 and 15) and bites on frame 1 of each round for 5, or 10. A bite that would be her last
+ * leaves her and ends the hold. As she gets away she kicks or stamps on it, and it dies. Its move 15 keeps it 889
+ * behind the place they share and hers (7) keeps her 408 before it. */
+static const PeBlow k_crawler_blows[] = {
+    {14, 0, .reach = 1300, .test = PE_TEST_TOUCH, .to = 9, .near = 1300, .cone = 0x200, .face = 0x200, .clip = "crawl_grab", .hold = 1},
+    PE_BLOWS_END};
+#define CRAWLS .reach = 1300, .cone = 0x200, .blows = k_crawler_blows, .hold = 148, .hold_fall = 2, .hold_press = 5, \
+               .hold_keys = PE_KEYS_GACHA, .bite_frame = 1, .bleed = 10, .blood = 0x17D0, .crawls = 1, .hold_at = 889 + 408
+static const PeHabit k_crawler = {"zombie on the floor", CRAWLS, .bite_damage = 5};
+static const PeHabit k_strong_crawler = {"stronger zombie on the floor", CRAWLS, .bite_damage = 10};
+#undef CRAWLS
 /* EM20.C: every bite takes 20; a hit plays move 17 (Em20_Dmg_nml00) and bleeds blood_id_tbl[0] (id 0,
  * type 1, zoom 0x1000) */
 static const PeHabit k_dog = {"dog", .damage = 20, .bleed = 8, .blood = 0x11000};
-/* EM21.C: its peck (move 5) takes 5; a hit plays move 9 and Em_21_blood_call's Esp_call(0x12800) */
-static const PeHabit k_crow = {"crow", .damage = 5, .bleed = 4, .blood = 0x12800};
+/* EM21.C: it flies at her from 900 to 7200 (Em21_attack_ck, with her within 0x100 of its facing) and holds on
+ * to peck (move 5); a hit plays move 9 and Em_21_blood_call's Esp_call(0x12800) */
+static const PeHabit k_crow = {"crow", .cone = 0x100, .damage = 5, .bleed = 4, .blood = 0x12800, .grip = &pe_re2_crow_grip,
+                               .grip_least = 900, .grip_reach = 7200, .grip_move = 5};
 /* EM22.C: its claw (move 21) takes 15, its tongue (move 7, after 6) 25; it attacks within 2000 */
 static const PeBlow k_licker_blows[] = {{21, 15}, {7, 25}, PE_BLOWS_END};
 /* Em22_damage_ck: by RE2 weapon, no flinch (the handguns 1-3, 13, 16, 18, 19), its small one (move 8: 4,
@@ -64,8 +83,10 @@ static const PeHabit k_spider = {"spider", .reach = 1500, .blows = k_spider_blow
                                  .young = 0x26};
 /* EM26.C: its leap takes 1; a handgun's hit kills it with blood_id_tbl[0] (id 0, type 25, zoom 4096) */
 static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, .blood = 0x191000};
-/* EM27.C: within 700, 10; a hit kills it with Esp_call(0x817D0) (Em27_die00) */
-static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0};
+/* EM27.C: within 700 it climbs her (Em27_mv04) and bites for 10; a hit kills it with Esp_call(0x817D0)
+ * (Em27_die00) */
+static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0,
+                                 .grip = &pe_re2_embryo_grip, .grip_reach = 700, .grip_move = 8};
 /* EM28.C: its swipe (Em28_mv03, move 4) from within 3500, 30, landing with its hand (part 12) within 800
  * of her or its forearm (part 10) within 1000 on frames 54 to 75; a hit bleeds
  * Esp_call(0x91FA0 + Rnd() * 8) (Em28_Damage). With her within 2000 it backs off. */
@@ -139,12 +160,17 @@ static const PeHabit k_g5 = {"G last form", .bleed = 14, .blood = 0x11FA0,
                              .still = {.reach = 6000, .cone = 0x80, .land = 3700 + 1500, .damage = 40}, .mouth = 1};
 static const PeHabit k_g_arm = {"G's arm", .bleed = 6};
 static const PeBlow k_moth_blows[] = {
-    {4, 20, .test = PE_TEST_TOUCH, .from = 0, .to = 0x7FFF, .near = 0x73A, .cone = 0x180}, PE_BLOWS_END};
+    {4, 20, .test = PE_TEST_TOUCH, .from = 0, .to = 0x7FFF, .near = 0x73A, .cone = 0x180, .hold = 1}, PE_BLOWS_END};
+/* One that set off from within 6000 catches her instead (Em3a_Move_select's Catch_ok, Em3a_Move_atck), unless it has
+ * caught her in the last 120 frames */
 static const PeHabit k_moth = {"moth", .reach = 0x73A, .cone = 0x180, .blows = k_moth_blows, .bleed = 4, .blood = 0x12000,
-                               .flinch = PE_FLINCH_NONE};
+                               .flinch = PE_FLINCH_NONE,
+                               .grip = &pe_re2_moth_grip, .grip_from = 6001, .grip_move = 10};
 
 const PeHabit *pe_enemy_habit_of(int kind) {
     switch (kind) {
+    case 0x11:
+    case 0x17: return &k_strong_zombie;
     case 0x20: return &k_dog;
     case 0x21: return &k_crow;
     case 0x22: return &k_licker;
@@ -209,6 +235,13 @@ const PeBody *pe_enemy_body_of(int kind) {
     for (unsigned i = 0; i < sizeof k_bodies / sizeof *k_bodies; i++)
         if (kind >= k_bodies[i].first && kind <= k_bodies[i].last) return &k_bodies[i];
     return NULL;
+}
+
+const PeHabit *pe_enemy_habit_on_floor(int kind) { return kind == 0x11 || kind == 0x17 ? &k_strong_crawler : &k_crawler; }
+
+const PeBody *pe_enemy_body_for(const Foe *f) {
+    static const PeBody crawler = {0x10, 0x1F, GIVES, {{BODY_AT_FEET, 0, 0, -350, 200, 350}}};   /* Em10_Init, an odd type */
+    return f->habit && f->habit->crawls ? &crawler : pe_enemy_body_of(f->kind);
 }
 
 const PeBodyBox *pe_enemy_aya_body(void) { return &k_aya_body; }
