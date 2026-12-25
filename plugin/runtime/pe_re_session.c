@@ -263,7 +263,7 @@ static unsigned bank_tones(void *ctx, unsigned bank, unsigned se, PeReSeTone out
     PeReSession *s = ctx;
     if (!s->store || !s->game || (bank != 1 && bank != 4)) return 0;
     const int k = bank == 4 ? 0 : 1;
-    const unsigned weapon = s->progress.equipped_weapon;
+    const unsigned weapon = s->run.scene_weapon ? s->run.scene_weapon : s->progress.equipped_weapon;
     const uint8_t file = k == 0 ? k_core_file[s->player < 24 ? s->player : 0] : k_arms_file[weapon < 20 ? weapon : 0];
     if (!s->sound_table_read[k] || s->sound_table_no[k] != file) {
         char id[40], why[120];
@@ -416,6 +416,15 @@ static int session_camera_view(void *ctx, int32_t eye[3], int32_t target[3]) {
     return 1;
 }
 
+/* PeReScdHost.weapon_frames */
+static int session_weapon_frames(void *ctx, unsigned item, unsigned move) {
+    PeReSession *s = ctx;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    char asset[PE_IMP_ID_MAX];
+    if (!pack || !pack->weapon_moves || pack->weapon_moves(s->player_id ? s->player_id : s->player, item, asset, sizeof asset)) return 0;
+    return pe_re_session_asset_frames(s, asset, move);
+}
+
 static PeReScdHost host_of(PeReSession *s) {
     PeReScdHost h = {has_item, talking, s->key, s->key_trg, s, lose_item, give_item, set_room_bgm, core_effect,
                      equipped_count, room_collision, equip};
@@ -428,6 +437,7 @@ static PeReScdHost host_of(PeReSession *s) {
     h.part_matrix = session_part_matrix;
     h.exe_tables = session_exe_tables;
     h.camera_view = session_camera_view;
+    h.weapon_frames = session_weapon_frames;
     return h;
 }
 
@@ -844,6 +854,19 @@ static PeReChange take_pickup(PeReSession *s, const PeImpPickup *pk) {
                                       s->game->game, s->pickup_weapon, s->pickup_ammo))
         pe_re_scd_take_item(&s->run, pk->zone.id, pk->model);
     return PE_RE_SAID;
+}
+
+int pe_re_session_hand_over(PeReSession *s, uint8_t zone, uint16_t count) {
+    PeReZoneHit hit;
+    PeImpPickup pk;
+    char said[sizeof s->said];
+    if (!s->logic || !s->game || pe_re_zone_by_id(s->logic, &s->run, &s->progress, zone, &hit) || hit.from != PE_RE_FROM_PICKUP ||
+        pe_imp_logic_pickup(s->logic, hit.index, &pk)) return -1;
+    pk.count = count;
+    if (pe_re_take_equipment_or_item(&s->progress, s->logic, &pk, s->items, said, sizeof said, s->game->game,
+                                     s->pickup_weapon, s->pickup_ammo)) return -1;
+    pe_re_scd_take_item(&s->run, pk.zone.id, pk.model);
+    return 0;
 }
 
 PeReChange pe_re_session_take_offered(PeReSession *s) {
@@ -1907,7 +1930,8 @@ int pe_re_session_defeated(PeReSession *s, uint8_t killed_flag) {
 int pe_re_session_beaten(PeReSession *s, uint8_t slot, uint8_t killed_flag) {
     if (!s->game || slot >= 16) return -1;
     const PeReGamePack *pack = pe_re_session_pack(s);
-    if (pack && pack->boss_change && pack->boss_change(s, slot)) return 0;   /* it comes back changed */
+    s->run.em_kill_group = (uint8_t)enemy_group(s), s->run.em_kill_flag = killed_flag;
+    if (pack && pack->boss_change && pack->boss_change(s, slot)) return 0;   /* it comes back, or its end is shown */
     if (killed_flag != 0xFF) pe_re_flag_set(&s->progress.flags, enemy_group(s), killed_flag, 1);
     if (!s->run.em_dead[slot]) s->run.em_dead[slot] = 1;
     return 0;

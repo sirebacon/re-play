@@ -962,10 +962,37 @@ static void player_wade(Vm *vm) {
     }
 }
 
+/* EM2B_SUB.C Set_flame: the Super Tyrant burns from the moment it is placed (Em2b's init) until it is beaten,
+ * 14 flames (effect 5, type 3) each at its own size on a part of its body, tagged 0x90 and up. */
+enum { FLAMES = 14, FLAME_TAG = 0x90 };
+static int burns(const PeReScdRun *run, int slot) {
+    const int16_t *w = run->works[2 + slot];
+    return w[0] && w[PE_RE_MEMBER_ID] == 0x2b && !run->em_dead[slot] && !run->blast.on;
+}
+static void body_flames(PeReScdRun *run, const PeReEspHost *h) {
+    static const struct { int16_t ofs[3], mag; uint8_t part; } k_flame[FLAMES] = {
+        {{0, -100, 0}, 12288, 5}, {{-350, -300, 0}, 7297, 4}, {{390, -200, 400}, 5097, 5}, {{300, -100, -70}, 7197, 4},
+        {{100, 0, 0}, 5545, 13}, {{600, -200, -250}, 9661, 5}, {{-300, -200, -200}, 7515, 5}, {{-300, -100, 330}, 5346, 5},
+        {{-150, 300, 280}, 5946, 6}, {{0, 300, -300}, 5946, 12}, {{300, 600, 0}, 6246, 13}, {{-70, 800, -200}, 6346, 13},
+        {{0, 0, 0}, 6137, 8}, {{-400, -300, 0}, 6137, 8}};
+    for (int n = 0; n < 8; n++) {
+        const int lit = run->em_burning >> n & 1;
+        if (lit == burns(run, n)) continue;
+        run->em_burning ^= (uint8_t)(1u << n);
+        for (unsigned i = 0; i < FLAMES; i++)
+            if (lit) pe_re_esp_kill2(&run->esp, FLAME_TAG + i);
+            else pe_re_esp_call(&run->esp, h, PE_RE_ESP_CALL2, 0x5030000u | (uint32_t)k_flame[i].mag,
+                                (uint32_t)(uint16_t)run->works[2 + n][PE_RE_MEMBER_CDIR_Y] << 16 | (FLAME_TAG + i),
+                                pe_re_esp_mat(0xC0u | k_flame[i].part, (unsigned)n), k_flame[i].ofs, NULL);
+    }
+}
+
 /* ESP.C Esp_move once a script tick, after Sce_scheduler as MAIN.C runs them; Stop_flg's 0x10000000
  * pauses all but a few. */
 static void esp_move(Vm *vm) {
     const PeReEspHost h = esp_host(vm);
+    body_flames(vm->run, &h);
+    vm->run->em_glow ^= 1;                                 /* G.Cbuf_id: the picture being drawn */
     pe_re_esp_move(&vm->run->esp, &h, vm->flags && pe_re_flag(vm->flags, PE_RE_FG_STOP, 3));
 }
 
@@ -1147,6 +1174,7 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
         memset(w, 0, sizeof r->works[slot]);
         ++r->em_generation[slot - 2];
         r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
+        r->em_shape[slot - 2].on = 0;
         r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
         r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0;
         if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
@@ -1869,13 +1897,26 @@ static void mr_x_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
     }
 }
 
+/* A body's change of shape, moved for enemy `slot` of a run (pe_re_shape_re2.h). */
+typedef struct { PeReScdRun *run; int slot; } Shaping;
+static unsigned shaping_rnd(void *ctx) { return pe_re_esp_rnd(&((Shaping *)ctx)->run->esp); }
+static void shaping_burst(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]) {
+    const Shaping *at = ctx;
+    PeReScdRun *run = at->run;
+    if (run->em_burst_count >= sizeof run->em_burst / sizeof *run->em_burst) return;
+    run->em_burst[run->em_burst_count].bit = bit, run->em_burst[run->em_burst_count].dir = (int16_t)dir;
+    memcpy(run->em_burst[run->em_burst_count].ofs, ofs, sizeof run->em_burst[0].ofs);
+    run->em_burst[run->em_burst_count].slot = (uint8_t)at->slot, run->em_burst[run->em_burst_count].part = (uint8_t)part;
+    run->em_burst_count++;
+}
+
 /* EM34.C, G's fourth form in 6-17. Upright (Type 0) it waits for Sce_free0 1, drops in, lands (Em34_mv0d) and
  * fights. Hurt below 700 it changes (Em34_mv00, pe_re_scd_g4_change): it sets 2, which starts the room's scene,
  * and once the change is over 8, on which the scene lets the player go and sets 0x10; then it fights again
  * (Type 1) until it dies, and sets 4. em_ready is 1 while it fights. A step is RE2's Routine_2, the change's
  * from G4_CHANGE on. */
 enum { G4_CHANGE = 0x10 };
-static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+static void g4_step(PeReScdRun *run, const PeReScdHost *host, int slot) {
     int16_t *w = run->works[2 + slot], *f0 = &w[PE_RE_MEMBER_SCE_FREE0];
     PeReEnemyRoutine *r = &run->em_routine[slot];
     if (r->routine == 0xFF) return;
@@ -1931,6 +1972,25 @@ static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
     run->em_ready[slot] = 1;
     em_routine_end(run, slot);
 }
+/* Its step, and its body's: a man's height until it changes, a beast's after. */
+static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    PeReShape *shape = &run->em_shape[slot];
+    PeReShapeMotion *m = &run->em_shaping[slot];
+    Shaping at = {run, slot};
+    const PeReShapeHost h = {&at, shaping_rnd, shaping_burst};
+    const PeReEnemyRoutine was = run->em_routine[slot];
+    if (!shape->on) {
+        if (run->works[2 + slot][PE_RE_MEMBER_TYPE] & 0x3F) pe_re2_shape_g4_beast(shape, m);
+        else pe_re2_shape_g4_upright(shape, m);
+    }
+    g4_step(run, host, slot);
+    if (was.routine == 0xFF) return;
+    if (was.step >= G4_CHANGE) {
+        pe_re2_shape_g4_change(shape, m, &h, was.step - G4_CHANGE, was.timer, run->em_routine[slot].move_cnt);
+        if (run->em_routine[slot].routine == 0xFF) pe_re2_shape_g4_rest(m);
+    }
+    pe_re2_shape_g4_mouth(shape, m, &h);
+}
 int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot) {
     if (slot >= 16) return 0;
     const int16_t *w = run->works[2 + slot];
@@ -1944,7 +2004,7 @@ int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot) {
 /* EM30.C Em30_mv09: G's first form changes in front of the player (Type 0; 3-03 and 3-09's second scenario).
  * It waits bent over for the room script's Sce_free0 bit 1, changes, and is handed to combat. em_ready is 1
  * from then on. A step is RE2's Routine_2. Type 1, on a later visit, is awake from the start. */
-static void g1_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+static void g1_step(PeReScdRun *run, const PeReScdHost *host, int slot) {
     const int16_t *w = run->works[2 + slot];
     PeReEnemyRoutine *r = &run->em_routine[slot];
     if (r->routine == 0xFF) return;
@@ -1979,6 +2039,32 @@ static void g1_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
     }
     run->em_ready[slot] = 1;
     em_routine_end(run, slot);
+}
+
+/* Its step, and its body's: William's until the change. */
+static void g1_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    Shaping at = {run, slot};
+    const PeReShapeHost h = {&at, shaping_rnd, shaping_burst};
+    const PeReEnemyRoutine was = run->em_routine[slot], *r = &run->em_routine[slot];
+    if (was.routine == 0xFF) return;
+    if (!run->em_shape[slot].on) pe_re2_shape_g1_before(&run->em_shape[slot], &run->em_shaping[slot]);
+    g1_step(run, host, slot);
+    pe_re2_shape_g1_change(&run->em_shape[slot], &run->em_shaping[slot], &h, was.step, was.move_cnt, r->move_cnt,
+                           was.timer - 1, run->works[2 + slot][PE_RE_MEMBER_CDIR_Y]);
+}
+
+/* EM36.C Em36_mv02: G's last form waits outside the tunnel (7-04 places it at -32000, -32000) until bit 1. It
+ * is then put at the tunnel's far end, facing up it, and its moves 1 and 4 carry it in. The battle starts as it
+ * comes, so it stands where they end; without the host's travel, where they begin. */
+static void g5_enters(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    static const unsigned char k_moves[2] = {1, 4};
+    int16_t *w = run->works[2 + slot], far[3];
+    w[PE_RE_MEMBER_POS_X] = -9000, w[PE_RE_MEMBER_POS_Z] = -23400, w[PE_RE_MEMBER_CDIR_Y] = 0;
+    for (int i = 0; host && host->clip_frames && host->clip_speed && i < 2; i++) {
+        const int frames = host->clip_frames(host->ctx, (unsigned)slot, PE_RE_CLIP_OWN, k_moves[i]);
+        if (frames > 0 && host->clip_speed(host->ctx, (unsigned)slot, PE_RE_CLIP_OWN, k_moves[i], (unsigned)frames - 1, far) == 1)
+            w[PE_RE_MEMBER_POS_X] = (int16_t)(w[PE_RE_MEMBER_POS_X] + far[0]);
+    }
 }
 
 /* EM22.C: the window cameo in 2-01 stays scripted. The other marked entrances
@@ -3126,6 +3212,11 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
             continue;
         }
         if (w[0] && w[PE_RE_MEMBER_ID] == 0x2b && !run->em_dead[n] && !motion->direct) {
+            if (run->em_end.step) continue;                /* its end has it (boss_end) */
+            /* EM2B.C: worn down (Life under 20000) it sets Sce_free2 each frame, and Sce_free3 while the player is
+             * over 2800 away; proc 11 waits for both, and has the launcher thrown (Room_flg 13). */
+            if (run->em_end.worn && !pe_re_flag(flags, 5, 0x0D))
+                w[PE_RE2_MEMBER_SCE_FREE2] = w[PE_RE_MEMBER_SCE_FREE3] = 1;
             /* EM2B.C: 7-02 Super Tyrant entrance clip while proc 7 prepares the launcher fight. */
             if (*f == 3 && pe_re_scd_running(run, 7)) start_enemy_routine(motion, 1, 1);
             else if (motion->routine) *motion = (PeReSceneMotion){0};
@@ -3192,6 +3283,7 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
                 if (!motion->direct) *motion = (PeReSceneMotion){0};
                 *f |= 2, run->em_dead[n] = 2;   /* beaten: it died */
             } else if ((*f & 1) && !run->em_dead[n] && !motion->direct) {
+                if (!motion->active) g5_enters(run, host, n);
                 start_enemy_routine(motion, 1, 1);
             }
             continue;
@@ -3387,6 +3479,238 @@ static void color_init(PeReScdRun *run) {
     }
 }
 
+/* The blood of a body changing shape, on its parts where they were last drawn */
+static void shape_bursts(Vm *vm) {
+    PeReScdRun *run = vm->run;
+    const PeReEspHost h = esp_host(vm);
+    for (unsigned i = 0; i < run->em_burst_count; i++)
+        pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_burst[i].bit, (uint16_t)run->em_burst[i].dir,
+                       pe_re_esp_mat(0xC0u | run->em_burst[i].part, run->em_burst[i].slot), run->em_burst[i].ofs, NULL);
+}
+
+/* EM2B.C, the Super Tyrant's two last scenes in 7-02. It is fought twice. Worn down, it has the launcher thrown to
+ * her, a scene of the room's own (procs 11 and 12); hit by the launcher's rocket it plays Em2b_dead, which the steps
+ * below follow: a step is that routine's Routine_2 plus one. The room answers through Sce_free1: 1 has proc 15 fade
+ * the music and speak her line, which gives 2 and then 3; once its killed flag is on, proc 16 gives 4. */
+enum { END_SHOT = 1, END_HER_LINE, END_ROCKET_1, END_ROCKET_2, END_ROCKET_3, END_BLOWN, END_WAIT, END_OVER };
+enum { LAUNCHER = 0x11, AIM_FIRES = 1, AIM_HOLDS };
+
+static const PeReBlastPart *blast_part(const PeReBlast *b, unsigned part) {
+    for (int i = 0; i < PE_RE_BLAST_PARTS; i++)
+        if (b->part[i].part == part && b->part[i].state != PE_RE_BLAST_GONE) return &b->part[i];
+    return NULL;
+}
+static int tyrant_at(const PeReScdRun *run, unsigned slot) {
+    return slot < 16 && run->works[2 + slot][0] && run->works[2 + slot][PE_RE_MEMBER_ID] == 0x2b && !run->em_dead[slot];
+}
+int pe_re_scd_tyrant_goes_on(PeReScdRun *run, unsigned slot) {
+    if (!tyrant_at(run, slot) || run->em_end.step) return 0;
+    run->em_end.slot = (uint8_t)slot;
+    if (!run->em_end.worn) run->em_end.worn = 1;
+    else run->em_end.step = END_SHOT;
+    return 1;
+}
+int pe_re_scd_tyrant_waits(const PeReScdRun *run, const PeReFlags *flags, unsigned slot) {
+    if (!tyrant_at(run, slot) || run->em_end.step) return 0;
+    return !run->em_end.worn || (pe_re_flag(flags, 5, 0x0D) && !pe_re_scd_running(run, 12));
+}
+
+/* Pl_launcher_set: she stands `far` ahead of it, facing it less 50 */
+static void end_place_her(PeReScdRun *run, int far) {
+    const int16_t *w = run->works[2 + run->em_end.slot], ahead[3] = {(int16_t)far, 0, 0};
+    int16_t *her = run->works[0];
+    int32_t d[3];
+    em_turn_xz(w[PE_RE_MEMBER_CDIR_Y], ahead, d);
+    her[PE_RE_MEMBER_POS_X] = (int16_t)(w[PE_RE_MEMBER_POS_X] + d[0]);
+    her[PE_RE_MEMBER_POS_Z] = (int16_t)(w[PE_RE_MEMBER_POS_Z] + d[2]);
+    her[PE_RE_MEMBER_CDIR_Y] = (int16_t)(((int)lround(atan2(d[2], -d[0]) * (2048.0 / acos(-1.0))) & 0xFFF) - 50);
+    run->player_set = 1;
+}
+/* Her moves with the launcher (PL_WEP.C pl_mv05_w1_t2, pl_mv05_w1_t1, aimed level): the shot (move 10), which
+ * Stop_flg's top bit stops at its first frame until her line, then held ready (move 11). */
+static void end_aim(Vm *vm, const PeReEspHost *h) {
+    PeReScdRun *run = vm->run;
+    const unsigned move = run->em_end.aim == AIM_FIRES ? 10 : 11;
+    if (run->em_end.aim == AIM_FIRES && !run->em_end.aim_frame) {   /* pl_w11_t2_move at its frame 1 */
+        static const struct { uint32_t bit; int16_t ofs[3]; uint8_t faces; } k_flash[] = {
+            {0x1002000, {0, 0x44C, 0}, 0}, {0x20D1000, {0, 0x44C, 0}, 1}, {0x30A1A00, {0, 0x44C, 0}, 0}, {0x30A1500, {300, -900, 0}, 0}};
+        for (unsigned i = 0; i < sizeof k_flash / sizeof *k_flash; i++)
+            pe_re_esp_call(&run->esp, h, PE_RE_ESP_CALL, k_flash[i].bit,
+                           k_flash[i].faces ? (uint16_t)run->works[0][PE_RE_MEMBER_CDIR_Y] : 0, pe_re_esp_mat(0x80 | 11, 0),
+                           k_flash[i].ofs, NULL);
+        run->em_end.aim_frame = 1;
+    }
+    run->pl_motion[0] = (PeReSceneMotion){.active = 1, .direct = 1, .routine = 1, .move = (uint8_t)move, .speed = 1,
+                                          .mode = PE_RE_CLIP_WEAPON, .bank = PE_RE_CLIP_WEAPON, .elapsed = run->em_end.aim_frame};
+    if (pe_re_flag(vm->flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER)) return;
+    const int known = vm->host && vm->host->weapon_frames ? vm->host->weapon_frames(vm->host->ctx, LAUNCHER, move) : 0;
+    if (++run->em_end.aim_frame < (known > 0 && known < 256 ? known : 33)) return;
+    run->em_end.aim = AIM_HOLDS, run->em_end.aim_frame = 0;
+}
+static void end_rumble(PeReScdRun *run, int motor, PeReVibReq q) {
+    for (int i = 0; i < PE_RE_VIB_REQS; i++)
+        if (!run->looks.vib[motor][i].on) { q.on = 1, run->looks.vib[motor][i] = q; return; }
+}
+/* A shot of the rocket: its flame on her right hand (part 11), and the launcher's sound */
+static void end_rocket(Vm *vm, const PeReEspHost *h, uint32_t bit, uint32_t tag) {
+    static const int16_t ofs[3] = {600, 0, 400};
+    const int16_t *her = vm->run->works[0];
+    const int32_t at[3] = {her[PE_RE_MEMBER_POS_X], her[PE_RE_MEMBER_POS_Y], her[PE_RE_MEMBER_POS_Z]};
+    pe_re_esp_call(&vm->run->esp, h, PE_RE_ESP_CALL2, bit, tag, pe_re_esp_mat(0x80 | 11, 0), ofs, NULL);
+    esp_sound(vm, 0x1000001, at);
+}
+static unsigned end_rnd(void *ctx) { return pe_re_esp_rnd(&((Vm *)ctx)->run->esp); }
+static int end_matrix(void *ctx, unsigned part, int16_t m[3][3], int32_t t[3]) {
+    const Vm *vm = ctx;
+    return vm->host && vm->host->part_matrix &&
+           vm->host->part_matrix(vm->host->ctx, 2 + vm->run->em_end.slot, part, m, t) == 1;
+}
+static int end_blocked(void *ctx, int x, int z) {          /* Sca_ck_hit at a point */
+    const Vm *vm = ctx;
+    const PeRe2RoomCollision *walls = vm->host && vm->host->collision ? vm->host->collision(vm->host->ctx) : NULL;
+    return walls && pe_imp_re2_blocked_on(walls, (unsigned)vm->run->works[2 + vm->run->em_end.slot][PE_RE_MEMBER_NFLOOR], x, z, 1);
+}
+static void boss_end(Vm *vm) {
+    PeReScdRun *run = vm->run;
+    if (!run->em_end.step || run->em_end.step >= END_OVER) return;
+    const PeReEspHost h = esp_host(vm);
+    PeReFlags *flags = vm->flags;
+    int16_t *w = run->works[2 + run->em_end.slot], *her = run->works[0];
+    if (run->em_end.step == END_SHOT) {
+        run->em_end.body[0] = w[PE_RE_MEMBER_POS_X], run->em_end.body[1] = w[PE_RE_MEMBER_POS_Z];
+        w[PE_RE_MEMBER_POS_X] = -0x38D3, w[PE_RE_MEMBER_POS_Z] = -0x392C, w[PE_RE_MEMBER_CDIR_Y] = 0x598;
+        pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER, 1);
+        pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK, 1);
+        pe_re_flag_set(flags, PE_RE_FG_STATUS, PE_RE_STAT_CINESCO, 1);
+        static const uint8_t k_place[4] = {PE_RE_MEMBER_POS_X, PE_RE_MEMBER_POS_Y, PE_RE_MEMBER_POS_Z, PE_RE_MEMBER_CDIR_Y};
+        for (int i = 0; i < 4; i++) run->em_end.her[i] = her[k_place[i]];
+        her[PE_RE_MEMBER_POS_X] = -0x4A51, her[PE_RE_MEMBER_POS_Y] = 200, her[PE_RE_MEMBER_POS_Z] = -0x517D;
+        her[PE_RE_MEMBER_CDIR_Y] = 0x1151;
+        run->player_set = 1;
+        run->em_end.camera = (int16_t)run->camera;
+        run->camera_lock = 1;                              /* STAT_CAM_LOCK */
+        em_cut(run, 11);
+        run->scene_weapon = LAUNCHER, run->em_end.aim = AIM_FIRES, run->em_end.aim_frame = 0;
+        w[PE_RE_MEMBER_SCE_FREE1] = 1;
+        run->em_end.step = END_HER_LINE;
+    }
+    if (run->em_end.step < END_WAIT) {
+        end_aim(vm, &h);
+        /* it stands in the pose it was hit in: its move 5 at frame 10 */
+        run->scene[run->em_end.slot] = (PeReSceneMotion){.active = 1, .direct = 1, .routine = 1, .move = 5, .speed = 1,
+                                                         .mode = PE_RE_CLIP_OWN, .bank = PE_RE_CLIP_OWN, .elapsed = 0x0A};
+    }
+    switch (run->em_end.step) {
+    case END_HER_LINE:
+        /* Timer2: started again each frame until the trigger is let go (Timer1), then up to 8 */
+        if (!run->em_end.let_go) run->em_end.shot = 1;
+        if (run->em_end.shot == 8) pe_re_esp_kill(&run->esp, 2, 13, NULL);
+        if (run->em_end.shot < 9) run->em_end.shot++;
+        if (w[PE_RE_MEMBER_SCE_FREE1] == 2) run->em_end.let_go = 1, pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER, 0);
+        if (w[PE_RE_MEMBER_SCE_FREE1] != 3) return;
+        pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER, 1);
+        em_cut(run, 8);
+        run->player_hidden = 1;                            /* Be_flg 0x80400: out of the pictures from here on */
+        end_place_her(run, 10000);
+        run->em_end.timer = 0, run->em_end.step = END_ROCKET_1; /* fall through */
+    case END_ROCKET_1:
+        if (run->em_end.timer == 1) end_rocket(vm, &h, 0x20D1000, 0x80);
+        if (run->em_end.timer == 15) pe_re_flag_set(flags, PE_RE_FG_STOP, 3, 1);   /* the effects stop */
+        if (++run->em_end.timer < 40) return;
+        run->em_end.step = END_ROCKET_2, run->em_end.timer = 0xFF;
+        return;
+    case END_ROCKET_2:
+        if (run->em_end.timer == 0xFF) {
+            pe_re_flag_set(flags, PE_RE_FG_STOP, 3, 0);
+            pe_re_esp_kill(&run->esp, 3, 10, NULL);
+            pe_re_esp_kill2(&run->esp, 0x80);
+            em_cut(run, 9);
+            end_place_her(run, 5000);
+            run->em_end.timer = 0;
+        }
+        if (run->em_end.timer == 1) end_rocket(vm, &h, 0x20D1000, 0x81);
+        if (run->em_end.timer == 7) pe_re_flag_set(flags, PE_RE_FG_STOP, 3, 1);
+        if (++run->em_end.timer < 32) return;
+        run->em_end.step = END_ROCKET_3, run->em_end.timer = 0xFF;
+        return;
+    case END_ROCKET_3:
+        if (run->em_end.timer == 0xFF) {
+            pe_re_flag_set(flags, PE_RE_FG_STOP, 3, 0);
+            pe_re_esp_kill(&run->esp, 3, 10, NULL);
+            pe_re_esp_kill2(&run->esp, 0x81);
+            em_cut(run, 10);
+            end_place_her(run, 3000);
+            run->em_end.timer = 0;
+        }
+        if (run->em_end.timer == 1) end_rocket(vm, &h, 0x270A1000, 0x82);
+        if (++run->em_end.timer < 10) return;
+        pe_re_esp_kill2(&run->esp, 0x82);
+        end_rumble(run, 0, (PeReVibReq){.time = 6, .delay = 3, .pow = 1});
+        end_rumble(run, 1, (PeReVibReq){.time = 0x3C, .step = -0xFA * 0x80 / 0x3C, .pow_cur = 0xFA << 7});
+        run->em_end.step = END_BLOWN, run->em_end.timer = 0xFF;
+        return;
+    case END_BLOWN: {
+        const int32_t at[3] = {w[PE_RE_MEMBER_POS_X], w[PE_RE_MEMBER_POS_Y], w[PE_RE_MEMBER_POS_Z]};
+        if (run->em_end.timer == 0xFF) {
+            const int16_t mid[3] = {(int16_t)at[0], -1800, (int16_t)at[2]};
+            run->frame_vblanks = 5;                        /* slowly */
+            pe_re_flag_set(flags, PE_RE_FG_STATUS, 29, 1); /* STAT_QUAKE_LARGE */
+            pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, 0x31F5000, 0, pe_re_esp_mat(0, 0), mid, NULL);
+            esp_sound(vm, 0x10A0001, at);
+            esp_sound(vm, 0x20F0001, at);
+            run->voice_mode = 0, run->voice_track = 3, run->voice_pending = 1, run->voice_busy = run->voice_managed;
+            run->esp.random = 0x2DE4;
+            const PeReBlastHost blow = {vm, end_rnd, end_matrix};
+            pe_re2_blast_begin(&run->blast, run->em_end.slot, at, w[PE_RE_MEMBER_CDIR_Y], &blow);
+            w[PE_RE_MEMBER_TYPE] |= 0x4000;
+            run->em_end.timer = 0;
+        }
+        pe_re2_blast_step(&run->blast);
+        if (run->em_end.timer < 14) {
+            int16_t near_it[3];
+            near_it[0] = (int16_t)(at[0] + (int8_t)pe_re_esp_rnd(&run->esp) * 20);
+            near_it[1] = (int16_t)((int8_t)pe_re_esp_rnd(&run->esp) * 20 - 2500);
+            near_it[2] = (int16_t)(at[2] + (int8_t)pe_re_esp_rnd(&run->esp) * 20);
+            pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, 0x31F5000, 0, pe_re_esp_mat(0, 0), near_it, NULL);
+        }
+        if (run->em_end.timer < 0xFE) run->em_end.timer++;
+        if (run->em_end.timer == 16) {
+            static const int16_t none[3] = {0, 0, 0};
+            pe_re_flag_set(flags, PE_RE_FG_STATUS, 29, 0);
+            pe_re2_blast_burst_over(&run->blast);
+            for (int i = 0; i < PE_RE_BLAST_FLYING; i++)
+                if (pe_re2_blast_smokes(&run->blast.part[i])) {
+                    const unsigned dir = pe_re_esp_rnd(&run->esp) << 4;
+                    pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, 0x40E2000, dir,
+                                   pe_re_esp_mat(0xC0u | run->blast.part[i].part, run->em_end.slot), none, NULL);
+                }
+        }
+        /* until its line is over: 7.04 s, 84 of these slow frames, which a game without sound waits as well */
+        if (run->em_end.timer < 84 || voice_playing(vm)) return;
+        run->em_dead[run->em_end.slot] = 1;                /* Em_dead_flg_on */
+        if (run->em_kill_flag != 0xFF) pe_re_flag_set(flags, run->em_kill_group, run->em_kill_flag, 1);
+        her[PE_RE_MEMBER_POS_X] = run->em_end.her[0], her[PE_RE_MEMBER_POS_Y] = 0, her[PE_RE_MEMBER_POS_Z] = run->em_end.her[2];
+        her[PE_RE_MEMBER_CDIR_Y] = run->em_end.her[3];
+        run->player_set = 1;
+        run->em_end.step = END_WAIT;
+        return;
+    }
+    case END_WAIT:                                         /* the pieces lie as they are */
+        if (w[PE_RE_MEMBER_SCE_FREE1] != 4) return;
+        run->frame_vblanks = 0;
+        pe_re2_blast_rest(&run->blast, -0x38D3, -0x392C, run->em_end.body[0], run->em_end.body[1], end_blocked, vm);
+        w[PE_RE_MEMBER_POS_X] = run->em_end.body[0], w[PE_RE_MEMBER_POS_Z] = run->em_end.body[1];
+        em_cut(run, run->em_end.camera);
+        pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER, 0);
+        pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK, 0);
+        run->scene_weapon = 0, run->pl_motion[0] = (PeReSceneMotion){0};
+        run->player_hidden = 0;
+        run->em_end.step = END_OVER;
+        return;
+    default: return;
+    }
+}
+
 void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
@@ -3415,10 +3739,13 @@ void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost
         if (run->arrived[w]) pe_re_flag_set(flags, 5, run->arrived[w] - 1, 1);
     {
         const PeReGame *game = l ? pe_re_game_imported_as(l->game) : NULL;
+        run->em_burst_count = 0;
         if (!enemies_stopped) enemy_standins(run, flags, host, pe_re_reach_rules(game ? game->game : NULL));
     }
+    shape_bursts(&vm);
     for (int w = 0; w < 2; w++)                            /* the player's and partner's scripted clips */
         if (!run->actor_stopped[w]) clip_step(&run->pl_motion[w]);
+    boss_end(&vm);
     /* SCE0.C Sce_scheduler runs nothing while STOP_ROOM_TRANS (bit 25) is on. Here only while a message
      * holds it, so a stop the engine would clear elsewhere can't leave the scripts stopped for good. */
     if (!(run->stop_held && pe_re_flag(flags, PE_RE_FG_STOP, PE_RE_STOP_EVENTS))) {
@@ -3503,6 +3830,7 @@ int pe_re_scd_shadows(const PeReScdRun *run, PeReActorShadow *out, int max) {
     for (int a = 0; a < PE_RE_LOOK_ACTORS && count < max; a++) {
         const uint8_t *rgb = run->looks.shadow[a].rgb;
         if (!run->looks.shadow[a].set) continue;
+        if (a == 0 && run->player_hidden) continue;
         if (!(rgb[0] | rgb[1] | rgb[2])) continue;
         if (run->looks.shadow[a].half_x <= 0 || run->looks.shadow[a].half_z <= 0) continue;
         if (a == 1 && !run->works[1][0]) continue;
@@ -3540,6 +3868,12 @@ int pe_re_scd_scroll(const PeImpRoomLogic *logic, const PeReScdRun *run, const u
     if (rdt && above && !pe_imp_rdt_section(rdt, rdt_size, 15, &off, &len) && len >= PE_RE_SCROLL_PICTURE_BYTES)
         *above = rdt + off;
     return rows;
+}
+
+int pe_re_scd_glowing(const PeReScdRun *run) {
+    for (int n = 0; n < 8; n++)
+        if (run->em_burning >> n & 1 && run->works[2 + n][PE_RE_MEMBER_SCE_FREE0] > 0) return n;
+    return -1;
 }
 
 int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int camera, PeReRoomLight *out) {
@@ -3589,6 +3923,16 @@ int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int
                 out->active = 1;
             }
         }
+    }
+    /* EM2B.C Em2b_fire_light_set: from its entrance on, light 2 is the burning Tyrant's, 4500 above its feet,
+     * at one strength and the other as the two pictures take turns */
+    const int slot = run ? pe_re_scd_glowing(run) : -1;
+    if (slot >= 0) {
+        const int16_t *w = run->works[2 + slot];
+        out->light[2] = (PeReRoomLightSource){
+            {w[PE_RE_MEMBER_POS_X], (int16_t)(w[PE_RE_MEMBER_POS_Y] - 4500), w[PE_RE_MEMBER_POS_Z]},
+            run->em_glow ? 10000 : 7000, {run->em_glow ? 200 : 170, run->em_glow ? 95 : 70, 0}, 0};
+        out->active = 1;
     }
     return out->active;
 }
@@ -3830,6 +4174,7 @@ void pe_re_scd_part_edits(const PeReScdRun *run, int work, PeReSceneActor *actor
         for (unsigned p = 0; p < PE_RE_ACTOR_PARTS; p++)
             if (parts[p].action != PE_RE_PART_ATTACHED) actor->part_hidden |= 1u << p;
     }
+    if (run->blast.on && work == 2 + run->blast.slot) actor->part_hidden = ~0u;   /* blown apart: drawn a part at a time */
 }
 
 static PeRePartFx part_fx_of(const PeReScdRun *run, int work, unsigned part, const PeRePartCommand *cmd) {
@@ -3857,6 +4202,20 @@ int pe_re_scd_part_fx(const PeReScdRun *run, PeRePartFx *out, int max) {
         for (unsigned part = 0; part < PE_RE_ACTOR_PARTS && count < max; part++)
             if (run->parts[work][part].action != PE_RE_PART_ATTACHED)
                 out[count++] = part_fx_of(run, work, part, &run->parts[work][part]);
+    }
+    for (int i = 0; run->blast.on && i < PE_RE_BLAST_PARTS && count < max; i++) {
+        const PeReBlastPart *p = &run->blast.part[i];
+        if (p->state == PE_RE_BLAST_GONE) continue;
+        const int flies = p->state == PE_RE_BLAST_FLIES;
+        /* Color_chg 0x40 of 0x80; Em_explosion_set's Poly_rgb 0x202038 */
+        const PeRePartCommand as = {.seq = 0x80000000u | (uint32_t)i,
+                                    .action = flies ? PE_RE_PART_PLACED : PE_RE_PART_SCATTERED,
+                                    .rgb = {flies ? run->blast.dark ? 0x40 : 0x80 : 0x38, flies ? run->blast.dark ? 0x40 : 0x80 : 0x20,
+                                            flies ? run->blast.dark ? 0x40 : 0x80 : 0x20}};
+        PeRePartFx *fx = &out[count++];
+        *fx = part_fx_of(run, 2 + run->blast.slot, p->part, &as);
+        memcpy(fx->at, p->at, sizeof fx->at), memcpy(fx->turn, p->turn, sizeof fx->turn);
+        fx->push = flies ? 0 : pe_re2_burst_push(1, run->blast.frame - 1);
     }
     return count;
 }
@@ -4112,7 +4471,16 @@ int pe_re_scd_effects(const PeReScdRun *run, PeReEffect out[PE_RE_EFFECT_MAX]) {
         } else {
             e.x = p->Pos_x, e.y = p->Pos_y, e.z = p->Pos_z;
         }
-        if ((kind & 0xe0) == 0xc0) {
+        const PeReBlastPart *torn = (kind & 0xe0) == 0xc0 && run->blast.on && no == run->blast.slot ?
+                                    blast_part(&run->blast, kind & 31) : NULL;
+        if (torn) {                                        /* on a part that has come off: where that part is */
+            double turn[3][3];
+            const double v[3] = {e.x, e.y, e.z};
+            rot_matrix_3d(torn->turn[0], torn->turn[1], torn->turn[2], turn);
+            for (int k = 0; k < 3; k++)
+                (&e.x)[k] = torn->at[k] + (int)lround(turn[k][0] * v[0] + turn[k][1] * v[1] + turn[k][2] * v[2]);
+            e.attachment = e.target = 0;
+        } else if ((kind & 0xe0) == 0xc0) {
             if (no >= PE_RE_ENEMIES_MAX || !run->works[2 + no][0] || run->em_dead[no]) continue;
         } else if (kind == 3) {
             const int slot = work_slot(3, (int8_t)no);

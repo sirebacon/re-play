@@ -44,7 +44,7 @@ set(asset_name [=[^"re[0-9]+[:.]]=])
 set(k_allowed
     "runtime/pe_re_sce.c@@^pe_re2_decomp_@@RE2's own command functions behind the script adapter"
     "runtime/pe_re_scd.h@@^pe_re2_decomp@@the script runner's RE2 command table"
-    "runtime/pe_re_scd.c@@^pe_re2_ivy$@@RE2's enemy routines in the script runner"
+    "runtime/pe_re_scd.c@@^pe_re2_(ivy|shape_g[14]_[a-z]+|blast_[a-z_]+|burst_push)$@@RE2's enemy routines in the script runner"
     "runtime/pe_re_config.c@@^(k_re2_cnf_|pe_re2_config)@@RE2's option screen"
     "runtime/pe_re_map.c@@^(pe_re2_room_left|\"re2:maps/)@@RE2's map screen"
     "host-pe1/pe_re_stage.c@@^(pe_re2_ivy|pe_re2_proximity_enemy)$@@RE2's enemy drawing in the PE1 host"

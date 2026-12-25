@@ -639,6 +639,8 @@ const ReHost *re_host(void) {
         .show_clock = pe_re_stage_show_clock,
         .vblanks = vblanks,
         .show_picture = pe_re_stage_show_picture,
+        .set_actor_shapes = pe_re_stage_set_actor_shapes,
+        .hide_player = pe_re_stage_hide_player,
     };
     return &host;
 }

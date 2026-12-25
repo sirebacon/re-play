@@ -1,0 +1,249 @@
+/* Bodies that change shape: the blending on made-up shapes, RE2's motions for G's forms (EM30.C, EM34.C, EM36.C)
+ * and the fight pack that follows them. PE_TEST_RE_STORE=<an import store with Resident Evil 2 in it> also reads
+ * the real shapes from its disc and checks that the bodies at rest are the ones the models have. */
+#undef NDEBUG
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pe_enemy_build.h"
+#include "pe_re_shape_re2.h"
+#include "pe_re_shapes.h"
+#include "pe_re_stage.h"
+#include "pe_src_re2.h"
+
+void pe_mod_log(const char *mod_id, const char *fmt, ...) {
+    va_list a;
+    va_start(a, fmt), printf("%s: ", mod_id), vprintf(fmt, a), printf("\n"), va_end(a);
+}
+
+/* Two bones, one shape of three vertices on the first, the second hung on it */
+static int16_t s_base[3][3] = {{0, 0, 0}, {100, 0, 0}, {0, 100, 0}};
+static int16_t s_frame[6][3] = {{0, 0, 0}, {100, 0, 0}, {0, 100, 0}, {0, 0, 0}, {300, 0, 0}, {0, -200, 0}};
+static int16_t s_place[4][3] = {{0, 0, 0}, {0, 100, 0}, {0, 0, 0}, {0, 500, 0}};
+static uint16_t s_order[3] = {2, 0, 1};
+static const PeReShapes k_made = {.part[0] = {.verts = 3, .blocks = 1, .place = {1}, .base = s_base, .frame = s_frame,
+                                              .order = s_order, .ordered = 3},
+                                  .bones = 2, .places = 2, .place = s_place};
+
+static void test_blend(void) {
+    static const int16_t parent[2] = {-1, 0};
+    int16_t v[3][3];
+    int32_t rel[2][3] = {{0, 0, 0}, {0, 100, 0}};
+    PeReShape s = {0};
+    assert(pe_re_shape_verts(&k_made, &s, 0, v) == 3 && !memcmp(v, s_base, sizeof v));     /* off: the model's */
+    assert(!pe_re_shape_verts(&k_made, &s, 1, v));
+    pe_re_shape_begin(&s);
+    s.weight[0][0] = 0x800;
+    pe_re_shape_verts(&k_made, &s, 0, v);
+    assert(v[1][0] == 100);                                /* its weights wait until it takes them */
+    pe_re_shape_move(&s, 0);
+    pe_re_shape_verts(&k_made, &s, 0, v);
+    assert(v[1][0] == ((0x7FF * 100) >> 12) + ((0x800 * 300) >> 12) && v[2][1] == ((0x7FF * 100) >> 12) + ((0x800 * -200) >> 12));
+    pe_re_shape_places(&k_made, &s, parent, 2, rel);       /* what hangs on it goes along */
+    assert(rel[1][1] == ((0x7FF * 100) >> 12) + ((0x800 * 500) >> 12));
+    s.weight[0][0] = 0;
+    pe_re_shape_places(&k_made, &s, parent, 2, rel);
+    assert(rel[1][1] == 100);                              /* nothing blended: exactly where it was */
+    pe_re_shape_place(&s, 0);
+    pe_re_shape_places(&k_made, &s, parent, 2, rel);
+    assert(rel[1][1] == (0xFFF * 100) >> 12);              /* placed by weight 0: the game loses the fraction */
+    s.weight[0][0] = -0x1000;                              /* past the end */
+    pe_re_shape_verts(&k_made, &s, 0, v);
+    assert(v[1][0] == ((0x1FFF * 100) >> 12) - 300);
+}
+
+/* What a motion asked for */
+static struct { int count, rolls; unsigned part[256]; uint32_t bit[256]; } s_blood;
+static unsigned roll(void *ctx) { (void)ctx; return (unsigned)(s_blood.rolls++ * 37) & 0xFF; }
+static void blood(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]) {
+    (void)ctx, (void)dir, (void)ofs;
+    assert(s_blood.count < 256);
+    s_blood.part[s_blood.count] = part, s_blood.bit[s_blood.count++] = bit;
+}
+static const PeReShapeHost k_host = {NULL, roll, blood};
+
+static void test_g1(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    memset(&s_blood, 0, sizeof s_blood);
+    pe_re2_shape_g1_before(&s, &m);
+    assert(s.on && s.root_y == 0xEB8 && s.mesh[6] == 17 && s.weight[1][0] == 0x1000 && s.weight[4][0] == 0x1000);
+    assert((s.sized & 0xFFFF) == (0xFFFF & ~0x76u) && s.size[0][0] == 0xC28 && s.size[0][1] == 0xEB8);
+    for (int t = 120; t-- > 0;) pe_re2_shape_g1_change(&s, &m, &k_host, 1, 0, 0, t, 0);
+    for (int f = 0; f < 0x75; f++) pe_re2_shape_g1_change(&s, &m, &k_host, 2, f, f + 1, 0, 0);
+    assert(s.mesh[6] == 17);
+    pe_re2_shape_g1_change(&s, &m, &k_host, 2, 0x75, 0x76, 0, 0);
+    assert(!s.mesh[6]);                                    /* its own hand now */
+    for (int t = 90; t-- > 0;) pe_re2_shape_g1_change(&s, &m, &k_host, 3, 0, 0, t, 0);
+    assert(m.t1 == 5 + 40 * 5 && s.root_y == 0xEB8 && !s_blood.count);
+    for (int f = 0; f < 80; f++) {
+        pe_re2_shape_g1_change(&s, &m, &k_host, 4, f, f + 1 == 80 ? 0 : f + 1, 0, 0);
+        assert(s_blood.count == (f >= 15 ? 5 : 0));
+    }
+    assert(s_blood.part[0] == 2 && s_blood.bit[4] == 0x10830);
+    assert(s.root_y == 0x1000 && !s.sized && !s.weight[1][0] && !s.weight[4][0] && s.weight[4][1] == 0x1000 && !s.weight[5][0]);
+    for (int t = 90; t-- > 0;) pe_re2_shape_g1_change(&s, &m, &k_host, 5, 0, 0, t, 0);
+    assert(!s.weight[4][1] && m.t1 <= 0);                  /* the arm has settled */
+}
+
+static void test_g4(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    memset(&s_blood, 0, sizeof s_blood);
+    pe_re2_shape_g4_upright(&s, &m);
+    for (int p = 0; p < 27; p++) assert(s.weight[p][0] == 0x1000);
+    assert(!s.hidden && !m.mouth);
+    pe_re2_shape_g4_change(&s, &m, &k_host, 2, 0, 0);
+    for (int t = 150; t-- > 0;) {
+        pe_re2_shape_g4_change(&s, &m, &k_host, 3, t, 0);
+        assert(t >= 79 ? !s_blood.count : s_blood.count > 0);   /* from 80 down, on even frames */
+    }
+    assert(!s.hidden && s.weight[0][0] == 0x1000);
+    int gone = -1;
+    for (int f = 0; f < 160; f++) {
+        pe_re2_shape_g4_change(&s, &m, &k_host, f ? 5 : 4, 0, f + 1);
+        if (gone < 0 && s.hidden) gone = f;
+        pe_re2_shape_g4_mouth(&s, &m, &k_host);
+    }
+    assert(gone > 0 && s.hidden == 1u << 26 && m.mouth);
+    for (int p = 0; p < 26; p++) assert(p == 10 || !s.weight[p][0]);
+    pe_re2_shape_g4_change(&s, &m, &k_host, 6, 0, 0);
+    pe_re2_shape_g4_rest(&m);
+    int most = 0;
+    for (int f = 0; f < 2000; f++) {
+        pe_re2_shape_g4_mouth(&s, &m, &k_host);
+        for (int b = 0; b < 5; b++) if (abs(s.weight[10][b]) > most) most = abs(s.weight[10][b]);
+    }
+    assert(!m.mode && most >= 1600 && most <= 0x1000);     /* shut, and breathing */
+    /* every jaw move ends in another, and none runs away */
+    for (int mode = 3; mode <= 6; mode++) {
+        pe_re2_shape_g4_beast(&s, &m);
+        m.mode = (uint8_t)mode;
+        for (int f = 0; f < 3000; f++) {
+            pe_re2_shape_g4_mouth(&s, &m, &k_host);
+            for (int b = 0; b < 5; b++) assert(abs(s.weight[10][b]) < 0x3000);
+        }
+        assert(m.mode == (mode == 4 || mode == 6 ? 6 : 0));
+    }
+}
+
+static void test_g5(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    int low = 0, high = 0;
+    pe_re2_shape_g5(&s, &m);
+    for (int f = 0; f < 1000; f++) {
+        assert(pe_re2_shape_g5_step(&s, &m, 0) == PE_RE2_G5_SWAYS);
+        low = s.weight[2][0] < low ? s.weight[2][0] : low, high = s.weight[2][0] > high ? s.weight[2][0] : high;
+    }
+    assert(high > 8000 && low < -548);                     /* from one side right over to the other */
+    pe_re2_shape_g5(&s, &m), pe_re2_shape_g5_bite(&m);
+    int spent[5] = {0}, last = PE_RE2_G5_REARS, did;
+    while ((did = pe_re2_shape_g5_step(&s, &m, 0)) != PE_RE2_G5_SWAYS) {
+        assert(did == last || did == last + 1);            /* rears, reaches, shakes, draws back */
+        spent[last = did]++;
+        assert(spent[did] < 200);
+    }
+    assert(last == PE_RE2_G5_DRAWS_BACK && spent[PE_RE2_G5_SHAKES] == 16 && !s.weight[2][3]);
+    printf("the last form's bite: %d frames back, %d out, %d shaking, %d home\n", spent[1], spent[2], spent[3], spent[4]);
+}
+
+static void test_pack(void) {
+    PeEnemyVertex vertex[4] = {{0, 50, 0, 0, 0}, {0, 0, 0, 0, 0}, {50, 0, 0, 0, 0}, {5, 60, 0, 1, 1}}, was[4];
+    PeEnemyPack p = {.bones = 2, .bone = {{-1, 0, 0, 0}, {0, 0, 50, 0}}, .vertices = 4, .vertex = vertex, .source_scale = .5};
+    PeReShape s;
+    memcpy(was, vertex, sizeof was);
+    pe_re_shape_begin(&s);
+    s.weight[0][0] = 0x1000;
+    pe_re_shape_move(&s, 0);
+    pe_re_shape_pack(&p, &k_made, &s);
+    assert(vertex[0].y == -101 && vertex[2].x == 150 && p.bone[1].y == 250);   /* (-1 * 100 >> 12) - 200, halved */
+    assert(vertex[3].x == 5 && vertex[3].y == 260);        /* what hangs on it goes along, unchanged */
+    s.hidden = 1;
+    pe_re_shape_pack(&p, &k_made, &s);
+    assert(!vertex[0].y && !vertex[2].x && vertex[3].y == 260);
+    pe_re_shape_pack(&p, &k_made, NULL);
+    assert(!memcmp(was, vertex, sizeof was) && p.bone[1].y == 50);
+}
+
+/* No enemy is too big to be drawn whole in a room */
+static void test_sizes(const char *store) {
+    unsigned most = 0, part_most = 0, read = 0;
+    for (unsigned kind = 0x10; kind < 0x60; kind++) {
+        char id[40], why[200] = "";
+        PeImpModel model;
+        snprintf(id, sizeof id, "re2:enemy/em%02x", kind);
+        if (pe_imp_catalog_model(store, id, &model, why, sizeof why)) continue;
+        unsigned all = 0;
+        for (uint32_t p = 0; p < model.parts; p++) {
+            const unsigned n = model.part[p].tris + 2 * model.part[p].quads;
+            all += n;
+            if (kind == 0x2B && n > part_most) part_most = n;   /* the one blown apart whole */
+        }
+        if (all > most) most = all;
+        read++;
+        pe_imp_model_free(&model);
+    }
+    printf("%u enemies, the largest %u triangles, the Super Tyrant's largest part %u\n", read, most, part_most);
+    assert(read && most <= PE_RE_STAGE_BODY_TRIANGLES && part_most <= PE_RE_STAGE_PART_TRIANGLES);
+}
+
+static void test_disc(const char *store) {
+    assert(!pe_imp_add_reader(&g_re2_emd_ps1));
+    static const struct { unsigned kind, parts; } k_kinds[] = {{0x30, 0x60036}, {0x34, 0x7FFFFFF}, {0x36, 4}};
+    for (unsigned k = 0; k < sizeof k_kinds / sizeof *k_kinds; k++) {
+        char id[40], why[200] = "";
+        PeImpModel model;
+        PeEnemyPack pack;
+        PeReShape rest;
+        const PeReShapes *shapes = pe_re_shapes_of(store, "re2", k_kinds[k].kind);
+        assert(shapes && shapes == pe_re_shapes_of(store, "re2", k_kinds[k].kind));
+        unsigned has = 0;
+        for (unsigned p = 0; p < PE_RE_SHAPE_PARTS; p++) if (shapes->part[p].blocks) has |= 1u << p;
+        assert(has == k_kinds[k].parts);
+        snprintf(id, sizeof id, "re2:enemy/em%02x", k_kinds[k].kind);
+        if (pe_imp_catalog_model(store, id, &model, why, sizeof why)) { printf("%s: %s\n", id, why); abort(); }
+        for (uint32_t b = 1; b < shapes->bones; b++) for (int c = 0; c < 3; c++) assert(model.rel[b][c] == shapes->place[b][c]);
+        /* the fight's pack: the shapes know every one of its vertices, so putting it back changes nothing */
+        assert(!pe_enemy_build_model(&pack, &model, NULL, why, sizeof why));
+        PeEnemyVertex *was = malloc((size_t)pack.vertices * sizeof *was);
+        unsigned count[PE_ENEMY_MAX_BONES] = {0}, drawn = 0;
+        memcpy(was, pack.vertex, (size_t)pack.vertices * sizeof *was);
+        for (int i = 0; i < pack.vertices; i++) count[pack.vertex[i].bone]++;
+        for (int b = 0; b < pack.bones; b++) if (shapes->part[b].blocks) assert(shapes->part[b].ordered == count[b]), drawn++;
+        pack.source_scale = 1;
+        pe_re_shape_pack(&pack, shapes, NULL);
+        assert(!memcmp(was, pack.vertex, (size_t)pack.vertices * sizeof *was));
+        /* the field's copy: with nothing blended it is the model, face by face */
+        PeReShaped *copy = pe_re_shaped_new(&model, shapes);
+        assert(copy);
+        pe_re_shape_begin(&rest);
+        const PeImpModel *m = pe_re_shaped_model(copy, &rest);
+        for (uint32_t p = 0; p < model.parts; p++) {
+            assert(m->part[p].tris == model.part[p].tris && m->part[p].quads == model.part[p].quads);
+            for (uint32_t i = 0; i < model.part[p].tris; i++) assert(!memcmp(m->part[p].tri[i].v, model.part[p].tri[i].v, 18));
+            for (uint32_t i = 0; i < model.part[p].quads; i++) assert(!memcmp(m->part[p].quad[i].v, model.part[p].quad[i].v, 24));
+        }
+        for (uint32_t b = 0; b < model.bones; b++) assert(!memcmp(m->pos[b], model.pos[b], sizeof *model.pos));
+        printf("%s: %u shaped parts in the pack, %u sets of places\n", id, drawn, shapes->places);
+        pe_re_shaped_free(copy), free(was), pe_enemy_pack_free(&pack), pe_imp_model_free(&model);
+    }
+    assert(!pe_re_shapes_of(store, "re2", 0x10) && !pe_re_shapes_of(store, "re9", 0x30));
+    pe_re_shapes_clear();
+}
+
+int main(void) {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    test_blend();
+    test_g1();
+    test_g4();
+    test_g5();
+    test_pack();
+    const char *store = getenv("PE_TEST_RE_STORE");
+    if (store && *store) test_disc(store), test_sizes(store);
+    printf("shapes: ok\n");
+    return 0;
+}

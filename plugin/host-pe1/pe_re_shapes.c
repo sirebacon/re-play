@@ -1,0 +1,192 @@
+/* See pe_re_shapes.h. */
+#include "pe_re_shapes.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pe_mod_api.h"
+
+static const PeReShapeSource *const k_sources[] = {&pe_re_shape_source_re2};
+
+enum { KEPT = 8 };
+static struct { const PeReShapeSource *source; unsigned kind; int ok; PeReShapes shapes; } s_kept[KEPT];
+static int s_kept_count;
+
+const PeReShapes *pe_re_shapes_of(const char *store, const char *game, unsigned kind) {
+    const PeReShapeSource *source = NULL;
+    for (unsigned i = 0; game && i < sizeof k_sources / sizeof *k_sources; i++)
+        if (!strcmp(k_sources[i]->game, game) && k_sources[i]->has(kind)) source = k_sources[i];
+    if (!source || !store || !*store) return NULL;
+    for (int i = 0; i < s_kept_count; i++)
+        if (s_kept[i].source == source && s_kept[i].kind == kind) return s_kept[i].ok ? &s_kept[i].shapes : NULL;
+    if (s_kept_count == KEPT) return NULL;
+    char asset[PE_IMP_ID_MAX], why[200] = "";
+    snprintf(asset, sizeof asset, "%s:enemy/em%02x", game, kind);
+    const int k = s_kept_count++;
+    s_kept[k].source = source, s_kept[k].kind = kind;
+    s_kept[k].ok = !source->read(store, asset, kind, &s_kept[k].shapes, why, sizeof why);
+    if (!s_kept[k].ok) pe_mod_log("pe_re_play", "%s: its body won't change shape (%s)", asset, why);
+    return s_kept[k].ok ? &s_kept[k].shapes : NULL;
+}
+
+void pe_re_shapes_clear(void) {
+    for (int i = 0; i < s_kept_count; i++) pe_re_shapes_free(&s_kept[i].shapes);
+    memset(s_kept, 0, sizeof s_kept);
+    s_kept_count = 0;
+}
+
+/* ---- a field model ---- */
+
+enum { NO_VERTEX = 0xFFFF };
+struct PeReShaped {
+    const PeImpModel *from;
+    const PeReShapes *shapes;
+    PeImpModel model;                              /* its parts, rel and pos are its own; the rest is `from`'s */
+    PeImpPart *face;                               /* parts: the copied faces, each under its own part */
+    uint16_t (*corner[PE_RE_SHAPE_PARTS][2])[4];   /* per face corner: its vertex in the shapes */
+    int16_t (*verts)[3];
+};
+
+static uint16_t vertex_at(const PeReShapePart *p, const int16_t v[3]) {
+    for (unsigned i = 0; i < p->verts; i++) if (!memcmp(p->base[i], v, sizeof *p->base)) return (uint16_t)i;
+    return NO_VERTEX;
+}
+
+PeReShaped *pe_re_shaped_new(const PeImpModel *model, const PeReShapes *shapes) {
+    PeReShaped *m = calloc(1, sizeof *m);
+    if (!m) return NULL;
+    unsigned most = 1;
+    m->from = model, m->shapes = shapes, m->model = *model;
+    m->model.part = calloc(model->parts ? model->parts : 1, sizeof *m->model.part);
+    m->face = calloc(model->parts ? model->parts : 1, sizeof *m->face);
+    m->model.rel = malloc((model->bones ? model->bones : 1) * sizeof *m->model.rel);
+    m->model.pos = malloc((model->bones ? model->bones : 1) * sizeof *m->model.pos);
+    int bad = !m->model.part || !m->face || !m->model.rel || !m->model.pos;
+    for (uint32_t b = 0; !bad && b < model->parts; b++) {
+        const PeImpPart *p = &model->part[b];
+        const PeReShapePart *s = b < PE_RE_SHAPE_PARTS && shapes->part[b].blocks ? &shapes->part[b] : NULL;
+        m->face[b] = *p, m->face[b].tri = m->face[b].quad = NULL;
+        if (s && s->verts > most) most = s->verts;
+        for (int quad = 0; quad < 2 && !bad; quad++) {
+            const uint32_t count = quad ? p->quads : p->tris;
+            const PeImpFace *f = quad ? p->quad : p->tri;
+            if (!count) continue;
+            PeImpFace *own = malloc(count * sizeof *own);
+            if (quad) m->face[b].quad = own; else m->face[b].tri = own;
+            if (!own) { bad = 1; break; }
+            memcpy(own, f, count * sizeof *own);
+            if (!s) continue;
+            if (!(m->corner[b][quad] = malloc(count * sizeof **m->corner[b]))) { bad = 1; break; }
+            for (uint32_t i = 0; i < count; i++)
+                for (int k = 0; k < 4; k++) m->corner[b][quad][i][k] = k < 3 + quad ? vertex_at(s, f[i].v[k]) : NO_VERTEX;
+        }
+    }
+    if (bad || !(m->verts = malloc(most * sizeof *m->verts))) { pe_re_shaped_free(m); return NULL; }
+    return m;
+}
+
+void pe_re_shaped_free(PeReShaped *m) {
+    if (!m) return;
+    for (uint32_t b = 0; m->face && b < m->from->parts; b++) free(m->face[b].tri), free(m->face[b].quad);
+    for (int b = 0; b < PE_RE_SHAPE_PARTS; b++) free(m->corner[b][0]), free(m->corner[b][1]);
+    free(m->face), free(m->verts), free(m->model.part), free(m->model.rel), free(m->model.pos);
+    free(m);
+}
+
+const PeImpModel *pe_re_shaped_model(PeReShaped *m, const PeReShape *shape) {
+    const PeImpModel *from = m->from;
+    memcpy(m->model.rel, from->rel, from->bones * sizeof *from->rel);
+    pe_re_shape_places(m->shapes, shape, from->parent, from->bones, m->model.rel);
+    for (uint32_t b = 0; b < from->bones; b++)
+        for (int c = 0; c < 3; c++)
+            m->model.pos[b][c] = m->model.rel[b][c] + (from->parent[b] >= 0 ? m->model.pos[from->parent[b]][c] : 0);
+    for (uint32_t b = 0; b < from->parts; b++) {
+        const int known = b < PE_RE_SHAPE_PARTS;
+        uint32_t src = known && shape->mesh[b] ? shape->mesh[b] - 1u : b;
+        if (src >= from->parts) src = b;
+        PeImpPart *part = &m->model.part[b];
+        *part = m->face[src];
+        if (known && (shape->hidden >> b & 1)) { part->tris = part->quads = 0; continue; }
+        if (b >= from->bones) continue;                    /* not drawn there, and its mesh may be elsewhere */
+        const int16_t *size = known && (shape->sized >> b & 1) ? shape->size[b] : NULL;
+        const unsigned count = src < PE_RE_SHAPE_PARTS ? pe_re_shape_verts(m->shapes, shape, src, m->verts) : 0;
+        for (int quad = 0; quad < 2; quad++) {
+            const PeImpPart *was = &from->part[src];
+            const uint32_t faces = quad ? was->quads : was->tris;
+            for (uint32_t i = 0; i < faces; i++) {
+                PeImpFace *f = quad ? &part->quad[i] : &part->tri[i];
+                const PeImpFace *own = quad ? &was->quad[i] : &was->tri[i];
+                for (int k = 0; k < 3 + quad; k++) {
+                    const uint16_t v = count ? m->corner[src][quad][i][k] : NO_VERTEX;
+                    const int16_t *at = v < count ? m->verts[v] : own->v[k];
+                    for (int c = 0; c < 3; c++) f->v[k][c] = (int16_t)(size ? at[c] * size[c] >> 12 : at[c]);
+                }
+            }
+        }
+    }
+    return &m->model;
+}
+
+/* ---- a fight's pack ---- */
+
+static int16_t scaled(double v) {                  /* as the pack's builder rounds */
+    const long r = lround(v);
+    return (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
+}
+
+/* A pack keeps a part's vertices in the order its faces first use them, in the rest pose. A part's own shape is
+ * written from the disc's numbers each time, so nothing adds up; what has no shapes only follows its place. */
+void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape) {
+    static int16_t verts[4096][3];
+    int32_t rel[PE_ENEMY_MAX_BONES][3], was[PE_ENEMY_MAX_BONES][3], now[PE_ENEMY_MAX_BONES][3];
+    /* each part's place in the model's own units, where the shapes know it: a part past the skeleton's (the
+     * importer seats those itself) has only the pack's */
+    int32_t at_rest[PE_ENEMY_MAX_BONES][3];
+    uint8_t placed[PE_ENEMY_MAX_BONES];
+    int16_t parent[PE_ENEMY_MAX_BONES];
+    unsigned seen[PE_ENEMY_MAX_BONES] = {0}, count[PE_ENEMY_MAX_BONES] = {0};
+    const double sc = pack->source_scale;
+    if (!shapes || sc <= 0 || pack->bones > PE_ENEMY_MAX_BONES) return;
+    for (int i = 0; i < pack->vertices; i++) count[pack->vertex[i].bone]++;
+    for (int b = 0; b < pack->bones; b++) {
+        const PeEnemyBone *bone = &pack->bone[b];
+        parent[b] = bone->parent;
+        was[b][0] = bone->x, was[b][1] = bone->y, was[b][2] = bone->z;
+        for (int c = 0; c < 3; c++) {
+            if (bone->parent >= 0) was[b][c] += was[bone->parent][c];
+            rel[b][c] = (uint32_t)b < shapes->bones ? shapes->place[b][c] : 0;
+        }
+    }
+    pe_re_shape_places(shapes, shape, parent, (unsigned)pack->bones, rel);
+    for (int b = 0; b < pack->bones; b++) {
+        PeEnemyBone *bone = &pack->bone[b];
+        if (b && (uint32_t)b < shapes->bones) bone->x = scaled(rel[b][0] * sc), bone->y = scaled(rel[b][1] * sc), bone->z = scaled(rel[b][2] * sc);
+        placed[b] = (uint32_t)b < shapes->bones && (bone->parent < 0 || placed[bone->parent]);
+        now[b][0] = bone->x, now[b][1] = bone->y, now[b][2] = bone->z;
+        for (int c = 0; c < 3; c++) {
+            at_rest[b][c] = rel[b][c] + (bone->parent >= 0 ? at_rest[bone->parent][c] : 0);
+            if (bone->parent >= 0) now[b][c] += now[bone->parent][c];
+        }
+    }
+    int loaded = -1;
+    for (int i = 0; i < pack->vertices; i++) {             /* a bone's vertices lie together */
+        PeEnemyVertex *v = &pack->vertex[i];
+        const int b = v->bone;
+        const PeReShapePart *p = b < PE_RE_SHAPE_PARTS ? &shapes->part[b] : NULL;
+        const int32_t own[3] = {v->x - was[b][0], v->y - was[b][1], v->z - was[b][2]};
+        if (p && p->blocks && p->ordered == count[b] && p->verts <= 4096) {
+            const unsigned at = p->order[seen[b]++];
+            if (loaded != b) pe_re_shape_verts(shapes, shape, (unsigned)b, verts), loaded = b;
+            const int hidden = shape && (shape->hidden >> b & 1);     /* folded into its joint: nothing to draw */
+            int16_t *to[3] = {&v->x, &v->y, &v->z};
+            for (int c = 0; c < 3; c++) {
+                const int32_t d = hidden ? 0 : verts[at][c];
+                *to[c] = placed[b] ? scaled((at_rest[b][c] + d) * sc) : (int16_t)(now[b][c] + scaled(d * sc));
+            }
+            continue;
+        }
+        v->x = (int16_t)(now[b][0] + own[0]), v->y = (int16_t)(now[b][1] + own[1]), v->z = (int16_t)(now[b][2] + own[2]);
+    }
+}

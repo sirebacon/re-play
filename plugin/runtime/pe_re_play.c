@@ -259,10 +259,13 @@ static int scene_move_mode(void) {
     if (m->active && m->bank == PE_RE_CLIP_SUB0) return m->move == 0 ? 4 : m->move == 1 ? 5 : 0;
     return 0;
 }
+static void hand_empty(void);
 static void sync_scene_controls(void) {
     const ReHost *host = re_host();
     if (host->struct_size >= offsetof(ReHost, scene_controls) + sizeof host->scene_controls && host->scene_controls)
         host->scene_controls(scene_locked(), scene_move_mode());
+    if (RE_HOST_HAS(host, hide_player)) host->hide_player(s_session.run.player_hidden);
+    hand_empty();
     if (RE_HOST_HAS(host, set_player_clip) && !s_reaction_live) {
         const PeReScdRun *r = &s_session.run;
         const PeReSceneMotion *m = &r->pl_motion[0];
@@ -274,6 +277,8 @@ static void sync_scene_controls(void) {
                 pe_re_session_player_room_move(&s_session, asset, sizeof asset);
             } else if (m->bank == PE_RE_CLIP_SUB0 && m->move > 2 && pack && pack->player_moves) {
                 pack->player_moves(player, asset, sizeof asset);
+            } else if (m->bank == PE_RE_CLIP_WEAPON && pack && pack->weapon_moves) {
+                pack->weapon_moves(player, r->scene_weapon, asset, sizeof asset);
             }
             if (asset[0]) {
                 const int reverse = (r->works[0][PE_RE_MEMBER_SCE_FLAGS] & 0x80) != 0;
@@ -448,6 +453,15 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
     if (s_battle_paused && time_runs) {   /* the room's effects (an enemy's blood) run with the battle's clock */
         pe_re_session_effects_step(&s_session);
         report_effects();
+        const ReHost *host = re_host();
+        const int lit = pe_re_scd_glowing(&s_session.run);
+        PeReRoomLight light;
+        if (lit >= 0 && RE_HOST_HAS(host, set_room_light) &&
+            pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light)) {
+            /* it moves about in the battle, and its light with it */
+            light.light[2].pos[0] = (int16_t)lround(battle()->foe[lit].x), light.light[2].pos[2] = (int16_t)lround(battle()->foe[lit].z);
+            host->set_room_light(&light);
+        }
         pe_re_music_battle_effects(&s_session);
     }
     const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
@@ -957,6 +971,7 @@ static void report_enemies(void) {
             if (actors[i].direct) scene_clip_asset(&actors[i]);
         host->set_scene_actors(actors, count);
     }
+    if (RE_HOST_HAS(host, set_actor_shapes)) host->set_actor_shapes(s_session.run.em_shape, 16);
     if (RE_HOST_HAS(host, set_hidden_actors)) hide_outside_camera(host, placements, n);
     report_effects();
     if (!fresh && n == s_nenemies && pe_re_enemy_lists_equal(s_enemies, placements, n)) return;
@@ -1593,8 +1608,9 @@ static void hand_look(void) {
         if (s_hand_item && s_session.progress.weapons[k].item == s_hand_item) ammo = s_session.progress.weapons[k].ammo_item;
     char id[sizeof s_hand_look];
     const unsigned player = s_session.player_id > 0 ? (unsigned)s_session.player_id : s_session.player;
-    pe_re_weapon_look_id(s_session.game->game, player, s_hand_item, ammo, id, sizeof id);
-    if (!s_melee_look && pe_re_weapon_melee(s_session.game->game, s_hand_item)) id[0] = 0;   /* the host's own stays */
+    const uint16_t shown = s_session.run.scene_weapon ? s_session.run.scene_weapon : s_hand_item;   /* a scene's own */
+    pe_re_weapon_look_id(s_session.game->game, player, shown, ammo, id, sizeof id);
+    if (!s_melee_look && pe_re_weapon_melee(s_session.game->game, shown)) id[0] = 0;   /* the host's own stays */
     if (!strcmp(id, s_hand_look)) return;
     snprintf(s_hand_look, sizeof s_hand_look, "%s", id);
     if (h->hold_weapon_look(id[0] ? id : NULL) && id[0])
@@ -1605,7 +1621,7 @@ static void hand_look(void) {
 static void hand_empty(void) {
     const ReHost *h = re_host();
     if (!RE_HOST_HAS(h, hand_empty) || !RE_HOST_HAS(h, hide_weapon)) return;
-    const int empty = h->hand_empty() != 0;
+    const int empty = h->hand_empty() != 0 || s_session.run.player_hidden;   /* or a scene leaves her out */
     if (empty == s_hand_hidden) return;
     s_hand_hidden = empty;
     if (h->hide_weapon(empty) && empty)
@@ -1940,6 +1956,7 @@ static void stop(void) {
     if (s_session.game && (!s_registered || keep_progress())) encode_saved(0);   /* for Continue */
     battle_leave();                    /* a battle still out keeps nothing of this session's on the host */
     if (RE_HOST_HAS(re_host(), set_player_clip)) re_host()->set_player_clip(NULL, 0, 0, 0, 0, 0);
+    if (RE_HOST_HAS(re_host(), hide_player)) re_host()->hide_player(0);
     if (s_playing) re_host()->hide_room();
     pe_re_session_end(&s_session);
     s_playing = 0, s_reaction_live = 0;
@@ -2810,6 +2827,13 @@ static int on_frame(void *ctx, void *user) {
         if (s_enabled) encode_saved(1);
         return 0;
     }
+    /* MAIN.C Vloop: a scene in slow motion holds each frame for more than the usual 2 of the screen's */
+    static unsigned waited;
+    const unsigned lasts = s_session.run.frame_vblanks > 2 ? s_session.run.frame_vblanks : 2;
+    waited += 2;
+    if (waited < lasts) { pe_re_music_update(&s_session); return 0; }
+    waited -= lasts;
+    if (lasts == 2) waited = 0;
     const PeReChange script_change = pe_re_session_tick(&s_session);
     if (script_change == PE_RE_ROOM) {           /* a script opened a door: as one she opens herself */
         s_session.moved = 0;

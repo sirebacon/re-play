@@ -11,6 +11,7 @@ typedef struct {
     int needs_choice; /* The adapter may ask about the canister. */
 } PeReBossFight;
 
+typedef struct { const char *name; unsigned move; } PeReBattleClip;
 typedef struct PeReBattleRules {
     const char *game;
     int max_foes;
@@ -45,6 +46,9 @@ typedef struct PeReBattleRules {
     int (*at_side)(unsigned stage, unsigned room, const PeReEnemyPlacement *lead, const PeReEnemyPlacement *foe);
     /* a foe that walks up to her in the field and starts a fight. NULL: none does */
     int (*approaches)(unsigned stage, unsigned room, const PeReEnemyPlacement *foe);
+    /* Optional: moves a kind fights with that its pack doesn't have, by the names the enemy rules play them
+     * by, from its own set of moves ("<asset>/own"): `n` of them, or NULL. */
+    const PeReBattleClip *(*battle_clips)(unsigned kind, unsigned *n);
     /* a foe busy at something in the room when the fight starts (RE2's feeding zombie) that goes on with it
      * in the battle, as the room's move names it. NULL: none does */
     int (*keeps_room_move)(const PeReEnemyPlacement *foe);

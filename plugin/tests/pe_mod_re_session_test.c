@@ -417,9 +417,36 @@ static void test_final_tyrant(const PeReGame *game, unsigned player) {
     for (int ticks = 0; ticks < 1000 && !can_fight(&boss); ticks++)
         pe_re_scd_tick(boss.logic, flags, NULL, &boss.run);
     CHECK(can_fight(&boss));
-    CHECK(!pe_re_session_beaten(&boss, 0, 0x28));
-    for (int ticks = 0; ticks < 500 && !pe_re_flag(flags, 4, 0x97); ticks++)
+    PeReBossPart part;
+    CHECK(pe_re_session_boss_part(&boss, 0, &part) && !part.last && part.life == 200);
+    CHECK(!pe_re_session_beaten(&boss, 0, 0x28));          /* worn down: proc 12 throws the launcher */
+    CHECK(!boss.run.em_dead[0] && pe_re_session_ready_boss(&boss) == -1);
+    int thrown = 0;
+    for (int ticks = 0; ticks < 3000 && !can_fight(&boss); ticks++) {
         pe_re_scd_tick(boss.logic, flags, NULL, &boss.run);
+        thrown |= pe_re_scd_running(&boss.run, 13);
+    }
+    CHECK(can_fight(&boss) && thrown && pe_re_flag(flags, 5, 0x0D) && pe_re_flag(flags, 5, 0x0E));
+    CHECK(pe_re_session_boss_part(&boss, 0, &part) && part.last);
+    const int camera = boss.run.camera, x = boss.run.works[2][PE_RE_MEMBER_POS_X];
+    CHECK(!pe_re_session_beaten(&boss, 0, 0x28));          /* the rocket: Em2b_dead */
+    CHECK(!pe_re_flag(flags, 7, 0x28) && pe_re_session_ready_boss(&boss) == -1);
+    CHECK(pe_re_has(&boss.progress, 0x11) == 1);           /* the launcher is hers, a round spent */
+    CHECK(pe_re_session_hand_over(&boss, 5, 1) == -1);
+    unsigned cuts = 0, slow = 0, apart = 0;
+    for (int ticks = 0; ticks < 1500 && !pe_re_flag(flags, 4, 0x97); ticks++) {
+        pe_re_scd_tick(boss.logic, flags, NULL, &boss.run);
+        if (boss.run.camera >= 8 && boss.run.camera <= 11) CHECK(boss.run.player_hidden == (boss.run.camera != 11));
+        if (boss.run.camera >= 8 && boss.run.camera <= 11) cuts |= 1u << (boss.run.camera - 8);
+        slow |= boss.run.frame_vblanks == 5;
+        PeRePartFx fx[PE_RE_PART_FX_MAX];
+        const int n = pe_re_scd_part_fx(&boss.run, fx, PE_RE_PART_FX_MAX);
+        if (n == PE_RE_BLAST_PARTS) apart = 1;
+        CHECK(!n || n == PE_RE_BLAST_PARTS || n <= PE_RE_BLAST_FLYING);
+    }
+    CHECK(cuts == 0xF && slow && apart && boss.run.em_dead[0] && pe_re_flag(flags, 7, 0x28));
+    CHECK(!boss.run.player_hidden && !boss.run.frame_vblanks && !boss.run.scene_weapon && boss.run.works[2][PE_RE_MEMBER_POS_X] == x);
+    CHECK(!pe_re_flag(flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER) && !pe_re_flag(flags, PE_RE_FG_STOP, 3) && camera >= 0);
     CHECK(pe_re_flag(flags, 4, 0x97) && pe_re_session_ready_boss(&boss) == -1);
     CHECK(!pe_re_session_final_tyrant(&boss, 0));
     pe_re_session_end(&boss);
@@ -5451,12 +5478,12 @@ static void test_disc_room_sounds(void) {
 
 static void test_weapon_look_id(void) {
     char id[48];
-    CHECK(!pe_re_weapon_look_id("re2", 0, 0x07, 0, id, sizeof id) && !strcmp(id, "re2:weapon/pl00w07"));
-    CHECK(!pe_re_weapon_look_id("re2", 1, 0x0E, 0, id, sizeof id) && !strcmp(id, "re2:weapon/pl01w0e"));
-    CHECK(!pe_re_weapon_look_id("re2", 12, 0x02, 0, id, sizeof id) && !strcmp(id, "re2:weapon/pl0cw02"));
-    CHECK(!pe_re_weapon_look_id("re2", 0, 0x09, 0x19, id, sizeof id) && !strcmp(id, "re2:weapon/pl00w0a"));
-    CHECK(!pe_re_weapon_look_id("re2", 1, 0x09, 0x1A, id, sizeof id) && !strcmp(id, "re2:weapon/pl01w0b"));
-    CHECK(!pe_re_weapon_look_id("re2", 0, 0x09, 0x18, id, sizeof id) && !strcmp(id, "re2:weapon/pl00w09"));
+    CHECK(!pe_re_weapon_look_id("re2", 0, 0x07, 0, id, sizeof id) && !strcmp(id, "re2:weapon/pl00w07/held"));
+    CHECK(!pe_re_weapon_look_id("re2", 1, 0x0E, 0, id, sizeof id) && !strcmp(id, "re2:weapon/pl01w0e/held"));
+    CHECK(!pe_re_weapon_look_id("re2", 12, 0x02, 0, id, sizeof id) && !strcmp(id, "re2:weapon/pl0cw02/held"));
+    CHECK(!pe_re_weapon_look_id("re2", 0, 0x09, 0x19, id, sizeof id) && !strcmp(id, "re2:weapon/pl00w0a/held"));
+    CHECK(!pe_re_weapon_look_id("re2", 1, 0x09, 0x1A, id, sizeof id) && !strcmp(id, "re2:weapon/pl01w0b/held"));
+    CHECK(!pe_re_weapon_look_id("re2", 0, 0x09, 0x18, id, sizeof id) && !strcmp(id, "re2:weapon/pl00w09/held"));
     CHECK(pe_re_weapon_look_id("re2", 0, 0, 0, id, sizeof id) && !id[0]);
     CHECK(pe_re_weapon_look_id("re3", 0, 0x07, 0, id, sizeof id) && !id[0]);
     CHECK(pe_re_weapon_melee("re2", 0x01) && !pe_re_weapon_melee("re2", 0x02) && !pe_re_weapon_melee("re3", 0x01));

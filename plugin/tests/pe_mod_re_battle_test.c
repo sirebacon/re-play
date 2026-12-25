@@ -630,7 +630,11 @@ static void test_boss_rules(void) {
     s.run.works[2][PE_RE_MEMBER_ID] = 0x2b;
     s.run.works[2][PE_RE_MEMBER_SCE_FREE0] = 3;
     CHECK(rules->boss(&s, &fight) && fight.lead.slot == 0 &&
-          fight.effect == PE_RE_BOSS_LAUNCHER && !fight.needs_choice);
+          fight.effect == PE_RE_BOSS_WEARS_DOWN && !fight.needs_choice);
+    s.run.em_end.worn = 1;                                 /* shown the launcher: not until the room is done with it */
+    CHECK(!rules->boss(&s, &fight));
+    pe_re_flag_set(&s.progress.flags, 5, 0x0D, 1);
+    CHECK(rules->boss(&s, &fight) && fight.effect == PE_RE_BOSS_LAUNCHER);
     {
         PeReBattle b;
         pe_re_battle_init(&b);

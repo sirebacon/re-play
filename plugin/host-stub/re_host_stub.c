@@ -317,6 +317,8 @@ static void stub_show_clock(const char *text, int colour) {
     s.clock_calls++, snprintf(s.clock, sizeof s.clock, "%s", text ? text : "");
 }
 static uint32_t stub_vblanks(void) { return s.vblanks; }
+static void stub_set_actor_shapes(const struct PeReShape *shapes, int count) { (void)shapes; s.shapes = count; }
+static void stub_hide_player(int hide) { s.player_hidden = hide; }
 static int stub_show_picture(const uint8_t *rgb24) { s.picture_calls++, s.picture_on = rgb24 != NULL; return 0; }
 
 /* ---- a cut host on a guard page ---- */
@@ -455,6 +457,8 @@ const ReHost *re_host(void) {
         .show_clock = stub_show_clock,
         .vblanks = stub_vblanks,
         .show_picture = stub_show_picture,
+        .set_actor_shapes = stub_set_actor_shapes,
+        .hide_player = stub_hide_player,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

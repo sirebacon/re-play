@@ -8,6 +8,7 @@
 #include "pe_re_scd.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_game_re2.h"
+#include "pe_re_blast_re2.h"
 
 static void hide_face(PeReSceneObject *o, unsigned face) {
     if (face < PE_RE_SCENE_OBJECT_FACES) o->face_hidden[face / 32] |= 1u << (face % 32);
@@ -145,14 +146,6 @@ static void re2_shared_pages(PeReSession *s, PeReObjectFrame *f) {
     }
 }
 
-/* How far a bursting object's faces have moved off by `frame` (times the normal >> 10). RE2 reads the
- * distance for each of the 30 frames from a table of its own (MD_SUB.C Bomb_Parts_Sort, Bomb_tbl) that
- * RE-Play doesn't carry: this is RE-Play's own spread, quicker as it goes, about two metres at the end. */
-static int32_t re2_burst_push(int frame) {
-    if (frame < 0) frame = 0;
-    return 4 * frame + frame * frame / 2;
-}
-
 static void re2_build(PeReSession *s, PeReObjectFrame *f) {
     const PeReScdRun *run = &s->run;
     const int camera = pe_re_session_picture_camera(s);
@@ -186,7 +179,7 @@ static void re2_build(PeReSession *s, PeReObjectFrame *f) {
             o->flags |= PE_RE_SOBJ_BURST | PE_RE_SOBJ_UNLIT;   /* each face at Poly_rgb, unlit */
             memcpy(o->burst_rgb, burst->rgb, sizeof o->burst_rgb);
             o->burst_frame = (uint8_t)burst_frame;
-            o->burst_push = re2_burst_push(burst_frame);
+            o->burst_push = pe_re2_burst_push(0, burst_frame);
         }
         if (id == RE2_ID_WATER) {
             const PeReSurfaceCells *c = pe_re_objects_surface(s->store, o->asset, RE2_CELL);

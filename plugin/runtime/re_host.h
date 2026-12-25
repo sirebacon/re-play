@@ -10,6 +10,7 @@
 struct PeReEnemyPlacement;
 struct PeReSceneActor;
 struct PeReActorShadow;
+struct PeReShape;
 struct PeReDoorModelDraw;
 struct PeReMirror;
 struct PeRePartFx;
@@ -376,6 +377,13 @@ typedef struct ReHost {
     /* Optional. A 320 x 240 picture over the whole field, the player and the room not drawn (RE2's results
      * screen); NULL takes it off. 0, or -1 when the host can't show one now. */
     int (*show_picture)(const uint8_t *rgb24);
+    /* Optional. The enemies' bodies as they stand now, by placement slot (pe_re_shape.h; `on` 0: as the model
+     * is), each frame in a room. The host reads them until the next call; NULL, 0 ends that. Without it a body
+     * that changes shape is drawn as its model lies on the disc. */
+    void (*set_actor_shapes)(const struct PeReShape *shapes, int count);
+    /* Optional. 1: the player isn't drawn in the room, nor what she holds, though her limbs are still placed
+     * (part_matrix); 0: drawn again. */
+    void (*hide_player)(int hide);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */
