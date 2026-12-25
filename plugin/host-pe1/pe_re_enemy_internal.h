@@ -13,6 +13,7 @@
 #include "pe_enemy_arm_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_battle_rules.h"
+#include "pe_crowd.h"
 #include "pe_game.h"
 
 #define PE_ENEMY_MOD_ID "pe_re_play"
@@ -146,13 +147,58 @@ int pe_enemy_life200(void);
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);
 const PeEnemyFoeView *pe_enemy_cur_view(void);
+const PeEnemyControlApi *pe_enemy_ctl(void);
+int pe_enemy_cur_index(void);
+Foe *pe_enemy_foes(void);
+void pe_enemy_go(double dx, double dz);
 void pe_enemy_face(Foe *f, int facing);
 void pe_enemy_set_frame(double frame);
+void pe_enemy_play(Foe *f, int anim, int loop);
 void pe_enemy_turn_by(Foe *f, int want, int step);
 void pe_enemy_restart(Foe *f, int anim, int loop);
 void pe_enemy_step_along(Foe *f, double step);
 void pe_enemy_step_travel(Foe *f);
 int pe_enemy_start_move(Foe *f, int move);
+int pe_enemy_find_anim(const PeEnemyPack *pack, const char *name);
+int pe_enemy_land(Foe *f, int damage200, int floor200, int power);
+void pe_enemy_step_shape(Foe *f);
+const char *pe_enemy_import_store(void);
+void pe_enemy_bleed(Foe *f, int n);
+void pe_enemy_idle(Foe *f);
+int pe_enemy_part_xz(Foe *f, int part, int out_re2, double out[2]);
+int pe_enemy_leaves_for_scene(void);
+int pe_enemy_grab_busy(const Foe *f);
+void pe_enemy_hit_with(Foe *f, int power);
+PeAttackPace *pe_enemy_pace(void);
+int pe_enemy_fin_foe(void);
+void pe_enemy_fin_set_over(int over);
+
+/* G5 and G's arms submodule (pe_re_enemy_g5_re2.c) */
+enum { PE_G5_LANE_NONE, PE_G5_LANE_ARRIVES, PE_G5_LANE_RESTS, PE_G5_LANE_LUNGES, PE_G5_LANE_REARS, PE_G5_LANE_BACKS_OFF };
+enum { PE_G5_LANE_END = 12000, PE_G5_LANE_FACING = 1024, PE_G5_START_X = -9000, PE_G5_START_Z = -23400 };
+enum { PE_G5_FIGHT, PE_G5_ENTERS, PE_G5_TAKES, PE_G5_DIES, PE_G5_GONE };
+void pe_enemy_g5_to_room(const Foe *f, double x, double z, double up, int32_t out[3]);
+void pe_enemy_g5_from_room(const Foe *f, const int32_t at[3], double out[3]);
+void pe_enemy_g5_arm_out(const Foe *f, const double rel[3], double out[3]);
+int pe_enemy_g5_in_room(const Foe *f, double *x);
+const PeEnemyPack *pe_enemy_g5_arm_skin_pack(void);
+void pe_enemy_g5_arm_skin_off(void);
+void pe_enemy_g5_arm_skin_on(const PeEnemyPack *pack);
+void pe_enemy_g5_arm_pose(const Foe *f, const FieldActor *a);
+void pe_enemy_g5_arm_tint_begin(const Foe *f);
+void pe_enemy_g5_arm_tint_end(void);
+double pe_enemy_g5_mouth_from_aya(const Foe *f);
+void pe_enemy_g5_step_lane(Foe *f, int may);
+void pe_enemy_g5_lane_bite(Foe *f);
+void pe_enemy_g5_step_arm(Foe *f);
+void pe_enemy_g5_cry(void *ctx, int n);
+void pe_enemy_g5_burst(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]);
+int pe_enemy_g5_can(const Foe *f, const PeStage *list, int n);
+void pe_enemy_g5_begin(Foe *f, int scene);
+int pe_enemy_g5_step(Foe *f);
+int pe_enemy_g5_takes(const Foe *f);
+int pe_enemy_g5_swallow(Foe *f);
+int pe_enemy_g5_lives(Foe *f, int damage, int hp);
 
 /* Tables and routines provided by pe_re_enemy_habits_re2.c */
 const PeHabit *pe_enemy_habit_of(int kind);
