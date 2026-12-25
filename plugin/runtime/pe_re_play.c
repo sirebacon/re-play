@@ -572,6 +572,8 @@ static void api_battle_foe_died(uint8_t slot) {
     if (!battle_current() || !pe_re_battle_foe_died(battle(), slot) || !s_session.game) return;
     const ReHost *host = re_host();
     const char *game = s_session.game->game;
+    PeReBossPart part;
+    if (pe_re_session_boss_part(&s_session, slot, &part) && !part.last) return;   /* not dead: it changes */
     const int points = pe_re_kill_points(game, api_battle_foe_kind(slot));
     if (points > 0 && RE_HOST_HAS(host, add_points)) host->add_points((unsigned)points);
     PeReDrop drop;
@@ -754,6 +756,8 @@ static int api_battle_player_state(const PeRePlayerState *st) {
 
 static int api_battle_foe_life_percent(uint8_t slot) {
     const int kind = api_battle_foe_kind(slot);
+    PeReBossPart part;
+    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return 100;   /* its tuning has it */
     return kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind);
 }
 
@@ -800,6 +804,11 @@ static void api_battle_foe_tuning(uint8_t slot, int base_hp, int base_exp, int *
     const char *game = s_session.game->game;
     const int kind = api_battle_foe_kind(slot);
     const int boss = battle()->boss_fight || foe_is_boss_kind(game, kind);
+    PeReBossPart part;
+    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) {   /* this fight's share of the boss */
+        base_hp = (int)((long long)base_hp * part.life / part.listed);
+        base_exp = (int)((long long)base_exp * part.life / part.all);
+    }
     const PeReCombatTuning *t = pe_re_tuning_active(game);
     const ReHost *host = re_host();
     const int level = RE_HOST_HAS(host, player_level) ? host->player_level() : 0;

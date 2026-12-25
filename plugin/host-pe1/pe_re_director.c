@@ -290,7 +290,8 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
     }
     /* it opens where it stood beside Aya in the room, as the battle's backdrop draws the room around her */
     const int placed = p->units > 0;
-    p->added = s_eb->add(pack, e->slot, placed, placed ? (e->x - p->x) / p->units : 0, placed ? (e->z - p->z) / p->units : 0, 1);
+    /* without its later forms: in a room each is an enemy of its own, fought where the story puts it */
+    p->added = s_eb->add(pack, e->slot, placed, placed ? (e->x - p->x) / p->units : 0, placed ? (e->z - p->z) / p->units : 0, 0);
     return p->added >= 0;
 }
 
@@ -318,7 +319,7 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
                 char pack[64];
                 snprintf(pack, sizeof pack, "%s", p->packs[i]);
                 p->added = s_eb->add(pack, e->slot, p->units > 0, p->units > 0 ? (e->x - p->x) / p->units : 0,
-                                     p->units > 0 ? (e->z - p->z) / p->units : 0, 1);
+                                     p->units > 0 ? (e->z - p->z) / p->units : 0, 0);
                 if (p->added < 0) return 0;
                 room_move(p, asset, e);
                 return 1;

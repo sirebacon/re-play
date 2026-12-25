@@ -100,6 +100,10 @@ typedef struct PeReGamePack {
     int (*picks_locks)(const PeReSession *s);
     /* bosses: the slot a room's scripts have released to fight now, or -1 */
     int (*ready_boss)(const PeReSession *s);
+    /* a boss fought in more than one fight: the one it is ready for now. 0: `slot` isn't one. NULL: none is */
+    int (*boss_part)(const PeReSession *s, unsigned slot, PeReBossPart *out);
+    /* it lost a fight that isn't its last and changes instead of dying: 1 when it does */
+    int (*boss_change)(PeReSession *s, unsigned slot);
     int (*alligator)(const PeReSession *s, unsigned slot);
     int (*final_boss)(const PeReSession *s, unsigned slot);
     /* the weapon model the hand shows ("re2:weapon/pl00w02"), 0, or -1: none */

@@ -33,6 +33,8 @@ typedef struct PeBlow {
     int kill_below;                  /* landing on her with less life than this (of 200), it kills her */
     int down_to;                     /* landing on her with more than down_to + damage, it leaves her at down_to */
     int near2;                       /* PE_TEST_NEAR: `part2`'s own distance (0: `near`) */
+    int behind;                      /* PE_TEST_NEAR, _ARC: the part stands as it was drawn, this many frames
+                                      * back (0 to 2): RE2 tests before it draws, and counts a pose as it plays */
 } PeBlow;
 enum { PE_WHEN_ANY, PE_WHEN_REELING, PE_WHEN_STEADY };
 #define PE_BLOW_KILLS 500            /* RE2's Pl_life_down(500): more than her whole life */
