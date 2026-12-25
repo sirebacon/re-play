@@ -74,6 +74,7 @@ typedef struct PeRePlayerState {
     unsigned hits;                 /* blows landed on her in this battle so far (bites in a hold too) */
     int life;                      /* her life now, in thousandths of her most */
     unsigned presses;              /* frames since this state began on which she pressed a struggle key */
+    int wall;                      /* 1: a wall stopped her short on her last slide (battle_player_slide) */
 } PeRePlayerState;
 
 typedef struct PeRePlayApi {
@@ -214,6 +215,12 @@ typedef struct PeRePlayApi {
     /* How fast the room's enemies outside the fight walk while its clock runs, in percent of their field
      * pace: 100 as before the fight (the default), 0 they stand still. */
     void (*battle_outside_pace)(int percent);
+    /* Optional. After battle_player_state answered 1: how far the clip it shows moves her this frame, in
+     * field units, ahead along her own facing (minus: back), or along the facing of the foe in the state
+     * when *by_foe comes back 1 (the game's knocked-back slides). The battle moves her by it, keeps her out
+     * of the walls as it keeps her steps, and says in the next state's `wall` whether one stopped her
+     * short. 0 when she stays where she is. */
+    double (*battle_player_slide)(int *by_foe);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

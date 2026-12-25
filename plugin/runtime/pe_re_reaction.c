@@ -27,22 +27,28 @@ static const PeReReactRule *find_rule(const PeReReactRules *rules, const PeRePla
     return NULL;
 }
 
-int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const PeReReactFoe *foe, unsigned player,
-                             PeReClipLength length, void *ctx, PeReReactMemo *memo, PeRePlayerClip *out) {
-    const PeReReactRules *rules = pe_re_react_rules(game);
-    const int kind = foe ? foe->kind : -1;
-    const unsigned type = foe ? foe->type : 0, model = foe && foe->model ? foe->model : kind < 0 ? 0u : (unsigned)kind;
-    if (!rules || !st || !out || !length || st->state == PE_RE_PLAYER_FREE) return 0;
-    const PeReReactRule *r = find_rule(rules, st, kind, type);
-    if (!r) return 0;
-    const PeReReactStep *steps = r->step[st->behind ? 1 : 0];
+/* The speed a slide has on frame f of its rule (PeReReactSlide) */
+static double slide_speed(const PeReReactSlide *sl, unsigned f) {
+    long v = sl->speed;
+    for (unsigned i = 0; i < f && v; i++) {
+        const long n = v + (i < sl->early_frames ? sl->early : sl->late);
+        v = (v > 0 && n < 0) || (v < 0 && n > 0) ? 0 : n;
+    }
+    return (double)v;
+}
+
+/* One play of a rule's steps at frame f: 1 with *out set and *at the step reached, 0 once over (or not
+ * imported, -1 in *at then) */
+static int play_steps(const PeReReactRules *rules, const PeReReactRule *r, const PeReReactStep *steps, unsigned f,
+                      const PeRePlayerState *st, const PeReReactFoe *foe, unsigned model, unsigned player,
+                      PeReClipLength length, void *ctx, PeReReactMemo *memo, PeRePlayerClip *out, int *at) {
     const int life = HAS(st, life) ? st->life : 1000;
     const unsigned presses = HAS(st, presses) ? st->presses : 0;
-    memset(out, 0, sizeof *out);
     char asset[PE_IMP_ID_MAX];
-    unsigned f = st->frames, n = 0;
+    unsigned n = 0;
     int len = 0;
     unsigned first = 0;                     /* the frames of the last step played: first..len-1 */
+    *at = -1;
     for (; n < PE_RE_REACT_STEPS && steps[n].move != PE_RE_REACT_NONE; n++) {
         const PeReReactStep *k = &steps[n];
         if (k->flags & PE_RE_STEP_ROOM) {
@@ -54,6 +60,7 @@ int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const 
         }
         len = length(ctx, asset, k->move);
         if (len <= 0) return 0;            /* not imported: show nothing rather than half of it */
+        *at = (int)n;
         unsigned span;
         if (k->flags & PE_RE_STEP_LIE) {
             first = 0;
@@ -89,11 +96,11 @@ int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const 
             len = (int)end;
             span = play + k->pause;
             if (f < span) {
-                const unsigned at = f >= play ? frames - 1
-                                    : k->flags & PE_RE_STEP_FAST ? 2 * f
-                                    : k->flags & PE_RE_STEP_SLOW ? f / 2 : f;
+                const unsigned pos = f >= play ? frames - 1
+                                     : k->flags & PE_RE_STEP_FAST ? 2 * f
+                                     : k->flags & PE_RE_STEP_SLOW ? f / 2 : f;
                 memcpy(out->asset, asset, sizeof asset);
-                out->move = k->move, out->frame = first + (at < frames ? at : frames - 1);
+                out->move = k->move, out->frame = first + (pos < frames ? pos : frames - 1);
                 const int last = n + 1 == PE_RE_REACT_STEPS || steps[n + 1].move == PE_RE_REACT_NONE;
                 out->loop = r->end == PE_RE_REACT_END_LOOP && last && !k->from && !k->to && !k->pause;
                 if (out->loop) out->frame = f % (unsigned)len;
@@ -102,11 +109,41 @@ int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const 
         }
         f -= span;
     }
+    *at = (int)PE_RE_REACT_STEPS;           /* past them all */
     if (!n || r->end == PE_RE_REACT_END_NONE) return 0;
     memcpy(out->asset, asset, sizeof asset);
     out->move = steps[n - 1].move;
     out->loop = r->end == PE_RE_REACT_END_LOOP && !steps[n - 1].from && !steps[n - 1].to && !steps[n - 1].pause;
     out->frame = r->end == PE_RE_REACT_END_LOOP ? first + f % ((unsigned)len - first) : (unsigned)len - 1;
+    return 1;
+}
+
+int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const PeReReactFoe *foe, unsigned player,
+                             PeReClipLength length, void *ctx, PeReReactMemo *memo, PeRePlayerClip *out) {
+    const PeReReactRules *rules = pe_re_react_rules(game);
+    const int kind = foe ? foe->kind : -1;
+    const unsigned type = foe ? foe->type : 0, model = foe && foe->model ? foe->model : kind < 0 ? 0u : (unsigned)kind;
+    if (!rules || !st || !out || !length || st->state == PE_RE_PLAYER_FREE) return 0;
+    const PeReReactRule *r = find_rule(rules, st, kind, type);
+    if (!r) return 0;
+    const int side = st->behind ? 1 : 0;
+    memset(out, 0, sizeof *out);
+    int at, shown;
+    if (memo && memo->wall_at && r->wall_steps[side] && st->frames + 1 >= memo->wall_at)
+        return play_steps(rules, r, r->wall[side], st->frames + 1 - memo->wall_at, st, foe, model, player, length, ctx,
+                          memo, out, &at);
+    shown = play_steps(rules, r, r->step[side], st->frames, st, foe, model, player, length, ctx, memo, out, &at);
+    const int counts = shown && r->wall_steps[side] && at >= 0 && at < r->wall_steps[side];
+    if (counts && memo && HAS(st, wall) && st->wall) {   /* she met a wall: its own steps from now */
+        memo->wall_at = st->frames + 1, memo->lie_step = -1, memo->lie_len = 0;
+        memset(out, 0, sizeof *out);
+        return play_steps(rules, r, r->wall[side], 0, st, foe, model, player, length, ctx, memo, out, &at);
+    }
+    if (!shown) return 0;
+    const PeReReactSlide *sl = &r->slide[side];
+    if (at >= 0 && at < sl->steps && (!sl->frames || st->frames < sl->frames))
+        out->slide = slide_speed(sl, st->frames), out->slide_by_foe = !!(sl->flags & PE_RE_SLIDE_FOE);
+    out->wall_counts = counts && memo;
     return 1;
 }
 
