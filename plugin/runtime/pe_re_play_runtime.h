@@ -25,6 +25,8 @@ typedef struct PeRePlayControls {
     void (*give_use_here)(void);
     void (*to_typewriter)(void);
     void (*give_ribbon)(void);
+    int *all_weapons;                  /* cheat: a new game starts with every weapon: 1, or not */
+    void (*give_weapons)(void);        /* the same, in the game being played */
     void (*to_item_box)(void);
     void (*to_event)(void);
     int *jump_stage;
@@ -58,5 +60,9 @@ typedef struct PeRePlayControls {
 int pe_re_play_init(const char *store);
 void pe_re_play_shutdown(void);
 const PeRePlayControls *pe_re_play_controls(void);
+/* The played game's own name for its item `item` (its imported ItemTable), for a host that names the
+ * game's things in its own menus: 0 with the name in out, or -1 when `game` isn't the one playing or
+ * its table has no name for the item. */
+int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n);
 
 #endif

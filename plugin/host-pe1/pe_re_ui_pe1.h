@@ -11,6 +11,12 @@ void pe_re_ui_pe1_shutdown(void);
 int  pe_re_ui_pe1_present(const struct PeReUiFrame *frame);
 int  pe_re_ui_pe1_poll(int *out_delta, int *out_pane);
 void pe_re_ui_pe1_hide(void);
+/* A question with all its answers in view (pe_re_choice.h), as ReHost.choose: 1 when it is up, 0 when the overlay
+ * can't show it. The answer is read once: its number, -2 backed out, -1 none yet. */
+int pe_re_ui_pe1_ask(const char *question, const char *const labels[], int count, int at);
+int pe_re_ui_pe1_asking(void);
+int pe_re_ui_pe1_answer(void);
+void pe_re_ui_pe1_ask_forget(void);
 void pe_re_ui_pe1_prompt_show(const struct PeReFieldPrompt *prompt);
 void pe_re_ui_pe1_caption_show(const char *text);
 

@@ -104,6 +104,15 @@ static void re2_new_game_kit(PeReSession *s, unsigned mode) {
     give_hints(s);
 }
 
+/* Every RE2 weapon the host has a gun for (its table: pe_re_gear_re2.c), loaded with Item_max's rounds; the
+ * grenade launcher with the 6 it's found with, as its Item_max is a stack's. The Rocket Launcher and the
+ * Gatling Gun are endless, as in the arrange game's box. The knife isn't a gun: it stays in
+ * the box. The strongest first, as a bag with little room takes them in this order. */
+static const PeReHeld k_re2_all_weapons[] = {
+    {0x12, 0xFF}, {0x11, 0xFF}, {0x09, 6}, {0x0F, 100}, {0x0E, 100}, {0x0C, 18}, {0x06, 8}, {0x08, 7},
+    {0x04, 18}, {0x05, 8}, {0x07, 5}, {0x02, 18}, {0x03, 13}, {0x01, 1},
+};
+
 /* Average easy / normal life of each EMxx Init's SYS_ALT_DATA_SET tables (the US game's). */
 static int re2_easy_life_percent(unsigned kind) {
     if (kind >= 0x10 && kind <= 0x1F) return 72;           /* EM10: zombies */
@@ -235,15 +244,19 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .music = &pe_re_music_re2_rules,
     .movies = &pe_re_movies_re2,
     .title = &pe_re_title_re2,
+    .skin = &pe_re_skin_re2,
 
     .walk_sounds = 1,
     .field_encounters = 1,
     .field_chase = 1,
+    .menus_hold_room = 1,                                  /* the status screen, map, files, item box */
     .door_scenes = 1,
     .rdt_moves = 22,                                       /* Rbj_set's records (RDT section 22) */
     .drawer_key = 0x1F,                                    /* the small key */
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */
     .melee_item = 0x01,                                    /* the knife */
+    .keys_in_bag = 1,                                      /* keys sit in the item slots (STATUS.C has no key page) */
+    .weapon_names = 1,                                     /* Aya's equipment list shows RE2's gun names */
     .player_names = {"Leon", "Claire"},
     .player_assets = {"player/leon", "player/claire"},
     .extra_player_asset = "player/hunk",
@@ -254,6 +267,8 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .partner_tick = re2_partner_tick,
     .extra_scenario = re2_extra_scenario,
     .new_game_kit = re2_new_game_kit,
+    .all_weapons = k_re2_all_weapons,
+    .all_weapon_count = sizeof k_re2_all_weapons / sizeof *k_re2_all_weapons,
     .easy_life_percent = re2_easy_life_percent,
     .walk_speed = re2_walk_speed,
     .picks_locks = re2_picks_locks,

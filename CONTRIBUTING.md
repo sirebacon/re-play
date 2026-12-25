@@ -12,6 +12,9 @@ Thank you for helping. A few things keep RE-Play in good shape.
   request to Parasite Eve PC that names nothing from Resident Evil, not a copy of the game's code here.
 - **RE2's behaviour comes from RE2.** Numbers, tables and rules follow RE2's own code (bio2-ds), not guesses. If
   something can't be matched yet, say so in the code and in `plugin/README.md` rather than approximating it.
+- **A check that needs a disc or the game goes in the list.** If a change can't be checked without a Resident Evil 2
+  disc or the running game, add its row to [`plugin/docs/DISC_CHECKS.md`](plugin/docs/DISC_CHECKS.md) in the same
+  commit. What is to be built next is in [`plugin/docs/PLAN.md`](plugin/docs/PLAN.md).
 
 ## Building and testing
 

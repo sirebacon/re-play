@@ -7,9 +7,12 @@
 #include "pe_re_inv.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_menu.h"
+#include "pe_re_skin.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_session.h"
 #include "re_host.h"
 #include "pe_re_game_re2.h"
+#include "pe_re_game_pack.h"
 #include "pe_re2_decomp.h"
 
 const ReHost *re_host(void) { return NULL; }
@@ -261,10 +264,26 @@ static void test_pause_and_lifecycle(void) {
     PeReUiFrame f;
     pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
     CHECK(f.screen == PE_RE_SCREEN_PAUSE, "PAUSE screen");
-    int unstick = find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK);
-    CHECK(unstick >= 0, "Unstick row present in PAUSE");
+    CHECK(f.rows[0].action == PE_RE_MENU_ACT_PAUSE_RESUME && f.rows[1].action == PE_RE_MENU_ACT_PAUSE_LAST_ROOM &&
+          f.rows[2].action == PE_RE_MENU_ACT_PAUSE_TITLE, "PAUSE starts with the everyday choices");
+    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK) < 0 && find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_REPORT) < 0,
+          "troubleshooting isn't on PAUSE");
 
     PeReMenuEvent ev;
+    const int help = find_row_by_action(&f, PE_RE_MENU_ACT_OPEN_HELP);
+    pe_re_menu_select(&m, &inv, &s, rules, NULL, help, &ev);
+    CHECK(ev.kind == PE_RE_MENU_EV_NONE && pe_re_menu_screen(&m) == PE_RE_SCREEN_HELP, "Help opens over PAUSE");
+    pe_re_menu_cancel(&m, &ev);
+    CHECK(pe_re_menu_screen(&m) == PE_RE_SCREEN_PAUSE, "Back from Help is PAUSE");
+    pe_re_menu_select(&m, &inv, &s, rules, NULL, help, &ev);
+    pe_re_menu_close(&m, &ev);
+    CHECK(ev.kind == PE_RE_MENU_EV_CLOSED && !pe_re_menu_active(&m), "close leaves every layer");
+    pe_re_menu_open_pause(&m);
+    pe_re_menu_select(&m, &inv, &s, rules, NULL, help, &ev);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_REPORT) >= 0 && find_row_by_action(&f, PE_RE_MENU_ACT_BACK) >= 0, "Help's rows");
+    int unstick = find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK);
+    CHECK(unstick >= 0, "Unstick row present in Help");
     pe_re_menu_select(&m, &inv, &s, rules, NULL, unstick, &ev);
     CHECK(ev.kind == PE_RE_MENU_EV_PAUSE_UNSTICK, "PAUSE_UNSTICK event emitted");
     CHECK(!pe_re_menu_active(&m), "PAUSE closes on action");
@@ -407,6 +426,7 @@ static void test_battle_recovery_and_native_handoff(void) {
 
     /* Battle Recovery screen lists only Green Herb and consumes it on confirm */
     pe_re_menu_open_battle_recovery(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1), "Battle Recovery never stops the room (the battle's rules)");
     pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
     CHECK(f.screen == PE_RE_SCREEN_BATTLE_RECOVERY && f.row_count == 1, "Battle Recovery shows only recovery items");
     CHECK(f.rows[0].item == 0x26, "Green Herb listed in Battle Recovery");
@@ -455,7 +475,7 @@ static void test_status_tabs_files_and_descriptions(void) {
     pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
     CHECK(f.active_tab == 3, "Switched to System tab");
     CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_OPEN_NATIVE_MENU) >= 0, "System tab exposes native handoff");
-    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK) >= 0, "System tab exposes Unstick");
+    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_OPEN_HELP) >= 0, "System tab leads to Help");
 
     /* Wrap back to Tab 0: Inventory */
     pe_re_menu_pane_in_frame(&m, &f, 1);
@@ -661,6 +681,56 @@ static void test_gun_parts_combine(void) {
     CHECK(ev.kind == PE_RE_MENU_EV_SAY && !pe_re_menu_active(&m), "nothing to combine with when the host can't change guns");
 }
 
+/* Menu style: Game's own gives each frame the game's skin, Plain gives every game the plain one; a game
+ * without a skin is plain either way. */
+static void test_menu_style(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    init_env(&s, &inv, &m);
+    s.game = pe_re_game_named("re2");
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    PeReMenuHostInfo hinfo = {NULL, 0, "test host", 0};
+    PeReUiFrame f;
+    const PeReSkin *re2 = pe_re_game_pack("re2")->skin;
+    CHECK(re2 && *pe_re_menu_style() == PE_RE_MENU_STYLE_GAME, "Game's own at first");
+    pe_re_menu_open_status(&m, 0);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    CHECK(f.skin == re2, "Game's own: RE2's skin");
+    *pe_re_menu_style() = PE_RE_MENU_STYLE_PLAIN;
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    CHECK(f.skin == NULL && pe_re_skin_colours(f.skin) == pe_re_skin_colours(&pe_re_skin_plain), "Plain: the plain skin");
+    CHECK(pe_re_skin_chosen(re2) == NULL && pe_re_skin_chosen(NULL) == NULL, "Plain for every game");
+    *pe_re_menu_style() = PE_RE_MENU_STYLE_GAME;
+    CHECK(pe_re_skin_chosen(re2) == re2 && pe_re_skin_chosen(NULL) == NULL, "Game's own, and plain without a skin");
+    CHECK(!strcmp(pe_re_menu_style_names[PE_RE_MENU_STYLE_GAME], "Game's own") &&
+          !strcmp(pe_re_menu_style_names[PE_RE_MENU_STYLE_PLAIN], "Plain"), "The two names");
+}
+
+/* The game's menus stop the room while they're open (RE2's status screen), whatever is on top; a game
+ * whose menus don't, and a closed menu, never do. */
+static void test_menus_hold_room(void) {
+    PeReMenu m;
+    pe_re_menu_init(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1) && !pe_re_menu_holds_room(NULL, 1), "No menu, nothing held");
+    pe_re_menu_open_status(&m, 0);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Status holds the room");
+    CHECK(!pe_re_menu_holds_room(&m, 0), "A game whose menus don't stop the room");
+    pe_re_menu_open_map(&m, 0);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Map holds the room");
+    pe_re_menu_open_item_box(&m);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Item box holds the room");
+    pe_re_menu_open_key_picker(&m);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Key picker holds the room");
+    pe_re_menu_open_pause(&m);
+    CHECK(pe_re_menu_holds_room(&m, 1), "Pause holds the room");
+    pe_re_menu_close_all(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1), "Closed again: the room runs");
+    pe_re_menu_open_battle_recovery(&m);
+    CHECK(!pe_re_menu_holds_room(&m, 1), "Battle Recovery follows the battle");
+    CHECK(pe_re_game_pack("re2")->menus_hold_room, "RE2's menus stop the room");
+}
+
 int main(void) {
     test_status_flow();
     test_item_box_64_pagination();
@@ -673,6 +743,8 @@ int main(void) {
     test_read_files();
     test_re2_items_match_re2();
     test_gun_parts_combine();
+    test_menu_style();
+    test_menus_hold_room();
     if (s_fail) {
         fprintf(stderr, "pe_mod_re_menu_test: %d failure(s)\n", s_fail);
         return 1;

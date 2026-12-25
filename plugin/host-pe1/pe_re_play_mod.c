@@ -1,4 +1,5 @@
 #include "pe_re_play_runtime.h"
+#include "pe_re_skin.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
 #include "pe_re_hd_menu.h"
@@ -54,9 +55,15 @@ static int init(void)
     pe_menu_register_dynamic_choice(0, "Game", "A game imported from your own disc (F1 > Import).", controls->pick,
                                     PE_RE_GAMES, controls->game_count, controls->game_name);
     pe_menu_register_int(0, "Scenario", "RE2: 0 Leon, 1 Claire.", controls->player, 0, 1, 1);
-    pe_menu_register_dynamic_choice(0, "Combat preset",
+    /* a plain choice: the game saves and restores one, never a dynamic one (it went back to Classic) */
+    static const char *presets[8];
+    const unsigned preset_count = controls->tuning_preset_count() < 8 ? controls->tuning_preset_count() : 8;
+    for (unsigned i = 0; i < preset_count; i++) presets[i] = controls->tuning_preset_name(i);
+    pe_menu_register_choice(0, "Combat preset",
                                     "Classic RE2 (vanilla life/EXP), Parasite Eve RPG (Lv 1-34 + Liberate + Headshots), or Survival Hard.",
-                                    controls->tuning_preset, 8, controls->tuning_preset_count, controls->tuning_preset_name);
+                                    controls->tuning_preset, presets, preset_count);
+    pe_menu_register_choice(0, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
+                            pe_re_menu_style(), pe_re_menu_style_names, PE_RE_MENU_STYLES);
     pe_menu_register_toggle(0, "Foreground", "Let the room's foreground cover Aya.", controls->masks, NULL);
     pe_menu_register_toggle(0, "RE2's knife", "Show RE2's knife in Aya's hand when a script gives it to her. Off keeps her own weapon there.",
                             controls->melee_look, NULL);
@@ -95,6 +102,8 @@ static int init(void)
                             controls->confirm_pickups, NULL);
     pe_menu_register_toggle(0, "Button prompts", "Show what Cross does where you stand: a door, an item, something to look at.",
                             controls->prompts, NULL);
+    pe_menu_register_toggle(0, "All weapons", "Cheat: a new game starts with every weapon Aya can use from it. What her bag can't hold waits in the item box.",
+                            controls->all_weapons, NULL);
     pe_menu_register_int(0, "Aya's size", "Percent of an RE person's height (100: as tall as Leon).", controls->size, 50, 200, 5);
     pe_menu_register_action(0, "Title menu", "Choose a new scenario or continue the current save.", open_title);
     pe_menu_register_action(0, "Start", "Starts in the game's first room. Walk with the pad; Cross in a doorway goes through.", controls->start);
@@ -116,6 +125,7 @@ static int init(void)
     pe_menu_register_action("Testing", "Give the item used there", "Puts the item that place takes in the pocket.", controls->give_use_here);
     pe_menu_register_action("Testing", "Go to the next typewriter", "Puts Aya at the room's typewriter: press Cross.", controls->to_typewriter);
     pe_menu_register_action("Testing", "Give an Ink Ribbon", "One Ink Ribbon into the pocket, for a typewriter.", controls->give_ribbon);
+    pe_menu_register_action("Testing", "Give all weapons", "Every weapon of this game's Aya doesn't have yet: in her bag, then in the item box.", controls->give_weapons);
     pe_menu_register_action("Testing", "Go to the next item box", "Puts Aya at the room's item box: press Cross.", controls->to_item_box);
     pe_menu_register_action("Testing", "Go to the next event zone", "Puts Aya where the room's events start (examined: press Cross), one after another.", controls->to_event);
     pe_menu_register_int("Testing", "Stage", "The room to jump to: its stage.", controls->jump_stage, 1, 7, 1);

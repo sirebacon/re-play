@@ -84,7 +84,12 @@ typedef struct PeReCombatTuning {
     uint8_t drop_one_in;
     uint8_t host_rewards;
     uint8_t host_shop;
-    uint16_t attack_gap_ticks;                  /* 60Hz global gap between foe attacks (0 = rule default) */
+    uint16_t attack_gap_ticks;                  /* gap between foe attacks, battle ticks (30 a second; 0 = rule default) */
+    /* Each foe in the fight past the first adds this to that gap: a crowd closes in and all of it fights, but it
+     * takes turns, so the room walking in on her costs about what it did when it stood back
+     * (measured by playing RE2's room 2-0A). While one holds her the others' gap waits
+     * (pe_re_enemy_rules.c). 0: a crowd attacks as fast as it can. */
+    uint16_t crowd_gap_ticks;
     uint16_t boss_headshot_cap_pct;             /* cap on headshot bonus portion for bosses (e.g. 65%) */
     PeReHeadshotRule headshot[PE_RE_WCLASS_COUNT];
 } PeReCombatTuning;
@@ -94,6 +99,9 @@ const char *pe_re_tuning_preset_name(int preset);
 int pe_re_tuning_get_preset(void);
 void pe_re_tuning_set_preset(int preset);
 int *pe_re_tuning_preset_ptr(void);
+
+/* Ticks between two attacks with `foes` in the fight; `gap` is the game's rule for a preset that sets none. */
+unsigned pe_re_tuning_attack_gap(const PeReCombatTuning *t, unsigned gap, int foes);
 
 /* Active tuning profile for `game` (e.g. "re2"). Unknown games receive a neutral 1.0x profile. */
 const PeReCombatTuning *pe_re_tuning_active(const char *game);

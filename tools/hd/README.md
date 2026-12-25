@@ -85,7 +85,9 @@ the first whose name the pack has is used.
 ```
 
 A texture is matched in strips 128 wide, `enemy/em10/strip-0`, as the game keeps them. An HD strip takes the place of
-that strip of the model's texture; a weapon kept without its player has only the strip it uses, as `strip-0`.
+that strip of the model's texture; a weapon kept without its
+player (`weapon/pl00w07/held`, what the game puts in a hand) has only the strip it uses, as `strip-0`. **Make the map from
+a current import**: older ones kept the weapon alone under the ID that is now the player holding it.
 
 Only whoever makes a map needs that game. Another pack or game: another small program that writes such a list.
 

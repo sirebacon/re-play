@@ -1,4 +1,5 @@
 #include "pe_re_battle_rules.h"
+#include "pe_re_mount.h"
 #include "pe_re_game_re2.h"
 #include "re_encounter_rooms.h"
 
@@ -39,12 +40,53 @@ static int boss(const PeReSession *s, PeReBossFight *out) {
     return 0;
 }
 
+/* G's young that is born at its adult's side (the first adult G placement's unflagged offspring) */
+static int at_side(unsigned stage, unsigned room, const PeReEnemyPlacement *lead, const PeReEnemyPlacement *foe) {
+    if (!lead) return foe->kind == 0x27 && foe->killed_flag == 0xff;
+    return lead->kind == 0x28 && lead->slot == 0 && pe_re2_g_attached_embryo(stage, room, foe);
+}
+
 static int joins_boss(const PeReSession *s, const PeReBossFight *fight, const PeReEnemyPlacement *foe) {
     if (foe->floor != fight->lead.floor) return 0;
     if (foe->slot == fight->lead.slot) return 1;
-    return fight->lead.kind == 0x28 && fight->lead.slot == 0 &&
-           pe_re2_g_attached_embryo(s->stage, s->room, foe);
+    return at_side(s->stage, s->room, &fight->lead, foe);
 }
+
+static int scene_only(const PeReEnemyPlacement *foe) { return pe_re2_scene_only_enemy(foe); }
+
+static int approaches(unsigned stage, unsigned room, const PeReEnemyPlacement *foe) {
+    return pe_re2_proximity_enemy(foe, pe_re2_opening_street(stage, room));
+}
+
+/* A zombie (EM10 to EM1F) busy at something in the room (behaviour 10): feeding, at a door */
+static int keeps_room_move(const PeReEnemyPlacement *foe) {
+    return foe->kind >= 0x10 && foe->kind < 0x20 && (foe->behaviour & 0x3f) == 10;
+}
+
+/* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
+static int approach_reach(unsigned stage, unsigned room, int path_check, double *lead, double *group) {
+    const int street = pe_re2_opening_street(stage, room);
+    if (!street && !path_check) return 0;
+    *lead = street ? 1600 : 1400;
+    *group = street ? 6500 : 3900;
+    return 1;
+}
+
+/* The host menu's switches: the opening streets, the police station (stage 1), the rest */
+static const char *const k_zone_names[] = {"Street battles", "Police station battles", "Other battles"};
+static const char *const k_zone_help[] = {"Battles with the enemies on the opening streets.",
+                                          "Battles with the enemies in the police station.",
+                                          "Battles with the enemies everywhere else."};
+static unsigned zone(unsigned stage, unsigned room) {
+    return pe_re2_opening_street(stage, room) ? 0 : stage == 1 ? 1 : 2;
+}
+
+/* RE2's G arms ride on G's last form (EM37.C EM_MAIN): with its Type's low bits 0, arm n (G.pEnemy[3 + n],
+ * the n + 1st after G's in the room) stands each frame where G's part 2 puts its seat (Em37_pos_xyz);
+ * Em37_Init gives it no life and its damage and death routines do nothing. */
+static const PeReMount k_mounts[] = {
+    {0x37, 0x36, 0xFFF, 0, 2, 4, 1, {{965, -2243, -1933}, {1615, -706, -2440}, {1409, -683, 2495}, {957, -2426, 1958}}},
+};
 
 /* First playtest values. Fast hunters respond sooner. Lickers can
  * investigate a shot beyond ordinary hearing without gaining extra reach. */
@@ -78,7 +120,7 @@ static void chase_step(PeReSession *s, PeReEnemyPlacement *foes, int count, doub
 const PeReBattleRules pe_re_battle_re2_rules = {
     .game = "re2",
     .alert_radius = 2400,
-    .pursuit_radius = 4000,
+    .pursuit_radius = 0,        /* each by its own notice (pe_re2_pursuer), so nobody freezes as a fight starts */
     .victory_ticks = 60,
     .attack_gap = 24,
     .hearing_radius = 4000,
@@ -94,4 +136,15 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .boss = boss,
     .joins_boss = joins_boss,
     .chase_step = chase_step,
+    .mounts = k_mounts,
+    .nmounts = sizeof k_mounts / sizeof *k_mounts,
+    .scene_only = scene_only,
+    .at_side = at_side,
+    .approaches = approaches,
+    .keeps_room_move = keeps_room_move,
+    .approach_reach = approach_reach,
+    .zone_names = k_zone_names,
+    .zone_help = k_zone_help,
+    .nzones = sizeof k_zone_names / sizeof *k_zone_names,
+    .zone = zone,
 };

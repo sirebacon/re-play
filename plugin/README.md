@@ -37,6 +37,23 @@ PE_TEST_RE2_DISC="/path/to/disc1.bin" ctest --test-dir build/plugin -R "re-sessi
 
 They have no picture or sound of the game itself, and battles are only counted as won, not fought.
 
+Some tests read the code instead of running it. Each has a self-test (`<name>-guard`) that feeds it made-up
+good and bad files, so a check that stops finding things fails too. When one refuses a change, its message
+names the file, the line and what to do instead:
+
+- `re-game-names`: shared code (`runtime/`, `host-pe1/`, `enemy/`) names no game. A game's rules live in its
+  own files (`*_re2.c`, `pe_re_battle_re2.c`) and reach shared code through the game pack. The few places that
+  stay one game's by design are listed in `cmake/CheckGameNames.cmake` with the reason.
+- `re-portability`: the importer, the runtime, the readers, the contracts and the stub host use no PE engine
+  header, global or hook, and don't name PE or Aya. Another host adds its own list with `-DHOST_RULES`.
+- `re-raw-reads`: bytes from a disc are read through `sdk/import/core/pe_bytes.h`, not by casting a pointer.
+- `re-host-tail`: a `ReHost` member added after `bind_lifecycle` is read only once `RE_HOST_HAS` says the host
+  has it, since an older host's table is shorter.
+- `re-vram-writes`: every upload into the game's texture memory is claimed first (`compat/pe_vram_api.h`).
+- `re-hazards`: mistakes that compile and pass on made-up data but break in play, each listed with its fix.
+- `re-host-stub`: RE-Play runs on a second host (`host-stub/`) with none of the game, and on that host cut
+  short at every member, so a host built before a member was added still works.
+
 On Linux the build links with `--no-undefined`, so every name the plugin still takes from the game
 by link shows up as an error, and only `pe_plugin_entry` is exported.
 
@@ -51,6 +68,7 @@ Allow native mods. The setting takes effect at the next start.
 | `host-pe1/` | Its PE adapter. These files are force-included with `shim/re_kit_pre.h`, so the game's names read from the kit |
 | `import/` | Import code RE-Play needs that the game lacks (its world types, the audit) |
 | `enemy/` | The blow and jump rules: game-neutral data and steps |
+| `host-stub/` | A second host with none of the game, for the tests |
 | `compat/` | Headers for services that only RE-Play's old branch of the game had, and that no PE PR offers |
 | `shim/` | The entry, PE's host functions forwarded to the table and kits, SDL's jump table, and `kit_names.h` (made by `tools/gen_kit_names.py`) |
 | `pe_import_sources.cmake` | The game's import library, compiled in from `PE_SOURCE` |
@@ -74,6 +92,7 @@ merges them all):
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
 | A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
+| RE2's own names on RE2's guns in Aya's equipment list and compare panel; a game without it shows PE's names | `pe1.inventory` (`named_record`) | not yet opened (fork branch `feat/weapon-item-names`) |
 
 ## Seen in the running game
 
@@ -93,6 +112,9 @@ Install `resident-evil.pemod` as well, and scan the discs with it there: the plu
 library's have to be the same version.
 
 ## Not in this build yet
+
+What is to be built, in order, is in [docs/PLAN.md](docs/PLAN.md). What needs a disc or the game to check is
+in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
 
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.

@@ -26,6 +26,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         /* no BP shop, as RE2 has none: every bp_ price 0; no HP cut and no level band, so RE2's values stay;
          * no rare drop (RE2 drops nothing), no PE extras, no Requisition */
         .attack_gap_ticks = 0,
+        .crowd_gap_ticks = 45,
         .boss_headshot_cap_pct = 65,
     },
     [PE_RE_TUNING_PE_RPG] = {
@@ -57,6 +58,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .band_width = 3, .band_step_pct = 5, .band_cap_pct = 25,   /* a wide band, re2_design_check.py BANDS */
         .drop_one_in = 30,   /* the rare bullet drop (doc 11.2's starting point); no PE extras, no Requisition */
         .attack_gap_ticks = 42,
+        .crowd_gap_ticks = 45,
         .boss_headshot_cap_pct = 65,
         .headshot = {
             [PE_RE_WCLASS_HANDGUN] = {14, 185, 45, 40},
@@ -92,6 +94,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .band_width = 2, .band_step_pct = 4, .band_cap_pct = 15,   /* narrow and weaker, re2_design_check.py BANDS */
         .drop_one_in = 60,   /* half as often as RPG (doc 11.5) */
         .attack_gap_ticks = 30,
+        .crowd_gap_ticks = 36,
         .boss_headshot_cap_pct = 60,
         .headshot = {
             [PE_RE_WCLASS_HANDGUN] = {14, 185, 45, 40},

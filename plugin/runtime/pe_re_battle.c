@@ -303,7 +303,8 @@ static void chase_unjoined(PeReBattle *battle, PeReSession *s, PeReEnemyPlacemen
     PeReEnemyPlacement moving[2][PE_RE_ENEMIES_MAX];
     int index[2][PE_RE_ENEMIES_MAX], n[2] = {0};
     const double alert = battle->rules->alert_radius;
-    const double pursuit = fmax(alert, battle->rules->pursuit_radius);
+    const double limit = battle->rules->pursuit_radius, pursuit = limit > 0 ? fmax(alert, limit) : 0;
+    const int pace = battle->settings.outside_pace;
     if (battle->sound_pending) memset(battle->investigating, 0, sizeof battle->investigating);
     for (int i = 0; i < count; ++i) {
         const PeReEnemyPlacement *e = &enemies[i];
@@ -326,19 +327,22 @@ static void chase_unjoined(PeReBattle *battle, PeReSession *s, PeReEnemyPlacemen
         const int distant = !battle->boss_fight && alert > 0 &&
             distance_squared(e->x, e->z, battle->aya_x, battle->aya_z) > alert * alert;
         const int heard_only = distant && *ticks;
-        if (distant && !heard_only &&
+        if (distant && !heard_only && pursuit > 0 &&
             distance_squared(e->x, e->z, battle->aya_x, battle->aya_z) > pursuit * pursuit) continue;
         if (*ticks) --*ticks;
         moving[heard_only][n[heard_only]] = *e;
         index[heard_only][n[heard_only]++] = i;
     }
     battle->sound_pending = 0;
+    if (pace <= -100) return;
+    s->chase_pace = pace;
     for (int k = 0; k < 2; ++k) {
         if (!n[k]) continue;
         battle->rules->chase_step(s, moving[k], n[k], k ? battle->sound_x : battle->aya_x,
                                   k ? battle->sound_z : battle->aya_z, battle->floor);
         for (int i = 0; i < n[k]; ++i) enemies[index[k][i]] = moving[k][i];
     }
+    s->chase_pace = 0;
 }
 
 int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, int time_runs,

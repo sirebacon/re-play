@@ -133,8 +133,8 @@ static void hold(uint8_t *strip, const Tim *weapon) {
             rebirth_pixel_loaded(strip + 4 * ((size_t)(HELD_Y + y) * REBIRTH_STRIP_W + HELD_X + x), row[weapon->image[y * HELD_W + x]]);
 }
 
-/* The originals say which strips there are: an archive may lack an enemy, and most weapons are kept without their
- * player, with the one strip they use, his second. */
+/* The originals say which strips there are: an archive may lack an enemy, and a weapon can be kept without its
+ * player, with the one strip it uses, his second: as "<id>/held", or in older imports as the ID itself. */
 static int is_there(const char *originals, const char *id, unsigned strip) {
     char path[1200];
     if ((unsigned)snprintf(path, sizeof path, "%s/%s/strip-%u.ppm", originals, id, strip) >= sizeof path) return 0;
@@ -172,7 +172,12 @@ static int name_strips(FILE *out, const char *originals, char id[4][48], int ids
         rebirth_strip(strip, t->image, t->w, t->h, s, row, loaded);
         if (held && s == 1) hold(strip, held);
         const uint32_t name = rebirth_crc(0, strip, sizeof strip);
-        for (int i = 0; i < ids; i++) if (give(out, originals, id[i], alone ? 0 : s, name)) return -1;
+        for (int i = 0; i < ids; i++) {
+            char by_itself[56];                 /* today's imports keep both: the player holding it, and it alone */
+            if (give(out, originals, id[i], alone ? 0 : s, name)) return -1;
+            snprintf(by_itself, sizeof by_itself, "%s/held", id[i]);
+            if (held && s == 1 && give(out, originals, by_itself, 0, name)) return -1;
+        }
     }
     return 0;
 }

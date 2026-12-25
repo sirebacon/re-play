@@ -19,6 +19,21 @@ const PeModelKit *re_model;
 const PeExtensionKit *re_extension;
 const PeMenuKit *re_menu;
 
+/* The carried record a table 8 text lookup names now (the PE1 kit's named_record, Text_LookupItemRecord),
+ * for pe_re_weapons.c. A game whose kit came before it names none: its struct_size says so, and nothing
+ * past the table's end is read. */
+#ifdef PE1_INVENTORY_KIT_NAMED_RECORD
+typedef Pe1InventoryKit NamedRecordKit;
+#else
+typedef struct { Pe1InventoryKit kit; const void *(*named_record)(void); } NamedRecordKit;   /* as it was appended */
+_Static_assert(offsetof(NamedRecordKit, named_record) == sizeof(Pe1InventoryKit), "named_record sits right after the old table");
+#endif
+const void *pe_re_named_record(void) {
+    const NamedRecordKit *k = (const NamedRecordKit *)(const void *)pe1_inventory;
+    if (!k || pe1_inventory->struct_size < offsetof(NamedRecordKit, named_record) + sizeof k->named_record) return NULL;
+    return k->named_record ? k->named_record() : NULL;
+}
+
 extern const PeMod pe_mod_pe_re_play;   /* host-pe1/pe_re_play_mod.c */
 int re_sdl_bind(void);                   /* re_sdl.c */
 
