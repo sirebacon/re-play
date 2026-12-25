@@ -4,7 +4,7 @@ An HD pack replaces an imported game's pictures with larger ones. The game, its 
 are: a pack is looked for when something is shown, so it can be added, changed or taken away at any time, before or
 after importing.
 
-**So far room pictures and models (people, enemies, doors, objects, weapons) are drawn in HD**, on a version of
+**Room pictures (including while scrolling), full-screen overlay pictures, menu items/icons/files, and models (people, enemies, doors, objects, weapons) are drawn in HD**, on a version of
 Parasite Eve with the `pe.hd` service and HD pictures in `texture_memory`, with internal resolution at 2x or more (F1 > Graphics). Otherwise the game's own show, and the menu page says why.
 
 No pack, and no picture from one, is in this repository.
