@@ -601,11 +601,11 @@ static void direct(const PeRePlayApi *api) {
     double tx, tz;
     if (!s_eb->chosen_target(&tx, &tz)) api->battle_mark(0, PE_RE_MARK_TARGET, tx, tz);
     else api->battle_mark(0, 0, 0, 0);
-    /* mark 0 is the chosen target's arrow; only standing foes get a gold triangle, so a field bystander
-     * never looks like one to aim at */
+    /* mark 0 is the chosen target's arrow; only standing foes get a gold triangle, so a field bystander,
+     * or one Aya can't hurt, never looks like one to aim at */
     int mark = 1;
     for (int i = 0; i < nf; ++i)
-        if (foes[i].alive > 0)
+        if (foes[i].alive > 0 && !pe_re_enemy_rules_unhurt(foes[i].foe))
             api->battle_mark(mark++, foes[i].winding_up ? PE_RE_MARK_WINDUP : PE_RE_MARK_CUE, foes[i].x, foes[i].z);
     while (mark <= FOES) api->battle_mark(mark++, 0, 0, 0);
 }

@@ -32,6 +32,7 @@
 #include "pe_re_depth_pe1.h"
 #include "pe_re_hd.h"
 #include "pe_re_shapes.h"
+#include "pe_re_mount.h"
 
 #include "pe_imp.h"
 #include "pe_imp_mdec.h"
@@ -3649,6 +3650,27 @@ static void shape_root(const PeReShape *shape, const PeImpModel *model, int root
     for (uint32_t b = 0; b < model->bones; b++) pose[b].t[1] += by;
 }
 
+/* Where a corner of part `b` at x hangs on a skin that bends (pe_re_mount.h): its two parts' poses mixed, each
+ * moved on to part b's own corner */
+static void bend_pose(const PeReBend *bend, const PeImpModel *model, const FieldBonePose *pose, uint32_t b, double x,
+                      FieldBonePose *out) {
+    const PeReBendRing *ring = pe_re_bend_at(bend, x + model->pos[b][0]);
+    const uint32_t part[2] = {(uint32_t)ring->part, (uint32_t)ring->part + 1};
+    const double share[2] = {ring->share / 4096.0, 1 - ring->share / 4096.0};
+    if (part[1] >= model->bones) { *out = pose[b]; return; }
+    memset(out, 0, sizeof *out);
+    for (int i = 0; i < 2; i++) {
+        const FieldBonePose *q = &pose[part[i]];
+        for (int r = 0; r < 3; r++) {
+            out->t[r] += share[i] * q->t[r];
+            for (int c = 0; c < 3; c++) {
+                out->r[r][c] += share[i] * q->r[r][c];
+                out->t[r] += share[i] * q->r[r][c] * (model->pos[b][c] - model->pos[part[i]][c]);
+            }
+        }
+    }
+}
+
 static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned shade) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     const uint64_t vblanks = (uint32_t)Psyz_VideoVSync(-1);
@@ -3782,6 +3804,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                           world_y + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
                           world_z + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
         const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+        const PeReBend *bend = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
@@ -3795,11 +3818,14 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                     const PeImpFace *f = &faces[j];
                     double screen[4][3];
                     int visible = 0;
+                    FieldBonePose bent[4];
                     for (int k = 0; k < 3 + quad; k++) {
+                        const FieldBonePose *at = &pose[b];
+                        if (bend) bend_pose(bend, model, pose, b, f->v[k][0], &bent[k]), at = &bent[k];
                         double mesh[3];
                         for (int a = 0; a < 3; a++)
-                            mesh[a] = animated ? pose[b].t[a] + pose[b].r[a][0] * f->v[k][0] +
-                                      pose[b].r[a][1] * f->v[k][1] + pose[b].r[a][2] * f->v[k][2] :
+                            mesh[a] = animated ? at->t[a] + at->r[a][0] * f->v[k][0] +
+                                      at->r[a][1] * f->v[k][1] + at->r[a][2] * f->v[k][2] :
                                       (double)f->v[k][a] + offset[a];
                         const double rx = rm[0][0] * mesh[0] + rm[0][1] * mesh[1] + rm[0][2] * mesh[2];
                         const double ry = rm[1][0] * mesh[0] + rm[1][1] * mesh[1] + rm[1][2] * mesh[2];
@@ -3807,7 +3833,12 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         if (project_field_point(world_x + rx, world_y + ry, world_z + rz, screen[k])) visible |= 1 << k;
                     }
                     u8 lit[4][3];
-                    if (visible) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
+                    for (int k = 0; visible && bend && k < 3 + quad; k++) {   /* a bent corner's normal bends with it */
+                        u8 one[4][3];
+                        light_face(&light, f, 3 + quad, rm, &bent[k], own, one);
+                        memcpy(lit[k], one[k], sizeof one[k]);
+                    }
+                    if (visible && !bend) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;

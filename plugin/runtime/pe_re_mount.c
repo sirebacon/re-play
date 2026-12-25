@@ -17,3 +17,10 @@ int pe_re_mount_seat(const char *game, unsigned rider_kind, unsigned behaviour, 
     if (!m || m->parent != parent_kind || (behaviour & m->type_mask) != m->type) return -1;
     return seat >= 0 && seat < m->seats ? seat : -1;
 }
+
+const PeReBend *pe_re_bend_of(const char *game, unsigned kind) {
+    const PeReBattleRules *rules = pe_re_battle_rules(game);
+    for (unsigned i = 0; rules && rules->bends && i < rules->nbends; i++)
+        if (rules->bends[i].kind == kind) return &rules->bends[i];
+    return NULL;
+}

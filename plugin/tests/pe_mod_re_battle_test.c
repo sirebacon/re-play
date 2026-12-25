@@ -667,11 +667,12 @@ static void test_boss_rules(void) {
 }
 
 /* T0-8: what rides on the boss (pe_re_mount_seat: RE2's G arms on its last form, by the importer's
- * mount hints) joins its fight wherever the room parks it; past the seats, or another type, it doesn't. */
+ * mount hints) joins its fight wherever the room parks it, the first of them rooted in the room's scene (Type 1) or not; past
+ * the seats, or another type, it doesn't. */
 static void test_boss_riders(void) {
     enum { count = 7, record_size = 22 };
     const uint8_t kinds[count] = {0x36, 0x37, 0x37, 0x37, 0x37, 0x37, 0x37};
-    const uint16_t types[count] = {0, 0, 0, 0, 0, 0, 1};
+    const uint16_t types[count] = {0, 1, 0, 0, 0, 0, 1};     /* (7-04's own are 1, 0, 0, 0) */
     const uint8_t slots[count] = {0, 1, 2, 3, 4, 5, 6};
     uint8_t rdt[1 + count * record_size] = {0};
     PeReSession s = {.game = pe_re_game_named("re2"), .stage = 6, .room = 4};
@@ -701,7 +702,8 @@ static void test_boss_riders(void) {
     CHECK(rules->boss(&s, &fight) && fight.lead.kind == 0x36 && fight.lead.slot == 0);
     PeReBattle b;
     CHECK(pe_re_mount_seat("re2", 0x37, 0, 1, 0x36, 0) == 0 && pe_re_mount_seat("re2", 0x37, 0, 4, 0x36, 0) == 3);
-    CHECK(pe_re_mount_seat("re2", 0x37, 0, 5, 0x36, 0) < 0 && pe_re_mount_seat("re2", 0x37, 1, 2, 0x36, 0) < 0);
+    CHECK(pe_re_mount_seat("re2", 0x37, 0, 5, 0x36, 0) < 0 && pe_re_mount_seat("re2", 0x37, 1, 2, 0x36, 0) == 1);
+    CHECK(pe_re_mount_seat("re2", 0x37, 8, 2, 0x36, 0) < 0);   /* (Type 8: an arm's own boxes) */
     CHECK(pe_re_mount_seat("re2", 0x37, 0, 1, 0x28, 0) < 0 && pe_re_mount_seat("re2", 0x37, 0, 0, 0x36, 0) < 0);
     pe_re_battle_init(&b);
     CHECK(!pe_re_battle_begin(&b, &s, rules, &fight.lead, view));
