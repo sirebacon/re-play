@@ -60,6 +60,17 @@ void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded);
 
+/* G's second form (EM31.C). It breathes only once its roar (move 7) has filled its body out: each frame of the
+ * roar, by the move's frame. Then its arm trembles and its eye looks about. A hit makes its eye open wide and
+ * shut (Em31_core_mv01); dying, it flutters (mv02), and once its death has played it is still (dead). Its eye
+ * slides within -17..20 texels. */
+void pe_re2_shape_g2(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g2_roar(PeReShape *s, PeReShapeMotion *m, const PeReShapes *data, int frame);
+void pe_re2_shape_g2_hurt(PeReShapeMotion *m);
+void pe_re2_shape_g2_dies(PeReShapeMotion *m);
+void pe_re2_shape_g2_dead(PeReShapeMotion *m);
+void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+
 /* The Super Tyrant (EM2B.C): its heart beats in its chest (part 5) while it lives, a frame at a time. */
 void pe_re2_shape_tyrant(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_tyrant_step(PeReShape *s, PeReShapeMotion *m);

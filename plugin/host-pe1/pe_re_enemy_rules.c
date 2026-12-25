@@ -2600,6 +2600,7 @@ static void begin_shape(Foe *f) {
     if (licker) pe_re2_shape_licker(&f->shape, &f->shaping);
     else if (f->kind == 0x28) pe_re2_shape_adult_g(&f->shape, &f->shaping);
     else if (f->kind == 0x2B) pe_re2_shape_tyrant(&f->shape, &f->shaping);
+    else if (f->kind == 0x31) pe_re2_shape_g2(&f->shape, &f->shaping);
     else if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
     else if (f->habit == &k_g4_upright) pe_re2_shape_g4_upright(&f->shape, &f->shaping);
     else if (f->kind == 0x34) pe_re2_shape_g4_beast(&f->shape, &f->shaping);
@@ -2637,6 +2638,12 @@ static void step_shape(Foe *f) {
         if (was != PE_RE2_G5_SWAYS && f->bite == PE_RE2_G5_SWAYS) f->mouth_rest = 5;
     } else if (f->kind == 0x28) {                       /* its breath, and its eye as its move makes a sound */
         pe_re2_shape_adult_g_step(&f->shape, &f->shaping, &h, shapes_of(f), move_sounded(f));
+    } else if (f->kind == 0x31) {                       /* its roar fills it out; its eye blinks when hit */
+        if (f->hp <= 0 && f->shaping.mode == 2 && s_v->clip_done) pe_re2_shape_g2_dead(&f->shaping);
+        else if (f->hp <= 0 && f->shaping.mode != 2) pe_re2_shape_g2_dies(&f->shaping);
+        else if (s_v->hurt) pe_re2_shape_g2_hurt(&f->shaping);
+        if (f->move == 7 && f->anim >= 0) pe_re2_shape_g2_roar(&f->shape, &f->shaping, shapes_of(f), (int)f->frame);
+        pe_re2_shape_g2_step(&f->shape, &f->shaping, &h);
     } else if (f->kind == 0x2B) {                       /* its heart beats while it lives */
         if (f->hp <= 0) return;
         pe_re2_shape_tyrant_step(&f->shape, &f->shaping);

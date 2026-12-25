@@ -6,7 +6,7 @@
 
 #include "pe_bytes.h"
 
-int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x2B || kind == 0x30 || kind == 0x34 || kind == 0x36; }
+int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x2B || kind == 0x30 || kind == 0x31 || kind == 0x34 || kind == 0x36; }
 
 /* The tongue's shapes as RE2 blends them (Tongue_Rno 1 to 6): 17 frames' wait, the first shape in two frames,
  * the second in four, the last seven one a frame, then all but the last cleared, and that one out in a frame */
@@ -312,6 +312,87 @@ void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShape
     pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
 }
 
+/* ---- G's second form ---- */
+
+enum { G2_BODY = 1, G2_ARM = 2, G2_EYE = 4 };
+enum { G2_EYE_STILL, G2_EYE_BLINKS, G2_EYE_FLUTTERS };
+/* Its eye slides its picture from 17 texels one way to 20 the other, on both axes */
+static const PeReDriftRule k_g2_eye = {-17, 20, 3, 2, 3};
+
+void pe_re2_shape_g2(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
+}
+
+static void g2_look(PeReShapeMotion *m, const PeReShapeHost *h, int far) {
+    const int across = far - rnd(h) % (2 * far), down = far - rnd(h) % (2 * far);
+    m->look[0][1].to = (int8_t)across, m->look[0][0].to = (int8_t)down;
+}
+
+void pe_re2_shape_g2_roar(PeReShape *s, PeReShapeMotion *m, const PeReShapes *data, int frame) {
+    int16_t *arm = s->weight[G2_ARM];
+    if (!m->lead) {   /* the roar starts its body from where the file has it */
+        m->lead = 1;
+        if (data) memcpy(s->weight[G2_BODY], data->part[G2_BODY].rest, sizeof s->weight[G2_BODY]);
+    }
+    if (frame >= 61 && frame < 92) arm[1] = (int16_t)(arm[1] + 64), arm[0] = (int16_t)(arm[0] + 128);
+    pe_re_shape_move(s, G2_ARM);
+    if (frame >= 21 && !m->mouth) {   /* its body fills out, and from then on it breathes */
+        int16_t *w = &s->weight[G2_BODY][0];
+        *w = (int16_t)(*w + 64);
+        if (*w > 0x1000) *w = 0x1000, m->mouth = 1;
+        pe_re_shape_move(s, G2_BODY);
+    }
+}
+
+void pe_re2_shape_g2_hurt(PeReShapeMotion *m) {
+    if (m->mode != G2_EYE_FLUTTERS) m->mode = G2_EYE_BLINKS, m->step = 0;
+}
+
+void pe_re2_shape_g2_dies(PeReShapeMotion *m) {
+    if (!m->other) m->mode = G2_EYE_FLUTTERS, m->step = 0;
+}
+
+void pe_re2_shape_g2_dead(PeReShapeMotion *m) { m->mouth = 0, m->mode = G2_EYE_STILL, m->step = 0, m->other = 1; }
+
+void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
+    if (m->mouth) {   /* it breathes: its body by the breath, its arm trembling a little each frame */
+        const int way = m->iki & 1 ? -128 : 128;
+        s->weight[G2_BODY][0] = (int16_t)(0x1000 - breath(m) * 16);
+        s->weight[G2_ARM][0] = (int16_t)(s->weight[G2_ARM][0] - way), s->weight[G2_ARM][1] = (int16_t)(s->weight[G2_ARM][1] + way);
+        pe_re_shape_move(s, G2_BODY), pe_re_shape_move(s, G2_ARM);
+        breathe(m);
+        if (m->iki & 0x10) g2_look(m, h, 15);
+    }
+    int16_t *lid = &s->weight[G2_EYE][0];
+    switch (m->mode) {
+    case G2_EYE_BLINKS:   /* it opens wide in four frames, looks somewhere, and shuts ever faster */
+        if (!m->step) {
+            if ((*lid = (int16_t)(*lid + 1024)) > 0x1000) *lid = 0x1000, m->step = 1, m->t1 = 0, g2_look(m, h, 14);
+        } else {
+            *lid = (int16_t)(*lid - m->t1), m->t1 = (int16_t)(m->t1 + 100);
+            if (*lid < 0) {
+                *lid = 0, m->mode = G2_EYE_STILL, m->step = 0;
+                m->look[0][0].to = m->look[0][1].to = 0;
+            }
+        }
+        pe_re_shape_move(s, G2_EYE);
+        break;
+    case G2_EYE_FLUTTERS:   /* dying: it opens to three quarters, then flutters, four frames each way */
+        if (!m->step) {
+            if ((*lid = (int16_t)(*lid + 1024)) > 0xC00) *lid = 0xC00, m->step = 1, m->t1 = 3;
+        } else {
+            *lid = (int16_t)(*lid + (m->step == 1 ? -500 : 500));
+            if (!m->t1--) m->t1 = 3, m->step = m->step == 1 ? 2 : 1;
+        }
+        g2_look(m, h, 14);
+        pe_re_shape_move(s, G2_EYE);
+        break;
+    default: break;
+    }
+    pe_re_drift_step(&k_g2_eye, &m->look[0][0]), pe_re_drift_step(&k_g2_eye, &m->look[0][1]);
+    s->slide[0][0] = m->look[0][1].at, s->slide[0][1] = m->look[0][0].at;
+}
+
 /* ---- the Super Tyrant ---- */
 
 enum { TYRANT_CHEST = 5 };
@@ -612,13 +693,15 @@ bad:
 }
 
 /* The faces whose picture slides (Texture_Move_GT3 and _GT4 over them), by the numbers each kind's code names:
- * G's last form's two eyes on its mouth (Em36's MEDAMA), adult G's eye on its body (Em28_core_me_mv's lists).
+ * G's last form's two eyes on its mouth (Em36's MEDAMA), adult G's eye on its body (Em28_core_me_mv's lists),
+ * G's second form's eye (Em31_core_me_mv's).
  * RE-Play's own table of those numbers. */
 typedef struct { uint8_t tris, quads; uint16_t tri[16], quad[12]; } SlideFaces;
 typedef struct { unsigned kind, part, eyes; SlideFaces face[2]; } SlideSet;
 static const SlideSet k_slide_sets[] = {
     {0x36, G5_MOUTH, 2, {{9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
                          {8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}}}},
+    {0x31, 4, 1, {{2, 14, {46, 54}, {23, 26, 28, 29, 30, 31, 32, 41, 42, 43, 44, 45, 46, 48}}}},
     {0x28, 1, 1, {{16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
                    {1, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}}}},
 };

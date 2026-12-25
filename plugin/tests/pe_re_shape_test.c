@@ -281,6 +281,50 @@ static void test_adult_g(void) {
     assert(moved);
 }
 
+/* G's second form (EM31.C): no breath until its roar fills it out; a hit's blink; dying, its eye flutters */
+static void test_g2(void) {
+    static PeReShapes made;
+    const PeReShapeHost h = {NULL, dice, NULL, NULL};
+    PeReShape s;
+    PeReShapeMotion m;
+    made.part[1].blocks = 1, made.part[1].rest[0] = 0;
+    assert(pe_re2_shape_kind(0x31));
+    pe_re2_shape_g2(&s, &m);
+    for (int f = 0; f < 40; f++) pe_re2_shape_g2_step(&s, &m, &h);
+    assert(!s.weight[1][0] && !s.weight[2][0] && !s.slide[0][0]);   /* still, before its roar */
+    int f = 0;
+    for (; f < 200 && !m.mouth; f++) pe_re2_shape_g2_roar(&s, &m, &made, f), pe_re2_shape_g2_step(&s, &m, &h);
+    /* 64 a frame from frame 21: full on frame 84, and past it (held there) on 85, when it starts breathing */
+    /* 64 a frame from frame 21: past full on frame 85, when it starts breathing (its first breath that frame) */
+    assert(m.mouth && f == 86 && s.weight[1][0] < 0x1000 && s.weight[1][0] >= 0x1000 - 35 * 16);
+    /* the arm swelled from frame 61 to 85, then trembled once */
+    assert(s.weight[2][0] == 25 * 128 - 128 && s.weight[2][1] == 25 * 64 + 128);
+    const int16_t arm = s.weight[2][0];
+    pe_re2_shape_g2_step(&s, &m, &h);
+    const int16_t a1 = s.weight[2][0];
+    pe_re2_shape_g2_step(&s, &m, &h);
+    assert(a1 != arm && s.weight[2][0] == arm && s.weight[1][0] <= 0x1000 + 35 * 16);   /* it trembles back */
+    pe_re2_shape_g2_hurt(&m);
+    int opened = 0, frames = 0;
+    for (; m.mode == 1 && frames < 100; frames++) {
+        pe_re2_shape_g2_step(&s, &m, &h);
+        if (s.weight[4][0] == 0x1000 && !opened) opened = frames + 1;
+    }
+    assert(opened == 4 && m.mode == 0 && !s.weight[4][0] && frames > 8);
+    pe_re2_shape_g2_dies(&m);
+    int lo = 99999, hi = -99999;
+    for (frames = 0; frames < 60; frames++) {
+        pe_re2_shape_g2_step(&s, &m, &h);
+        if (frames > 10) lo = s.weight[4][0] < lo ? s.weight[4][0] : lo, hi = s.weight[4][0] > hi ? s.weight[4][0] : hi;
+        assert(s.slide[0][0] >= -17 && s.slide[0][0] <= 20 && s.slide[0][1] >= -17 && s.slide[0][1] <= 20);
+    }
+    assert(m.mouth && hi == 0xC00 && lo < hi && lo >= 0xC00 - 4 * 500);   /* it flutters, still breathing */
+    pe_re2_shape_g2_dead(&m);   /* its death has played: it stops breathing, and its eye is still */
+    const int16_t body = s.weight[1][0], lid = s.weight[4][0];
+    pe_re2_shape_g2_step(&s, &m, &h), pe_re2_shape_g2_dies(&m), pe_re2_shape_g2_step(&s, &m, &h);
+    assert(!m.mouth && m.mode == 0 && s.weight[1][0] == body && s.weight[4][0] == lid);
+}
+
 /* The Super Tyrant's heart (Breast_move): 40 frames a beat, half at 10 and 30, all of it at 20 */
 static void test_tyrant(void) {
     PeReShape s;
@@ -419,6 +463,7 @@ int main(void) {
     test_licker_tongue();
     test_adult_g();
     test_tyrant();
+    test_g2();
     test_pack();
     test_pack_fold();
     test_slide_pack();
