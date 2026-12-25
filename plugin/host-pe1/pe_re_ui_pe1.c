@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "pe_re_ui_pe1.h"
+#include "pe_re_recovery_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_draw.h"
 #include "pe_re_choice.h"
@@ -75,6 +76,15 @@ static int s_answer = -1;
 static int s_linger;             /* frames an answered question stays, so one asked next (a keyboard's) doesn't flicker */
 static int s_ask_w, s_ask_h;     /* the window it is drawn for */
 
+/* The pad is the menu's, from the next press on */
+static void take_pad(void) {
+    s_open = 1;
+    s_fresh = 1;
+    s_rep_dir = 0;
+    s_rep_timer = 0;
+    s_pending_in = PE_RE_UI_IN_NONE;
+}
+
 static int present(const PeReUiFrame *frame) {
     if (!frame || !pe_ui_gpu_ready() || !pe_ui_font_ready()) return 0;
     int win_w = 0, win_h = 0;
@@ -103,17 +113,18 @@ static int present(const PeReUiFrame *frame) {
     if (!pe_ui_gpu_show(&s_menu_surf, ox, oy, 0.56f)) return 0;
 
     if (!s_open) {
-        s_open = 1;
-        s_fresh = 1;
-        s_rep_dir = 0;
-        s_rep_timer = 0;
-        s_pending_in = PE_RE_UI_IN_NONE;
+        take_pad();
         if (!s_locked) { field_event(FIELD_LOCK); s_locked = 1; }
     }
     return 1;
 }
 
 int pe_re_ui_pe1_present(const PeReUiFrame *frame) {
+    if (frame && frame->screen == PE_RE_SCREEN_BATTLE_RECOVERY) {      /* one of PE's battle menus, not the overlay */
+        if (!pe_re_recovery_show(frame)) return 0;
+        if (!s_open) take_pad();
+        return 1;
+    }
     if (!present(frame)) return 0;
     s_ask.count = s_linger = 0;                  /* a menu takes the screen from a question */
     return 1;
@@ -132,9 +143,10 @@ int pe_re_ui_pe1_poll(int *out_delta, int *out_pane) {
 void pe_re_ui_pe1_hide(void) {
     s_ask.count = s_linger = 0;
     if (s_open) {
-        pe_ui_gpu_hide();
+        if (!pe_re_recovery_up()) pe_ui_gpu_hide();
         s_open = 0;
     }
+    pe_re_recovery_hide();
     pe_re_pics_clear(&s_icons);
     pe_re_pics_clear(&s_docs);
     pe_re_map_art_clear(&s_map);
@@ -350,6 +362,7 @@ static int on_textboxes(void *ctx, void *user) {
 }
 
 void pe_re_ui_pe1_init(const char *mod_id) {
+    pe_re_recovery_init(mod_id);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_TEXTBOXES, on_textboxes, NULL, PE_PRIORITY_NORMAL, mod_id);
 }

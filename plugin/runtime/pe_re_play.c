@@ -1186,6 +1186,11 @@ static void present_menu(void) {
         return;
     }
     hide_rich_ui();
+    if (pe_re_menu_screen(&s_menu) == PE_RE_SCREEN_BATTLE_RECOVERY) {   /* no fight to stop now: Select does nothing */
+        pe_re_menu_close_all(&s_menu);
+        s_pick = PICK_NONE;
+        return;
+    }
     if (!pe_re_menu_page_build(&s_menu, &s_ui_frame, RE_HOST_DIALOGUE_CHOICES, &s_menu_page)) {
         pe_re_menu_close_all(&s_menu);
         s_pick = PICK_NONE;
