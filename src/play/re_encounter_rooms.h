@@ -43,9 +43,10 @@ static inline int pe_re2_scene_only_enemy(const PeReEnemyPlacement *enemy) {
     case 0x28: return (enemy->behaviour & 0xc000) != 0;
     case 0x27: return !pe_re2_g_embryo_combat_type(enemy);
     case 0x2a: return !pe_re2_mr_x_fightable(enemy);
+    case 0x30: /* G's first form: its cutscene appearances, and until it has changed */
+        return enemy->killed_flag == 0xff || (enemy->behaviour & 0xc000) != 0;
     case 0x2d: /* wall arms */
     case 0x29: /* traversal swarms */
-    case 0x30: /* G cutscene appearances */
     case 0x37: /* final G's parked tentacles */
         return enemy->killed_flag == 0xff;
     default: return 0;
@@ -60,7 +61,7 @@ static inline int pe_re2_proximity_enemy(const PeReEnemyPlacement *enemy, int st
     if (street) return kind >= 0x10 && kind < 0x20;
     return (kind >= 0x10 && kind <= 0x22) || kind == 0x24 || kind == 0x25 ||
            (kind == 0x27 && pe_re2_g_embryo_combat_type(enemy)) || kind == 0x28 ||
-           pe_re2_mr_x_fightable(enemy) || kind == 0x2e || (kind >= 0x39 && kind <= 0x3b);
+           (kind == 0x30 && (enemy->behaviour & 0xfff) <= 1) || pe_re2_mr_x_fightable(enemy) || kind == 0x2e || (kind >= 0x39 && kind <= 0x3b);
 }
 
 #endif

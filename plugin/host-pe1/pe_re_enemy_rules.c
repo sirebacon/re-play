@@ -72,6 +72,7 @@ typedef struct {
 typedef struct PeHabit {
     const char *name;
     int reach;                       /* it starts its attack within this distance of Aya */
+    int walk_to;                     /* it walks until this close to her (0: a little inside its shortest reach) */
     int cone;                        /* ... and with her within this turn of its facing (4096 a turn) */
     int damage;                      /* a landed blow takes this share of 200 from Aya's life */
     const PeBlow *blows;             /* or, per attack clip, its own (NULL: every clip takes `damage`) */
@@ -191,13 +192,13 @@ static void pe_tyrant_landed(Foe *f, int move);
  * blood, Dm_eff_blood(1, id 0, type 6, zoom 0x1000) for a handgun's hit. (att_t, move 15, two blows of
  * 10, is in EM2A.C but nothing chooses it.) */
 static const PeBlow k_mr_x_blows[] = {
-    {6, 20, .test = PE_TEST_ARC, .part = 12, .from = 5, .to = 14, .near = 0x258, .width = 2, .turn = 8},
-    {7, 20, .test = PE_TEST_ARC, .part = 15, .from = 5, .to = 14, .near = 0x258, .width = 2, .turn = 8},
-    {12, 40, .test = PE_TEST_NEAR, .part = 12, .from = 0x2F, .to = 0x32, .near = 0x226, .turn = 8},
-    {3, 30, .test = PE_TEST_NEAR, .part = 12, .from = 0x15, .to = 0x19, .near = 0x2EE, .turn = 0x18},
-    {2, 50, .test = PE_TEST_NEAR, .part = 12, .from = 0x38, .to = 0x3B, .near = 0x352, .turn = 4, .clip = "grab"},
+    {6, 20, .test = PE_TEST_ARC, .part = 12, .from = 5, .to = 14, .near = 0x258, .width = 2, .behind = 2, .turn = 8},
+    {7, 20, .test = PE_TEST_ARC, .part = 15, .from = 5, .to = 14, .near = 0x258, .width = 2, .behind = 2, .turn = 8},
+    {12, 40, .test = PE_TEST_NEAR, .part = 12, .from = 0x2F, .to = 0x32, .near = 0x226, .behind = 2, .turn = 8},
+    {3, 30, .test = PE_TEST_NEAR, .part = 12, .from = 0x15, .to = 0x19, .near = 0x2EE, .behind = 2, .turn = 0x18},
+    {2, 50, .test = PE_TEST_NEAR, .part = 12, .from = 0x38, .to = 0x3B, .near = 0x352, .behind = 2, .turn = 4, .clip = "grab"},
     PE_BLOWS_END};
-static const PeHabit k_mr_x = {"Mr. X", .reach = 2200, .blows = k_mr_x_blows, .bleed = 4, .blood = 0x61000,
+static const PeHabit k_mr_x = {"Mr. X", .reach = 2200, .walk_to = 0x640, .blows = k_mr_x_blows, .bleed = 4, .blood = 0x61000,
                                .flinch_alt16 = 8, .choose = pe_mr_x_choose, .during = pe_mr_x_during,
                                .ended = pe_mr_x_ended};
 /* EM2B.C, part 10 its right hand and 16 its left: the swing (Em2a_att_t, move 2) 15 on frames 14 to 19
@@ -205,10 +206,10 @@ static const PeHabit k_mr_x = {"Mr. X", .reach = 2200, .blows = k_mr_x_blows, .b
  * two-handed blow (att_w, move 4) 25 on 15 to 19 within 170 and three times her width; the dash
  * (Em2b_dash, move 8) 30 on 27 to 33 within 400 and twice her width. Its choice is pe_tyrant_choose. */
 static const PeBlow k_super_tyrant_blows[] = {
-    {2, 15, .test = PE_TEST_ARC, .part = 10, .from = 14, .to = 19, .near = 200, .width = 1, .turn = 0x10},
-    {4, 25, .test = PE_TEST_ARC, .part = 10, .part2 = 16, .from = 15, .to = 19, .near = 170, .width = 3, .turn = 8},
-    {8, 30, .test = PE_TEST_ARC, .part = 10, .from = 27, .to = 33, .near = 400, .width = 2, .turn = 0x10},
-    {9, 10, .test = PE_TEST_ARC, .part = 10, .from = 6, .to = 10, .near = 200, .width = 1, .turn = 0x20},
+    {2, 15, .test = PE_TEST_ARC, .part = 10, .from = 14, .to = 19, .near = 200, .width = 1, .behind = 1, .turn = 0x10},
+    {4, 25, .test = PE_TEST_ARC, .part = 10, .part2 = 16, .from = 15, .to = 19, .near = 170, .width = 3, .behind = 1, .turn = 8},
+    {8, 30, .test = PE_TEST_ARC, .part = 10, .from = 27, .to = 33, .near = 400, .width = 2, .behind = 2, .turn = 0x10},
+    {9, 10, .test = PE_TEST_ARC, .part = 10, .from = 6, .to = 10, .near = 200, .width = 1, .behind = 1, .turn = 0x20},
     PE_BLOWS_END};
 /* its blood for a handgun's hit: Dm_eff_blood(1, id 0, type 6, zoom 0x2000) */
 static const PeHabit k_super_tyrant = {"Super Tyrant", .reach = 2300, .blows = k_super_tyrant_blows, .bleed = 6,
@@ -261,6 +262,9 @@ static const PeLeap k_g4_leap[] = {{3000, 1 << 30, 0, 712, 8, 8, 0}, {0}};
 /* a hit doesn't stop it (Em34_Damage_34 only counts it) */
 static const PeHabit k_g4 = {"G fourth form", .blows = pe_re2_g4_blows, .bleed = 14, .blood = 0x17D0, .flinch = PE_FLINCH_NONE,
                              .leap = k_g4_leap, .jump = &pe_re2_g4_jump};
+/* Upright, before it changes (Type 0), Em34_mv01_br has only its claws; the rest are Em34_mv03_br's, after. */
+static const PeHabit k_g4_upright = {"G fourth form, upright", .blows = pe_re2_g4_upright_blows, .bleed = 14, .blood = 0x17D0,
+                                     .flinch = PE_FLINCH_NONE};
 /* EM36.C: its mouth reaches out (a morph, no clip) when Aya is within 6000 and 0x80 of its facing, and
  * takes 40 within 1500 of the mouth, which reaches 3700 out (Em37_K_mv01); its swallow is a death scene */
 /* EM36.C: a hit adds Em36_Dm_cnt[weapon - 1], falling 1 every 15 frames; at 15 it recoils (move 8). Its
@@ -380,8 +384,8 @@ struct Foe {
     const PeBlow *blow;              /* the habit's numbers for the attack under way, or NULL */
     PeBlow own_blow;                 /* a still attack's or a leap bite's */
     int move, blow_done;
-    double part_old[2][2];
-    int part_old_ok;
+    double part_at[2][4][2];         /* where its blow's parts stood, the latest frame first */
+    int part_frames;                 /* ... and on how many frames of this attack */
     int holding, hold, hold_frame;
     int flinch_count, flinch_timer, flinch_low_done;
     int leap_rest, leap_rolled;
@@ -518,6 +522,14 @@ static int part_xz(Foe *f, int part, int out_re2, double out[2]) {
 }
 static int dir_xz(double fx, double fz, double tx, double tz) {
     return (int)lrint(atan2(tx - fx, tz - fz) * 4096.0 / (2 * PE_PI)) & 0xFFF;
+}
+
+/* A blow the game did not take, as while Aya can't be hurt just after she is revived, is over: it takes
+ * one before the enemies think, and refuses this enemy's next while the last still waits. */
+static void drop_missed_blow(const Foe *f) {
+    EnemyCombatant *core = f->actor ? (EnemyCombatant *)f->actor->state : NULL;
+    if (!core || !(core->coreFlags & 0x80000000u)) return;
+    core->coreFlags &= 0x7FFFFFFFu;
 }
 
 /* A blow lands: RE2's damage (a share of her 200), none (-1), or the game's own rule (0, from power) */
@@ -731,11 +743,12 @@ static int blow_test(Foe *f, const PeBlow *b, int count) {
                abs(s_v->aya_bearing) <= b->cone;
     if (b->test == PE_TEST_BODY) return !f->blow_done && life200() > 0 && blow_window_now(f, b, count) && f->touched;
     for (int i = 0; i < 2 && (i == 0 || b->part2); i++) {
-        double now[2], old[2];
-        if (part_xz(f, parts[i], 0, now)) return 0;
-        old[0] = f->part_old_ok ? f->part_old[i][0] : now[0];
-        old[1] = f->part_old_ok ? f->part_old[i][1] : now[1];
-        f->part_old[i][0] = now[0], f->part_old[i][1] = now[1];
+        double (*at)[2] = f->part_at[i], here[2];
+        if (part_xz(f, parts[i], 0, here)) return 0;
+        memmove(at[1], at[0], 3 * sizeof at[0]);
+        memcpy(at[0], here, sizeof here);
+        if (b->behind > f->part_frames) continue;   /* not that long in it yet */
+        const double *now = at[b->behind], *old = f->part_frames > b->behind ? at[b->behind + 1] : now;
         if (hit || f->blow_done || life200() <= 0 || !blow_window_now(f, b, count)) continue;
         if (b->test == PE_TEST_NEAR) {
             hit = hypot(now[0] - ax, now[1] - az) * f->per <= (i && b->near2 ? b->near2 : b->near);
@@ -753,7 +766,7 @@ static int blow_test(Foe *f, const PeBlow *b, int count) {
         const int d2 = (dir_xz(bx, bz, ax, az) - d0) & 0xFFF;
         hit = d2 > 0 && d2 < d1;
     }
-    f->part_old_ok = 1;
+    f->part_frames++;
     return hit;
 }
 
@@ -778,7 +791,7 @@ static void blow_started(Foe *f, const PeBlow *b) {
 static void begin_attack(Foe *f, int attack, int anim, const PeBlow *b, int move) {
     blow_started(f, b);
     f->state = ST_ATTACK, f->attack = attack, f->blow = b, f->move = move;
-    f->blow_done = 0, f->part_old_ok = 0;
+    f->blow_done = 0, f->part_frames = 0;
     f->attacks_started++;
     restart(f, anim, 0);
     s_ctl->spend_turn(s_cur);
@@ -1313,6 +1326,7 @@ static void walk(Foe *f) {
     }
     if (!reach && f->habit->still.reach) reach = f->habit->still.reach / f->per;
     if (!reach) reach = pack->radius * 3;
+    if (f->habit->walk_to) reach = f->habit->walk_to / f->per;
     const int moving = f->state == ST_WALK;   /* it starts a little further out than it stops */
     const double dist = s_v->aya_dist;
     if (s_v->aya_hp > 0 && dist > reach * (moving ? 0.8 : 0.9) && dist - reach * 0.8 >= 1.0 && abs(s_v->aya_bearing) < 0x400) {
@@ -2242,12 +2256,15 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         const PeRePlayApi *api = re_api();
         const int kind = api && api->battle_foe_kind ? api->battle_foe_kind((uint8_t)v->slot) : -1;
         if (pe_habit_of(kind)) f->kind = kind, f->habit = pe_habit_of(kind);
+        const PeReEnemyPlacement *e = kind == 0x34 ? placed_at(v->slot) : NULL;
+        if (e && !(e->behaviour & 0x3f)) f->habit = &k_g4_upright;
     }
     f->frames++;
     f->prev_frame = f->frame;
     f->pack = v->pack, f->anim = v->anim, f->frame = v->frame, f->facing = v->facing;
     f->x = v->x, f->z = v->z, f->slot = v->slot, f->lift = v->lift, f->hp = v->hp;
     f->actor = actor_at(v->x, v->z);   /* the view's place is its actor's */
+    drop_missed_blow(f);
     f->radius = v->pack->radius;
     if (v->aya_hp > 0 && finisher_kind(f)) s_ctl->think_after_aya(s_cur, 1);   /* it may finish her */
     if (f->frames == 1) {

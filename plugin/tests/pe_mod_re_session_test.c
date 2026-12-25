@@ -293,6 +293,60 @@ static void test_cut_replace(const PeReGame *game, unsigned player) {
     pe_re_session_end(&scene);
 }
 
+/* The boss is ready and nothing holds the player: only then can its battle start */
+static int can_fight(const PeReSession *s) {
+    return pe_re_session_ready_boss(s) == 0 && !pe_re_session_controls_locked(s);
+}
+
+/* G's first form, in 3-03 (Leon) and 3-09 (Claire) in the second scenario: it changes in front of the player
+ * once the room's camera trigger starts the scene, and only then attacks. On a later visit it is awake. */
+static void test_first_g(const PeReGame *game, unsigned player) {
+    char id[PE_IMP_ID_MAX];
+    const int camera = player ? 1 : 2, setup = player ? 6 : 12;
+    pe_re_logic_id("re2", 2, player ? 9 : 3, player, id, sizeof id);
+    for (int again = 0; again < 2; again++) {
+        PeReSession scene = {.game = game, .stage = 2, .room = player ? 9 : 3, .player = player};
+        PeReFlags *flags = &scene.progress.flags;
+        PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX], nearby[PE_TRIP_FOES_MAX] = {0};
+        CHECK(!pe_imp_catalog_roomlogic(s_store, id, &scene.logic, NULL, 0));
+        if (!scene.logic) return;
+        flags->work[PE_RE_WORK_STAGE] = scene.stage;
+        flags->work[PE_RE_WORK_ROOM] = scene.room;
+        pe_re_flag_set(flags, 1, 1, 1);
+        pe_re_flag_set(flags, 4, 0x37, 1);
+        if (again) pe_re_flag_set(flags, 4, 0x39, 1);
+        pe_re_scd_run(scene.logic, flags, NULL, &scene.run);
+        if (!scene.run.works[2][0]) pe_re_scd_exec(scene.logic, &scene.run, 2, setup);
+        pe_re_scd_tick(scene.logic, flags, NULL, &scene.run);
+        CHECK(scene.run.works[2][0] && scene.run.works[2][PE_RE_MEMBER_ID] == 0x30);
+        PeReRoomEvent room = {sizeof room, "re2", scene.stage, scene.room, 0, 0, enemies};
+        room.count = pe_re_session_enemies(&scene, enemies, PE_RE_ENEMIES_MAX);
+        PeTripResult trip;
+        CHECK(pe_trip_arm(&trip, &room, NULL, NULL) == again);
+        if (!again) {
+            int ready = -1;
+            flags->work[PE_RE_WORK_CUT] = (int16_t)camera;
+            for (int tick = 0; tick < 2400 && ready < 0; tick++) {
+                pe_re_scd_tick(scene.logic, flags, NULL, &scene.run);
+                if (can_fight(&scene)) ready = tick;
+            }
+            CHECK(pe_re_flag(flags, 4, 0x39) && ready > 600);
+        }
+        room.count = pe_re_session_enemies(&scene, enemies, PE_RE_ENEMIES_MAX);
+        int found = 0;
+        for (int i = 0; i < room.count; i++) {
+            if (enemies[i].kind != 0x30) continue;
+            found = 1;
+            CHECK(pe_trip_approach(&room, enemies[i].x, enemies[i].z, enemies[i].floor, clear_approach, nearby) == 1);
+            CHECK(nearby[0].killed_flag == 0x62);
+        }
+        CHECK(found);
+        CHECK(!pe_re_session_beaten(&scene, 0, 0x62) && pe_re_flag(flags, PE_RE_FG_ENEMY, 0x62));
+        CHECK(pe_re_session_ready_boss(&scene) == -1);
+        pe_re_session_end(&scene);
+    }
+}
+
 static void test_alligator(const PeReGame *game, unsigned player) {
     char id[PE_IMP_ID_MAX];
     PeReSession boss = {.game = game, .stage = 3, .room = 0x0a};
@@ -308,18 +362,21 @@ static void test_alligator(const PeReGame *game, unsigned player) {
     CHECK(pe_re_session_ready_boss(&boss) == -1);
 
     pe_re_scd_exec(boss.logic, &boss.run, 2, 2);
-    for (int ticks = 0; ticks < 800 && pe_re_session_ready_boss(&boss) < 0; ticks++) {
+    for (int ticks = 0; ticks < 800 && !can_fight(&boss); ticks++) {
         /* Claire A's partner scene waits for the approach to cross these two camera zones. */
-        if (player) flags->work[PE_RE_WORK_CUT] = ticks < 300 ? 12 : 10;
+        if (player && !boss.run.works[2][PE_RE_MEMBER_SCE_FREE0]) flags->work[PE_RE_WORK_CUT] = ticks < 300 ? 12 : 10;
+        else flags->work[PE_RE_WORK_CUT] = (int16_t)boss.run.camera;   /* the entrance's end waits for its camera */
         scene_tick(boss.logic, flags, NULL, &boss.run);
     }
-    CHECK(pe_re_session_ready_boss(&boss) == 0);
+    CHECK(can_fight(&boss));
     const PeReFlags entrance_flags = *flags;
     const PeReScdRun entrance_run = boss.run;
     CHECK(!pe_re_session_beaten(&boss, 0, 0));
     scene_tick(boss.logic, flags, NULL, &boss.run);
     CHECK(boss.run.camera == 8 && !boss.run.camera_lock);
     CHECK(pe_re_session_ready_boss(&boss) == -1 && pe_re_flag(flags, PE_RE_FG_ENEMY + 1, 0));
+    for (int ticks = 0; ticks < 120; ticks++) scene_tick(boss.logic, flags, NULL, &boss.run);
+    CHECK(!pe_re_session_controls_locked(&boss));          /* shot dead, it lets the player go */
     pe_re_scd_run(boss.logic, flags, NULL, &boss.run);
     CHECK(!boss.run.works[2][0]);
 
@@ -335,6 +392,8 @@ static void test_alligator(const PeReGame *game, unsigned player) {
     CHECK(!pe_re_session_canister_win(&boss, 0, 0));
     CHECK(pe_re_flag(flags, 5, 0x1d) && pe_re_flag(flags, 5, 0x1e));
     CHECK(pe_re_flag(flags, PE_RE_FG_ENEMY + 1, 0) && pe_re_session_ready_boss(&boss) == -1);
+    for (int ticks = 0; ticks < 120; ticks++) scene_tick(boss.logic, flags, NULL, &boss.run);
+    CHECK(!pe_re_session_controls_locked(&boss));
     pe_re_session_end(&boss);
 }
 
@@ -355,9 +414,9 @@ static void test_final_tyrant(const PeReGame *game, unsigned player) {
     CHECK(pe_re_session_ready_boss(&boss) == -1);
 
     pe_re_scd_exec(boss.logic, &boss.run, 2, 7);
-    for (int ticks = 0; ticks < 1000 && pe_re_session_ready_boss(&boss) < 0; ticks++)
+    for (int ticks = 0; ticks < 1000 && !can_fight(&boss); ticks++)
         pe_re_scd_tick(boss.logic, flags, NULL, &boss.run);
-    CHECK(pe_re_session_ready_boss(&boss) == 0);
+    CHECK(can_fight(&boss));
     CHECK(!pe_re_session_beaten(&boss, 0, 0x28));
     for (int ticks = 0; ticks < 500 && !pe_re_flag(flags, 4, 0x97); ticks++)
         pe_re_scd_tick(boss.logic, flags, NULL, &boss.run);
@@ -366,11 +425,15 @@ static void test_final_tyrant(const PeReGame *game, unsigned player) {
     pe_re_session_end(&boss);
 }
 
+/* G's fourth form, 6-17: it drops in and fights upright, changes in a scene, fights again and dies */
 static void test_lift_boss(const PeReGame *game, unsigned player) {
     char id[PE_IMP_ID_MAX];
     PeImpRoomLogic *logic = NULL;
-    PeReSession boss = {.game = game, .stage = 5, .room = 0x17};
+    static PeReSession boss;
+    boss = (PeReSession){.game = game, .stage = 5, .room = 0x17};
     PeReFlags *flags = &boss.progress.flags;
+    const int16_t *work = boss.run.works[2];
+    PeReBossPart part;
     pe_re_logic_id("re2", boss.stage, boss.room, player, id, sizeof id);
     CHECK(!pe_imp_catalog_roomlogic(s_store, id, &logic, NULL, 0));
     if (!logic) return;
@@ -379,9 +442,25 @@ static void test_lift_boss(const PeReGame *game, unsigned player) {
     pe_re_scd_run(logic, flags, NULL, &boss.run);
     CHECK(pe_re_session_ready_boss(&boss) == -1);
     pe_re_scd_exec(logic, &boss.run, 2, 7);
-    for (int ticks = 0; ticks < 800; ticks++) scene_tick(logic, flags, NULL, &boss.run);
-    CHECK(pe_re_session_ready_boss(&boss) == 0);
-    CHECK(!pe_re_session_beaten(&boss, 0, 0xff));
+    int ticks = 0;
+    for (; ticks < 1500 && !can_fight(&boss); ticks++) scene_tick(logic, flags, NULL, &boss.run);
+    CHECK(can_fight(&boss) && work[PE_RE_MEMBER_SCE_FREE0] == 1 && work[PE_RE_MEMBER_POS_Y] == 0);
+    CHECK(pe_re_session_boss_part(&boss, 0, &part) && part.life == 301 && part.listed == 1100 && part.all == 1001 && !part.last);
+    pe_re_flag_set(flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE, 1);
+    CHECK(pe_re_session_boss_part(&boss, 0, &part) && part.life == 201 && part.all == 701);
+    pe_re_flag_set(flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE, 0);
+    for (int k = 0; k < 600; k++) scene_tick(logic, flags, NULL, &boss.run);
+    CHECK(can_fight(&boss));                               /* it fights until it's beaten, however long */
+
+    CHECK(!pe_re_session_beaten(&boss, 0, 0xff) && !boss.run.em_dead[0]);
+    int held = 0;
+    for (ticks = 0; ticks < 1500 && !can_fight(&boss); ticks++) {
+        scene_tick(logic, flags, NULL, &boss.run);
+        held |= pe_re_session_controls_locked(&boss);
+    }
+    CHECK(held && can_fight(&boss) && (work[PE_RE_MEMBER_SCE_FREE0] & 0x10));
+    CHECK(pe_re_session_boss_part(&boss, 0, &part) && part.life == 700 && part.last);
+    CHECK(!pe_re_session_beaten(&boss, 0, 0xff) && boss.run.em_dead[0]);
     scene_tick(logic, flags, NULL, &boss.run);
     CHECK(pe_re_session_ready_boss(&boss) == -1 && boss.run.em_dead[0] == 2);
     free(logic);
@@ -7167,6 +7246,7 @@ int main(int argc, char **argv) {
     test_scripted_clips(g, scenario);
     test_cut_replace(g, scenario);
     test_alligator(g, scenario);
+    test_first_g(g, scenario);
     test_lift_boss(g, scenario);
     test_final_tyrant(g, scenario);
 

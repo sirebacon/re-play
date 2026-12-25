@@ -1861,6 +1861,11 @@ int pe_re_session_ready_boss(const PeReSession *s) {
     return pack && pack->ready_boss ? pack->ready_boss(s) : -1;
 }
 
+int pe_re_session_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    return pack && pack->boss_part ? pack->boss_part(s, slot, out) : 0;
+}
+
 static int room_move(const PeReSession *s, unsigned bit, char *asset, size_t size) {
     uint32_t bytes, at, length;
     const PeReGamePack *pack = pe_re_session_pack(s);
@@ -1901,6 +1906,8 @@ int pe_re_session_defeated(PeReSession *s, uint8_t killed_flag) {
 
 int pe_re_session_beaten(PeReSession *s, uint8_t slot, uint8_t killed_flag) {
     if (!s->game || slot >= 16) return -1;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->boss_change && pack->boss_change(s, slot)) return 0;   /* it comes back changed */
     if (killed_flag != 0xFF) pe_re_flag_set(&s->progress.flags, enemy_group(s), killed_flag, 1);
     if (!s->run.em_dead[slot]) s->run.em_dead[slot] = 1;
     return 0;

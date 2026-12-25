@@ -15,8 +15,14 @@ static int adult_g_dormant(const PeReSession *s, const int16_t *work) {
            pe_re_scd_running(&s->run, entrance + 1);
 }
 
+/* EM30.C: G's first form (Type 0) sleeps until its change in front of the player has ended. */
+static int g1_dormant(const PeReSession *s, const PeReEnemyPlacement *p, const int16_t *work) {
+    return !(work[PE_RE_MEMBER_TYPE] & 0xFFF) && p->slot < 16 && !s->run.em_ready[p->slot];
+}
+
 int pe_re2_list_enemy(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work) {
     if (work && p->kind == 0x28 && adult_g_dormant(s, work)) p->behaviour |= 0x4000;
+    if (work && p->kind == 0x30 && g1_dormant(s, p, work)) p->behaviour |= 0x4000;
     return !(pe_re2_g_attached_embryo(s->stage, s->room, p) &&
              (!s->run.works[2][0] || s->run.works[2][PE_RE_MEMBER_ID] != 0x28 || s->run.em_dead[0]));
 }

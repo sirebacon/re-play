@@ -1599,9 +1599,10 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
  *   out (EM31.C Em31_mv08_br / Em31_mv08). 5-00's sky tram scene waits on it four times.
  *   bit 1 starts it breaking out of its shell; it sets bit 2 when it's out (EM31.C, the routine
  *   that checks Sce_free0 & 1). 5-09's scene waits on that.
- * - enemy 0x34 (a G form), Sce_free[0]: bit 1 brings it out, and it sets bit 2 once it's out
- *   (EM34.C Em34_mv0d / Em34_mv00); it sets bit 4 when it dies (Em34_die00). 6-17's lift scene
- *   waits on both; the death comes from the battle (pe_re_session_beaten), not a timer.
+ * - enemy 0x34 (a G form), Sce_free[0]: bit 1 brings it out; it sets bit 2 as it changes and bit 8 once it has
+ *   (g4_standin), and bit 4 when it dies (Em34_die00). 6-17's lift scene waits on all three; the change and
+ *   the death come from the battles (pe_re_session_beaten), not a timer.
+ * - enemy 0x30 (G's first form), Sce_free[0]: bit 1 starts its change in 3-03 and 3-09 (g1_standin).
  * - enemy 0x36 (the last G form): it sets bit 2 of Sce_free[0] when it dies (EM36.C Em36_die00).
  *   7-04's train scene waits on it, again from the battle. */
 static void start_enemy_routine(PeReSceneMotion *m, unsigned move, int loop) {
@@ -1916,6 +1917,118 @@ static void mr_x_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
         r->routine = 0xFF;
         return;
     }
+}
+
+/* EM34.C, G's fourth form in 6-17. Upright (Type 0) it waits for Sce_free0 1, drops in, lands (Em34_mv0d) and
+ * fights. Hurt below 700 it changes (Em34_mv00, pe_re_scd_g4_change): it sets 2, which starts the room's scene,
+ * and once the change is over 8, on which the scene lets the player go and sets 0x10; then it fights again
+ * (Type 1) until it dies, and sets 4. em_ready is 1 while it fights. A step is RE2's Routine_2, the change's
+ * from G4_CHANGE on. */
+enum { G4_CHANGE = 0x10 };
+static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    int16_t *w = run->works[2 + slot], *f0 = &w[PE_RE_MEMBER_SCE_FREE0];
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    if (r->routine == 0xFF) return;
+    r->routine = 1;
+    switch (r->step) {
+    case 0:
+        em_play(run, host, slot, PE_RE_CLIP_OWN, 0x17, EM_GUESS_FRAMES);
+        r->spd[1] = 0, r->timer = 0;
+        if (*f0 & 1) r->step = 1;
+        return;
+    case 1:
+        if (!em_play(run, host, slot, PE_RE_CLIP_OWN, 0x17, EM_GUESS_FRAMES)) return;
+        r->step = 2; /* fall through */
+    case 2: {                                              /* Timer0 counts down from 0: it falls faster each frame */
+        const int ground = (int16_t)(-1800 * w[PE_RE_MEMBER_NFLOOR]);
+        int16_t spd[3];
+        r->spd[1] = (int16_t)(r->spd[1] + 30 + r->timer);
+        if (r->timer < 0xFF) r->timer++;
+        const int y = w[PE_RE_MEMBER_POS_Y] + r->spd[1];
+        w[PE_RE_MEMBER_POS_Y] = (int16_t)(y > ground ? ground : y);
+        if (y <= ground) return;
+        r->step = 3, em_set_move(r, PE_RE_CLIP_OWN, 0x19, 5);
+        em_spd_get(run, host, slot, PE_RE_CLIP_OWN, 0x19, spd);
+        return;
+    }
+    case 3: r->step = (uint8_t)(r->step + em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x19, EM_GUESS_FRAMES)); return;
+    case 4: r->step = 5, r->move_cnt = 0; /* fall through */
+    case 5: r->step = (uint8_t)(r->step + em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 9, EM_GUESS_FRAMES)); return;
+
+    case G4_CHANGE: em_set_move(r, PE_RE_CLIP_OWN, 0x0B, 0), *f0 |= 2, r->step++; return;
+    case G4_CHANGE + 1:
+        r->step = (uint8_t)(r->step + em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x0B, EM_GUESS_FRAMES));
+        return;
+    case G4_CHANGE + 2: r->timer = 150, r->step++; /* fall through */
+    case G4_CHANGE + 3: if (r->timer-- == 0) r->step++; return;   /* still, while its head comes away */
+    case G4_CHANGE + 4: em_set_move(r, PE_RE_CLIP_OWN, 0x0C, 0), r->step++; /* fall through */
+    case G4_CHANGE + 5:
+        r->step = (uint8_t)(r->step + em_play(run, host, slot, PE_RE_CLIP_OWN, 0x0C, EM_GUESS_FRAMES));
+        return;
+    case G4_CHANGE + 6:
+        em_set_move(r, PE_RE_CLIP_OWN, 0x0A, 0), r->step++;
+        w[PE_RE_MEMBER_TYPE] = 1; /* fall through */
+    case G4_CHANGE + 7:
+        if (em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x0A, EM_GUESS_FRAMES)) *f0 |= 8, r->step++;
+        return;
+    case G4_CHANGE + 8: em_set_move(r, PE_RE_CLIP_OWN, 5, 0), r->step++; /* fall through */
+    case G4_CHANGE + 9:
+        em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 5, EM_GUESS_FRAMES);
+        if (!(*f0 & 0x10)) return;
+        break;
+    default: break;                                        /* 6: Routine 0x101 */
+    }
+    run->em_ready[slot] = 1;
+    em_routine_end(run, slot);
+}
+int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot) {
+    if (slot >= 16) return 0;
+    const int16_t *w = run->works[2 + slot];
+    if (!w[0] || w[PE_RE_MEMBER_ID] != 0x34 || (w[PE_RE_MEMBER_TYPE] & 0x3F) || run->em_dead[slot] ||
+        !run->em_ready[slot]) return 0;
+    run->em_ready[slot] = 0;
+    run->em_routine[slot] = (PeReEnemyRoutine){.routine = 1, .step = G4_CHANGE, .move = 0xFF};
+    return 1;
+}
+
+/* EM30.C Em30_mv09: G's first form changes in front of the player (Type 0; 3-03 and 3-09's second scenario).
+ * It waits bent over for the room script's Sce_free0 bit 1, changes, and is handed to combat. em_ready is 1
+ * from then on. A step is RE2's Routine_2. Type 1, on a later visit, is awake from the start. */
+static void g1_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    const int16_t *w = run->works[2 + slot];
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    if (r->routine == 0xFF) return;
+    r->routine = 1;
+    switch (r->step) {
+    case 0:
+        em_set_move(r, PE_RE_CLIP_OWN, 0x0E, 0), r->timer = 120;
+        if (w[PE_RE_MEMBER_SCE_FREE0] & 1) r->step = 1;
+        return;
+    case 1:
+        em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x0E, EM_GUESS_FRAMES);
+        if (r->timer-- == 0) em_set_move(r, PE_RE_CLIP_OWN, 0x12, 0), r->step = 2;
+        return;
+    case 2:
+        if (em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x12, EM_GUESS_FRAMES))
+            em_set_move(r, PE_RE_CLIP_OWN, 0x0F, 0), r->timer = 90, r->step = 3;
+        return;
+    case 3: if (r->timer-- == 0) r->step = 4; return;      /* still, while its arm swells */
+    case 4:
+        if (em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x0F, EM_GUESS_FRAMES))
+            em_set_move(r, PE_RE_CLIP_OWN, 0x13, 0), r->timer = 90, r->step = 5;
+        return;
+    case 5: if (r->timer-- == 0) r->step = 6; return;      /* still, while the eye opens */
+    case 6:
+        em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x13, EM_GUESS_FRAMES);
+        if (r->move_cnt == 50) em_set_move(r, PE_RE_CLIP_OWN, 0x13, 0), r->step = 7;
+        return;
+    case 7:
+        if (!em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x13, EM_GUESS_FRAMES)) return;
+        break;
+    default: break;
+    }
+    run->em_ready[slot] = 1;
+    em_routine_end(run, slot);
 }
 
 /* EM22.C: the window cameo in 2-01 stays scripted. The other marked entrances
@@ -3109,6 +3222,12 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
                 run->camera = 8;
                 run->camera_lock = 0;
                 run->em_dead[n] = 2;
+            } else if (run->em_dead[n] == 2 && pe_re_scd_running(run, 11) &&
+                       pe_re_flag(flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK)) {
+                /* 4-0A's proc 11 holds the player once it is dead. Shot dead, Em23_died lets her go itself
+                 * (Stop_flg) and proc 11 waits on; only the canister's end sets the flag it waits for. */
+                pe_re_flag_set(flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK, 0);
+                run->em_dead[n] = 3;
             }
             continue;
         }
@@ -3131,7 +3250,11 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
                 if (!motion->direct) *motion = (PeReSceneMotion){0};
                 *f |= 4, run->em_dead[n] = 2; continue;   /* beaten: it died */
             }
-            if ((*f & 1) && !(*f & 2)) order = 1, frames = 120;    /* out: about two seconds */
+            if (!run->em_dead[n]) g4_standin(run, host, n);
+            continue;
+        } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x30) {
+            if (!run->em_dead[n] && !(w[PE_RE_MEMBER_TYPE] & 0xFFF)) g1_standin(run, host, n);
+            continue;
         }
         if (!order) {
             run->em_busy[n] = 0;

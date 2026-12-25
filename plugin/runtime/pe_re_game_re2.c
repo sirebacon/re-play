@@ -160,7 +160,8 @@ static int re2_ready_boss(const PeReSession *s) {
     const int lift = s->stage == 5 && s->room == 0x17;
     const int tyrant = s->stage == 6 && s->room == 2;
     const int train = s->stage == 6 && s->room == 4;
-    if (!alligator && !sewer && !lift && !tyrant && !train) return -1;
+    const int birkin = s->stage == 2 && (s->room == 3 || s->room == 9);
+    if (!alligator && !sewer && !lift && !tyrant && !train && !birkin) return -1;
     const int16_t *work = s->run.works[2];
     if (!work[0] || s->run.em_dead[0]) return -1;
     const unsigned kind = (unsigned)work[PE_RE_MEMBER_ID];
@@ -173,11 +174,31 @@ static int re2_ready_boss(const PeReSession *s) {
     if (sewer && kind == 0x31 && (command & 4)) return 0;
     if (sewer && kind == 0x33 && command == 3 && (work[PE_RE_MEMBER_SCE_FREE1] & 1)) return 0;
     if (lift && kind == 0x34 && s->run.em_ready[0]) return 0;
+    /* EM30.C: it attacks as soon as it has changed (3-03 proc 17, 3-09 proc 11). */
+    if (birkin && kind == 0x30 && s->run.em_ready[0] && !pe_re_scd_running(&s->run, s->room == 3 ? 17 : 11)) return 0;
     /* EM2B.C: the platform entrance's last command hands the Tyrant over to combat. */
     if (tyrant && kind == 0x2b && command == 3 && !pe_re_scd_running(&s->run, 7)) return 0;
     if (train && kind == 0x36 && (command & 1) && !(command & 2) &&
         !(work[PE_RE_MEMBER_TYPE] & 0x8000)) return 0;
     return -1;
+}
+
+/* EM34.C: G's fourth form starts with 1000 (US; Easy 900) and changes below 700, to go on with 700 (Easy 500). */
+static int re2_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out) {
+    if (s->stage != 5 || s->room != 0x17 || slot >= 16) return 0;
+    const int16_t *work = s->run.works[2 + slot];
+    if (!work[0] || work[PE_RE_MEMBER_ID] != 0x34) return 0;
+    const int easy = pe_re_flag(&s->progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE) != 0;
+    const int first = (easy ? 900 : 1000) - 699, second = easy ? 500 : 700;
+    out->last = (work[PE_RE_MEMBER_TYPE] & 0x3F) != 0;
+    out->life = out->last ? second : first;
+    out->listed = 1100;                                    /* pe_src_re2_enemies.c */
+    out->all = first + second;
+    return 1;
+}
+static int re2_boss_change(PeReSession *s, unsigned slot) {
+    PeReBossPart part;
+    return re2_boss_part(s, slot, &part) && !part.last && pe_re_scd_g4_change(&s->run, slot);
 }
 
 static int re2_weapon_look(unsigned player, uint16_t item, uint16_t ammo_item, char *out, size_t n) {
@@ -273,6 +294,8 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .walk_speed = re2_walk_speed,
     .picks_locks = re2_picks_locks,
     .ready_boss = re2_ready_boss,
+    .boss_part = re2_boss_part,
+    .boss_change = re2_boss_change,
     .alligator = re2_alligator,
     .final_boss = re2_final_boss,
     .weapon_look = re2_weapon_look,
