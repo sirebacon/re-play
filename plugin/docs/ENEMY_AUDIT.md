@@ -52,7 +52,7 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 | [ ] | **G, first form (`0x30`)** | Walking up with hand sunk in the ground before its catch, and non-battle cutscene mouth/shape changes (600 reach and battle eye morph are done) | `EM30.C` |
 | [x] | **G, third form (`0x33`)** | Entrance part swelling (`pe_re2_shape_g3_enter_*`, parts 20..22), jump, combo, and finisher | `EM33.C` |
 | [ ] | **G, last form (`0x36`)** | Swapping to RE2's dedicated eye texture page (eye morph weights run via `pe_re2_shape_g5_eyes`) | `EM36.C` |
-| [ ] | **Enemy sounds (all)** | Full per-enemy SE bank playback beyond the current ~3 imported sound slots per enemy | `SND.C` / `EMxx.C` |
+| [x] | **Enemy sounds (all)** | Full per-enemy `ENEMSE` sound bank mapping across all 25 RE2 combat enemy kinds (`pe_re_battle_re2.c` `battle_sounds` + `pe_re_sound_tables.c`) | `SND.C` / `EMxx.C` |
 
 ---
 

@@ -56,6 +56,9 @@ int main(void) {
     assert(banks_are(0x20, 1, 6) && banks_are(0x3B, 1, 27)); /* the dog, the larvae */
     assert(banks_are(0x34, 1, 24) && banks_are(0x36, 1, 25)); /* G's forms, in their scenes */
     assert(banks_are(0x28, 1, 59));                           /* the adult G's strike and scenes: one bank */
+    assert(banks_are(0x23, 1, 17) && banks_are(0x25, 1, 11) && banks_are(0x26, 1, 11)); /* alligator, spiders */
+    assert(banks_are(0x29, 1, 10) && banks_are(0x2E, 1, 13) && banks_are(0x39, 1, 13)); /* roaches, ivies */
+    assert(banks_are(0x2F, 1, 14) && banks_are(0x30, 1, 20) && banks_are(0x37, 1, 25)); /* vine, G1, G arms */
     assert(banks_are(0x48, 0, 0));                            /* Kendo */
     printf("ok: each enemy sound table is read once\n");
     return 0;

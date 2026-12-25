@@ -115,13 +115,38 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
 }
 #undef CLIPS
 
-/* The banks of the dog, the moth's larvae and G's forms, as the importer reads them (pe_src_re2_enemies.c).
- * The adult G shares set 59 with its young, whose sounds come first: its own go from 16 on (SND.C Snd_se_enem, Be_flg 0x2000). */
+/* Full per-enemy ENEMSE sound bank mapping (pe_src_re2_enemies.c, SND.C Snd_se_enem).
+ * Adult G shares set 59 with its young, whose sounds come first: its own go from 16 on (Be_flg 0x2000). */
 static int battle_sounds(unsigned kind, unsigned *first) {
-    if (kind >= 0x10 && kind < 0x20) { *first = 0; return 0; }   /* the zombies share one set */
+    if (kind >= 0x10 && kind < 0x20) { *first = 0; return 0; }   /* zombies share bank 0 */
     *first = kind == 0x28 ? 16 : 0;
-    return kind == 0x20 ? 6 : kind == 0x3B ? 27 : kind == 0x28 ? 59 : kind == 0x31 ? 21 : kind == 0x33 ? 23 : kind == 0x34 ? 24 :
-           kind == 0x36 ? 25 : kind == 0x21 ? 7 : kind == 0x27 ? 16 : kind == 0x3A ? 18 : -1;
+    switch (kind) {
+    case 0x20: return 6;    /* dog */
+    case 0x21: return 7;    /* crow */
+    case 0x22: return 8;    /* licker */
+    case 0x23: return 17;   /* alligator */
+    case 0x24: return 9;    /* evolved licker */
+    case 0x25:
+    case 0x26: return 11;   /* giant spider & small spider */
+    case 0x27: return 16;   /* G young */
+    case 0x28: return 59;   /* adult G (sounds 16+) */
+    case 0x29: return 10;   /* cockroaches */
+    case 0x2A: return 12;   /* Mr. X */
+    case 0x2B: return 26;   /* Super Tyrant */
+    case 0x2D: return 42;   /* wall arms */
+    case 0x2E:
+    case 0x39: return 13;   /* ivy & poison ivy */
+    case 0x2F: return 14;   /* vine */
+    case 0x30: return 20;   /* G first form */
+    case 0x31: return 21;   /* G second form */
+    case 0x33: return 23;   /* G third form */
+    case 0x34: return 24;   /* G fourth form */
+    case 0x36:
+    case 0x37: return 25;   /* G last form & G arms */
+    case 0x3A: return 18;   /* giant moth */
+    case 0x3B: return 27;   /* moth larvae */
+    default: return -1;
+    }
 }
 
 /* EM3A.C: the moth flies at her from its perch (Em3a_Move_fly) */
