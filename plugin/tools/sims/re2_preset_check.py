@@ -3,7 +3,7 @@
     python3 plugin/tools/sims/re2_preset_check.py [--trials 100] [--seed 42] [--find-rate 0.75]
 
 The fights are plugin/tools/sims/re2_balance_sim.py's. Aya's level comes from the EXP each preset pays (PE1's own table),
-so a preset that pays too little leaves her weak. Prints what misses its target; exits 1 when something does.
+so a preset that pays too little leaves her weak. Assist's levels are played on top of every preset. Prints what misses its target; exits 1 when something does.
 A model: it orders presets and finds outliers. How a fight feels is a playtest's to say.
 """
 
@@ -19,6 +19,7 @@ import statistics
 
 import re2_balance_sim as sim
 
+ASSIST_C = sim.ROOT / "plugin/runtime/pe_re_assist.c"       # Assist, on top of any of them
 TUNING_C = sim.ROOT / "plugin/runtime/pe_re_tuning_re2.c"   # RE2's presets, in its game pack
 SCENARIOS = ("leon_a", "leon_b", "claire_a", "claire_b", "hunk")
 
@@ -42,6 +43,27 @@ TARGETS = {
     "RPG Balanced": {"late": 0.10, "hunk": 0.05, "levels": LEVELS},
     "Survival Hard": {"late": None, "hunk": None, "levels": LEVELS},
 }
+
+
+# Assist's promises, with every preset: the most deaths a run, stage 1's crowds counted (Easier: about one in two runs).
+ASSIST_DEATHS = {"Off": None, "Easier": 0.6, "Very easy": 0.02}
+
+
+@dataclass(frozen=True)
+class Assist:
+    name: str = "Off"
+    hurt: float = 1.0
+    life: float = 1.0
+    gap: float = 1.0
+    ammo: float = 1.0
+
+
+def parse_assist(text: str) -> list[Assist]:
+    rows = re.findall(r'\[PE_RE_ASSIST_\w+\] = \{"([^"]+)", (\d+), (\d+), (\d+), (\d+),', text)
+    out = [Assist(name, *(int(v) / 100 for v in nums)) for name, *nums in rows]
+    if [a.name for a in out] != list(ASSIST_DEATHS) or out[0] != Assist():
+        raise SystemExit(f"{ASSIST_C.name}: the levels could not be read")
+    return out
 
 
 @dataclass(frozen=True)
@@ -112,8 +134,11 @@ def with_headshots(w: sim.WeaponProfile, preset: Preset) -> sim.WeaponProfile:
     return replace(w, headshot_pct=chance / 100, headshot_mult=mult / 100, decap_bonus=decap / 100 - 0.30)
 
 
-def play(preset: Preset, scenario: str, trials: int, seed: int, find_rate: float) -> dict:
+def play(preset: Preset, scenario: str, trials: int, seed: int, find_rate: float,
+         assist: Assist = Assist()) -> dict:
     enemies, rules, rng = sim.build_enemy_table(sim.parse_re2_life()), sim.parse_re2_rules(), random.Random(seed)
+    hits = {k: replace(e, blow_re2=e.blow_re2 * assist.hurt) for k, e in enemies.items()}
+    gap = round((preset.gap or rules.attack_gap) * assist.gap) if assist.gap != 1 else preset.gap or None
     rooms = {e.room: e for e in sim.ENCOUNTERS}
     guns = {w.ammo_type: with_headshots(w, preset) for w in sim.WEAPONS}
     fights = sim.SCENARIO_FIGHTS[scenario]
@@ -134,7 +159,7 @@ def play(preset: Preset, scenario: str, trials: int, seed: int, find_rate: float
         for st in sorted(fights):
             owned |= unlocks.get(st, set())
             for k, n in table[st].items():
-                gain = n if hunk else round(n * find_rate * preset.ammo)
+                gain = n if hunk else round(n * find_rate * preset.ammo * assist.ammo)
                 ammo[k] = ammo.get(k, 0) + gain
                 found[k] = found.get(k, 0) + gain
             for room, times in fights[st]:
@@ -143,9 +168,9 @@ def play(preset: Preset, scenario: str, trials: int, seed: int, find_rate: float
                 for _ in range(times):
                     gun = sim.choose_campaign_weapon(enc, enemies, ammo, owned, guns)
                     r = sim.simulate_encounter(
-                        enc, enemies, gun, band_at(level_of(total), at + 1), rules, 1, rng.randint(1, 10**9),
-                        headshot_scale=1.0, hp_scale=preset.hp[at], boss_hp_scale=preset.boss_hp[at],
-                        attack_gap_override=preset.gap or None, bystander_delay_mult=preset.hearing[at] ** -1.25,
+                        enc, hits, gun, band_at(level_of(total), at + 1), rules, 1, rng.randint(1, 10**9),
+                        headshot_scale=1.0, hp_scale=preset.hp[at] * assist.life, boss_hp_scale=preset.boss_hp[at] * assist.life,
+                        attack_gap_override=gap, bystander_delay_mult=preset.hearing[at] ** -1.25,
                         use_pe_offense=True, boss_cap=preset.boss_cap)
                     turns = round(r["avg_turns"])
                     if gun.ammo_type == "none":
@@ -193,10 +218,14 @@ def main() -> None:
     ap.add_argument("--find-rate", type=float, default=0.75, help="share of the disc's ammo a player finds")
     args = ap.parse_args()
     presets = parse_presets(TUNING_C.read_text(encoding="utf-8"))
+    levels = parse_assist(ASSIST_C.read_text(encoding="utf-8"))
     with ProcessPoolExecutor(max_workers=6) as pool:
         runs = {(p.name, sc): pool.submit(play, p, sc, args.trials, args.seed, args.find_rate)
                 for p in presets for sc in SCENARIOS}
+        more = {(p.name, a.name, sc): pool.submit(play, p, sc, args.trials, args.seed, args.find_rate, a)
+                for p in presets for a in levels[1:] for sc in SCENARIOS}
         done = {k: f.result() for k, f in runs.items()}
+        helped = {k: f.result() for k, f in more.items()}
     missed = 0
     for p in presets:
         print(f"\n=== {p.name} ===")
@@ -209,6 +238,17 @@ def main() -> None:
             for note in misses(p, sc, r):
                 print(f"          MISSED: {note}")
                 missed += 1
+    print("\n=== Assist: deaths a run (stage 1 + later), heals, seconds a boss takes ===")
+    print(f"{'Preset':<14} {'Assist':<10} " + " ".join(f"{sc:<18}" for sc in SCENARIOS))
+    for p in presets:
+        for a in levels:
+            rs = [done[p.name, sc] if a.name == "Off" else helped[p.name, a.name, sc] for sc in SCENARIOS]
+            print(f"{p.name:<14} {a.name:<10} " + " ".join(f"{r['st1'] + r['late']:4.2f} {r['heals']:5.1f} {r['boss_s']:6.1f}s" for r in rs))
+            most = ASSIST_DEATHS[a.name]
+            for sc, r in zip(SCENARIOS, rs):
+                if most is not None and r["st1"] + r["late"] > most:
+                    print(f"          MISSED: {sc}: {r['st1'] + r['late']:.2f} deaths a run, at most {most:.2f}")
+                    missed += 1
     print(f"\n{missed} target(s) missed")
     raise SystemExit(1 if missed else 0)
 

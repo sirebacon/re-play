@@ -13,6 +13,7 @@
 #include "pe_imp_internal.h"
 #include "pe_imp_logic.h"
 #include "pe_imp_room.h"
+#include "pe_re_assist.h"
 #include "pe_re_battle.h"
 #include "pe_re_mount.h"
 #include "pe_re_door.h"
@@ -2304,6 +2305,10 @@ static void test_zone_move_damage(void) {
     s.zone_hurt = NULL, s.lose_life = fake_lose_life, s.hurt_left = 0, s.hurt_skip = 0, s_zone_lost = 0;
     pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);  /* no host hit: the life, the usual hurt */
     CHECK(s_zone_lost == 5 && s.hurt_left == 30 && s.zone_hurts == 3 && s_hurt_calls == 2);
+    s.hurt_left = 0, s.hurt_skip = 0, s_zone_lost = 0, *pe_re_assist_level() = PE_RE_ASSIST_EASIER;
+    pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);  /* Assist: her share of it */
+    CHECK(s_zone_lost == pe_re_assist_hurt(5) && s_zone_lost < 5);
+    *pe_re_assist_level() = PE_RE_ASSIST_OFF;
     free(room);
 }
 

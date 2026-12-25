@@ -128,10 +128,13 @@ unsigned pe_re_tuning_ammo_count(const PeReCombatTuning *t, unsigned raw_count);
 /* PE's own ceiling on any reserve of rounds. */
 #define PE_RE_AMMO_CEILING 999
 
+/* The rounds a pickup of `count` gives in the game being played: the active preset's share, then Assist's. */
+unsigned pe_re_ammo_found(const char *game, unsigned count);
+
 /* How many of the game's ammo `item` Aya may carry under profile `t` when one case slot holds `stack_max`:
  * stack_max times the profile's ammo_cap_slots, never above PE_RE_AMMO_CEILING. */
 int pe_re_tuning_ammo_cap(const PeReCombatTuning *t, int stack_max);
-/* The same for the game being played, with its pack's stack sizes and the active preset. */
+/* The same for the game being played, with its pack's stack sizes, the active preset and Assist. */
 int pe_re_ammo_carry_cap(const char *game, uint16_t item);
 /* 1 if `count` more of `item` fit on top of `carried`. A pickup that doesn't fit stays in the room whole. */
 int pe_re_ammo_fits(const char *game, uint16_t item, int carried, unsigned count);

@@ -7,7 +7,7 @@ own tables (RE2's enemy life in `src/pe_src_re2/pe_src_re2_enemies.c`, its battl
 | Script | What it reports |
 | --- | --- |
 | `re2_balance_sim.py` | Each room's fight by gun: shots, turns, how often Aya falls |
-| `re2_preset_check.py` | The three presets on each scenario against their targets; exits 1 on a missed target |
+| `re2_preset_check.py` | The three presets on each scenario against their targets, and each with Assist's levels (`runtime/pe_re_assist.c`); exits 1 on a missed target |
 | `re2_design_check.py` | The inventory and drops design on top of the presets: ammo cap, baton, BP, band, life cut |
 
 Run from anywhere, for example `python3 plugin/tools/sims/re2_preset_check.py --trials 100 --seed 42`.

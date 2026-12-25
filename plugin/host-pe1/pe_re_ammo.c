@@ -27,7 +27,7 @@ static int ammo_give(const char *game, uint16_t item, unsigned count);
 
 int pe_re_ammo_pickup(const char *game, uint16_t item, unsigned count) {
     if (!pickup_type(game, item)) return 0;
-    return ammo_give(game, item, pe_re_tuning_ammo_count(pe_re_tuning_active(game), count));
+    return ammo_give(game, item, pe_re_ammo_found(game, count));
 }
 
 int pe_re_ammo_drop(const char *game, uint16_t item, unsigned count) { return ammo_give(game, item, count); }

@@ -55,6 +55,7 @@ typedef struct PeRePlayControls {
     int *tuning_preset;                /* active combat tuning preset (pe_re_tuning.h) */
     unsigned (*tuning_preset_count)(void);
     const char *(*tuning_preset_name)(unsigned);
+    int *assist;                       /* help on top of the preset (pe_re_assist.h) */
 } PeRePlayControls;
 
 int pe_re_play_init(const char *store);
