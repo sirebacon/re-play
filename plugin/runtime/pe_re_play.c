@@ -43,6 +43,7 @@
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_battle.h"
+#include "pe_re_walls.h"
 #include "pe_re_clock.h"
 #include "pe_re_run.h"
 #include "pe_re_results.h"
@@ -499,6 +500,32 @@ static int api_battle_effect(double x, double z, double up, uint32_t bit, int di
     return pe_re_session_effect_start(&s_session, bit, (uint32_t)dir & 4095u, pos);
 }
 
+/* The held room's walls in a battle, and the classes the game's rules name for shots and rounds. */
+static const PeRe2RoomCollision *battle_walls(unsigned *shot, unsigned *round) {
+    const ReHost *host = re_host();
+    const PeReBattleRules *rules = s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;
+    if (!rules || !RE_HOST_HAS(host, room_collision)) return NULL;
+    if (shot) *shot = rules->shot_walls;
+    if (round) *round = rules->round_walls;
+    return host->room_collision();
+}
+static int api_battle_shot_blocked(double x0, double z0, double up0, double x1, double z1, double up1) {
+    int16_t a[3], b[3];
+    unsigned att = 0;
+    const PeRe2RoomCollision *walls = battle_walls(&att, NULL);
+    if (!walls || effect_place(x0, z0, up0, a) || effect_place(x1, z1, up1, b)) return -1;
+    const int pa[3] = {a[0], a[1], a[2]}, pb[3] = {b[0], b[1], b[2]};
+    return att && pe_re_walls_between(walls, pa, pb, att, 1);
+}
+static int api_battle_round_inside(double x, double z, double up, int radius) {
+    int16_t at[3];
+    unsigned att = 0;
+    const PeRe2RoomCollision *walls = battle_walls(NULL, &att);
+    if (!walls || effect_place(x, z, up, at)) return -1;
+    const int p[3] = {at[0], at[1], at[2]};
+    return att && pe_re_walls_inside(walls, p, radius, att);
+}
+
 static int (*s_burns)(double x, double z, double up, int dir, int reach);
 static int flame_burns(const int32_t pos[3], int dir, int reach) {
     double x, z;
@@ -829,7 +856,7 @@ static const PeRePlayApi s_api = {
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
-    api_battle_clock
+    api_battle_clock, api_battle_shot_blocked, api_battle_round_inside
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

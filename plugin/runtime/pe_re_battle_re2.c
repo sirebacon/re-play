@@ -94,4 +94,6 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .boss = boss,
     .joins_boss = joins_boss,
     .chase_step = chase_step,
+    .shot_walls = 0x80,   /* SCA.H SCA_WEP: weapon fire and aim lines (PL_WEP.C Weapon_at_ck) */
+    .round_walls = 0x2000, /* SCA_ESP: effects in flight (ESP_R.C Esp_0f, Esp_18) */
 };

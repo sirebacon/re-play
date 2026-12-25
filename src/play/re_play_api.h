@@ -211,6 +211,13 @@ typedef struct PeRePlayApi {
     /* Optional. One frame of a battle for the game's escape clock (RE2's), which it takes `half_frames` of:
      * 2 a whole frame, 1 half of one, 0 none (it is still shown). It never runs out in a battle. */
     void (*battle_clock)(int half_frames);
+    /* Optional. Whether the held room's walls stop a shot from one host place to another, each `up` room
+     * units above the player's floor, by the game's own line test with heights (a wall in the plan that the
+     * line passes over or under lets it by). 1 stopped, 0 clear, -1 unknown (no battle or no walls). */
+    int (*battle_shot_blocked)(double x0, double z0, double up0, double x1, double z1, double up1);
+    /* Optional. Whether a round in flight at that host place is inside a wall it bursts in, by the game's
+     * own test (widened by `radius` room units). 1 inside, 0 not, -1 unknown. */
+    int (*battle_round_inside)(double x, double z, double up, int radius);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1
