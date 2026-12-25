@@ -6066,7 +6066,10 @@ static void test_player_reaction(void) {
     st.frames = 15;               /* move 5 is over: back to her own pose */
     CHECK(!pe_re_player_reaction("re2", &st, &zombie, 0, fake_length, NULL, &c));
     st.state = PE_RE_PLAYER_DIED_HELD, st.behind = 0, st.frames = 23 + 30;
-    CHECK(pe_re_player_reaction("re2", &st, &zombie, 0, fake_length, NULL, &c) && c.move == 14 && c.loop && c.frame == 30 % 24);
+    /* move 14 is 24 frames + 12-frame pause: frame 30 sits in the pause holding frame 23, frame 38 wraps to frame 2 */
+    CHECK(pe_re_player_reaction("re2", &st, &zombie, 0, fake_length, NULL, &c) && c.move == 14 && !c.loop && c.frame == 23);
+    st.frames = 23 + 36 + 2;
+    CHECK(pe_re_player_reaction("re2", &st, &zombie, 0, fake_length, NULL, &c) && c.move == 14 && !c.loop && c.frame == 2);
     CHECK(pe_re_player_reaction("re2", &st, &lying, 0, fake_length, NULL, &c) && c.move == 14);
     const PeReReactFoe licker = {0x22, 0, 0}, dog = {0x20, 0, 0}, roach = {0x29, 0, 0}, plant = {0x2E, 0, 0};
     st.state = PE_RE_PLAYER_DIED, st.frames = 100;
