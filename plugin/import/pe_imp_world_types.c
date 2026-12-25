@@ -9,6 +9,7 @@
 #include "pe_imp_logic.h"
 #include "pe_imp_pictures.h"
 #include "pe_imp_world.h"
+#include "pe_re_import.h"
 
 static int load_logic(const char *f, void **o, char *why, size_t n) { return pe_imp_logic_load(f, (PeImpRoomLogic **)o, why, n); }
 static int load_door(const char *f, void **o, char *why, size_t n) { return pe_imp_door_load(f, (PeImpRoomLogic **)o, why, n); }
@@ -35,14 +36,14 @@ static const PeImpTypeOps k_types[] = {
 
 int pe_imp_world_types_register(void) {
     int bad = 0;
-    for (unsigned i = 0; i < sizeof k_types / sizeof k_types[0]; i++) bad |= pe_imp_add_type(&k_types[i]) != 0;
+    for (unsigned i = 0; i < sizeof k_types / sizeof k_types[0]; i++) bad |= pe_re_imp_add_type(&k_types[i]) != 0;
     return bad ? -1 : 0;
 }
 
 static int load(const char *root, const char *id, uint32_t type, void **obj, char *why, size_t n) {
     *obj = NULL;
     pe_imp_world_types_register();
-    return pe_imp_catalog_load(root, id, type, obj, why, n);
+    return pe_re_imp_catalog_load(root, id, type, obj, why, n);
 }
 
 int pe_imp_catalog_roomlogic(const char *root, const char *id, PeImpRoomLogic **out, char *why, size_t n) {
@@ -73,7 +74,7 @@ int pe_imp_catalog_movie_open(const char *root, const char *asset_id,
         return -1;
     }
     static _Thread_local PeImpDiscSource src[MOVIE_SOURCES];
-    int count = pe_imp_catalog_disc_sources(root, asset_id, PE_IMP_MOVIE, src, MOVIE_SOURCES, why, n);
+    int count = pe_re_imp_catalog_disc_sources(root, asset_id, PE_IMP_MOVIE, src, MOVIE_SOURCES, why, n);
     if (count < 0) return -1;
 
     int tried_disc_str = 0;

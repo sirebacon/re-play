@@ -11,6 +11,7 @@
 #include "pe_re_field_audio.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_director.h"
+#include "pe_re_import.h"
 #include "pe_src_re2.h"
 
 #include "pe_mod_api.h"
@@ -49,8 +50,15 @@ static int init(void)
     pe_re_ammo_types_install();
     if (pe_re_field_audio_install()) pe_mod_log("pe_re_play", "RE2's music and voices: refused by the game");
     if (pe_mod_path(store, sizeof store, "import/store") || pe_re_play_init(store)) return 1;
-    /* before anything reads the store: its assets are decoded from the disc by these readers */
-    if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
+    /* Use the game's shared import library (pe.import) when available so add-ons and plugin share one registry. */
+    const PeImportKit *imp = pe_service_get(PE_IMPORT_KIT, PE_IMPORT_KIT_VERSION);
+    if (imp && imp->struct_size >= sizeof *imp) {
+        pe_re_import_set_kit(imp);
+        pe_mod_log("pe_re_play", "import: using the game's shared import library (%s)", PE_IMPORT_KIT);
+    } else {
+        /* fallback on older hosts without pe.import: register compiled-in readers into the local copy */
+        if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
+    }
     if (pe_re_card_saves_install()) pe_mod_log("pe_re_play", "RE2's saves: the game has no imported_saves service; no RE2 save screen");
     if (pe_re_enemy_rules_install())
         pe_mod_log("pe_re_play", "RE2's enemies: the game has no enemy_control service; they fight by its own rules");

@@ -51,6 +51,12 @@ target_link_libraries(test-enemy-perch PRIVATE re-play-core)
 target_compile_options(test-enemy-perch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-perch COMMAND test-enemy-perch)
 
+# Shared import library dispatch (pe.import service + local fallback).
+add_executable(test-re-import-kit pe_re_import_test.c)
+target_link_libraries(test-re-import-kit PRIVATE re-play-core)
+target_compile_options(test-re-import-kit PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-import-kit COMMAND test-re-import-kit)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)
