@@ -38,6 +38,12 @@ here, and a row goes in [DISC_CHECKS.md](DISC_CHECKS.md) for the look in the gam
 | 10 | **Bosses that change, as RE2 shows them.** *(Merged 2026-12-25 in pull requests 43, 44 and 45.)* G's first form swells in 3-03 and 3-09, the lift form becomes the beast in 6-17, and the last form's mouth moves and bites, all from the player's own disc with RE2's timing (`runtime/pe_re_shape*`, `host-pe1/pe_re_shapes*`, test `re-shape`). The last form stands in its tunnel, faces up it, lunges and backs off as EM36.C has it. The Super Tyrant burns (EM2B's 14 flames and its light). Packs are drawn at the room's exact scale. The last form's entrance, swallow, dying mouth and sink, and its eyes looking about, merged in pull request 44 ( `enemy/pe_enemy_stage*`, `enemy/pe_enemy_scene_re2*`). The same shape and texture moves for the lickers, adult G, the Super Tyrant and G's other forms merged in pull request 45. Left: the death swells, item 12 | The bosses looked wrong | Disc to confirm |
 | 11 | **The Super Tyrant's launcher and end.** *(Merged 2026-12-25 in pull request 43.)* He is fought twice: worn down, or after a minute, the room's own scene throws the launcher down (7-02's procs 11 to 13); its rocket then starts EM2B.C's `Em2b_dead`: her line, the shot in three cuts, his body bursting and its pieces flying in slow motion (`boss_end` in `runtime/pe_re_scd.c`, `runtime/pe_re_blast_re2*`, test `re-blast`). She keeps the launcher with its last round. The weapon model in Aya's hand is asked for by the id the Wardrobe takes (`…/held`); before, none was shown. A room draws bodies of up to 2048 triangles, where 1024 left out the Tyrant's leg and parts of G's forms, and mirrors show whole bodies | Left out the story's last scene with him | Disc to confirm |
 | 12 | **Adult G's and G's fourth form's death swells.** As each dies, RE2 swells its body through its death shapes (adult G's `die00`, and G's fourth form's `die00` in `Em34_die00_hen`) before it falls. RE-Play's shape rules (`runtime/pe_re_shape_re2.c`) stop their breath and fix G's fourth form's eyes when the death clip ends, and swell neither. Follow RE2's death swell for both, with a check in `re-shape` and a row in [DISC_CHECKS.md](DISC_CHECKS.md) | Left out of item 10's shape work; the two deaths look flat | Disc to confirm |
+| 13 | **Adult G's growing scene.** RE2 swells adult G's body through its shapes as it grows in its scene (`mv08`); RE-Play's shape rules play its breath and eye in fights only | Its scene shows it already grown | Disc to confirm |
+| 14 | **G's third form's entrance.** RE2 swells its parts as it comes in (`tojo`); RE-Play's heart waits until the entrance ends and nothing else moves | The entrance looks still | Disc to confirm |
+| 15 | **G's first form in its scenes.** Its mouth's picture moves (`Em30_kuchi_mv`) and it changes shape (`mv0a`, `mv0c`) in RE2's scenes; RE-Play carries its eye in fights only | The scenes around it look still | Disc to confirm |
+| 16 | **G's last form's death, the rest.** RE2 darkens its colours as it dies, has its arms die one by one, and shakes the pad; RE-Play does none of these (row "G5 dies as RE2's" in [DISC_CHECKS.md](DISC_CHECKS.md)) | The last boss's death is plainer than RE2's | Disc to confirm |
+| 17 | **Aya's death in G's last form's mouth.** RE2 plays her own death while it chews; RE-Play leaves it out, and the `JointMove 0x200` in its taking move isn't understood yet (row "G5 swallows Aya") | Her death there shows no move of her own | Disc to confirm |
+| 18 | **A Linux arm64 build.** The plugin's CI and the release build Linux for x86-64 only; add an arm64 job and zip | The release notes say it isn't available | No |
 
 ## Waiting on others
 
@@ -46,6 +52,8 @@ here, and a row goes in [DISC_CHECKS.md](DISC_CHECKS.md) for the look in the gam
   (`plugin/tools/pe_kit_checkout.sh` pins it): HD pictures for models in texture memory, and `PE_HOOK_WEAPON_SHOT`
   for the Flamethrower. On 0.18 itself the plugin should leave those two out, since an older game answers that it
   has neither; nobody has tried that yet. Neither change is offered to the game yet.
+- **The Alligator's canister death** waits on khasinski/parasite-eve-pc #419 (row "The Alligator's canister" in
+  [DISC_CHECKS.md](DISC_CHECKS.md)).
 - **Releases:** v0.2 to v0.3.2 are out. v0.4, with everything merged up to pull request 45, is pull request 46 and
   its tag.
 
@@ -56,8 +64,9 @@ here, and a row goes in [DISC_CHECKS.md](DISC_CHECKS.md) for the look in the gam
 2. **Frame cost and texture memory logs.** The old branch logged each frame's cost and every write into the
    game's texture memory. The release of the game has neither, so the plugin's notes go nowhere. Offer them to the
    game as small game-neutral PRs, or leave them out.
-3. **The two game changes** above (model HD pictures and the weapon shot hook): offer them to the game, or keep them
-   on the fork.
+3. **The three game changes:** model HD pictures and the weapon shot hook (above), and RE2's own gun names in Aya's
+   equipment list and compare panel (fork branch `feat/weapon-item-names`; a game without it shows PE's names). Offer
+   them to the game, or keep them on the fork.
 4. **After you play:** the battle scale, Leon's handgun as a starting gun (it waits in the first box for now), and
    the guessed numbers above.
 
