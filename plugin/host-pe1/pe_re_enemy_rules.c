@@ -27,6 +27,7 @@
 #include "pe_hooks.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_area_re2.h"
+#include "pe_re_shot.h"
 #include "pe_re_stage.h"
 #include "pe_crowd.h"
 #include "pe_re_director.h"
@@ -1430,6 +1431,7 @@ static struct {
     int damage;                      /* what a unit of fuel does, from PE's last hit with it */
     const void *aimed;               /* that hit's actor */
 } s_flames;
+static int s_shot_said;                 /* the hidden shot is logged once */
 static void step_flames(const FieldActor *aya);
 
 /* After the battle's enemies have thought (PE's handler runs early) */
@@ -1775,6 +1777,25 @@ static const Foe *foe_aimed_at(const Foe *struck) {
         if (standing(&s_foe[i]) && at >= actor && at - actor < sizeof *s_foe[i].actor) return &s_foe[i];
     }
     return struck;
+}
+
+/* A round of a gun whose shot RE-Play draws itself: the game's flash, gunfire and sparks are left out
+ * (pe_re_shot.c), as long as RE-Play can draw it */
+static int on_weapon_shot(void *ctx, void *user) {
+    (void)user;
+    PeHookWeaponShot *shot = ctx;
+    const PeRePlayApi *api = re_api();
+    if (!shot || !s_re.active || !api || api->struct_size < offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role ||
+        !api->weapon_role)
+        return 0;
+    const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
+    const int drawn = api->struct_size >= offsetof(PeRePlayApi, battle_flames) + sizeof api->battle_flames &&
+                      api->battle_flames && api->units_per_pe_unit && api->units_per_pe_unit() > 0;
+    const int part = shot->part == PE_SHOT_HIT ? PE_RE_SHOT_PART_HIT : PE_RE_SHOT_PART_ROUND;
+    if (gun && pe_re_shot_shown(api->weapon_role(gun), part, drawn, &shot->effect, &shot->sound) && part == PE_RE_SHOT_PART_ROUND &&
+        !s_shot_said++)
+        pe_mod_log(MOD_ID, "battle: the game's shot is hidden for this gun; RE-Play draws its own");
+    return 0;
 }
 
 static int on_weapon_fired(void *ctx, void *user) {
@@ -2445,6 +2466,7 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_render, NULL, PE_PRIORITY_EARLY, MOD_ID);
     pe_hook_add(PE_HOOK_WEAPON_FIRED, on_weapon_fired, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_WEAPON_SHOT, on_weapon_shot, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_TARGET_PREVIEW, on_target_preview, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_HIT_END, on_enemy_hit_end, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);

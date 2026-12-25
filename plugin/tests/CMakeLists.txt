@@ -43,7 +43,7 @@ set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
 add_subdirectory(${PE_SOURCE}/third_party/psyz/external/SDL ${CMAKE_CURRENT_BINARY_DIR}/sdl EXCLUDE_FROM_ALL)
 
 # Battles, crowding against real collision, and Aya's gear.
-foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story re_weapon_names)
+foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story re_weapon_names re_shot)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -54,6 +54,7 @@ foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story re_weapon_names
 endforeach()
 target_sources(test-re-gear-pe1 PRIVATE ../host-pe1/pe_re_gear.c ../host-pe1/pe_re_gear_re2.c)
 target_sources(test-re-area PRIVATE ../host-pe1/pe_re_area_re2.c)
+target_sources(test-re-shot PRIVATE ../host-pe1/pe_re_shot.c)
 target_sources(test-re-story PRIVATE ../host-pe1/pe_re_story_files.c)
 target_sources(test-re-weapon-names PRIVATE ../host-pe1/pe_re_weapon_names.c re_host_none.c)
 target_link_libraries(test-re-story PRIVATE SDL3::SDL3-static)
