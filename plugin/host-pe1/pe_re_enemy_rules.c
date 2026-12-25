@@ -162,8 +162,9 @@ static const PeHabit k_alligator = {"Alligator", .blows = k_alligator_blows, .bl
 /* EM25.C: its strike (move 7) takes 20 within 1500; from 1000 to 6000 out it may spit (move 11), which
  * takes no life and poisons (Set_poison 0x88/0x89: ESP_R.C sets the poison when it hits) */
 static const PeBlow k_spider_blows[] = {{7, 20}, {11, 0, 1, 6000, 1000}, PE_BLOWS_END};
-/* a hit plays move 1 (Em25_dm_nml00) and bleeds blood_id_tbl[0]: id 0, type 25, zoom 8192 */
-static const PeHabit k_spider = {"spider", .reach = 1500, .blows = k_spider_blows, .bleed = 8, .blood = 0x192000};
+/* a hit plays move 1 (Em25_dm_nml00) and bleeds blood_id_tbl[0]: id 0, type 25, zoom 8192; dies into EM26 */
+static const PeHabit k_spider = {"spider", .reach = 1500, .blows = k_spider_blows, .bleed = 8, .blood = 0x192000,
+                                 .young = 0x26};
 /* EM26.C: its leap takes 1; a handgun's hit kills it with blood_id_tbl[0] (id 0, type 25, zoom 4096) */
 static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, .blood = 0x191000};
 /* EM27.C: within 700, 10; a hit kills it with Esp_call(0x817D0) (Em27_die00) */
@@ -232,8 +233,10 @@ static const PeBlow k_ivy_blows[] = {{2, 15}, {9, 20, .hold = 1}, PE_BLOWS_END};
  * from the catch landing; RE2 from the end of its pull (move 8). */
 #define PE_IVY_HOLD .hold = 30, .hold_press = 1, .hold_keys = PE_KEYS_GACHA, .bite_damage = 20, .bite_first = 54, \
                     .bite_every = 34, .hold_max = 113
+/* EM2E.C for 0x2E: also breathes non-poisonous gas from 4000 to 9000 out within 0x100 of its facing (10 dmg). */
 static const PeHabit k_ivy = {"plant", .blows = k_ivy_blows, .bleed = 8, .blood = 0x11000, .flinch = PE_FLINCH_NONE,
-                              PE_IVY_HOLD};
+                              PE_IVY_HOLD,
+                              .still = {.least = 4000, .reach = 9000, .cone = 0x100, .land = 9000, .damage = 10}};
 /* EM2E.C for 0x39: the same, and its breath from 4000 to 9000 out within 0x100 of its facing, a cloud
  * whose type has 8 added for this kind (Em2e_Mv_poison00), so it poisons (ESP_R.C); 0x2E's doesn't */
 static const PeHabit k_poison_ivy = {"poison plant", .blows = k_ivy_blows, .bleed = 8, .blood = 0x11000,
@@ -422,6 +425,7 @@ struct Foe {
     const FieldActor *actor;         /* its actor, as the game's damage hook names it */
     double radius;                   /* its pack's, kept for its flecks once it is gone */
     int gone;                        /* released (beaten, or it left): its flecks still fall */
+    int death_born;                  /* already spawned its death offspring (EM25 -> EM26, EM28 -> EM27) */
     int finish_last;                 /* its finishing clip was on its last frame at the think before */
     int enter_frames;                /* a room move it goes on with: frames left, 0 none */
     double go_x, go_z;               /* how far it moves this think: asked for once, so the game checks all of it */
@@ -1046,18 +1050,23 @@ static void pe_mr_x_ended(Foe *f, int move) {
 /* Em28_mv01_br: the swipe with her within 0x338 of its facing, unless she is reeling; wait[0] its At_timer */
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life) {
     (void)life;
-    return abs(bearing) < 0x338 && dist < 3500 && !f->wait[0] && s_re.state != PE_RE_PLAYER_STRUCK ? 4 : -1;
+    if (abs(bearing) < 0x338 && dist < 3500 && !f->wait[0] && s_re.state != PE_RE_PLAYER_STRUCK) {
+        f->memo = bearing < 0 ? 1 : -1;
+        return 4;
+    }
+    return -1;
 }
 
 /* Em28_mv03: frames 6 to 29 it turns to her by 8, and gives the swipe up with her past 4500 or 0x4C8 off
- * its facing; all along it brings its side, 0x200 round, to her by 4, and by 32 more as it lands */
+ * its facing; all along it brings whichever side Aya is on, 0x200 round, to her by 4, and by 32 more as it lands */
 static int pe_g_adult_during(Foe *f, int move, int count, int dist, int bearing, int life) {
     (void)move, (void)life;
     if (count > 5 && count < 30) {
         turn_by(f, want_facing(), 8);
         if (dist > 4500 || abs(bearing) > 0x4C8) return PE_STOP;
     }
-    turn_by(f, want_facing() - 0x200, count >= 54 && count < 76 ? 36 : 4);
+    const int side = f->memo ? f->memo : -1;
+    turn_by(f, want_facing() + side * 0x200, count >= 54 && count < 76 ? 36 : 4);
     return PE_GO_ON;
 }
 
@@ -1065,7 +1074,8 @@ static int pe_g_adult_during(Foe *f, int move, int count, int dist, int bearing,
 static void pe_g_adult_ended(Foe *f, int move) {
     (void)move;
     f->wait[0] = 15;
-    if (s_v->clip_done) f->facing = (f->facing + 0x400) & 0xFFF, s_ctl->face(s_cur, f->facing);
+    const int side = f->memo ? f->memo : -1;
+    if (s_v->clip_done) f->facing = (f->facing - side * 0x400) & 0xFFF, s_ctl->face(s_cur, f->facing);
 }
 
 /* Em28_mv02: it turns about, on move 8, unless its pack hasn't the clip */
@@ -1805,14 +1815,12 @@ static struct {
     PeReEnemyPlacement placed[PE_RE_BATTLE_MAX_FOES * 2];   /* the room's placements, for starts and riders */
     int summon_slot;                 /* the adult G that gives birth this battle (its room slot), -1 none */
     int born;                        /* it has */
-    int birth;                       /* the newborn's foe number until its first think, -1 none */
-    int birth_angle;
-    double birth_out;
+    struct { int foe, angle; double out; } births[8]; /* newborns waiting for their first think to step out */
     int canister;                    /* the Alligator has the gas canister in its mouth: a shot sets it off */
     int launcher;                    /* the Super Tyrant's rocket launcher (LAUNCHER_*) */
     int wears_down;                  /* its first fight: worn down it isn't dead, the room goes on with it */
     unsigned lasted;                 /* its first fight's frames */
-} s_battle = {.summon_slot = -1, .birth = -1};
+} s_battle = {.summon_slot = -1};
 enum { LAUNCHER_NONE, LAUNCHER_DROPPED, LAUNCHER_HELD, LAUNCHER_FIRED };
 #define BATTLE_SQUARE 0x2000u       /* Square after Boot_BuildRenderFlagTable maps the pad */
 #define CHARGE_FULL 0x2328          /* the battle's full time bar */
@@ -1820,7 +1828,8 @@ enum { LAUNCHER_NONE, LAUNCHER_DROPPED, LAUNCHER_HELD, LAUNCHER_FIRED };
 void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect) {
     memset(&s_battle, 0, sizeof s_battle);
     s_battle.effect = boss_effect;
-    s_battle.summon_slot = s_battle.birth = -1;
+    s_battle.summon_slot = -1;
+    for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++) s_battle.births[i].foe = -1;
     s_battle.canister = boss_effect == PE_RE_BOSS_CANISTER;
     s_battle.launcher = boss_effect == PE_RE_BOSS_LAUNCHER ? LAUNCHER_DROPPED : LAUNCHER_NONE;
     s_battle.wears_down = boss_effect == PE_RE_BOSS_WEARS_DOWN;
@@ -1904,6 +1913,50 @@ static int summon_starts(Foe *f) {
     return 1;
 }
 
+static void enqueue_birth(int foe, int angle, double out) {
+    for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++)
+        if (s_battle.births[i].foe < 0) {
+            s_battle.births[i].foe = foe, s_battle.births[i].angle = angle & 0xFFF, s_battle.births[i].out = out;
+            return;
+        }
+}
+
+static int take_birth(int foe, int *angle, double *out) {
+    for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++)
+        if (s_battle.births[i].foe == foe) {
+            *angle = s_battle.births[i].angle, *out = s_battle.births[i].out;
+            s_battle.births[i].foe = -1;
+            return 1;
+        }
+    return 0;
+}
+
+/* EM25.C Em25_Set_child (giant spider -> 3 small spiders) and EM28.C (adult G -> up to 3 G young at death). */
+static void spawn_death_young(Foe *f) {
+    if (!f || f->death_born) return;
+    unsigned child_kind = 0;
+    int count = 0;
+    static const int k_spider_angles[3] = {-900, 0, 900};
+    static const int k_adult_angles[3] = {-1024, 0, 1024};
+    const int *angles = NULL;
+    if (f->kind == 0x25) child_kind = 0x26, count = 3, angles = k_spider_angles;
+    else if (f->kind == 0x28) child_kind = 0x27, count = 3, angles = k_adult_angles;
+    else return;
+    f->death_born = 1;
+    const PeEnemyBattleApi *b = battle_api();
+    char pack[64];
+    if (!b || !b->active() || pe_re_director_pack(child_kind, pack)) return;
+    int spawned = 0;
+    for (int i = 0; i < count; i++) {
+        const int born = b->join(pack, -1, f->x, f->z);
+        if (born < 0 || born >= FOES) break;
+        enqueue_birth(born, f->facing + angles[i], f->radius);
+        spawned++;
+    }
+    if (spawned)
+        pe_mod_log(MOD_ID, "battle: %s spawned %d young (kind 0x%02x) at death", f->pack->name, spawned, child_kind);
+}
+
 static void step_summon(Foe *f) {
     if (!s_battle.born && s_v->frame >= (s_v->frames - 1) / 2.0) {
         s_battle.born = 1;
@@ -1912,7 +1965,7 @@ static void step_summon(Foe *f) {
         const int born = b && !pe_re_director_pack(0x27, pack) ? b->join(pack, -1, s_v->x, s_v->z) : -1;
         if (born >= 0 && born < FOES) {
             /* out beside it, as far as their bodies need, once it's in */
-            s_battle.birth = born, s_battle.birth_angle = (s_v->facing + 768) & 0xFFF, s_battle.birth_out = f->pack->radius;
+            enqueue_birth(born, s_v->facing + 768, f->pack->radius);
             pe_mod_log(MOD_ID, "battle: %s gave birth", f->pack->name);
         } else {
             pe_mod_log(MOD_ID, "battle: %s's young couldn't join", f->pack->name);
@@ -1946,9 +1999,10 @@ static void seat_clips(const Foe *f) {
 }
 
 static int start_clip(Foe *f) {
-    if (s_cur == s_battle.birth) {
-        s_battle.birth = -1;
-        const double out = s_battle.birth_out + f->pack->radius, a = s_battle.birth_angle * 2 * PE_PI / 4096.0;
+    int birth_angle = 0;
+    double birth_out = 0;
+    if (take_birth(s_cur, &birth_angle, &birth_out)) {
+        const double out = birth_out + f->pack->radius, a = birth_angle * 2 * PE_PI / 4096.0;
         go(sin(a) * out, cos(a) * out);
         return 0;
     }
@@ -2401,6 +2455,8 @@ static int on_enemy_damage(void *ctx, void *user) {
         pe_toast("The gas canister exploded.");
         pe_mod_log(MOD_ID, "battle: Aya shot the Alligator's gas canister%s", blast >= 0 ? "" : " (its pack has no \"canister\" clip)");
     }
+    if (*hit->damage >= core->hpAlive && (f->kind == 0x25 || f->kind == 0x28))
+        spawn_death_young(f);
     return 0;
 }
 
@@ -2445,11 +2501,11 @@ static int step_launcher(Foe *f) {
 /* A kind that finishes her, by the move that took the last of her life */
 static int finisher_kind(const Foe *f) {
     return f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_mr_x || f->habit == &k_super_tyrant ||
-           g5_can(f, pe_g5_swallow, pe_g5_swallow_stages);
+           f->habit == &k_ivy || f->habit == &k_poison_ivy || g5_can(f, pe_g5_swallow, pe_g5_swallow_stages);
 }
 static int finishes(const Foe *f, int move) {
-    return f->habit == &k_crow || f->habit == &k_alligator || (f->habit == &k_mr_x && move == 2) ||
-           (f->habit == &k_super_tyrant && move == 4);
+    return f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_ivy || f->habit == &k_poison_ivy ||
+           (f->habit == &k_mr_x && move == 2) || (f->habit == &k_super_tyrant && move == 4);
 }
 
 static void lift_toward(Foe *f, int target, int step) {
@@ -2514,7 +2570,8 @@ static int finish(Foe *f) {
         step_travel(f);
         double pos[2];
         FieldActor *aya = g_PlayerEntity;
-        if (aya && f->habit != &k_alligator && !part_xz(f, f->habit == &k_mr_x ? 12 : 10, 0, pos)) {
+        if (aya && f->habit != &k_alligator && f->habit != &k_ivy && f->habit != &k_poison_ivy &&
+            !part_xz(f, f->habit == &k_mr_x ? 12 : 10, 0, pos)) {
             aya->pos_x = (s32)lround(pos[0] * 65536);   /* she goes where its hand has her */
             aya->pos_z = (s32)lround(pos[1] * 65536);
         }
@@ -2698,6 +2755,10 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
 static void release(void *user, int foe) {
     (void)user;
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return;
+    if ((s_foe[foe].kind == 0x25 || s_foe[foe].kind == 0x28) && !s_foe[foe].death_born) {
+        const EnemyCombatant *core = s_foe[foe].actor ? (const EnemyCombatant *)s_foe[foe].actor->state : NULL;
+        if (core && core->hpAlive <= 0) spawn_death_young(&s_foe[foe]);
+    }
     if (s_foe[foe].slot >= 0) pe_re_stage_battle_parts_off((unsigned)s_foe[foe].slot);
     s_foe[foe].used = 0, s_foe[foe].gone = 1;
 }
@@ -2813,6 +2874,19 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (v->aya_hp <= 0) {
         const int r = finish(f);
         if (r >= 0) return r;
+    }
+    /* EM26.C: Aya crushes a small spider by walking over it on the ground. */
+    if (f->habit == &k_small_spider && f->hp > 0 && f->lift == 0 && f->frames >= 2 && v->aya_hp > 0 &&
+        v->aya_dist * f->per <= PE_RE2_PLAYER_WIDTH + 200) {
+        pe_mod_log(MOD_ID, "battle: Aya crushed %s", f->pack->name);
+        if (!blood(f)) bleed(f, f->habit->bleed);
+        s_ctl->defeat(s_cur);
+        return PE_CONTROL_DONE;
+    }
+    /* EM23.C Em23_Chit: running into the Alligator's body crushes Aya. */
+    if (f->habit == &k_alligator && f->touched && f->hp > 0 && f->frames > 15 && v->aya_hp > 0 && !s_battle.detonated) {
+        land(f, PE_BLOW_KILLS, 0, 1);
+        return PE_CONTROL_DONE;
     }
     step_shape(f);
     if (f->lane) lane_bite(f);
@@ -2941,6 +3015,7 @@ static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 
 static void push_aya(Foe *f, const PeBody *b) {
     f->touched = 0;
     if (f->habit == &k_g_arm && !f->arm_size) return;   /* in: it isn't there */
+    if (f->habit == &k_small_spider) return;            /* EM26.C: Aya walks over it to crush it */
     if (f->frames < 2 || !bodies_meet(f)) return;
     double aya[3], push[2];
     const double hers = aya_per();
