@@ -23,6 +23,7 @@
 #include <ctype.h>
 #include "pe_re_play_persist.h"
 #include "pe_re_play_report.h"
+#include "pe_re_play_debug.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -3145,113 +3146,20 @@ static int room_frame(void) {
 
 /* Testing: stand in the middle of the room's next doorway, pickup or message zone (those its scripts
  * set up), one after another each time (the camera stays as it is). */
-static int s_door_pick, s_door_start = -1;            /* testing: Go to that door */
-static void to_zone(uint32_t tag, int kind, const char *what) {
-    static uint32_t s_next[10];
-    static const PeImpRoomLogic *s_room;
-    uint32_t n = 0, *next = &s_next[tag == PE_IMP_LOGIC_PICK ? 1 : tag != PE_IMP_LOGIC_TRIG ? 0 : 2 + (kind & 7)];
-    int front = 0, zone_floor = -1;
-    double bx = 0, bz = 0;
-    int found = 0;
-    if (s_battle_paused) return;
-    if (!s_playing) {
-        snprintf(s_status, sizeof s_status, "This room has no %ss.", what);
-        return;
-    }
-    pe_imp_logic_section(s_session.logic, tag, &n, NULL);
-    const uint32_t stored_zones = n;
-    if (tag == PE_IMP_LOGIC_TRIG && kind == PE_RE_ZONE_EVENT) {
-        uint32_t doors = 0;
-        pe_imp_logic_section(s_session.logic, PE_IMP_LOGIC_DOOR, &doors, NULL);
-        n += doors;
-    }
-    if (!n) {
-        snprintf(s_status, sizeof s_status, "This room has no %ss.", what);
-        return;
-    }
-    if (s_climbing || scene_locked()) {                                  /* a scene is moving her: it would undo the move */
-        snprintf(s_status, sizeof s_status, "A scene is playing: wait for it to end.");
-        s_door_start = -1;
-        return;
-    }
-    if (s_room != s_session.logic) s_room = s_session.logic, memset(s_next, 0, sizeof s_next);
-    const int picked = tag == PE_IMP_LOGIC_DOOR && s_door_start >= 0;  /* that door only, not the next one */
-    if (picked) {
-        if ((uint32_t)s_door_start >= n) {
-            snprintf(s_status, sizeof s_status, "This room has %u doors (0 to %u).", (unsigned)n, (unsigned)n - 1);
-            s_door_start = -1;
-            return;
-        }
-        *next = (uint32_t)s_door_start, s_door_start = -1;
-    }
-    for (uint32_t k = 0; k < (picked ? 1u : n) && !found; k++) {
-        const uint32_t i = (*next + k) % n;
-        PeImpDoor d;
-        PeImpPickup pk;
-        PeImpTrigger t;
-        const PeImpZone *zone = &d.zone;
-        if (tag == PE_IMP_LOGIC_PICK) {
-            if (pe_imp_logic_pickup(s_session.logic, i, &pk) || !pe_re_scd_live(&s_session.run, pk.at) ||
-                pe_re_pickup_gone(s_session.logic, &s_session.run, &s_session.progress, &pk))
-                continue;
-            zone = &pk.zone;
-        } else if (tag == PE_IMP_LOGIC_TRIG && i >= stored_zones) {
-            PeReZoneHit hit;
-            /* Aot_reset can turn a door into a temporary scripted event. */
-            if (pe_imp_logic_door(s_session.logic, i - stored_zones, &d) ||
-                !pe_re_scd_live(&s_session.run, d.at) ||
-                pe_re_zone_by_id(s_session.logic, &s_session.run, &s_session.progress, d.zone.id, &hit) ||
-                hit.sce != PE_RE_ZONE_EVENT)
-                continue;
-            front = (hit.sat & (PE_RE_SAT_UNDER | PE_RE_SAT_FRONT)) == PE_RE_SAT_FRONT;
-        } else if (tag == PE_IMP_LOGIC_TRIG) {
-            if (pe_imp_logic_trigger(s_session.logic, i, &t) || !pe_re_scd_live(&s_session.run, t.at) ||
-                pe_re_zone_kind(&s_session.run, t.zone.id, t.zone.sce, t.data) != kind)
-                continue;
-            if (kind == PE_RE_ZONE_FLAG && ((t.data[0] | t.data[1] << 8) != PE_RE_FG_USE || !t.data[4])) continue;
-            if (kind == PE_RE_ZONE_FLAG) s_use_here = (uint16_t)(t.data[2] | t.data[3] << 8);
-            zone = &t.zone;
-            front = (t.zone.sat & (PE_RE_SAT_UNDER | PE_RE_SAT_FRONT)) == PE_RE_SAT_FRONT;
-        } else if (pe_imp_logic_door(s_session.logic, i, &d) || !pe_re_scd_live(&s_session.run, d.at) ||
-                   pe_re_zone_kind(&s_session.run, d.zone.id, d.zone.sce, NULL) != d.zone.sce) {
-            continue;
-        } else {                                          /* a door checked in front of her: face it too */
-            front = (d.zone.sat & (PE_RE_SAT_UNDER | PE_RE_SAT_FRONT)) == PE_RE_SAT_FRONT;
-        }
-        for (int c = 0; c < 4; c++) bx += zone->x[c] / 4.0, bz += zone->z[c] / 4.0;
-        zone_floor = zone->floor & 0x80 ? -1 : zone->floor;
-        found = 1, *next = i + 1;
-    }
-    if (!found && picked) {
-        snprintf(s_status, sizeof s_status, "Door %u isn't set up by the room's scripts (yet).", (unsigned)*next);
-        return;
-    }
-    if (!found) { snprintf(s_status, sizeof s_status, "This room has no %ss.", what); return; }
-    int face = 0;
-    if (front) {                                          /* checked in front of her: stand back, facing it */
-        double sx, sz;
-        for (int k = 0; k < 16; k++) {                    /* the first free spot round it */
-            pe_re_front(bx, bz, k * 256 + 2048, &sx, &sz);
-            if (!re_host()->position_blocked(sx, sz) || k == 15) { face = k * 256; break; }
-        }
-        pe_re_front(bx, bz, face + 2048, &bx, &bz);
-    }
-    if (zone_floor >= 0 && zone_floor != s_session.floor) {   /* the zone is on another floor: put her on it */
-        s_session.x = bx, s_session.z = bz, s_session.floor = zone_floor;
-        if (front) s_session.facing = face;
-        show_room(1);
-        if (!s_playing) return;
-    } else {
-        re_host()->place_player(bx, bz);
-        if (front) re_host()->face_player(face), s_session.facing = face;
-    }
-    s_session.x = bx, s_session.z = bz;
-    snprintf(s_status, sizeof s_status, "At a %s in room %x-%02X: press Cross.", what, (unsigned)s_session.stage + 1,
-             (unsigned)s_session.room);
+static int s_door_pick;
+static PeRePlayDebugCtx debug_ctx(void) {
+    PeRePlayDebugCtx c = {&s_session, s_store, &s_playing, s_battle_paused, s_movie_playing, s_climbing,
+                          scene_locked(), &s_room_reported, &s_carry_weapons, &s_use_here, s_jump_stage,
+                          s_jump_room, s_door_pick, s_status, sizeof s_status, show_room, room_shown,
+                          save_token, save_token_name};
+    return c;
 }
-static void to_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door"); }
-static void to_that_door(void) { s_door_start = s_door_pick; to_zone(PE_IMP_LOGIC_DOOR, 0, "door"); }
-/* Testing: the next kind of rounds after the loaded one that has any, through the host's load_round. */
+static void to_zone(uint32_t tag, int kind, const char *what, int pick_door) {
+    const PeRePlayDebugCtx c = debug_ctx();
+    pe_re_play_debug_to_zone(&c, tag, kind, what, pick_door);
+}
+static void to_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door", -1); }
+static void to_that_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door", s_door_pick); }
 static void next_round(void) {
     PeReMenuRound rounds[8];
     const int n = menu_rounds(rounds, 8);
@@ -3266,107 +3174,18 @@ static void next_round(void) {
         if (host->load_round(s_session.game->game, e->item, text, sizeof text)) return;
     }
 }
-static void to_pickup(void) { to_zone(PE_IMP_LOGIC_PICK, 0, "pickup"); }
-static void to_message(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_SCE_MESSAGE, "message"); }
-static void to_event(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_EVENT, "event zone"); }
-static void to_item_spot(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_FLAG, "place to use an item"); }
-static void to_item_box(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_ITEMBOX, "item box"); }
-static void to_typewriter(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_SAVE, "typewriter"); }
-static void give_ribbon(void) {
-    if (!s_playing) return;
-    if (!save_token()) snprintf(s_status, sizeof s_status, "This game's saves take nothing.");
-    else if (pe_re_give(&s_session.progress, save_token(), 1)) snprintf(s_status, sizeof s_status, "No room for an %s.", save_token_name());
-    else snprintf(s_status, sizeof s_status, "Given an %s.", save_token_name());
-}
-static void give_weapons(void) {
-    if (!s_playing || s_battle_paused) return;
-    const int added = pe_re_session_all_weapons(&s_session);
-    if (added < 0) { snprintf(s_status, sizeof s_status, "This game has no list of weapons."); return; }
-    s_carry_weapons = 1;
-    snprintf(s_status, sizeof s_status, "Given %d weapons.", added);
-}
-static void give_use_here(void) {           /* the item the last place to use one wants */
-    char name[48];
-    if (!s_playing || !s_use_here) { snprintf(s_status, sizeof s_status, "Go to a place to use an item first."); return; }
-    pe_re_item_name(s_session.items, s_use_here, name, sizeof name);
-    if (pe_re_give(&s_session.progress, s_use_here, 1)) snprintf(s_status, sizeof s_status, "No room for the %s.", name);
-    else snprintf(s_status, sizeof s_status, "Given the %s: press Square to use it.", name);
-}
-static void to_ledge(void) {
-    const ReHost *host = re_host();
-    if (!s_playing || s_battle_paused || s_climbing || scene_locked() || host->struct_size < offsetof(ReHost, place_at_ledge) + sizeof host->place_at_ledge ||
-        !host->place_at_ledge) return;
-    char asset[PE_IMP_ID_MAX];
-    int camera;
-    if (pe_re_session_player_room_move(&s_session, asset, sizeof asset) || !host->place_at_ledge(&camera)) {
-        snprintf(s_status, sizeof s_status, "No reachable one-level ledge on this floor.");
-        return;
-    }
-    double x, z;
-    int facing;
-    host->player_pose(&x, &z, &facing);
-    pe_re_session_place(&s_session, x, z, facing);
-    if (s_session.camera != camera) {
-        s_session.camera = camera;
-        show_room(1);
-        if (!s_playing) return;
-    }
-    snprintf(s_status, sizeof s_status, "Facing a climbable ledge: press Cross.");
-}
-
-static void to_ramp(void) {
-    if (!s_playing || s_battle_paused) return;
-    if (!re_host()->place_at_ramp || !re_host()->place_at_ramp()) { snprintf(s_status, sizeof s_status, "This room has no slopes or stairs."); return; }
-    re_host()->player_pose(&s_session.x, &s_session.z, &s_session.facing);
-    s_session.floor = re_host()->player_floor();
-    snprintf(s_status, sizeof s_status, "At the foot of a slope or stairs: walk onto it.");
-}
-static void to_room(void) {
-    char why[200] = "";
-    if (s_battle_paused || s_movie_playing) return;
-    if (!s_playing) { snprintf(s_status, sizeof s_status, "Start a game first."); return; }
-    /* As the door from another room brings her in: its spot, floor and camera. A view alone doesn't say
-     * which floor it shows (4-01's camera 0 films the upper one). */
-    PeImpDoor in;
-    const int entrance = !pe_re_session_entrance(&s_session, s_store, (uint32_t)(s_jump_stage - 1), (uint32_t)s_jump_room, &in);
-    if (!entrance) memset(&in, 0, sizeof in);
-    if (pe_re_session_enter(&s_session, s_store, (uint32_t)(s_jump_stage - 1), (uint32_t)s_jump_room, in.camera, in.next_x,
-                            in.next_z, entrance ? pe_re_facing_of(in.next_dir) : 0, why, sizeof why)) {
-        snprintf(s_status, sizeof s_status, "Can't go there: %s.", why);
-        return;
-    }
-    s_session.floor = pe_re_floor_of(in.next_y);
-    pe_re_door_cancel();
-    s_room_reported = 0;
-    re_host()->set_placements(NULL, 0);
-    /* No door leads here: camera 0 first, the player where its view meets the floor. Some rooms' camera 0 shows no floor she can
-     * stand on (5-06's looks down from high above): then she stands in a doorway the scripts have set
-     * up, in the camera that covers it, as a door would bring her in. */
-    char room[PE_IMP_ID_MAX], why2[200] = "";
-    pe_re_room_id(s_session.game->game, s_session.stage, s_session.room, room, sizeof room);
-    if (!re_host()->show_room(room, s_session.logic, pe_re_session_picture_camera(&s_session), s_session.floor, entrance,
-                              s_session.x, s_session.z, s_session.facing, why2, sizeof why2)) {
-        room_shown();
-        return;
-    }
-    uint32_t doors = 0;
-    pe_imp_logic_section(s_session.logic, PE_IMP_LOGIC_DOOR, &doors, NULL);
-    for (uint32_t i = 0; i < doors; i++) {
-        PeImpDoor d;
-        if (pe_imp_logic_door(s_session.logic, i, &d) || !pe_re_scd_live(&s_session.run, d.at) ||
-            pe_re_zone_kind(&s_session.run, d.zone.id, d.zone.sce, NULL) != d.zone.sce) continue;
-        double x = 0, z = 0;
-        for (int c = 0; c < 4; c++) x += d.zone.x[c] / 4.0, z += d.zone.z[c] / 4.0;
-        if (!(d.zone.floor & 0x80)) s_session.floor = d.zone.floor;
-        s_session.x = x, s_session.z = z;
-        s_session.camera = pe_re_camera_at_run(s_session.logic, &s_session.run, s_session.camera, s_session.floor, x, z);
-        pe_mod_log(MOD_ID, "go to room %x-%02X: %s; at door %u, camera %d", (unsigned)s_session.stage + 1,
-                   (unsigned)s_session.room, why2, (unsigned)i, s_session.camera);
-        show_room(1);
-        return;
-    }
-    show_room(0);   /* no doorway either: says why it stopped */
-}
+static void to_pickup(void) { to_zone(PE_IMP_LOGIC_PICK, 0, "pickup", -1); }
+static void to_message(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_SCE_MESSAGE, "message", -1); }
+static void to_event(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_EVENT, "event zone", -1); }
+static void to_item_spot(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_FLAG, "place to use an item", -1); }
+static void to_item_box(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_ITEMBOX, "item box", -1); }
+static void to_typewriter(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_SAVE, "typewriter", -1); }
+static void give_ribbon(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_give_ribbon(&c); }
+static void give_weapons(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_give_weapons(&c); }
+static void give_use_here(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_give_use_here(&c); }
+static void to_ledge(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_to_ledge(&c); }
+static void to_ramp(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_to_ramp(&c); }
+static void to_room(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_to_room(&c); }
 
 static void refresh(void) { s_listed = 0, s_title_ui_synced = 0; list_games(); }
 static void text_scripts(char *out, unsigned size) { pe_re_play_text_scripts(&s_session, s_playing, out, size); }
