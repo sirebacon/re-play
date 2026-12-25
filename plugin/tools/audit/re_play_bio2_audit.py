@@ -1,45 +1,37 @@
 #!/usr/bin/env python3
-"""Systemic RE-Play vs Bio2-DS (RE2 DualShock decompilation) full gameplay audit.
+"""Systemic RE-Play vs Bio2-DS (RE2 DualShock decompilation) gameplay & enemy audit.
 
-Scans two scopes in Bio2/prog and cross-references every routine against
-RE-Play's production C/H sources:
+Designed both as a full coverage auditor and as an AI compute-reduction tool:
+instead of making an AI read 3,000-line Bio2 C files and grep 54,000 lines of
+RE-Play to orient itself, use `--brief <target>` or `--next` to generate a
+compact, self-contained task packet with exact function bodies, RE-Play files,
+and CTest commands.
 
-  1. Enemies (EM10.C - EM3F.C):
-     - Player damage (Pl_life_down), grab/mash holds (Gacha_ch), poison (Set_poison)
-     - Limb / body-part detachment (PARTS_BOMB_FREE_WORK, Be_flg part hiding)
-     - Fire / burn / weapon-specific reactions (Fire_cnt, Fire_die_ck, Burn_cnt, Wep_no, Damage_flg)
-     - Enemy births / spawns (Set_child, Em25_Set_child, EM_SET)
-     - Wall / ceiling / height movement (wall/ceil routines, Cdir_x/Cdir_z tilts)
-     - Controller vibration / wall-hit impact (Pad_vib_*)
-     - Sound IDs (Snd_se_enem), ESP/blood VFX (Esp_call, Dm_eff_blood), player state overrides
+Examples:
+    # Full summary + Markdown report
+    python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "/path/to/Bio2/prog" --md plugin/docs/BIO2_SYSTEMIC_AUDIT.md
 
-  2. Core Gameplay Subsystems:
-     - stages  : STAGE1.C-STAGE7.C, ST_SUB00/01/02/04.C (room setpieces, bosses, puzzles)
-     - objects : OBA.C, OMA.C, OM.C, SCE_AT.C (pushables, interactables, AOT triggers)
-     - diedemo : DIEDEMO.C, DIESPR.C (enemy-specific kill cutscenes)
-     - weapons : PL_WEP.C, PL_WEP2.C (all 20 weapons, ballistics, recoil, reloads)
-     - doors   : DOOR.C, DOOR_EX.C (door transitions & special doors)
-     - esp     : ESP.C, ESP_R.C (VFX engine, poison/fire/explosion effects)
-     - player  : PLAYER.C, STATUS.C, MIZU_SYS.C (player movement/damage, inventory/status, water)
+    # Compact AI task packet for one enemy, subsystem, or exact routine
+    python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "/path/to/Bio2/prog" --brief EM24
+    python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "/path/to/Bio2/prog" --brief EM24:Em24_mv0a
+    python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "/path/to/Bio2/prog" --brief objects
 
-Usage:
-    python3 plugin/tools/audit/re_play_bio2_audit.py \
-        --bio2 "/path/to/Bio2/prog" \
-        [--scope all|enemies|subsystems] \
-        [--enemy EM28] \
-        [--subsystem objects] \
-        [--csv out.csv] \
-        [--md out.md]
+    # Top-N highest-impact remaining gaps with ready-to-run --brief commands
+    python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "/path/to/Bio2/prog" --next 5
+
+    # Initialize or sync the triaged status ledger
+    python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "/path/to/Bio2/prog" --init-ledger
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -107,6 +99,42 @@ SUBSYSTEM_SPECS: Dict[str, Tuple[str, List[str]]] = {
     ),
 }
 
+# Recommended CTest regexes per enemy/subsystem so an AI verifies fast without guessing.
+CTEST_HINTS: Dict[str, List[str]] = {
+    "EM10": ["enemy-grip", "enemy-damage", "re-battle"],
+    "EM20": ["enemy-beasts", "re-battle"],
+    "EM21": ["enemy-grip", "re-battle"],
+    "EM22": ["enemy-perch", "enemy-damage", "re-battle"],
+    "EM23": ["enemy-beasts", "re-battle"],
+    "EM24": ["enemy-perch", "enemy-damage", "re-battle"],
+    "EM25": ["enemy-perch", "enemy-damage", "re-battle"],
+    "EM26": ["enemy-beasts", "re-battle"],
+    "EM27": ["enemy-grip", "re-battle"],
+    "EM28": ["enemy-g23", "re-battle"],
+    "EM29": ["enemy-grip", "re-battle"],
+    "EM2A": ["enemy-stage", "re-battle"],
+    "EM2B": ["enemy-stage", "re-blast", "re-battle"],
+    "EM2E": ["enemy-grip", "enemy-damage", "re-battle"],
+    "EM2F": ["enemy-damage", "re-battle"],
+    "EM30": ["enemy-stage", "re-shape", "re-battle"],
+    "EM31": ["enemy-g23", "re-shape", "re-battle"],
+    "EM33": ["enemy-g23", "re-shape", "re-battle"],
+    "EM34": ["enemy-perch", "re-shape", "re-battle"],
+    "EM36": ["enemy-stage", "re-shape", "re-battle"],
+    "EM37": ["enemy-arm", "re-battle"],
+    "EM3A": ["enemy-grip", "enemy-perch", "re-battle"],
+    "EM3B": ["enemy-beasts", "re-battle"],
+    "stages": ["re-session-events", "re-session-scripts", "re-story"],
+    "objects": ["re-session-objects", "re-solid", "re-session-world"],
+    "diedemo": ["re-session-actors", "re-battle"],
+    "weapons": ["re-area", "re-walls", "re-shot", "re-weapon-names"],
+    "doors": ["re-session-world", "re-session-events", "re-audio"],
+    "esp": ["re-esp", "re-session-scripts"],
+    "player": ["re-session-actors", "re-inv", "re-recovery", "re-solid"],
+}
+
+VALID_STATUSES: Set[str] = {"todo", "done", "covered", "na"}
+
 FUNC_HEADER_RE = re.compile(
     r"(?m)^(?:static\s+)?(?:(?:const|unsigned|signed|register)\s+)*"
     r"(?:[A-Za-z_][A-Za-z0-9_]*\s*\*?\s+)?"
@@ -122,11 +150,20 @@ C_KEYWORDS: Set[str] = {
 
 
 @dataclass
+class LedgerEntry:
+    group_id: str
+    routine: str
+    status: str  # todo | done | covered | na
+    note: str = ""
+
+
+@dataclass
 class RoutineInfo:
     group_id: str
     file_name: str
     name: str
     line: int
+    end_line: int
     category: str
     pl_life_down: List[str] = field(default_factory=list)
     gacha_calls: int = 0
@@ -135,7 +172,6 @@ class RoutineInfo:
     esp_calls: int = 0
     blood_calls: int = 0
     sets_player_routine: bool = False
-    # Deeper mechanic flags
     has_limb_loss: bool = False
     has_fire_acid: bool = False
     has_weapon_react: bool = False
@@ -143,6 +179,8 @@ class RoutineInfo:
     has_wall_ceil: bool = False
     has_pad_vib: bool = False
     cited_in: List[str] = field(default_factory=list)
+    ledger_status: str = ""
+    ledger_note: str = ""
 
     @property
     def is_combat_critical(self) -> bool:
@@ -151,6 +189,10 @@ class RoutineInfo:
     @property
     def cited(self) -> bool:
         return len(self.cited_in) > 0
+
+    @property
+    def resolved(self) -> bool:
+        return self.cited or self.ledger_status in ("done", "covered", "na")
 
     @property
     def mechanic_tags(self) -> List[str]:
@@ -175,6 +217,29 @@ class RoutineInfo:
             tags.append("pad-vib")
         return tags
 
+    @property
+    def priority_score(self) -> int:
+        score = 0
+        if self.pl_life_down:
+            score += 100
+        if self.gacha_calls:
+            score += 90
+        if self.poison_calls:
+            score += 80
+        if self.has_spawn:
+            score += 40
+        if self.has_wall_ceil:
+            score += 35
+        if self.has_limb_loss:
+            score += 30
+        if self.has_fire_acid:
+            score += 25
+        if self.has_pad_vib:
+            score += 10
+        if self.ledger_status == "todo":
+            score += 20
+        return score
+
 
 @dataclass
 class GroupSummary:
@@ -197,7 +262,7 @@ def strip_c_comments(text: str) -> str:
     return re.sub(r"//[^\n]*|/\*.*?\*/", repl, text, flags=re.S)
 
 
-def extract_balanced_body(text: str, open_brace_idx: int) -> str:
+def extract_balanced_body(text: str, open_brace_idx: int) -> Tuple[str, int]:
     depth = 0
     i = open_brace_idx
     n = len(text)
@@ -227,9 +292,9 @@ def extract_balanced_body(text: str, open_brace_idx: int) -> str:
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    return text[open_brace_idx : i + 1]
+                    return text[open_brace_idx : i + 1], i + 1
         i += 1
-    return text[open_brace_idx:]
+    return text[open_brace_idx:], n
 
 
 def classify_routine(name: str, has_dmg: bool, has_gacha: bool, has_poison: bool) -> str:
@@ -281,7 +346,8 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
             continue
         brace_idx = m.end() - 1
         line_no = clean.count("\n", 0, m.start()) + 1
-        body = extract_balanced_body(clean, brace_idx)
+        body, end_idx = extract_balanced_body(clean, brace_idx)
+        end_line = clean.count("\n", 0, end_idx) + 1
 
         pl_dmg = extract_call_args(body, "Pl_life_down")
         gacha = len(re.findall(r"\bGacha_ch\s*\(", body))
@@ -296,7 +362,6 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
         blood_cnt = len(re.findall(r"\bDm_eff_blood\s*\(", body))
         sets_pl_r0 = bool(re.search(r"(?:pPl->|G\.Player\.)Routine_0\s*=", body))
 
-        # Deeper mechanic detectors
         has_limb = bool(
             re.search(
                 r"\bPARTS_BOMB_FREE_WORK\b|pP_ptr->Be_flg\s*&=\s*~|Parts_bom|Parts_down|"
@@ -309,9 +374,7 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
             re.search(r"\b(?:Fire_cnt|Fire_die_ck|Burn_cnt|Flame_tbl|Fire_light_flg|fire_ofs_tbl)\b", body)
             or re.search(r"(?:fire|burn|acid|flame)", fn_name, re.I)
         )
-        has_wep = bool(
-            re.search(r"\b(?:Wep_no|Wep_blood_tbl|Equip_no)\b|Damage_flg\s*&", body)
-        )
+        has_wep = bool(re.search(r"\b(?:Wep_no|Wep_blood_tbl|Equip_no)\b|Damage_flg\s*&", body))
         has_spawn = bool(
             re.search(r"\b(?:Em25_Set_child|Set_child|Em_set_flg|EM_SET)\b", body)
             or re.search(r"child|birth|spawn|hatch", fn_name, re.I)
@@ -329,6 +392,7 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
                 file_name=path.name,
                 name=fn_name,
                 line=line_no,
+                end_line=end_line,
                 category=cat,
                 pl_life_down=pl_dmg,
                 gacha_calls=gacha,
@@ -348,8 +412,70 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
     return routines
 
 
+def load_ledger(path: Optional[Path]) -> Dict[Tuple[str, str], LedgerEntry]:
+    entries: Dict[Tuple[str, str], LedgerEntry] = {}
+    if not path or not path.is_file():
+        return entries
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = raw.split("\t")
+        if len(parts) < 3:
+            continue
+        gid, rtn, status = parts[0].strip(), parts[1].strip(), parts[2].strip().lower()
+        note = parts[3].strip() if len(parts) >= 4 else ""
+        if status in VALID_STATUSES:
+            entries[(gid.upper(), rtn.lower())] = LedgerEntry(gid, rtn, status, note)
+    return entries
+
+
+def save_ledger(path: Path, existing: Dict[Tuple[str, str], LedgerEntry], enemies: List[GroupSummary]) -> int:
+    """Write/update ledger with any untracked uncited combat-critical enemy routines."""
+    added = 0
+    merged = dict(existing)
+    for e in enemies:
+        if e.group_id in NPC_IDS:
+            continue
+        for r in e.routines:
+            if r.is_combat_critical and not r.cited:
+                key = (e.group_id.upper(), r.name.lower())
+                if key not in merged:
+                    hooks = []
+                    if r.pl_life_down:
+                        hooks.append("Pl_life_down(" + "; ".join(r.pl_life_down) + ")")
+                    if r.gacha_calls:
+                        hooks.append(f"Gacha_ch x{r.gacha_calls}")
+                    if r.poison_calls:
+                        hooks.append("Set_poison(" + "; ".join(r.poison_calls) + ")")
+                    merged[key] = LedgerEntry(
+                        e.group_id, r.name, "todo", f"{r.file_name}:{r.line} " + ", ".join(hooks)
+                    )
+                    added += 1
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = [
+        "# RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)",
+        "# Valid statuses: todo | done | covered | na",
+        "# Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.",
+    ]
+    for key in sorted(merged.keys()):
+        ent = merged[key]
+        out.append(f"{ent.group_id}\t{ent.routine}\t{ent.status}\t{ent.note}")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return added
+
+
+def apply_ledger(groups: List[GroupSummary], ledger: Dict[Tuple[str, str], LedgerEntry]) -> None:
+    for g in groups:
+        for r in g.routines:
+            ent = ledger.get((g.group_id.upper(), r.name.lower()))
+            if ent:
+                r.ledger_status = ent.status
+                r.ledger_note = ent.note
+
+
 def scan_replay_citations(replay_root: Path) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
-    """Scan RE-Play production C/H files for all identifier citations and Bio2 .C file citations."""
     plugin_dir = replay_root / "plugin"
     if not plugin_dir.is_dir():
         raise FileNotFoundError(f"RE-Play plugin directory not found: {plugin_dir}")
@@ -450,52 +576,197 @@ def run_subsystem_audit(
     return summaries
 
 
+def read_bio2_snippet(bio2_dir: Path, file_name: str, start_line: int, end_line: int, max_lines: int) -> str:
+    p = bio2_dir / file_name
+    if not p.is_file():
+        return "// (source file not found)"
+    lines = p.read_bytes().decode("utf-8", errors="replace").replace("\r\n", "\n").splitlines()
+    lo = max(0, start_line - 1)
+    hi = min(len(lines), end_line)
+    truncated = False
+    if hi - lo > max_lines:
+        hi = lo + max_lines
+        truncated = True
+    out = [f"{i + 1:4d}: {lines[i]}" for i in range(lo, hi)]
+    if truncated:
+        out.append(f"      // ... truncated ({end_line - start_line + 1 - max_lines} more lines; read {file_name}:{hi + 1}-{end_line})")
+    return "\n".join(out)
+
+
+def generate_brief(
+    target: str,
+    bio2_dir: Path,
+    enemies: List[GroupSummary],
+    subsystems: List[GroupSummary],
+    max_funcs: int,
+    max_lines: int,
+) -> str:
+    """Generate a compact, self-contained AI task packet for a target (e.g. EM24, EM24:Em24_mv0a, objects)."""
+    group_key = target
+    routine_filter: Optional[str] = None
+    if ":" in target:
+        group_key, routine_filter = target.split(":", 1)
+
+    norm_enemy = group_key.upper().replace("0X", "EM")
+    if re.fullmatch(r"[0-9A-F]{2}", norm_enemy):
+        norm_enemy = "EM" + norm_enemy
+
+    group: Optional[GroupSummary] = None
+    for g in enemies:
+        if g.group_id.upper() == norm_enemy:
+            group = g
+            break
+    if group is None:
+        for g in subsystems:
+            if g.group_id.lower() == group_key.lower():
+                group = g
+                break
+    if group is None:
+        raise ValueError(f"Unknown brief target '{target}'. Use an enemy (e.g. EM24, 0x24) or subsystem ({', '.join(SUBSYSTEM_SPECS)}).")
+
+    lines: List[str] = []
+    lines.append(f"# AI Task Packet: `{group.group_id}` — {group.name}")
+    if routine_filter:
+        lines.append(f"- **Focused routine**: `{routine_filter}`")
+    lines.append(f"- **Bio2 source files**: {', '.join(f'`{f}`' for f in group.files)}")
+    cited_n = sum(1 for r in group.routines if r.cited)
+    open_crit = [r for r in group.routines if r.is_combat_critical and not r.resolved]
+    lines.append(f"- **Coverage**: {cited_n}/{len(group.routines)} routines cited | **{len(open_crit)}** open combat-critical gaps")
+
+    # Existing RE-Play files to edit (saves grep turns)
+    rf = sorted(group.replay_files)
+    lines.append(f"- **RE-Play files already touching `{group.group_id}` ({len(rf)})**:")
+    for f in rf[:10]:
+        lines.append(f"  - `{f}`")
+    if len(rf) > 10:
+        lines.append(f"  - *(+{len(rf) - 10} more)*")
+
+    # CTest command
+    tests = CTEST_HINTS.get(group.group_id, ["re-battle"])
+    regex = "|".join(tests + ["re-game-names"])
+    lines.append(f"- **Verify with**: `ctest --test-dir build/plugin -R \"^({regex})$\" --output-on-failure`")
+    lines.append("- **Guardrails**: Keep shared code game-neutral (`*_re2.c` for RE2-specific logic), cite RE2 routine names in comments, and add a focused unit test.")
+    lines.append("")
+
+    # Select routines to extract
+    selected: List[RoutineInfo] = []
+    if routine_filter:
+        selected = [r for r in group.routines if r.name.lower() == routine_filter.lower()]
+        if not selected:
+            selected = [r for r in group.routines if routine_filter.lower() in r.name.lower()]
+    else:
+        unresolved = [r for r in group.routines if not r.resolved]
+        unresolved.sort(key=lambda r: (-r.priority_score, r.file_name, r.line))
+        selected = unresolved[:max_funcs]
+
+    if not selected:
+        lines.append("All routines matching this filter are already cited or resolved in the status ledger.")
+        return "\n".join(lines) + "\n"
+
+    lines.append(f"## Extracted Bio2 Routines ({len(selected)} shown)")
+    lines.append("")
+    for r in selected:
+        tags = ", ".join(r.mechanic_tags) if r.mechanic_tags else r.category
+        status = f" [{r.ledger_status}]" if r.ledger_status else ""
+        lines.append(f"### `{r.name}` (`{r.file_name}:{r.line}-{r.end_line}` — {tags}){status}")
+        if r.pl_life_down:
+            lines.append(f"- `Pl_life_down`: {', '.join(f'`{x}`' for x in r.pl_life_down)}")
+        if r.gacha_calls:
+            lines.append(f"- `Gacha_ch`: ×{r.gacha_calls}")
+        if r.poison_calls:
+            lines.append(f"- `Set_poison`: {', '.join(f'`{x}`' for x in r.poison_calls)}")
+        if r.sound_ids:
+            lines.append(f"- `Snd_se_enem`: {', '.join(f'`{x}`' for x in r.sound_ids)}")
+        if r.ledger_note:
+            lines.append(f"- Ledger note: {r.ledger_note}")
+        lines.append("```c")
+        lines.append(read_bio2_snippet(bio2_dir, r.file_name, r.line, r.end_line, max_lines))
+        lines.append("```")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+def print_next_queue(enemies: List[GroupSummary], subsystems: List[GroupSummary], count: int) -> None:
+    items: List[Tuple[int, str, str, str]] = []
+    for e in enemies:
+        if e.group_id in NPC_IDS:
+            continue
+        for r in e.routines:
+            if r.is_combat_critical and not r.resolved:
+                hooks = []
+                if r.pl_life_down:
+                    hooks.append("Pl_life_down(" + "; ".join(r.pl_life_down) + ")")
+                if r.gacha_calls:
+                    hooks.append(f"Gacha_ch x{r.gacha_calls}")
+                if r.poison_calls:
+                    hooks.append("Set_poison(" + "; ".join(r.poison_calls) + ")")
+                items.append((r.priority_score, f"{e.group_id}:{r.name}", f"{e.name} ({r.file_name}:{r.line})", ", ".join(hooks)))
+
+    items.sort(key=lambda x: (-x[0], x[1]))
+    print(f"=== TOP {min(count, len(items))} NEXT AI TASKS (of {len(items)} open combat-critical gaps) ===")
+    for idx, (score, target, desc, detail) in enumerate(items[:count], 1):
+        print(f"{idx}. [{score:>3}] {target:<26} {desc}")
+        print(f"      Hooks: {detail}")
+        print(f"      Brief: python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 <Bio2/prog> --brief {target}")
+
+    print("\n=== SUBSYSTEM PRIORITY OVERVIEW ===")
+    for s in sorted(subsystems, key=lambda g: sum(1 for r in g.routines if r.cited) / max(1, len(g.routines))):
+        cit = sum(1 for r in s.routines if r.cited)
+        pct = (100 * cit) // max(1, len(s.routines))
+        print(f"  {s.group_id:<10} {cit:>3}/{len(s.routines):<3} ({pct:>3}%)  --brief {s.group_id}")
+
+
 def write_csv(groups: List[GroupSummary], out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow([
-            "kind",
-            "group_id",
-            "group_name",
-            "bio2_file",
-            "line",
-            "routine",
-            "category",
-            "combat_critical",
-            "cited_in_replay",
-            "mechanics",
-            "pl_life_down",
-            "gacha_calls",
-            "set_poison",
-            "sound_ids",
-            "esp_calls",
-            "blood_calls",
-            "sets_player_routine",
-            "replay_files",
+            "kind", "group_id", "group_name", "bio2_file", "line", "end_line", "routine",
+            "category", "combat_critical", "cited_in_replay", "ledger_status", "resolved",
+            "priority_score", "mechanics", "pl_life_down", "gacha_calls", "set_poison",
+            "sound_ids", "esp_calls", "blood_calls", "sets_player_routine", "replay_files",
         ])
         for g in groups:
             for r in g.routines:
                 w.writerow([
-                    g.kind,
-                    g.group_id,
-                    g.name,
-                    r.file_name,
-                    r.line,
-                    r.name,
-                    r.category,
-                    "yes" if r.is_combat_critical else "no",
-                    "yes" if r.cited else "no",
-                    " ".join(r.mechanic_tags),
-                    " | ".join(r.pl_life_down),
-                    r.gacha_calls,
-                    " | ".join(r.poison_calls),
-                    " ".join(r.sound_ids),
-                    r.esp_calls,
-                    r.blood_calls,
-                    "yes" if r.sets_player_routine else "no",
+                    g.kind, g.group_id, g.name, r.file_name, r.line, r.end_line, r.name,
+                    r.category, "yes" if r.is_combat_critical else "no",
+                    "yes" if r.cited else "no", r.ledger_status, "yes" if r.resolved else "no",
+                    r.priority_score, " ".join(r.mechanic_tags), " | ".join(r.pl_life_down),
+                    r.gacha_calls, " | ".join(r.poison_calls), " ".join(r.sound_ids),
+                    r.esp_calls, r.blood_calls, "yes" if r.sets_player_routine else "no",
                     " ".join(r.cited_in),
                 ])
+
+
+def write_json(groups: List[GroupSummary], out_path: Path) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = []
+    for g in groups:
+        payload.append({
+            "kind": g.kind,
+            "group_id": g.group_id,
+            "name": g.name,
+            "files": g.files,
+            "replay_files": sorted(g.replay_files),
+            "ctest_hints": CTEST_HINTS.get(g.group_id, []),
+            "sound_ids": sorted(g.sound_ids),
+            "esp_total": g.esp_total,
+            "blood_total": g.blood_total,
+            "routines": [
+                {
+                    **asdict(r),
+                    "combat_critical": r.is_combat_critical,
+                    "cited": r.cited,
+                    "resolved": r.resolved,
+                    "priority_score": r.priority_score,
+                    "mechanics": r.mechanic_tags,
+                }
+                for r in g.routines
+            ],
+        })
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary], bio2_dir: Path) -> str:
@@ -504,7 +775,8 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
     lines.append("")
     lines.append(
         "Auto-generated by `plugin/tools/audit/re_play_bio2_audit.py` against "
-        f"`{bio2_dir.name}` and RE-Play's production C/H sources."
+        f"`{bio2_dir.name}` and RE-Play's production C/H sources. "
+        "To generate a compact AI task packet for any item below, run `--brief <ID>` or `--brief <ID>:<Routine>`."
     )
     lines.append("")
 
@@ -512,7 +784,7 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
         combat = [e for e in enemies if e.group_id not in NPC_IDS]
         total_funcs = sum(len(e.routines) for e in combat)
         total_crit = sum(sum(1 for r in e.routines if r.is_combat_critical) for e in combat)
-        cited_crit = sum(sum(1 for r in e.routines if r.is_combat_critical and r.cited) for e in combat)
+        resolved_crit = sum(sum(1 for r in e.routines if r.is_combat_critical and r.resolved) for e in combat)
         limb_e = [e.group_id for e in combat if any(r.has_limb_loss for r in e.routines)]
         fire_e = [e.group_id for e in combat if any(r.has_fire_acid for r in e.routines)]
         spawn_e = [e.group_id for e in combat if any(r.has_spawn for r in e.routines)]
@@ -522,7 +794,7 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
         lines.append("## 1. Enemy Coverage Overview (24 Combat Enemies, excluding NPCs)")
         lines.append("")
         lines.append(f"- **Enemy routines scanned**: {total_funcs} across {sum(len(e.files) for e in combat)} `EM*.C` files")
-        lines.append(f"- **Combat-critical routines** (`Pl_life_down`, `Gacha_ch`, `Set_poison`): **{cited_crit}/{total_crit}** directly cited")
+        lines.append(f"- **Combat-critical routines** (`Pl_life_down`, `Gacha_ch`, `Set_poison`): **{resolved_crit}/{total_crit}** cited or triaged")
         lines.append(f"- **Enemies with limb/parts detachment**: {len(limb_e)} ({', '.join(f'`{x}`' for x in limb_e)})")
         lines.append(f"- **Enemies with fire/burn/acid reactions**: {len(fire_e)} ({', '.join(f'`{x}`' for x in fire_e)})")
         lines.append(f"- **Enemies with child spawns/births**: {len(spawn_e)} ({', '.join(f'`{x}`' for x in spawn_e)})")
@@ -532,11 +804,11 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
 
         lines.append("### Per-Enemy Mechanic Matrix")
         lines.append("")
-        lines.append("| ID | Enemy | Rtn | Cited | Crit | Uncit | Limb | Fire | Wep | Spawn | Wall | Vib | SE | ESP |")
+        lines.append("| ID | Enemy | Rtn | Cited | Crit | Open | Limb | Fire | Wep | Spawn | Wall | Vib | SE | ESP |")
         lines.append("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
         for e in enemies:
             crit = [r for r in e.routines if r.is_combat_critical]
-            uncit = [r for r in crit if not r.cited]
+            open_c = [r for r in crit if not r.resolved]
             cited = sum(1 for r in e.routines if r.cited)
             c_limb = sum(1 for r in e.routines if r.has_limb_loss)
             c_fire = sum(1 for r in e.routines if r.has_fire_acid)
@@ -547,25 +819,29 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
             tag = " *(NPC)*" if e.group_id in NPC_IDS else ""
             lines.append(
                 f"| `{e.group_id}` | {e.name}{tag} | {len(e.routines)} | {cited} | "
-                f"{len(crit)-len(uncit)}/{len(crit)} | **{len(uncit)}** | "
+                f"{len(crit)-len(open_c)}/{len(crit)} | **{len(open_c)}** | "
                 f"{c_limb or '—'} | {c_fire or '—'} | {c_wep or '—'} | {c_spn or '—'} | "
                 f"{c_wall or '—'} | {c_vib or '—'} | {len(e.sound_ids)} | {e.esp_total} |"
             )
 
         lines.append("")
-        lines.append("### Uncited Combat-Critical Enemy Routines (`Pl_life_down` / `Gacha_ch` / `Set_poison`)")
+        lines.append("### Open Combat-Critical Enemy Routines (`Pl_life_down` / `Gacha_ch` / `Set_poison`)")
         lines.append("")
         lines.append("| Enemy | File:Line | Routine | Mechanics | `Pl_life_down` | `Gacha_ch` | `Set_poison` |")
         lines.append("| --- | --- | --- | --- | --- | ---: | --- |")
+        open_rows = 0
         for e in combat:
             for r in e.routines:
-                if r.is_combat_critical and not r.cited:
+                if r.is_combat_critical and not r.resolved:
+                    open_rows += 1
                     dmg = "; ".join(f"`{x}`" for x in r.pl_life_down) if r.pl_life_down else "—"
                     poi = "; ".join(f"`{x}`" for x in r.poison_calls) if r.poison_calls else "—"
                     tags = ", ".join(r.mechanic_tags)
                     lines.append(
                         f"| `{e.group_id}` {e.name} | `{r.file_name}:{r.line}` | `{r.name}` | {tags} | {dmg} | {r.gacha_calls} | {poi} |"
                     )
+        if open_rows == 0:
+            lines.append("| — | — | All combat-critical routines are cited or triaged! | — | — | 0 | — |")
 
         lines.append("")
         lines.append("### Uncited Deep-Mechanic Enemy Routines (Limb / Fire / Spawn / Wall / Pad-Vib)")
@@ -575,7 +851,7 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
         deep_count = 0
         for e in combat:
             for r in e.routines:
-                if not r.cited and not r.is_combat_critical and (
+                if not r.resolved and not r.is_combat_critical and (
                     r.has_limb_loss or r.has_fire_acid or r.has_spawn or r.has_wall_ceil or r.has_pad_vib
                 ):
                     deep_count += 1
@@ -625,11 +901,11 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
 def print_summary(enemies: List[GroupSummary], subsystems: List[GroupSummary]) -> None:
     if enemies:
         print("=== ENEMIES (EM10-EM3F) ===")
-        print(f"{'ID':<5} {'Enemy':<26} {'Rtn':>4} {'Cit':>4} {'Crit':>7} {'Unc':>3} {'Lmb':>3} {'Fir':>3} {'Wep':>3} {'Spn':>3} {'Wal':>3} {'Vib':>3} {'SE':>3}")
+        print(f"{'ID':<5} {'Enemy':<26} {'Rtn':>4} {'Cit':>4} {'Crit':>7} {'Opn':>3} {'Lmb':>3} {'Fir':>3} {'Wep':>3} {'Spn':>3} {'Wal':>3} {'Vib':>3} {'SE':>3}")
         print("-" * 82)
         for e in enemies:
             crit = [r for r in e.routines if r.is_combat_critical]
-            unc = [r for r in crit if not r.cited]
+            opn = [r for r in crit if not r.resolved]
             cit = sum(1 for r in e.routines if r.cited)
             lmb = sum(1 for r in e.routines if r.has_limb_loss)
             fir = sum(1 for r in e.routines if r.has_fire_acid)
@@ -639,7 +915,7 @@ def print_summary(enemies: List[GroupSummary], subsystems: List[GroupSummary]) -
             vib = sum(1 for r in e.routines if r.has_pad_vib)
             print(
                 f"{e.group_id:<5} {e.name[:26]:<26} {len(e.routines):>4} {cit:>4} "
-                f"{len(crit)-len(unc):>3}/{len(crit):<3} {len(unc):>3} "
+                f"{len(crit)-len(opn):>3}/{len(crit):<3} {len(opn):>3} "
                 f"{lmb:>3} {fir:>3} {wep:>3} {spn:>3} {wal:>3} {vib:>3} {len(e.sound_ids):>3}"
             )
 
@@ -657,31 +933,67 @@ def print_summary(enemies: List[GroupSummary], subsystems: List[GroupSummary]) -
 
 def main(argv: Optional[List[str]] = None) -> int:
     default_replay = Path(__file__).resolve().parents[3]
-    ap = argparse.ArgumentParser(description="Systemic RE-Play vs Bio2-DS gameplay & enemy audit")
+    default_ledger = Path(__file__).resolve().parent / "re2_audit_status.tsv"
+    ap = argparse.ArgumentParser(description="Systemic RE-Play vs Bio2-DS audit & AI task-packet generator")
     ap.add_argument("--bio2", required=True, type=Path, help="Path to Bio2/prog directory")
     ap.add_argument("--replay", default=default_replay, type=Path, help="Path to re-play repo root")
+    ap.add_argument("--ledger", default=default_ledger, type=Path, help="Status ledger TSV path")
+    ap.add_argument("--init-ledger", action="store_true", help="Create/sync status ledger with open combat-critical gaps")
     ap.add_argument("--scope", choices=["all", "enemies", "subsystems"], default="all")
     ap.add_argument("--enemy", default=None, help="Filter to one enemy (e.g. EM28 or 0x28)")
     ap.add_argument("--subsystem", default=None, choices=sorted(SUBSYSTEM_SPECS.keys()), help="Filter to one subsystem")
+    ap.add_argument("--brief", default=None, help="Output compact AI task packet (e.g. EM24, EM24:Em24_mv0a, objects)")
+    ap.add_argument("--brief-out", type=Path, default=None, help="Write --brief output to a file instead of stdout")
+    ap.add_argument("--max-funcs", type=int, default=5, help="Max routines extracted by --brief (default 5)")
+    ap.add_argument("--max-lines", type=int, default=100, help="Max lines per extracted routine in --brief (default 100)")
+    ap.add_argument("--next", type=int, default=0, metavar="N", help="Print top N priority AI tasks with --brief commands")
     ap.add_argument("--csv", type=Path, default=None, help="Write full per-routine CSV")
+    ap.add_argument("--json", type=Path, default=None, help="Write machine-readable JSON")
     ap.add_argument("--md", type=Path, default=None, help="Write Markdown audit report")
     args = ap.parse_args(argv)
 
     fn_citations, file_citations = scan_replay_citations(args.replay)
+    ledger = load_ledger(args.ledger)
 
+    need_all = bool(args.brief or args.next or args.init_ledger)
     enemies: List[GroupSummary] = []
     subsystems: List[GroupSummary] = []
 
-    if args.scope in ("all", "enemies") and not args.subsystem:
-        enemies = run_enemy_audit(args.bio2, fn_citations, file_citations, args.enemy)
-    if args.scope in ("all", "subsystems") and not args.enemy:
-        subsystems = run_subsystem_audit(args.bio2, fn_citations, file_citations, args.subsystem)
+    if need_all or (args.scope in ("all", "enemies") and not args.subsystem):
+        enemies = run_enemy_audit(args.bio2, fn_citations, file_citations, None if need_all else args.enemy)
+    if need_all or (args.scope in ("all", "subsystems") and not args.enemy):
+        subsystems = run_subsystem_audit(args.bio2, fn_citations, file_citations, None if need_all else args.subsystem)
+
+    apply_ledger(enemies + subsystems, ledger)
+
+    if args.init_ledger:
+        added = save_ledger(args.ledger, ledger, enemies)
+        print(f"Synced ledger {args.ledger} (+{added} new rows, {len(ledger) + added} total)")
+        ledger = load_ledger(args.ledger)
+        apply_ledger(enemies + subsystems, ledger)
+
+    if args.brief:
+        packet = generate_brief(args.brief, args.bio2, enemies, subsystems, args.max_funcs, args.max_lines)
+        if args.brief_out:
+            args.brief_out.parent.mkdir(parents=True, exist_ok=True)
+            args.brief_out.write_text(packet, encoding="utf-8")
+            print(f"Wrote AI brief: {args.brief_out}")
+        else:
+            print(packet)
+        return 0
+
+    if args.next > 0:
+        print_next_queue(enemies, subsystems, args.next)
+        return 0
 
     print_summary(enemies, subsystems)
 
     if args.csv:
         write_csv(enemies + subsystems, args.csv)
         print(f"\nWrote CSV: {args.csv}")
+    if args.json:
+        write_json(enemies + subsystems, args.json)
+        print(f"Wrote JSON: {args.json}")
     if args.md:
         args.md.parent.mkdir(parents=True, exist_ok=True)
         args.md.write_text(format_markdown(enemies, subsystems, args.bio2), encoding="utf-8")
