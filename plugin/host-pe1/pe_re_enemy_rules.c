@@ -34,6 +34,7 @@
 #include "pe_enemy_battle_api.h"
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
+#include "pe_enemy_face_re2.h"
 
 #define MOD_ID "pe_re_play"
 #define PE_PI 3.14159265358979323846
@@ -416,6 +417,13 @@ struct Foe {
     /* G's arm (step_arm): what it's doing, how far it is out (0x1000: all of it), and its tilt */
     int arm, arm_reach, arm_size, arm_pitch, arm_roll, arm_seat;
     double box[BODIES][3];           /* its bodies' centres after its last think (field x, height, field z) */
+    /* G's last form with its mouth shapes (g5_begin): its mouth and eyes, what was sent of them, and
+     * the scene it plays (G5_*), with the stage it is on and where its root stood as that began */
+    int g5_on, g5_scene, g5_stage;
+    double g5_root_y;
+    PeG5Face g5;
+    PeFace face;
+    PeStageRun scene_run;
 };
 
 /* Blood from a hit where RE2's own effect can't run: small red flecks thrown from the wound that fall
@@ -1266,7 +1274,7 @@ static int choose_attack(Foe *f) {
         }
     }
     const PeStill *st = &f->habit->still;
-    if (st->reach && abs(diff) <= st->cone && dist * f->per <= st->reach && dist * f->per >= st->least &&
+    if (st->reach && !f->g5_on && abs(diff) <= st->cone && dist * f->per <= st->reach && dist * f->per >= st->least &&
         pack->role[PE_ANIM_IDLE] >= 0) {
         f->state = ST_STILL, f->blow_done = 0;
         restart(f, pack->role[PE_ANIM_IDLE], 0);
@@ -2132,9 +2140,170 @@ static int step_launcher(Foe *f) {
     return 0;
 }
 
+/* ---- G's last form: its mouth, eyes and scenes (pe_enemy_face_re2.c) ---- */
+
+enum { G5_FIGHT, G5_ENTER, G5_SWALLOW, G5_DYING, G5_DONE };
+
+/* the controller has set_morph, shift_texture and think_while_dying */
+static int face_api(void) {
+    return s_ctl->struct_size >= offsetof(PeEnemyControlApi, think_while_dying) + sizeof s_ctl->think_while_dying &&
+           s_ctl->set_morph && s_ctl->shift_texture && s_ctl->think_while_dying;
+}
+
+static int g5_rnd(void *user) { (void)user; return (int)(rnd() * 256) & 0xFF; }
+
+static double root_y(Foe *f) {
+    static const double at[3] = {0, 0, 0};
+    double p[3];
+    return s_ctl->bone_point(s_cur, 0, at, p) ? 0 : p[1];
+}
+
+/* its own sound n (RE2's Snd_se_enem: its enemy set's sound table) */
+static void g5_sound(Foe *f, int n) {
+    if (n >= 0 && n < f->pack->sounds && f->pack->sound[n].pcm) s_ctl->sound(s_cur, n);
+}
+
+/* Its first think: with a pack that has its four mouth shapes and a controller that takes them, its
+ * mouth, eyes and death are RE2's; it comes in with its entrance where its pack has the clips */
+static void g5_begin(Foe *f) {
+    if (f->habit != &k_g5 || f->pack->morph_targets < 4 || !face_api()) return;
+    f->g5_on = 1;
+    pe_g5_face_begin(&f->g5);
+    pe_face_reset(&f->face);
+    s_ctl->think_while_dying(s_cur, 1);
+    if (pack_anim(f->pack, "enter_rise") >= 0 && pack_anim(f->pack, "enter_advance") >= 0 && pack_anim(f->pack, "flail") >= 0)
+        f->g5_scene = G5_ENTER, f->g5_stage = -1, pe_stage_begin(&f->scene_run);
+    pe_mod_log(MOD_ID, "battle: %s moves its mouth and eyes as RE2's (%d shapes, %d eye faces)%s", f->pack->name,
+               f->pack->morph_targets, f->pack->tex_groups, f->g5_scene == G5_ENTER ? ", and comes in" : "");
+}
+
+/* What changed of its mouth and eyes goes to the battle, nothing else (a set_morph or shift_texture a
+ * value, only when it moved) */
+static void g5_send(Foe *f) {
+    for (int t = 0; t < 4; t++) {
+        f->face.weight[t] = f->g5.w[t];
+        if (pe_face_weight_due(&f->face, t)) s_ctl->set_morph(s_cur, t, f->face.weight[t]);
+    }
+    for (int e = 0; e < PE_G5_EYES && e < f->pack->tex_groups; e++) {
+        f->face.shift[e][0] = pe_g5_eye_du(&f->g5, e), f->face.shift[e][1] = pe_g5_eye_dv(&f->g5, e);
+        if (pe_face_shift_due(&f->face, e)) s_ctl->shift_texture(s_cur, e, f->face.shift[e][0], f->face.shift[e][1]);
+    }
+}
+
+/* One frame of the scene it plays: 1 while it goes on */
+static int g5_scene_step(Foe *f, const PeStage *list, int n) {
+    PeStageDo d;
+    if (!pe_stage_step(list, n, &f->scene_run, s_v->clip_done, rnd(), &d)) return 0;
+    const PeStage *st = d.stage;
+    if (st - list != f->g5_stage) f->g5_stage = (int)(st - list), f->g5_root_y = root_y(f);
+    if (d.start) {
+        const int clip = d.clip ? pack_anim(f->pack, d.clip) : d.role >= 0 && d.role < PE_ANIM_ROLES ? f->pack->role[d.role] : -1;
+        restart(f, clip, d.loop);
+    }
+    if (st->hold) s_ctl->set_frame(s_cur, 0);
+    if (st->travel) step_travel(f);
+    for (int c = 0; c < d.fired; c++) {
+        const PeStageCue *q = d.cue[c];
+        if (q->what == PE_CUE_SOUND) g5_sound(f, q->value);
+        if (q->what == PE_CUE_MOUTH) pe_g5_mouth_set(&f->g5, q->value);
+        if (q->what == PE_CUE_EYES) {   /* they settle where they look ahead and stay */
+            f->g5.eyes_still = 1;
+            for (int e = 0; e < PE_G5_EYES; e++) pe_wander_target(&f->g5.eye[e], q->value, q->value);
+        }
+    }
+    if (st->mark == PE_G5_MARK_RISE) f->g5.w[PE_G5_RISE] = pe_g5_rise_weight((int)lround((root_y(f) - f->g5_root_y) * f->per));
+    if (st->mark == PE_G5_MARK_FLAT) f->g5.w[PE_G5_RISE] = 0;
+    if (st->mark == PE_G5_MARK_SINK && pe_g5_sink_step(&f->g5.w[PE_G5_SINK])) pe_stage_next(&f->scene_run);
+    return 1;
+}
+
+/* Its mouth and eyes for this think, and the bite when the mouth lands it */
+static void g5_face(Foe *f) {
+    const unsigned now = (unsigned)g_BattleFrameCounter;
+    /* the mouth point: its reach and RE2's 900 more out in front of it */
+    const double ang = f->facing * 2 * PE_PI / 4096.0, out = (f->g5.reach + PE_G5_BITE_AHEAD) / f->per;
+    const double mx = s_v->x + sin(ang) * out - s_v->aya_x, mz = s_v->z + cos(ang) * out - s_v->aya_z;
+    const double mouth = sqrt(mx * mx + mz * mz) * f->per;
+    const int fighting = f->g5_scene == G5_FIGHT && s_v->aya_hp > 0 && s_v->hp > 0;
+    const PeG5FaceIn in = {
+        g5_rnd, NULL, f->frames,
+        .may_bite = fighting && s_v->ready && !grab_busy(f) && pe_attack_ready(&s_pace, now) &&
+                    s_v->aya_dist * f->per < 6000 && abs(s_v->aya_bearing) <= 128,
+        .aya_at_mouth = fighting && mouth < PE_G5_BITE_RANGE,
+        .aya_by_mouth = mouth < PE_G5_BITE_NEAR,
+    };
+    PeG5FaceOut o;
+    pe_g5_face_step(&f->g5, &in, &o, NULL);
+    if (o.sound >= 0) g5_sound(f, o.sound);
+    if (o.bit) {
+        f->move = -1, f->blow_done = 0;
+        pe_attack_started(&s_pace, now);
+        s_ctl->spend_turn(s_cur);
+        pe_mod_log(MOD_ID, "battle: %s bites", f->pack->name);
+    }
+    /* its lunge, as far as RE2's G goes, but it stops with its mouth's least reach from Aya */
+    if (o.forward > 0 && (s_v->aya_dist * f->per - o.forward) > PE_G5_REACH_MIN) step_along(f, o.forward / f->per);
+    if (o.bite_lands && !f->blow_done) {
+        f->blow_done = 1;
+        f->own_blow = (PeBlow){0, PE_G5_BITE_LOSS, 0, 0, 0};
+        f->blow = &f->own_blow;
+        hit_with(f, 1);
+    }
+    if (o.bleed && !(f->frames & 3)) bleed(f, 1);
+}
+
+/* Its think before its own rules: PE_CONTROL_DONE while a scene or its death has it, else -1 */
+static int g5_step(Foe *f) {
+    if (!f->g5_on) return -1;
+    if (s_v->hp <= 0 && f->g5_scene != G5_DYING && f->g5_scene != G5_DONE) {
+        f->g5_scene = G5_DYING, f->g5_stage = -1;
+        pe_stage_begin(&f->scene_run);
+        s_ctl->hold(s_cur, 0);
+        pe_mod_log(MOD_ID, "battle: %s dies as RE2's", f->pack->name);
+    }
+    g5_face(f);
+    int done = -1;
+    if (f->g5_scene == G5_ENTER) {
+        if (g5_scene_step(f, pe_g5_entrance, pe_g5_entrance_stages)) done = PE_CONTROL_DONE;
+        else f->g5_scene = G5_FIGHT, idle(f);
+    } else if (f->g5_scene == G5_DYING) {
+        if (!g5_scene_step(f, pe_g5_death, pe_g5_death_stages)) {
+            f->g5_scene = G5_DONE;
+            s_ctl->defeat(s_cur);   /* its sunk pose holds for the fade */
+        }
+        done = PE_CONTROL_DONE;
+    } else if (f->g5_scene == G5_DONE) {
+        done = PE_CONTROL_DONE;
+    }
+    g5_send(f);
+    return done;
+}
+
+/* Em36_mv04: with Aya down in front of it it takes her; she goes where its body is, and it chews */
+static int g5_takes(const Foe *f) {
+    if (!f->g5_on || f->hp <= 0 || f->per <= 0) return 0;
+    const double dx = s_v->aya_x - f->x, dz = s_v->aya_z - f->z;
+    const int toward = dir_xz(f->x, f->z, s_v->aya_x, s_v->aya_z);
+    return sqrt(dx * dx + dz * dz) * f->per < 6000 && abs(turn_diff(f->facing, toward)) <= 128;
+}
+
+static int g5_swallow(Foe *f) {
+    if (f->g5_scene != G5_SWALLOW) f->g5_scene = G5_SWALLOW, f->g5_stage = -1, pe_stage_begin(&f->scene_run);
+    if (!g5_scene_step(f, pe_g5_swallow, pe_g5_swallow_stages)) {
+        if (f->g5.w[PE_G5_OPEN] < 6000) pe_g5_mouth_set(&f->g5, PE_G5_MOUTH_IDLE);
+        s_fin.over = 1;
+        g5_send(f);
+        return PE_CONTROL_DONE;
+    }
+    FieldActor *aya = g_PlayerEntity;
+    if (aya && f->g5_stage == 0) aya->pos_x = (s32)lround(s_v->x * 65536), aya->pos_z = (s32)lround(s_v->z * 65536);
+    g5_send(f);
+    return PE_CONTROL_DONE;
+}
+
 /* A kind that finishes her, by the move that took the last of her life */
 static int finisher_kind(const Foe *f) {
-    return f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_mr_x || f->habit == &k_super_tyrant;
+    return f->g5_on || f->habit == &k_crow || f->habit == &k_alligator || f->habit == &k_mr_x || f->habit == &k_super_tyrant;
 }
 static int finishes(const Foe *f, int move) {
     return f->habit == &k_crow || f->habit == &k_alligator || (f->habit == &k_mr_x && move == 2) ||
@@ -2159,6 +2328,11 @@ static int finish(Foe *f) {
             s_fin.foe = k, s_fin.crow = s_foe[k].habit == &k_crow;
             pe_mod_log(MOD_ID, "battle: %s finishes Aya (move %d)", s_foe[k].pack->name, move);
         }
+        for (int i = 0; s_fin.foe < 0 && i < FOES; i++)   /* G's last form takes her if she's down before it */
+            if (s_foe[i].used && g5_takes(&s_foe[i])) {
+                s_fin.foe = i;
+                pe_mod_log(MOD_ID, "battle: %s swallows Aya", s_foe[i].pack->name);
+            }
     }
     const int in = s_fin.foe == s_cur ||
                    (s_fin.foe >= 0 && s_fin.crow && f->habit == &k_crow && f->per > 0 && s_v->aya_dist * f->per < 1800);
@@ -2168,6 +2342,7 @@ static int finish(Foe *f) {
     }
     if (!s_fin.asked) return -1;
     step_flecks(s_cur);
+    if (f->g5_on) return g5_swallow(f);
     const PeEnemyPack *p = f->pack;
     const int age = s_fin.asked - 1;
     if (s_fin.crow && age < 120) {   /* EM21: the flock waits 120 frames before landing near the body */
@@ -2353,9 +2528,12 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (v->aya_hp > 0 && finisher_kind(f)) s_ctl->think_after_aya(s_cur, 1);   /* it may finish her */
     if (f->frames == 1) {
         tune_life(f);
+        g5_begin(f);
         if (f->habit == &k_alligator && s_battle.canister) pe_toast("The Alligator has the canister. Shoot it.");
-        if (start_clip(f)) return PE_CONTROL_DONE;
+        if (!f->g5_on && start_clip(f)) return PE_CONTROL_DONE;
     }
+    const int g5 = g5_step(f);
+    if (g5 >= 0) return g5;
     if (v->aya_hp <= 0) {
         const int r = finish(f);
         if (r >= 0) return r;
@@ -2555,7 +2733,8 @@ static int on_hp_loss(void *ctx, void *user) {
 
 int pe_re_enemy_rules_install(void) {
     s_ctl = pe_service_get(PE_ENEMY_CONTROL, PE_ENEMY_CONTROL_VERSION);
-    if (!s_ctl || s_ctl->struct_size < sizeof *s_ctl) return -1;
+    /* the calls added later (set_morph and on) are checked where they're used: an older game still runs */
+    if (!s_ctl || s_ctl->struct_size < offsetof(PeEnemyControlApi, set_death_pose) + sizeof s_ctl->set_death_pose) return -1;
     if (s_ctl->add_controller(&k_controller)) return -1;
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle_update, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);

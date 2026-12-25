@@ -93,6 +93,7 @@ merges them all):
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
 | A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
 | RE2's own names on RE2's guns in Aya's equipment list and compare panel; a game without it shows PE's names | `pe1.inventory` (`named_record`) | not yet opened (fork branch `feat/weapon-item-names`) |
+| G's last form's mouth opening, biting and chewing, its eyes looking about, and its long death; a game without them keeps its old clipless attack | `enemy_control` (`set_morph`, `shift_texture`, `think_while_dying`), packs with morph targets and texture groups | not yet opened (fork branch `feat/enemy-shapes`) |
 
 ## Seen in the running game
 
@@ -118,6 +119,9 @@ in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
 
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.
+- G's last form's entrance, bite, swallow, dying mouth and eyes need the discs imported again, and haven't been
+  seen in the game. Not carried from RE2: its colours darkening as it dies, its arms dying one by one, its parts
+  dropping, the floor shaking, and the page and palette RE2 gives its eyes.
 - The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
   Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
 - The Flamethrower sits on a PE machine gun, so PE's own shot is seen and heard along with its flames.

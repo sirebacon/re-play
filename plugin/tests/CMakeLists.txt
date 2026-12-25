@@ -32,6 +32,12 @@ target_sources(test-re-results PRIVATE re_host_none.c)
 target_sources(test-re-rewards PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
+# An enemy's face and scenes (morph weights and sliding textures sent only as they change), RE2's G on them.
+add_executable(test-enemy-face pe_enemy_face_test.c)
+target_link_libraries(test-enemy-face PRIVATE re-play-core)
+target_compile_options(test-enemy-face PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-face COMMAND test-enemy-face)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)
