@@ -13,18 +13,19 @@
 #include "pe_re_rules.h"
 
 enum { STORY_TEXT = sizeof ((PeReSession *)0)->said, STORY_RULES_MAX = 8192, STORY_NAME = 48,
-       BOTH_PLAYERS = 2, STORY_PAGES_MAX = 64, STORY_PAGE_LINES = 12, CAPTION_FRAMES = 40, CAPTION_FRAMES_A_LETTER = 2 };
+       BOTH_PLAYERS = 2, ANY_SCENARIO = 2, STORY_PAGES_MAX = 64, STORY_PAGE_LINES = 12, CAPTION_FRAMES = 40, CAPTION_FRAMES_A_LETTER = 2 };
 typedef enum { RULE_NONE, RULE_TEXT, RULE_VOICE, RULE_PERSON, RULE_NOTE } RuleKind;
 typedef struct {
     RuleKind kind;
     int line, off;                                 /* off: it can't be used, or a later one replaced it */
     char pack[STORY_NAME], file[STORY_NAME], game[16];
-    unsigned at[3];                                /* text: stage, room, message; voice: player, group, track; note: item */
+    unsigned at[3];                                /* text: stage, room, message; voice: 0, group, track; note: item */
+    unsigned player, scenario;                     /* text, voice: only when playing as this one (0, 1 or both), and in A or B (0, 1 or any) */
     char person[STORY_NAME];                       /* or note: as the pack names them */
     char asset[PE_IMP_ID_MAX];                     /* person: their model */
     char look[PE_IMP_ID_MAX];
     char say[STORY_TEXT];                          /* text: the words; voice: the subtitle; note: its name */
-    int mute;
+    int mute, refused;                             /* refused: it says when in a way that can't be read, so never */
     char *recording;                               /* voice: the file to play */
     char *pages;                                   /* note: its pages one after another, each with its NUL */
     size_t pages_size, page_at;                    /* all of them; where the last one starts */
@@ -103,6 +104,7 @@ static int player_named(const char *game, const char *name, unsigned *out) {
 static int section(Rule *r, const char *kind, const char *key, const Report *rep) {
     char who[STORY_NAME];
     int used = 0;
+    r->player = BOTH_PLAYERS, r->scenario = ANY_SCENARIO;
     if (!strcmp(kind, "text")) {
         if (sscanf(key, "%x-%x/%u%n", &r->at[0], &r->at[1], &r->at[2], &used) != 3 || key[used] || !r->at[0])
             return problem(rep, "[text %s]: a message is named like [text 1-01/13]", key), -1;
@@ -113,6 +115,7 @@ static int section(Rule *r, const char *kind, const char *key, const Report *rep
             return problem(rep, "[voice %s]: a voice is named like [voice both/1/3]", key), -1;
         if (player_named(r->game, who, &r->at[0]))
             return problem(rep, "[voice %s]: %s doesn't play %s. Use a player's name or \"both\"", key, who, r->game), -1;
+        r->player = r->at[0], r->at[0] = 0;
         r->kind = RULE_VOICE;
     } else if (!strcmp(kind, "person")) {
         pe_re_story_slug(key, r->person, sizeof r->person);
@@ -181,6 +184,17 @@ static void setting(Rule *r, const char *pack, const char *key, const char *valu
     if (words) {
         if (strlen(value) >= sizeof r->say) problem(rep, "%s is %u bytes long; the most is %u", key, (unsigned)strlen(value), (unsigned)sizeof r->say - 1);
         else snprintf(r->say, sizeof r->say, "%s", value);
+    } else if (r->kind == RULE_TEXT && !strcmp(key, "player")) {
+        if (player_named(r->game, value, &r->player)) {
+            problem(rep, "player = %s: %s doesn't play %s, so this is left out. Use a player's name or \"both\"", value, value, r->game);
+            r->refused = 1;
+        }
+    } else if ((r->kind == RULE_TEXT || r->kind == RULE_VOICE) && !strcmp(key, "scenario")) {
+        const PeReGame *g = pe_re_game_named(r->game);
+        const char c = (char)tolower((unsigned char)value[0]);
+        if (!strcmp(value, "both")) r->scenario = ANY_SCENARIO;
+        else if (value[0] && !value[1] && (c == 'a' || (c == 'b' && g && g->b_room))) r->scenario = c == 'b';
+        else problem(rep, "scenario = %s: use a, b or both, so this is left out", value), r->refused = 1;
     } else if (r->kind == RULE_VOICE && !strcmp(key, "play")) {
         if (strcmp(value, "off")) record(r, pack, value, rep);
         else r->mute = 1, free(r->recording), r->recording = NULL;
@@ -210,8 +224,15 @@ static Rule *new_rule(void) {
 /* The section being read has ended: 1 when its rule is kept. A rule that changes nothing isn't. */
 static int close_rule(int open, Report rep) {
     if (!open) return 0;
-    if (changes(&s_rule[s_count - 1])) return 1;
-    rep.line = s_rule[--s_count].line;
+    Rule *last = &s_rule[s_count - 1];
+    if (changes(last) && !last->refused) return 1;
+    rep.line = last->line;
+    s_count--;
+    if (last->refused) {                           /* told already */
+        free(last->recording);
+        last->recording = NULL;
+        return 0;
+    }
     problem(&rep, "this changes nothing, so the original stays");
     return 0;
 }
@@ -334,7 +355,7 @@ static void find_notes(const char *store, PeReStoryProblem say, void *user) {
 }
 
 static int same_target(const Rule *a, const Rule *b) {
-    if (a->kind != b->kind || strcmp(a->game, b->game)) return 0;
+    if (a->kind != b->kind || strcmp(a->game, b->game) || a->player != b->player || a->scenario != b->scenario) return 0;
     return a->kind == RULE_PERSON ? !strcmp(a->asset, b->asset) : !memcmp(a->at, b->at, sizeof a->at);
 }
 
@@ -410,6 +431,7 @@ static void check_text(const Rule *r, const char *store, const Report *rep) {
             break;
         }
     for (uint32_t player = 0; player < 2; player++) {
+        if (r->player != BOTH_PLAYERS && r->player != player) continue;
         char id[PE_IMP_ID_MAX], words[1024];
         PeImpRoomLogic *l = NULL;
         uint32_t n = 0;
@@ -467,7 +489,7 @@ int pe_re_story_check(const char *store, int (*drawable)(const PeImpModel *), Pe
             int is = 0;
             for (unsigned p = 0; p < 2 && !is; p++) {
                 char id[PE_IMP_ID_MAX];
-                if (r->at[0] != BOTH_PLAYERS && r->at[0] != p) continue;
+                if (r->player != BOTH_PLAYERS && r->player != p) continue;
                 snprintf(id, sizeof id, "%s:voice/%u/%u/%u", r->game, p, r->at[1], r->at[2]);
                 for (int k = 0; k < n && !is; k++) is = !strcmp(list[k].id, id);
             }
@@ -479,15 +501,31 @@ int pe_re_story_check(const char *store, int (*drawable)(const PeImpModel *), Pe
 }
 
 /* ---- the answers ---- */
+int pe_re_story_scenario(const PeReSession *s) {
+    const PeReGamePack *pack = s && s->game ? pe_re_game_pack(s->game->game) : NULL;
+    if (!pack || (pack->is_extra_run && pack->is_extra_run(&s->progress.flags))) return -1;
+    return pe_re_flag(&s->progress.flags, PE_RE_FG_STATUS, 1) != 0;
+}
+
+/* How closely `r` fits who is playing and where: 0 not at all, more for one that names them. The player counts most. */
+static int fits(const Rule *r, unsigned player, int scenario) {
+    if ((r->player != BOTH_PLAYERS && r->player != player) || (r->scenario != ANY_SCENARIO && (int)r->scenario != scenario)) return 0;
+    return 1 + (r->scenario != ANY_SCENARIO) + 2 * (r->player != BOTH_PLAYERS);
+}
+
 int pe_re_story_text(const PeReSession *s, uint32_t index, char *out, size_t n) {
+    const Rule *found = NULL;
+    int best = 0;
     for (int i = 0; s_on && s && s->game && i < s_count; i++) {
         const Rule *r = &s_rule[i];
         if (r->off || r->kind != RULE_TEXT || r->at[0] != s->stage || r->at[1] != s->room || r->at[2] != index ||
             strcmp(r->game, s->game->game)) continue;
-        snprintf(out, n, "%s", r->say);
-        return 0;
+        const int fit = fits(r, s->player, pe_re_story_scenario(s));
+        if (fit > best) best = fit, found = r;
     }
-    return -1;
+    if (!found) return -1;
+    snprintf(out, n, "%s", found->say);
+    return 0;
 }
 
 static const Rule *note(const char *game, uint16_t item) {
@@ -512,15 +550,17 @@ int pe_re_story_note_title(const char *game, uint16_t item, char *out, size_t n)
     return 0;
 }
 
-int pe_re_story_voice(const char *id, PeReStoryVoice *out) {
+int pe_re_story_voice(const char *id, int scenario, PeReStoryVoice *out) {
     char game[16];
     unsigned player, group, track;
     const Rule *found = NULL;
+    int best = 0;
     if (!s_on || !s_count || sscanf(id, "%15[^:]:voice/%u/%u/%u", game, &player, &group, &track) != 4) return -1;
     for (int i = 0; i < s_count; i++) {
         const Rule *r = &s_rule[i];
         if (r->off || r->kind != RULE_VOICE || r->at[1] != group || r->at[2] != track || strcmp(r->game, game)) continue;
-        if (r->at[0] == player || (r->at[0] == BOTH_PLAYERS && (!found || found->at[0] == BOTH_PLAYERS))) found = r;
+        const int fit = fits(r, player, scenario);
+        if (fit > best) best = fit, found = r;
     }
     if (!found) return -1;
     *out = (PeReStoryVoice){found->mute, found->say, found->recording};
