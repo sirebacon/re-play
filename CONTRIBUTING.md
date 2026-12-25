@@ -15,6 +15,9 @@ Thank you for helping. A few things keep RE-Play in good shape.
 - **A check that needs a disc or the game goes in the list.** If a change can't be checked without a Resident Evil 2
   disc or the running game, add its row to [`plugin/docs/DISC_CHECKS.md`](plugin/docs/DISC_CHECKS.md) in the same
   commit. What is to be built next is in [`plugin/docs/PLAN.md`](plugin/docs/PLAN.md).
+- **Use the Bio2-DS audit tool.** For RE2 parity work (or AI-assisted sessions), see [`AGENTS.md`](AGENTS.md) and
+  [`plugin/tools/audit/re_play_bio2_audit.py`](plugin/tools/audit/re_play_bio2_audit.py) (`--next`, `--brief`,
+  `re2_audit_status.tsv`) before diving into raw decompilation files.
 
 ## Building and testing
 
