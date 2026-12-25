@@ -133,7 +133,31 @@ int main(void) {
     assert(pe_hd_host_add_root(HOME "/hd-packs") == 1);
     assert(pe_hd_host_clear_roots() == 1);
 
-    for (const char *const *f = (const char *const[]){"disabled.txt", "roots.txt", "download/pics/a.png", "download/pics/b.png", "download/pics/c.webp",
+    /* multi-game discovery, per-game filtering, and persistent per-game toggle (re1 + re2) */
+    static const char pack_re1[] = "{\"format\":1,\"id\":\"re1hd\",\"name\":\"RE1 HD\",\"version\":\"1.0\",\"games\":[\"re1\"],\"layout\":\"folders\"}";
+    put("re1hd", "hd-pack.json", pack_re1, sizeof pack_re1 - 1);
+    put("re1hd/background", "r1.png", "", 0);
+    SDL_Surface *s2 = SDL_CreateSurface(4, 4, SDL_PIXELFORMAT_RGBA32);
+    assert(s2 && SDL_SavePNG(s2, HOME "/hd-packs/re1hd/background/r1.png"));
+    SDL_DestroySurface(s2);
+    assert(pe_hd_host_open() == 2);
+    assert(pe_hd_host_game_count() == 2);
+    assert(!strcmp(pe_hd_host_game_id(0), "re1") && !strcmp(pe_hd_host_game_id(1), "re2"));
+    assert(pe_hd_host_game_pack_count("re1") == 1 && pe_hd_host_game_pack_count("re2") == 1);
+    assert(pe_hd_host_game_pack_count(NULL) == 2);
+    /* disabling re2 leaves re1 HD active and persists across reload */
+    assert(pe_hd_host_set_game_enabled("re2", 0) == 0);
+    assert(!pe_hd_host_game_enabled("re2") && pe_hd_host_game_enabled("re1"));
+    assert(!got("a"));
+    assert(pe_hd_host_picture("re1", PE_HD_BACKGROUND, "r1", &im) == 1);
+    free(im.rgba);
+    pe_hd_host_open();
+    assert(!pe_hd_host_game_enabled("re2") && !got("a"));
+    assert(pe_hd_host_set_game_enabled("re2", 1) == 0 && got("a"));
+
+    for (const char *const *f = (const char *const[]){"disabled-games.txt", "disabled.txt", "roots.txt",
+             "re1hd/background/r1.png", "re1hd/background", "re1hd/hd-pack.json", "re1hd",
+             "download/pics/a.png", "download/pics/b.png", "download/pics/c.webp",
              "download/pics/e.webp", "download/pics", "download", "mine/hd-pack.json", "mine/map.tsv", "mine", "", NULL}; *f; f++) {
         char path[256];
         snprintf(path, sizeof path, HOME "/hd-packs/%s", *f);

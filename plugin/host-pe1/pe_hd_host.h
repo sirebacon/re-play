@@ -39,6 +39,15 @@ int pe_hd_host_clear_roots(void);
 int pe_hd_host_set_pack_enabled(const char *id, int on);
 /* 1 if pack `index` is enabled, 0 if disabled or out of range. */
 int pe_hd_host_pack_enabled(int index);
+/* Dynamic game list discovered from all installed packs (zero hardcoded game names). */
+int pe_hd_host_game_count(void);
+const char *pe_hd_host_game_id(int game_index);
+/* Per-game master toggle (persisted in hd-packs/disabled-games.txt): 1 enabled (default), 0 disabled. */
+int pe_hd_host_set_game_enabled(const char *game, int on);
+int pe_hd_host_game_enabled(const char *game);
+/* Packs filtered to `game` (NULL = all packs): count and mapping from filtered slot -> global pack index. */
+int pe_hd_host_game_pack_count(const char *game);
+int pe_hd_host_game_pack_index(const char *game, int pos);
 /* Label for pack `index` in a per-pack menu selector: "<name> [<games>]". */
 void pe_hd_host_pack_label(int index, char *out, size_t n);
 /* Details line for pack `index`: games, file count, priority, or problem. */
