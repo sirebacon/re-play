@@ -46,6 +46,7 @@
 #include "pe_imp_rdt.h"
 #include "pe_imp_room.h"
 #include "re_encounter_rooms.h"
+#include "re_play_api.h"
 #include "pe_mod_host.h"
 #include "pe_game.h"
 #include "pe1/boot_display.h"
@@ -1459,6 +1460,14 @@ int pe_re_stage_battle_camera(int camera) {
     free(pix);
     free(set);
     return rc;
+}
+
+int pe_re_stage_battle_hides(double x, double z) {
+    if (!s_backdrop.on || !s_show) return 0;
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    if (api && api->struct_size >= offsetof(PeRePlayApi, in_camera_area) + sizeof api->in_camera_area && api->in_camera_area)
+        return !api->in_camera_area(s_view, x, z);   /* (it knows the cameras a script has swapped) */
+    return !pe_re_in_camera_area(s_logic, NULL, s_view, x, z);
 }
 
 /* Move a quad's screen corners (the screen shake); its texture stays as it was. */
@@ -2919,7 +2928,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         if (!show_placement_mesh(p)) continue;
         if (s_backdrop.on) {
             if (p->slot >= 32 || !(s_bystanders & (1u << p->slot)) ||
-                !pe_re_in_camera_area(s_logic, NULL, s_view, p->x, p->z)) continue;
+                pe_re_stage_battle_hides(p->x, p->z)) continue;
         } else if (p->slot < 32 && s_hidden_actors >> p->slot & 1) continue;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
@@ -3416,6 +3425,10 @@ static void turn_by_part(double v[3], const FieldBonePose *joint, double cs, dou
 double pe_re_stage_units_scale(void) { return s_scale; }
 int pe_re_stage_trace_scene(void) { return s_trace_scene; }
 int pe_re_stage_aya_joint_room(int joint, double out[3]) { return aya_joint_room(joint, out); }
+double pe_re_stage_aya_neck_up(void) {
+    double at[3];
+    return aya_joint_room(pe_re_scd_human_joint(8), at) ? s_walk.y - at[1] : 765;   /* PLAYER.C: Neck_no 8 */
+}
 int pe_re_stage_pose_transform(unsigned actor, int is_partner, unsigned part,
                                double *x, double *y, double *z, double axis[2][3]) {
     const unsigned idx = is_partner ? PARTNER_POSE : actor;

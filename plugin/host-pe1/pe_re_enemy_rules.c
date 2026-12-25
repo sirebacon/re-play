@@ -318,13 +318,35 @@ static void draw_flecks(int foe, const GteMatrix *view, double x, double y, doub
 
 static int on_actors_drawn(void *ctx, void *user) { (void)ctx, (void)user; tint_end(); return 0; }
 
+/* RE2 draws an enemy only inside the shown camera's area (JOINT.C Joint_trans2). The importer still draws one
+ * outside it, for the places of its numbers and pointer; what it drew is then taken out of the drawing lists. */
+static struct { const FieldActor *actor; int slot; uintptr_t head[0x1000]; } s_unseen;
+static int foe_unseen(const FieldActor *a) {
+    double x, z;
+    return !pe_re_stage_battle_point(1, a->pos_x / 65536.0, a->pos_z / 65536.0, &x, &z) && pe_re_stage_battle_hides(x, z);
+}
+static int on_actor_rendered(void *ctx, void *user) {
+    (void)user;
+    const PeHookActorDraw *d = ctx;
+    if (d && s_unseen.actor && s_unseen.actor == d->actor && s_unseen.slot == g_ActiveDrawSlot)
+        for (int z = 0; z < 0x1000; z++) D_800B0E38.ordering[s_unseen.slot][z].address = s_unseen.head[z];
+    s_unseen.actor = NULL;
+    return 0;
+}
+
 /* An imported enemy's actor is drawn: its flecks with it. Ours is the one standing nearest the actor. */
 static int on_actor_render(void *ctx, void *user) {
     (void)user;
     PeHookActorDraw *d = ctx;
     const FieldActor *a = d ? d->actor : NULL;
     tint_end();
+    s_unseen.actor = NULL;
     if (!a || a->type_id != 0xEE) return 0;   /* PE's imported enemies' actor type */
+    if (foe_unseen(a)) {
+        s_unseen.actor = a, s_unseen.slot = g_ActiveDrawSlot;
+        for (int z = 0; z < 0x1000; z++) s_unseen.head[z] = D_800B0E38.ordering[s_unseen.slot][z].address;
+        return 0;
+    }
     const double x = a->pos_x / 65536.0, z = a->pos_z / 65536.0;
     int best = -1;
     double near = 0;
@@ -1148,6 +1170,21 @@ int pe_re_enemy_rules_unhurt(int foe) {
     return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES);
 }
 
+int pe_re_enemy_rules_walled(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && s_foe[foe].walled; }
+
+/* PL_WEP.C: behind a wall it is no target. The game leaves one marked so out of its lists (Battle_BuildTargetList).
+ * One that holds her is on her side of it; one that can't be hurt, or plays its death, has that mark for itself. */
+static void step_walled(Foe *f) {
+    pe_enemy_neck_step(f);
+    if (!f->actor || unhurt(f) || f->g5 == G5_DIES || f->g5 == G5_GONE) { f->walled = 0; return; }
+    const int walled = !f->holding && f->hp > 0 && pe_enemy_walled(f);
+    FieldActor *a = (FieldActor *)(uintptr_t)f->actor;
+    if (walled) a->flags |= 0x4000;
+    else if (f->walled) a->flags &= ~0x4000u;
+    if (walled != f->walled) pe_mod_log(MOD_ID, "battle: %s %s", f->pack->name, walled ? "goes behind a wall" : "is in the open");
+    f->walled = walled;
+}
+
 /* A rider at its seat; when its parent is beaten an unhurt one goes with it, as nothing to beat. 1 while
  * it rides (it doesn't walk), -1 once it has left. */
 static int ride(Foe *f) {
@@ -1380,6 +1417,8 @@ static void hit_centre(const Foe *f, double at[2]) {
     at[0] = body ? f->box[0][0] : f->actor->pos_x / 65536.0;
     at[1] = body ? f->box[0][2] : f->actor->pos_z / 65536.0;
 }
+
+void pe_enemy_hit_centre(const Foe *f, double at[2]) { hit_centre(f, at); }
 
 /* EM2B.C: only the launcher's rocket ends the Super Tyrant (its Life never goes under 10000) */
 static int tyrant_stands(const Foe *f) {
@@ -1731,7 +1770,8 @@ static int on_enemy_damage(void *ctx, void *user) {
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
     int decap = 0;
-    if (aya && hit->ordinary && f->slot >= 0 && api &&
+    const int walled = aya && hit->ordinary && !f->holding && pe_enemy_walled(f);
+    if (aya && hit->ordinary && !walled && f->slot >= 0 && api &&
         api->struct_size >= offsetof(PeRePlayApi, battle_headshot) + sizeof api->battle_headshot && api->battle_headshot) {
         const int wclass = headshot_class(api, gun);
         int hs = 0;
@@ -1747,6 +1787,11 @@ static int on_enemy_damage(void *ctx, void *user) {
     const int flames = aya && hit->ordinary && flames_in_hand(api, gun);
     if (flames) s_flames.damage = *hit->damage, s_flames.aimed = f->actor;
     area_hit(hit, f, core);
+    if (walled) {   /* PL_WEP.C: the wall takes the shot */
+        *hit->damage = 0, core->coreFlags &= ~0x400u;
+        pe_mod_log(MOD_ID, "battle: a wall stops the shot at %s", f->pack->name);
+        return 0;
+    }
     if (aya && hit->ordinary) {
         const int shot = gun && api && api->struct_size >= offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role &&
                                  api->weapon_role
@@ -2275,6 +2320,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         return PE_CONTROL_DONE;
     }
     step_shape(f);
+    step_walled(f);
     if (f->lane) lane_bite(f);
     if (step_launcher(f)) return PE_CONTROL_DONE;
     place_riders(f);
@@ -2546,6 +2592,7 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle_update, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_render, NULL, PE_PRIORITY_EARLY, MOD_ID);
+    pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_rendered, NULL, PE_PRIORITY_LATE, MOD_ID);
     pe_hook_add(PE_HOOK_FIELD_FOREGROUND, on_foreground, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FIELD_FOREGROUND, on_actors_drawn, NULL, PE_PRIORITY_EARLY, MOD_ID);
     pe_hook_add(PE_HOOK_WEAPON_FIRED, on_weapon_fired, NULL, PE_PRIORITY_NORMAL, MOD_ID);

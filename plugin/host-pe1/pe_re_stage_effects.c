@@ -205,6 +205,7 @@ void pe_re_stage_effects_draw(RenderNativeTag *ordering, int slot, unsigned shad
             if (aya_joint_room(e->body_joint - 1, bone))
                 x = bone[0] + e->body_off[0], y = bone[1] + e->body_off[1], z = bone[2] + e->body_off[2];
         }
+        if (pe_re_stage_battle_hides(x, z)) continue;
         const int projected = project_field_point(x, y, z, screen);
         if (s_trace_scene && e->frame == 0 && slot == 0)
             pe_mod_log("pe_re_play", "effect 0x%02x type 0x%02x %s%s, attachment 0x%02x target %u at %.0f,%.0f,%.0f: %s %.0f,%.0f",

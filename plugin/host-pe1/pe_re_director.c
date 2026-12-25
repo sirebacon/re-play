@@ -600,13 +600,16 @@ static void direct(const PeRePlayApi *api) {
     }
     if (!HAS(api, battle_mark)) return;
     double tx, tz;
-    if (!s_eb->chosen_target(&tx, &tz)) api->battle_mark(0, PE_RE_MARK_TARGET, tx, tz);
+    int chosen = !s_eb->chosen_target(&tx, &tz);
+    for (int i = 0; chosen && i < nf; i++)   /* gone behind a wall since */
+        if (pe_re_enemy_rules_walled(foes[i].foe) && fabs(foes[i].x - tx) < 1 && fabs(foes[i].z - tz) < 1) chosen = 0;
+    if (chosen) api->battle_mark(0, PE_RE_MARK_TARGET, tx, tz);
     else api->battle_mark(0, 0, 0, 0);
     /* mark 0 is the chosen target's arrow; only standing foes get a gold triangle, so a field bystander,
-     * or one Aya can't hurt, never looks like one to aim at */
+     * or one Aya can't hurt, never looks like one to aim at, and one behind a wall isn't given away */
     int mark = 1;
     for (int i = 0; i < nf; ++i)
-        if (foes[i].alive > 0 && !pe_re_enemy_rules_unhurt(foes[i].foe))
+        if (foes[i].alive > 0 && !pe_re_enemy_rules_unhurt(foes[i].foe) && !pe_re_enemy_rules_walled(foes[i].foe))
             api->battle_mark(mark++, foes[i].winding_up ? PE_RE_MARK_WINDUP : PE_RE_MARK_CUE, foes[i].x, foes[i].z);
     while (mark <= FOES) api->battle_mark(mark++, 0, 0, 0);
 }

@@ -252,8 +252,8 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
 static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
 
 /* The room's effects as they stand, to the host to draw. TRANS.C draws none whose place is outside the
- * area of the camera in use (Hit_ck_point4 on Cccut), as hide_outside_camera does the enemies; a battle
- * draws its enemies wherever they are, so their effects too. */
+ * area of the camera in use (Hit_ck_point4 on Cccut), as hide_outside_camera does the enemies; in a
+ * battle the camera is the host's, which hides them itself (pe_re_stage_battle_hides). */
 void pe_re_play_report_effects(void) {
     const ReHost *host = re_host();
     if (host->struct_size < offsetof(ReHost, set_effects) + sizeof host->set_effects || !host->set_effects) return;
@@ -701,6 +701,9 @@ static int api_battle_walk_area(unsigned pick, double *x, double *z) {
     if (!x || !z || !battle_current() || !s_session.game || !s_session.logic || pe_re_scd_walk_area(s_session.logic, pick, at)) return -1;
     return api_battle_point(0, at[0], at[1], x, z);
 }
+static int api_in_camera_area(int camera, double x, double z) {
+    return !s_playing || pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z);
+}
 static const PeRePlayApi s_api = {
     sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
     api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
@@ -712,7 +715,7 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area
+    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

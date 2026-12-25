@@ -97,6 +97,11 @@ void pe_re_stage_collision_id(unsigned slot, unsigned id);   /* a script's wall 
 double pe_re_stage_scale(void);
 /* In battle (the backdrop on): show another camera of the room. 0, or -1. */
 int pe_re_stage_battle_camera(int camera);
+/* Aya's neck above her feet as she stands now, in room units; her body's middle (765) while it can't be read */
+double pe_re_stage_aya_neck_up(void);
+/* 1 when a battle is on in the room and that place in it (room units) is outside the area of the camera shown:
+ * RE2 draws no enemy or effect there (JOINT.C Joint_trans2, TRANS.C) */
+int pe_re_stage_battle_hides(double x, double z);
 /* In battle: host <-> room positions by the backdrop's mapping. 0, or -1 with no backdrop. */
 int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
 /* In battle: mark id (0 .. PE_RE_STAGE_MARKS - 1) of kind PE_RE_MARK_* at a host position; 0 clears it. */

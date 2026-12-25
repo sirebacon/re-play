@@ -13,6 +13,8 @@ void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect);
 void pe_re_enemy_rules_joins(const PeReEnemyPlacement *e);
 /* 1 when foe number `foe` can't be hurt: it rides on another one (pe_re_mount.h), or is a boss playing its death */
 int pe_re_enemy_rules_unhurt(int foe);
+/* 1 when a wall hides foe number `foe` from Aya's gun: she can't aim at it, and nothing points to it */
+int pe_re_enemy_rules_walled(int foe);
 /* The last battle's boss went up with the alligator's gas canister */
 int pe_re_enemy_rules_canister_detonated(void);
 #endif
