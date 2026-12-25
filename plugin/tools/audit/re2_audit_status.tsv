@@ -1,31 +1,31 @@
 # RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)
 # Valid statuses: todo | done | covered | na
 # Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.
-EM20	hit_ck_main	todo	EM20.C:2922 Pl_life_down(20, 0)
-EM22	Em22_mv08	todo	EM22.C:551 Pl_life_down(25, 0)
-EM22	Em22_mv09	todo	EM22.C:638 Pl_life_down(15, 0)
-EM23	Em23_add_dm	todo	EM23.C:1928 Pl_life_down(Att, 0)
-EM24	Em24_mv08	todo	EM24.C:1252 Pl_life_down(25, 0)
-EM24	Em24_mv09	todo	EM24.C:1339 Pl_life_down(15, 0)
-EM24	Em24_mv0a	todo	EM24.C:1940 Pl_life_down(EF->pTarget->Life >= 111 ? 100 : 80, 0)
-EM25	atck_ck_main	todo	EM25_S0.C:1555 Pl_life_down(20, 0)
-EM25	Em25_mv071	todo	EM25.C:939 Set_poison(pEm, 0x8A, pEm->Cdir_y)
-EM25	Em25_mv08	todo	EM25.C:704 Set_poison(pEm, EF->Place + 8, pEm->Cdir_y + EF->Flip)
-EM25	Em25_mv08sp	todo	EM25.C:736 Set_poison(pEm, EF->Place + 8, pEm->Cdir_y + EF->Flip; pEm, type, Get_wallshot(pEm))
-EM25	Em25_Mv_wall70	todo	EM25.C:1518 Set_poison(pEm, type, Get_wallshot(pEm))
-EM26	Em26_atck_ck	todo	EM26.C:603 Pl_life_down(1, 1)
-EM2A	Em2a_add_dm	todo	EM2A_SUB.C:415 Pl_life_down(Att, 0)
-EM2B	Em2b_add_dm	todo	EM2B_SUB.C:402 Pl_life_down(Att, 0)
-EM2E	Arm_ck_main	todo	EM2E.C:2752 Pl_life_down(EF(pEm)->Dmg_point, flg)
-EM2E	Em2e_Mv_catch10	todo	EM2E.C:1738 Pl_life_down(20, 0), Gacha_ch x1
-EM2F	hit_ck_main	todo	EM2F.C:1190 Pl_life_down(dmg, 1)
-EM30	Em30_die00	todo	EM30.C:3135 Pl_life_down(30, 1)
-EM30	Em30_mv02	todo	EM30.C:893 Pl_life_down(30, 1)
-EM30	Em30_mv03	todo	EM30.C:1097 Pl_life_down(20, 1)
-EM31	Em31_mv09	todo	EM31.C:1792 Pl_life_down(5, 0; 5, 0; 5, 0; 2, 0)
-EM33	Em33_Mv_critical00	todo	EM33.C:1604 Pl_life_down(10, 0)
-EM34	Em34_mv04	todo	EM34.C:1710 Pl_life_down(20, 1)
-EM34	Em34_mv0e	todo	EM34.C:2767 Pl_life_down(20, 0)
-EM37	Em37_mv0b	todo	EM37.C:1595 Pl_life_down(15, 1)
-EM37	Em37_mv0d	todo	EM37.C:1920 Pl_life_down(15, 1; 10, 1)
-EM3A	Em3a_Mv_atck10	todo	EM3A.C:823 Pl_life_down(3, 0), Gacha_ch x1
+EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
+EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
+EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)
+EM23	Em23_add_dm	covered	pe_enemy_alligator_re2.c / pe_re_enemy_habits_re2.c k_alligator_blows (60 dmg)
+EM24	Em24_mv08	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 7 (tongue, 25 dmg)
+EM24	Em24_mv09	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 15 (claw, 15 dmg)
+EM24	Em24_mv0a	covered	pe_enemy_jump_re2.c pe_re2_licker_jump (100/80 dmg, split 111, floor 40)
+EM25	atck_ck_main	covered	pe_re_enemy_habits_re2.c k_spider_blows move 7 (20 dmg)
+EM25	Em25_mv071	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (poison spit)
+EM25	Em25_mv08	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (Set_poison 0x88/0x89)
+EM25	Em25_mv08sp	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (ground poison spit)
+EM25	Em25_Mv_wall70	todo	EM25.C:1518 Set_poison(pEm, type, Get_wallshot(pEm)) — wall/ceiling poison spit
+EM26	Em26_atck_ck	covered	pe_re_enemy_habits_re2.c k_small_spider (1 dmg leap)
+EM2A	Em2a_add_dm	covered	pe_re_enemy_habits_re2.c k_mr_x_blows (20/30/40/50 dmg)
+EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
+EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
+EM2E	Em2e_Mv_catch10	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 9 + PE_IVY_HOLD (20 dmg, gacha)
+EM2F	hit_ck_main	covered	pe_re_enemy_habits_re2.c k_vine_blows move 4 (5 dmg) + poison still
+EM30	Em30_die00	todo	EM30.C:3135 Pl_life_down(30, 1) — G1 dying swipe damage
+EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
+EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
+EM31	Em31_mv09	todo	EM31.C:1792 Pl_life_down(5, 0; 5, 0; 5, 0; 2, 0) — G2 4-tick multi-hit grab/slash
+EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
+EM34	Em34_mv04	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 0 (20 dmg swipe)
+EM34	Em34_mv0e	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 26 (20 dmg lunge)
+EM37	Em37_mv0b	todo	EM37.C:1595 Pl_life_down(15, 1) — G arm lunge attack
+EM37	Em37_mv0d	todo	EM37.C:1920 Pl_life_down(15, 1; 10, 1) — G arm tentacle grab / re-grab
+EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)

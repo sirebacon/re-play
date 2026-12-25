@@ -641,6 +641,7 @@ typedef struct {
      * is the entry's index plus one (0 for the room's own effects). */
     PeReEspPool esp;
     struct { uint8_t used, id, palette; PeImpRe2CoreEffect effect; } esp_common[16];
+    uint16_t esp_poison_timer;                 /* ESP_R.C Poison_timer set by Esp_20/38/4c on player hit */
     int heals;                                 /* Plc_heal run (the host's heal does it, when it has one) */
     uint8_t se_scaled, se_percent;             /* Se_vol: effects at se_percent of their volume while scaled */
     PeReFade fade[PE_RE_FADES];                /* Sce_fade_set / Sce_fade_adjust, off on entry */
@@ -663,6 +664,8 @@ typedef struct {
 
 /* The gain for the room's sound effects now: 1, or Se_vol's share while a script holds it down. */
 float pe_re_scd_effect_gain(const PeReScdRun *run);
+/* Consume and clear any poison timer set by an ESP projectile hitting the player (0 if none). */
+unsigned pe_re_scd_take_esp_poison(PeReScdRun *run);
 
 int pe_re_scene_kind(unsigned kind);
 int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max);

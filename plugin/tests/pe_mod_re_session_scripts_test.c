@@ -1072,6 +1072,40 @@ static void test_partner_em_set(void) {
 }
 
 
+static void test_esp_poison_and_flash(void) {
+    /* ESP poison projectile (Esp_20) hitting the player sets esp_poison_timer via esp_host();
+     * Spark Shot flash (Esp_0e) drives run.fade[0] via esp_screen_flash(). */
+    const uint8_t code[] = {0x01}; /* Evt_end */
+    PeImpRoomLogic *room = script_room(code, sizeof code);
+    CHECK(room != NULL);
+    if (!room) return;
+    PeReFlags flags = {0};
+    static PeReScdRun run;
+    memset(&run, 0, sizeof run);
+    pe_re_scd_run(room, &flags, NULL, &run);
+    run.works[0][0] = 1;
+    run.works[0][PE_RE_MEMBER_POS_X] = 500;
+    run.works[0][PE_RE_MEMBER_POS_Y] = 0;
+    run.works[0][PE_RE_MEMBER_POS_Z] = 500;
+
+    /* Place an active Esp_20 poison cloud right on the player */
+    run.esp.slot[10] = (PeReEspWork){
+        .Be_flg = 0xA003, .Routine0 = 0x20, .Type = 8, .Free0 = 0x23,
+        .Pos_x = 500, .Pos_y = -200, .Pos_z = 500,
+    };
+    pe_re_scd_tick(room, &flags, NULL, &run);
+    CHECK(pe_re_scd_take_esp_poison(&run) == 0x1518);
+    CHECK(pe_re_scd_take_esp_poison(&run) == 0);
+    CHECK(!run.esp.slot[10].Be_flg);
+
+    /* Place an active Esp_0e Spark Shot flash at Free0 = 1 (Fade_adjust 0x1800) */
+    run.esp.slot[11] = (PeReEspWork){.Be_flg = 0xA003, .Routine0 = 0x0e, .Free0 = 1};
+    pe_re_scd_tick(room, &flags, NULL, &run);
+    CHECK(run.fade[0].on == 1 && run.fade[0].kido == 0x1800);
+    free(room);
+    printf("ok: esp poison and screen flash runtime hooks\n");
+}
+
 int main(void) {
     test_re2_own_functions();
     test_run_to_yield();
@@ -1091,6 +1125,7 @@ int main(void) {
     test_travel_routines();
     test_em_set_neck();
     test_partner_em_set();
+    test_esp_poison_and_flash();
     if (s_fail) return 1;
     puts("re-session-scripts: ok");
     return 0;

@@ -938,8 +938,57 @@ static void esp_player(void *ctx, unsigned *type, int32_t *head_y) {
     *head_y = vm->run->works[0][PE_RE_MEMBER_POS_Y];
 }
 
+/* Pos_pl_at_ck: test whether an ESP projectile/cloud at `pos` within `radius` hits the player work. */
+static int esp_player_hit(void *ctx, const int32_t pos[3], int radius, unsigned flags, int32_t out_pos[3]) {
+    (void)flags;
+    Vm *vm = ctx;
+    const int16_t *w = vm->run->works[0];
+    if (!w[0] || radius <= 0) return 0;
+    const int32_t px = w[PE_RE_MEMBER_POS_X], py = w[PE_RE_MEMBER_POS_Y], pz = w[PE_RE_MEMBER_POS_Z];
+    const int64_t dx = (int64_t)pos[0] - px, dz = (int64_t)pos[2] - pz;
+    const int32_t dy = pos[1] - py;
+    if (dx * dx + dz * dz > (int64_t)radius * radius) return 0;
+    if (dy < -1800 || dy > 600) return 0;
+    if (out_pos) out_pos[0] = px, out_pos[1] = py, out_pos[2] = pz;
+    return 1;
+}
+
+static void esp_poison_player(void *ctx, unsigned timer) {
+    Vm *vm = ctx;
+    if (timer > vm->run->esp_poison_timer) vm->run->esp_poison_timer = (uint16_t)(timer > 0xFFFFu ? 0xFFFFu : timer);
+}
+
+static void esp_screen_flash(void *ctx, int active, uint32_t color, unsigned alpha) {
+    Vm *vm = ctx;
+    PeReFade *f = &vm->run->fade[0];
+    if (!active) {
+        f->on = 0;
+        f->shown = 0;
+        return;
+    }
+    f->on = 1;
+    f->shown = 1;
+    f->blend = 1;
+    f->mask = 7;
+    f->add = 0;
+    f->kido = (int16_t)(alpha > 0x7FFFu ? 0x7FFFu : alpha);
+    f->rgb[0] = (uint8_t)(color & 0xFFu);
+    f->rgb[1] = (uint8_t)((color >> 8) & 0xFFu);
+    f->rgb[2] = (uint8_t)((color >> 16) & 0xFFu);
+}
+
 static PeReEspHost esp_host(Vm *vm) {
-    return (PeReEspHost){vm, esp_data, esp_matrix, esp_ground, esp_water, esp_sound, esp_flag, esp_player};
+    return (PeReEspHost){
+        vm, esp_data, esp_matrix, esp_ground, esp_water, esp_sound, esp_flag, esp_player,
+        esp_player_hit, esp_poison_player, esp_screen_flash, NULL,
+    };
+}
+
+unsigned pe_re_scd_take_esp_poison(PeReScdRun *run) {
+    if (!run) return 0;
+    const unsigned t = run->esp_poison_timer;
+    run->esp_poison_timer = 0;
+    return t;
 }
 
 /* PLAYER.C's walk (pl_mv01) in water: every other frame of the walk, a ripple (ESP 0x1A, 0x60C plus a
