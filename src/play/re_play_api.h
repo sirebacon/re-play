@@ -229,6 +229,9 @@ typedef struct PeRePlayApi {
      * of the walls as it keeps her steps, and says in the next state's `wall` whether one stopped her
      * short. 0 when she stays where she is. */
     double (*battle_player_slide)(int *by_foe);
+    /* Optional. What a loss of `loss` life takes from Aya in the battle, with the player's Assist: the same or less,
+     * at least 1 of any loss. */
+    int (*battle_player_loss)(int loss);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

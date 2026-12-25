@@ -97,7 +97,7 @@ typedef struct ReHostStubState {
     int clock_calls;                  /* ReHost.show_clock, and its last text */
     char clock[32];
     uint32_t vblanks;                 /* ReHost.vblanks answers this, a frame on each pump */
-    int picture_calls, picture_on;    /* ReHost.show_picture */
+    int picture_calls, picture_on, window_on;    /* ReHost.show_picture */
     int player_hidden;                /* ReHost.hide_player */
     int shapes;                       /* ReHost.set_actor_shapes: how many it was given last */
     int clip_active, clip_calls;

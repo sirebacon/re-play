@@ -49,7 +49,12 @@ page = Don't wait for me.
   600 characters, and the letters shrink until it all fits. The cover stays the original's. New pages replace all of the
   old ones and can be read from the start, also in the hint files, whose own pages come with the story. With only a
   `title`, the pages stay the original's.
-- `scenario = a` or `b` (messages and voices) and `player = leon` or `claire` (messages) keep a change to that scenario or
+- `ending`: `[ending leon]`, `[ending claire]` or `[ending both]`, with `picture = file.png`: the picture behind the results. The host
+  shows it over the whole window (`ReHost.show_window`), as much of a wide one as the window has room for and at least
+  its middle 4:3, with the page's words on that part; without that, on the game's own 320 x 240 screen. It fades as the
+  original does. The notice that opens the 4th Survivor and the prizes' page stay
+  the game's own; that run's own results page takes one without a `scenario`.
+- `scenario = a` or `b` (messages, voices and endings) and `player = leon` or `claire` (messages) keep a change to that scenario or
   player; `both` is the same as leaving it out. The closest change is used, and the player counts more than the scenario.
   Two packs only conflict over a change with the same player and scenario. An extra run (the 4th Survivor) is neither A
   nor B. One that can't be read leaves the whole change out, so it never shows where it wasn't meant to.

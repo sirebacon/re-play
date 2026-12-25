@@ -221,6 +221,39 @@ static void test_recordings(const char *store) {
     pe_re_story_folder(NULL);
 }
 
+/* The picture at the end: a PNG in the pack's folder, for a player and a scenario. */
+static void test_endings(const char *store) {
+    static const uint8_t png[24] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 7, 128, 0, 0, 4, 56};
+    uint8_t big[24];
+    PeReSession s = {.game = pe_re_game_named("re2")};
+    memcpy(big, png, sizeof big), big[18] = 0x10, big[19] = 1;
+    SDL_CreateDirectory(STORE "/packs/bad");
+    CHECK(SDL_SaveFile(STORE "/packs/bad/a.png", png, sizeof png) && SDL_SaveFile(STORE "/packs/bad/b.PNG", png, sizeof png));
+    CHECK(SDL_SaveFile(STORE "/packs/bad/big.png", big, sizeof big) && SDL_SaveFile(STORE "/packs/bad/fake.png", "GIF89a", 6));
+    pe_re_story_folder(STORE "/packs");
+    wrong(TOP "[ending leon]\nscenario = a\npicture = a.png\n[ending both]\npicture = b.PNG\n", 2, 0, 0, "", store);
+    CHECK(pe_re_story_check(store, NULL, say, NULL) == 0);
+    CHECK(pe_re_story_ending(&s) && !strcmp(pe_re_story_ending(&s), STORE "/packs/bad/a.png"));
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STATUS, 1, 1);
+    CHECK(pe_re_story_ending(&s) && !strcmp(pe_re_story_ending(&s), STORE "/packs/bad/b.PNG"));
+    s.player = 1;
+    CHECK(pe_re_story_ending(&s) && !strcmp(pe_re_story_ending(&s), STORE "/packs/bad/b.PNG"));
+    *pe_re_story_switch() = 0;
+    CHECK(!pe_re_story_ending(&s));
+    *pe_re_story_switch() = 1;
+    CHECK(!pe_re_story_ending(NULL));
+    wrong(TOP "[ending claire]\nscenario = a\npicture = a.png\n", 1, 0, 0, "", store);
+    CHECK(!pe_re_story_ending(&s));                                    /* Claire B keeps the game's own */
+    wrong(TOP "[ending barry]\npicture = a.png\n", 0, 1, 3, "barry doesn't play", store);
+    wrong(TOP "[ending leon]\npicture = a.jpg\n", 0, 2, 3, "use a .png file", store);
+    wrong(TOP "[ending leon]\npicture = ../a.png\n", 0, 2, 3, "own folder", store);
+    wrong(TOP "[ending leon]\npicture = none.png\n", 0, 2, 3, "no such file", store);
+    wrong(TOP "[ending leon]\npicture = fake.png\n", 0, 2, 3, "isn't a PNG file inside, so the original shows", store);
+    wrong(TOP "[ending leon]\npicture = big.png\n", 0, 2, 3, "4097 x 1080; the most is 4096", store);
+    wrong(TOP "[ending leon]\nplay = off\n", 0, 2, 3, "play isn't a setting", store);
+    pe_re_story_folder(NULL);
+}
+
 static void test_two_packs(const char *store) {
     PeReSession s = {.game = pe_re_game_named("re2"), .stage = 0, .room = 1};
     char out[200];
@@ -374,6 +407,10 @@ static void test_guide(void) {
     char *text = SDL_LoadFile(PE_RE_STORY_GUIDE, NULL);
     int examples = 0;
     CHECK(text);
+    static const uint8_t png[24] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 7, 128, 0, 0, 4, 56};
+    SDL_CreateDirectory(STORE "/packs/guide");                         /* the picture its example names */
+    CHECK(SDL_SaveFile(STORE "/packs/guide/aya_leon_a.png", png, sizeof png));
+    pe_re_story_folder(STORE "/packs");
     for (char *at = text; at && (at = strstr(at, "```ini\n")); examples++) {
         char *end = strstr(at += 7, "```");
         CHECK(end);
@@ -382,7 +419,8 @@ static void test_guide(void) {
         CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == (examples == 4 ? 3 : 1) && !s_problems);
         at = end + 3;
     }
-    CHECK(examples == 6);
+    CHECK(examples == 7);
+    pe_re_story_folder(NULL);
     SDL_free(text);
 }
 
@@ -459,6 +497,7 @@ int main(void) {
     test_scenarios(store);
     test_mistakes(store);
     test_recordings(store);
+    test_endings(store);
     test_two_packs(store);
     test_check();
     test_files();

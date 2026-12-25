@@ -48,7 +48,60 @@ static void settled(int player, int b, uint32_t ticks, int saves) {
     draw();
 }
 
+/* A story pack's picture in a window: red left, blue right, so what is cut and where the bars are shows. */
+static uint8_t *two_colours(unsigned w, unsigned h) {
+    uint8_t *p = malloc((size_t)w * h * 4);
+    assert(p);
+    for (unsigned i = 0; i < w * h; i++) memcpy(p + 4 * i, i % w < w / 2 ? (uint8_t[4]){240, 0, 0, 255} : (uint8_t[4]){0, 0, 200, 255}, 4);
+    return p;
+}
+/* The first and last column and row with a picture in them, on the middle lines. */
+static void box(const uint8_t *p, unsigned w, unsigned h, unsigned want_x, unsigned want_y) {
+    unsigned x = 0, y = 0, r = w, b = h;
+#define LIT(X, Y) (p[4 * ((Y) * w + (X))] || p[4 * ((Y) * w + (X)) + 2])
+    while (x < w && !LIT(x, h / 2)) x++;
+    while (y < h && !LIT(w / 4, y)) y++;
+    while (r && !LIT(r - 1, h / 2)) r--;
+    while (b && !LIT(w / 4, b - 1)) b--;
+    if (x != want_x || y != want_y || w - r != want_x || h - b != want_y) printf("%u x %u: %u %u %u %u\n", w, h, x, y, w - r, h - b);
+    assert(x == want_x && y == want_y && w - r == want_x && h - b == want_y);
+    assert(p[4 * (h / 2 * w + x)] == 240 && p[4 * (h / 2 * w + r - 1) + 2] == 200);          /* flat, to the edge */
+    assert(!p[4 * (h / 2 * w + w / 2 + w / 50) + 0] && !p[4 * (h / 2 * w + w / 2 - w / 50) + 2]);   /* the middle stays the middle */
+    for (unsigned i = 0; i < w * h; i++) assert(p[4 * i + 3] == 255);
+}
+static void test_window(void) {
+    static const struct { unsigned w, h, win_w, win_h, x, y; } k[] = {
+        {1920, 1080, 1280, 720, 0, 0},      /* wide in wide: all of the window */
+        {1280, 960, 1280, 720, 160, 0},     /* 4:3 in wide: bars beside it */
+        {1920, 1080, 640, 480, 0, 0},       /* wide in 4:3: its sides go */
+        {320, 240, 1920, 1080, 240, 0},     /* small, stretched */
+        {2560, 1080, 1280, 720, 0, 0},      /* wider than the window */
+        {600, 600, 1280, 720, 160, 0},      /* square: its middle 4:3 */
+        {1280, 960, 600, 800, 0, 175},      /* a window taller than 4:3: bars above and below */
+        {1920, 1080, 320, 240, 0, 0}, {1, 1, 320, 240, 0, 0}};
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
+        uint8_t *from = two_colours(k[i].w, k[i].h), *p = pe_re_results_fit(from, k[i].w, k[i].h, k[i].win_w, k[i].win_h);
+        assert(p);
+        if (k[i].w > 1) box(p, k[i].win_w, k[i].win_h, k[i].x, k[i].y);
+        free(from), free(p);
+    }
+    uint8_t clear[4] = {200, 200, 200, 0}, *p = pe_re_results_fit(clear, 1, 1, 8, 6);
+    assert(p && !p[0] && p[3] == 255);                            /* see-through is black */
+    free(p);
+    assert(!pe_re_results_fit(clear, 0, 1, 8, 6) && !pe_re_results_fit(NULL, 1, 1, 8, 6) && !pe_re_results_fit(clear, 1, 1, 0, 6));
+
+    /* the words: only where the page isn't the bare picture, in the middle 4:3 */
+    static uint8_t bare_px[320 * 240 * 4], page[320 * 240 * 3], win[1280 * 720 * 4];
+    memset(bare_px, 50, sizeof bare_px), memset(page, 50, sizeof page), memset(win, 99, sizeof win);
+    for (int y = 100; y < 110; y++) memset(page + 3 * (y * 320), 250, 30);             /* a block in the first 10 columns */
+    pe_re_results_words(win, 1280, 720, page, bare_px);
+#define WIN(X, Y) win[4 * ((Y) * 1280 + (X))]
+    assert(WIN(160 + 15, 315) == 250 && WIN(159, 315) == 99 && WIN(160 + 40, 315) == 99 && WIN(160 + 15, 295) == 99 && WIN(160 + 15, 335) == 99);
+    assert(WIN(160 + 30, 315) > 99 && WIN(160 + 30, 315) < 250);                       /* its edge is soft */
+}
+
 int main(void) {
+    test_window();
     /* The picture comes up two levels a frame from 254; the steps stand still for those 128 frames. */
     begin(0);
     assert(v.dark == 254 && !v.part && v.music == 255 && is(v.backdrop, "results/end10") && is(v.song, "music/main2a"));

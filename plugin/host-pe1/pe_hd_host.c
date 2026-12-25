@@ -184,6 +184,7 @@ static int load(const char *path, PeImage *out, char *why, size_t n) {
     return -1;
 }
 
+int pe_hd_host_file(const char *path, PeImage *out, char *why, size_t n) { return load(path, out, why, n); }
 void pe_hd_host_set_webp(PeHdDecode decode) { s_webp = decode; }
 void pe_hd_host_set_on(int on) { s_off = !on; }
 int pe_hd_host_on(void) { return !s_off; }

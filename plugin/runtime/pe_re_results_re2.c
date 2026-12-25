@@ -284,8 +284,11 @@ static void re2_draw(const PeReResults *r, const PeReResultsArt *art, uint8_t *r
         rgb24[i] = rgb24[i] > r->dark ? (uint8_t)(rgb24[i] - r->dark) : 0;
 }
 
+static const char *const k_portraits[] = {"results/end10", "results/end11", "results/end15", NULL};
+
 const PeReResultsRules pe_re_results_re2 = {
     /* END00.TIM and its CLUTs, by row: the letters' 0x7DC0, the prizes' 0x7C00 to 0x7C80, 0x7D40, HUNK's 0x7D80 */
     .sheet = "results/ui", .palettes = {7, 0, 1, 2, 5, 6}, .npalettes = 6,
     .start = re2_start, .step = re2_step, .draw = re2_draw,
+    .portraits = k_portraits,
 };

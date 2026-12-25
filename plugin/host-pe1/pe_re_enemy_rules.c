@@ -1862,6 +1862,7 @@ static void tune_life(Foe *f) {
         if (pct > 0 && pct != 100) hp = (int)(((long long)hp * pct + 50) / 100);
         if (hp < 1) hp = 1;
     }
+    if (hp != s_v->hp_max) pe_mod_log(MOD_ID, "battle: %s has %d life here, %d on the disc", f->pack->name, hp, s_v->hp_max);
     if (hp != s_v->hp_max || exp != f->pack->exp) b->set_stats(s_cur, hp, exp);
 }
 
@@ -2804,6 +2805,21 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
 
 static const PeEnemyController k_controller = {"RE2's enemies", NULL, claim, think, release};
 
+/* Assist: what any loss in RE-Play's battle takes from Aya, a blow, a touch or poison. After the battle's own
+ * handler (early), which puts in the blow's exact number, and before the game's challenges and cheats (late). */
+static int on_hp_loss(void *ctx, void *user) {
+    PeHookHpLoss *h = ctx;
+    const PeRePlayApi *api = re_api();
+    (void)user;
+    if (h && h->loss && g_PlayerEntity && h->actor == g_PlayerEntity->state && api &&
+        api->struct_size >= offsetof(PeRePlayApi, battle_player_loss) + sizeof api->battle_player_loss && api->battle_player_loss) {
+        const int whole = *h->loss;
+        *h->loss = api->battle_player_loss(whole);
+        if (*h->loss != whole) pe_mod_log(MOD_ID, "battle: Aya loses %d life, not %d (Assist)", *h->loss, whole);
+    }
+    return 0;
+}
+
 int pe_re_enemy_rules_install(void) {
     s_ctl = pe_service_get(PE_ENEMY_CONTROL, PE_ENEMY_CONTROL_VERSION);
     if (!s_ctl || s_ctl->struct_size < sizeof *s_ctl) return -1;
@@ -2816,6 +2832,7 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_TARGET_PREVIEW, on_target_preview, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_HIT_END, on_enemy_hit_end, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_HP_LOSS, on_hp_loss, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_PLAYER_DEFEAT, on_player_defeat, NULL, PE_PRIORITY_EARLY, MOD_ID);
     return 0;
 }

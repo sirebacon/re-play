@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "pe_mod_api.h"
+#include "pe_re_assist.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_door.h"
 #include "pe_re_tank.h"
@@ -783,8 +784,8 @@ static double api_battle_player_slide(int *by_foe) {
 static int api_battle_foe_life_percent(uint8_t slot) {
     const int kind = api_battle_foe_kind(slot);
     PeReBossPart part;
-    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return 100;   /* its tuning has it */
-    return kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind);
+    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return pe_re_assist_foe_life(100);   /* its tuning has it */
+    return pe_re_assist_foe_life(kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind));
 }
 
 static void refresh_battle_actors(void) {
@@ -808,7 +809,15 @@ static void api_battle_noise(double x, double z) {
 static unsigned api_attack_gap(void) {
     const PeReBattle *b = battle();
     if (!b->rules || b->boss_fight) return 0;
-    return pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined);
+    return pe_re_assist_gap(pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined));
+}
+
+static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
+
+/* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
+static int clock_takes(int half_frames, int fight) {
+    return pe_re_flag(&s_session.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_TIMER) ? half_frames
+                                                                                 : pe_re_assist_clock(half_frames, fight);
 }
 
 static int foe_is_boss_kind(const char *game, int kind) {
@@ -887,7 +896,7 @@ static void show_clock(int on) {
 static void api_battle_clock(int half_frames) {
     if (!battle_current() || !s_battle_paused) return;
     pe_re_run_add(&s_session.progress, (unsigned)half_frames);
-    pe_re_clock_step(&s_clock, &s_session.progress.flags, half_frames, 1);
+    pe_re_clock_step(&s_clock, &s_session.progress.flags, clock_takes(half_frames, 1), 1);
     show_clock(1);
 }
 
@@ -908,7 +917,7 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide
+    api_battle_player_slide, api_battle_player_loss
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
@@ -2488,12 +2497,20 @@ static struct {
     const char *behind;                        /* art.backdrop's, NULL none */
     uint32_t last;                             /* the blanks at the last step */
     uint8_t rgb[PE_RE_RESULTS_W * PE_RE_RESULTS_H * 3];
+    uint8_t *pack;                             /* a story pack's picture, whole; NULL: the game's own shows */
+    unsigned pack_w, pack_h;
+    uint8_t *bare, *window, *shown;            /* it in the window's size: alone, with the words, darkened */
+    unsigned window_w, window_h;
+    PeReResults worded;                        /* whose words `window` has */
 } *s_screen;
 
+static void close_window(void);                /* below, with the rest of it */
 static void close_results(void) {
     if (!s_screen) return;
     pe_re_music_results_volume(255);
     if (RE_HOST_HAS(re_host(), show_picture)) re_host()->show_picture(NULL);
+    close_window();
+    free(s_screen->pack);
     free((void *)s_screen->art.backdrop);
     for (int i = 0; i < PE_RE_RESULTS_SHEETS; i++) free((void *)s_screen->art.sheet[i]);
     free(s_screen);
@@ -2507,12 +2524,86 @@ static uint8_t *results_picture(const char *name, unsigned palette, unsigned *w,
     return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;   /* host: title_picture checked in open_results */
 }
 
+/* A story pack's picture in place of the one that shows who played: the screen's own size of it, or NULL. */
+static uint8_t *pack_portrait(const char *want) {
+    const ReHost *host = re_host();
+    const char *const *p = s_screen->rules->portraits;
+    if (s_screen->pack) close_window();
+    free(s_screen->pack);
+    s_screen->pack = NULL;
+    while (want && p && *p && strcmp(*p, want)) p++;
+    const char *path = want && p && *p && RE_HOST_HAS(host, picture_file) ? pe_re_story_ending(&s_session) : NULL;
+    if (!path) return NULL;
+    uint8_t *fit = NULL;
+    if (host->picture_file(path, &s_screen->pack, &s_screen->pack_w, &s_screen->pack_h))
+        fit = pe_re_results_fit(s_screen->pack, s_screen->pack_w, s_screen->pack_h, PE_RE_RESULTS_W, PE_RE_RESULTS_H);
+    pe_mod_log(MOD_ID, "results: %s %s", path, fit ? "shows, from a story pack" : "can't be read, so the original shows");
+    if (!fit) free(s_screen->pack), s_screen->pack = NULL;
+    return fit;
+}
+
+static void close_window(void) {
+    const ReHost *host = re_host();
+    if (s_screen->window && RE_HOST_HAS(host, show_window)) host->show_window(NULL, 0, 0);
+    free(s_screen->bare), free(s_screen->window), free(s_screen->shown);
+    s_screen->bare = s_screen->window = s_screen->shown = NULL;
+    s_screen->window_w = s_screen->window_h = 0;
+}
+
+/* A pack's picture over the whole window, as sharp as that is, with the page's words. The 320 x 240 screen stays
+ * under it, for a host that can't. */
+static void show_in_window(void) {
+    const ReHost *host = re_host();
+    unsigned w = 0, h = 0;
+    if (!s_screen->pack || !RE_HOST_HAS(host, window_size) || !RE_HOST_HAS(host, show_window) || !host->window_size(&w, &h)) {
+        close_window();
+        return;
+    }
+    const PeReResults *v = &s_screen->view;
+    const size_t size = (size_t)w * h * 4;
+    int words = !s_screen->bare || v->part != s_screen->worded.part || v->text != s_screen->worded.text ||
+                v->text_blend != s_screen->worded.text_blend;
+    if (w != s_screen->window_w || h != s_screen->window_h) {
+        close_window();
+        s_screen->bare = pe_re_results_fit(s_screen->pack, s_screen->pack_w, s_screen->pack_h, w, h);
+        s_screen->window = malloc(size), s_screen->shown = malloc(size);
+        if (!s_screen->bare || !s_screen->window || !s_screen->shown) { close_window(); return; }
+        s_screen->window_w = w, s_screen->window_h = h;
+        words = 1;
+    }
+    if (words) {                               /* the page without its fade, which then darkens the whole window */
+        PeReResults lit = *v;
+        lit.dark = 0;
+        s_screen->rules->draw(&lit, &s_screen->art, s_screen->rgb);
+        memcpy(s_screen->window, s_screen->bare, size);
+        pe_re_results_words(s_screen->window, w, h, s_screen->rgb, s_screen->art.backdrop);
+        s_screen->worded = *v;
+    }
+    const uint8_t *shown = s_screen->window;
+    if (v->dark > 0) {
+        const uint8_t dark = (uint8_t)(v->dark > 255 ? 255 : v->dark);
+        for (size_t i = 0; i < size; i++) s_screen->shown[i] = shown[i] > dark ? (uint8_t)(shown[i] - dark) : 0;
+        for (size_t i = 3; i < size; i += 4) s_screen->shown[i] = 255;
+        shown = s_screen->shown;
+    }
+    if (host->show_window(shown, w, h)) close_window();
+}
+
+/* 1 when the window is another size than the picture in it was made for. */
+static int window_changed(void) {
+    const ReHost *host = re_host();
+    unsigned w, h;
+    return s_screen->window && RE_HOST_HAS(host, window_size) && host->window_size(&w, &h) &&
+           (w != s_screen->window_w || h != s_screen->window_h);
+}
+
 /* The picture behind the page now: black when the import has none (the 1998 discs have no HUNK's). */
 static void results_backdrop(void) {
     const char *want = s_screen->view.backdrop;
     if (want == s_screen->behind) return;
     s_screen->behind = want;
     free((void *)s_screen->art.backdrop);
+    if ((s_screen->art.backdrop = pack_portrait(want))) return;
     unsigned w = 0, h = 0;
     uint8_t *rgba = want ? results_picture(want, 0, &w, &h) : NULL;
     if (rgba && (w != PE_RE_RESULTS_W || h != PE_RE_RESULTS_H)) free(rgba), rgba = NULL;
@@ -2522,6 +2613,7 @@ static void results_backdrop(void) {
 
 static int show_results(void) {
     results_backdrop();
+    show_in_window();
     s_screen->rules->draw(&s_screen->view, &s_screen->art, s_screen->rgb);
     s_screen->drawn = s_screen->view;
     return re_host()->show_picture(s_screen->rgb);   /* host: show_picture checked in open_results */
@@ -2575,7 +2667,7 @@ static int tick_results(void) {
         if (s_screen->rules->step(v, skip)) return 0;
     const PeReResults *d = &s_screen->drawn;
     if (v->dark != d->dark || v->text != d->text || v->text_blend != d->text_blend || v->part != d->part ||
-        v->backdrop != d->backdrop) show_results();
+        v->backdrop != d->backdrop || window_changed()) show_results();
     play_results_song();
     return 1;
 }
@@ -2847,7 +2939,7 @@ static int on_frame(void *ctx, void *user) {
         const int waits = pe_re_scd_fade(&s_session.run, 0, NULL, NULL) || s_ui_rich || s_pick != PICK_NONE ||
                           s_movie_playing || s_session.run.movie_request;
         const int was_on = s_clock.was_on;
-        const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : 2, 0);
+        const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : clock_takes(2, 0), 0);
         if (clock == PE_RE_CLOCK_OUT) {
             s_time_up = 1;
             tick_time_up();
@@ -3441,6 +3533,7 @@ const PeRePlayControls *pe_re_play_controls(void)
         .tuning_preset_name = tuning_preset_name,
     };
     controls.tuning_preset = pe_re_tuning_preset_ptr();
+    controls.assist = pe_re_assist_level();
     controls.story = pe_re_story_switch();
     return &controls;
 }

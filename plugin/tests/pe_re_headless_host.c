@@ -8,6 +8,7 @@
 #include "pe_mod_menu.h"
 #include "pe_re_door.h"
 #include "pe_re_save.h"
+#include "pe_re_story.h"
 #include "pe_re_run.h"
 #include "pe_imp_enemy.h"
 #include "pe_imp_room.h"
@@ -35,6 +36,9 @@ static struct {
     int test_ending, test_room_movies;
     int art, pictures, picture_up;               /* the results screen: its pictures are imported; shown; up now */
     uint8_t picture[320 * 240 * 3];
+    unsigned window_w, window_shows;             /* the window's width (at 16:9; 0: it has none); drawn over; up now */
+    int window_up;
+    uint8_t window[3];                           /* its middle */
     unsigned movie_missing;
     int movie_enabled, movie_muted, movie_locked, movie_muted_at_room_start;
     char movie_assets[7][PE_IMP_ID_MAX];
@@ -142,6 +146,18 @@ static int show_picture(const uint8_t *rgb24) {
     return 0;
 }
 
+static int picture_file(const char *path, uint8_t **rgba, unsigned *w, unsigned *h) {
+    if (!strstr(path, "end.png")) return 0;
+    *w = 16, *h = 9;
+    if ((*rgba = malloc(16 * 9 * 4))) memset(*rgba, 255, 16 * 9 * 4);
+    return *rgba != NULL;
+}
+static int window_size(unsigned *w, unsigned *h) { *w = s.window_w, *h = s.window_w * 9 / 16; return s.window_w != 0; }
+static int show_window(const uint8_t *rgba, unsigned w, unsigned h) {
+    if ((s.window_up = rgba != NULL)) s.window_shows++, memcpy(s.window, rgba + 4 * ((size_t)h / 2 * w + w / 2), 3);
+    return 0;
+}
+
 static int enable_progress(void) { s.enables++; return 0; }
 
 static int start_movie(const char *asset, unsigned start_sector, unsigned last_frame, int silent) {
@@ -194,6 +210,7 @@ const ReHost *re_host(void) {
         .movie_start = start_movie, .movie_tick = tick_movie, .movie_stop = stop_movie, .write_report = write_report,
         .set_native_music_muted = mute, .scene_controls = scene_controls, .screen_scroll = scroll,
         .vblanks = vblanks, .title_picture = title_picture, .show_picture = show_picture,
+        .picture_file = picture_file, .window_size = window_size, .show_window = show_window,
     };
     if (!s_exploration_only) return &host;
     static ReHost exploration;
@@ -819,6 +836,44 @@ static int test_opening(void) {
             EXPECT(!s.picture_up && !s.active && s.busy && !strcmp(s.text, "Resident Evil 2"));
         }
         pe_mod_pe_re_play.shutdown();
+    }
+    for (int bad = 0; bad < 3; bad++) {                  /* a story pack's picture: over the window, no window, unreadable */
+        static const uint8_t png[24] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 16, 0, 0, 0, 9};
+        static const char pack[] = "format = 1\ngame = re2\n[ending leon]\npicture = end.png\n";
+        static const char broken[] = "format = 1\ngame = re2\n[ending leon]\npicture = broken.png\n";
+        char path[600];
+        memset(&s, 0, sizeof s);
+        s.store = store, s.movie_enabled = s.art = 1, s.test_ending = 1, s.window_w = bad == 1 ? 0 : 640;
+        EXPECT(!pe_mod_pe_re_play.init());
+        snprintf(path, sizeof path, "%s/endings", store);
+        EXPECT(!pe_imp_mkdirs(path));
+        for (int k = 0; k < 2; k++) {
+            snprintf(path, sizeof path, "%s/endings/%s", store, k ? "broken.png" : "end.png");
+            FILE *f = fopen(path, "wb");
+            EXPECT(f && fwrite(png, 1, sizeof png, f) == sizeof png && !fclose(f));
+        }
+        pe_re_story_begin(), pe_re_story_folder(store);
+        EXPECT(pe_re_story_add("endings", "pack.txt", bad == 2 ? broken : pack, strlen(bad == 2 ? broken : pack), NULL, NULL) == 1);
+        pe_re_story_end(store, NULL, NULL);
+        s.start();
+        frames(2, 0);
+        ((uint8_t *)s.progress->bytes)[304 + 1] |= 1u << 2;
+        s.save_read(NULL, NULL);
+        frames(12, 0);
+        EXPECT(s.picture_up && s.window_up == !bad && (bad || s.window[0] < 255));      /* it comes up from black */
+        frames(100, 0);
+        EXPECT(s.picture[320 * 120 * 3] == (bad == 2 ? 0x90 : 255));                    /* under it, or without a window */
+        EXPECT(s.window_up == !bad && (bad || s.window[0] == 255));
+        const unsigned shows = s.window_shows;
+        frames(20, 0);
+        EXPECT(s.window_shows == shows);
+        s.window_w = bad ? s.window_w : 800;                                             /* the window grew */
+        frames(2, 0);
+        EXPECT(s.window_shows == shows + !bad);
+        frames(660, RE_HOST_CROSS);
+        EXPECT(!s.window_up && !s.picture_up);
+        pe_mod_pe_re_play.shutdown();
+        pe_re_story_begin(), pe_re_story_folder(NULL);
     }
     EXPECT(!test_rewards(store));
     const uint8_t rdt[] = {
