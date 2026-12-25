@@ -140,9 +140,18 @@ static LONGPTR Pos_em_at_ck(const VECTOR *v, LONG dir, const ATTACK_WORK *aw, LO
     if (flg != FIRE_HIT || !s_fire) return 0;
     return s_fire(pos, dir & 0xFFF, aw->Half_R_z * 4) != 0;   /* as far ahead, behind and to each side */
 }
+static ENEMY_WORK s_hit_player;
 static void *Pos_pl_at_ck(const VECTOR *v, LONG r, LONG flg) {
-    (void)v, (void)r, (void)flg;
-    return NULL;
+    if (!S.host || !S.host->player_hit) return NULL;
+    const int32_t pos[3] = {v->vx, v->vy, v->vz};
+    int32_t pl_pos[3] = {v->vx, v->vy, v->vz};
+    if (!S.host->player_hit(S.host->ctx, pos, (int)r, (unsigned)flg, pl_pos)) return NULL;
+    memset(&s_hit_player, 0, sizeof s_hit_player);
+    s_hit_player.Id = 0;
+    s_hit_player.Pos_x = (SHORT)pl_pos[0];
+    s_hit_player.Pos_y = (SHORT)pl_pos[1];
+    s_hit_player.Pos_z = (SHORT)pl_pos[2];
+    return &s_hit_player;
 }
 static ENEMY_WORK *PL_Hit_em(const void *player) {
     (void)player;
@@ -152,12 +161,26 @@ static LONG Oba_ck_em_at(const SVECTOR *v, LONG r, LONG bit) {
     (void)v, (void)r, (void)bit;
     return 0;
 }
-/* HOST: not reached (they follow a hit) or not kept: the pad's motor, the Spark Shot's flashes */
-static VOID Pad_vib_set0(LONG a, LONG b) { (void)a, (void)b; }
-static VOID Pad_vib_fade_set(LONG a, LONG b, LONG c, LONG d) { (void)a, (void)b, (void)c, (void)d; }
-static VOID Fade_set(LONG a, LONG b, LONG c, LONG d) { (void)a, (void)b, (void)c, (void)d; }
-static VOID Fade_adjust(LONG a, LONG b, LONG c, const RECT *r) { (void)a, (void)b, (void)c, (void)r; }
-static VOID Fade_off(LONG a) { (void)a; }
+/* HOST: controller vibration and Spark Shot screen flashes, forwarded when the host provides hooks */
+static VOID Pad_vib_set0(LONG strength, LONG duration) {
+    if (S.host && S.host->vibrate) S.host->vibrate(S.host->ctx, (int)strength, (int)duration);
+}
+static VOID Pad_vib_fade_set(LONG a, LONG strength, LONG duration, LONG d) {
+    (void)a, (void)d;
+    if (S.host && S.host->vibrate) S.host->vibrate(S.host->ctx, (int)strength, (int)duration);
+}
+static VOID Fade_set(LONG a, LONG b, LONG c, LONG d) {
+    (void)a, (void)b, (void)c, (void)d;
+    if (S.host && S.host->screen_flash) S.host->screen_flash(S.host->ctx, 1, 0x808080u, 0x100u);
+}
+static VOID Fade_adjust(LONG a, LONG alpha, LONG color, const RECT *r) {
+    (void)a, (void)r;
+    if (S.host && S.host->screen_flash) S.host->screen_flash(S.host->ctx, 1, (uint32_t)color, (unsigned)alpha);
+}
+static VOID Fade_off(LONG a) {
+    (void)a;
+    if (S.host && S.host->screen_flash) S.host->screen_flash(S.host->ctx, 0, 0, 0);
+}
 static LONG SquareRoot0(LONG a) { return a > 0 ? (LONG)sqrt((double)a) : 0; }
 static LONG Snd_se_dir_ck_s32(LONG bx, LONG bz, LONG tx, LONG tz) { (void)bx, (void)bz, (void)tx, (void)tz; return 0; }
 
@@ -3084,6 +3107,8 @@ static void enter(PeReEspPool *pool, const PeReEspHost *host) {
     G.Player.Pos_y = head;
 }
 
+/* ESP.C Esp_init_C / Esp_init_R / Esp_data_set1: PSX CD/VRAM loading of CORE00.ESP and room TIMs is
+ * replaced by PeReEspHost.data and pe_re_stage_effects.c; pe_re_esp_init resets the 96-slot pool. */
 void pe_re_esp_init(PeReEspPool *pool) {
     memset(pool, 0, sizeof *pool);
     pool->random = (uint16_t)0xD2706CA4u;   /* MAIN.C: G.Random = 0xD2706CA4, kept to its 16 bits */
@@ -3113,7 +3138,8 @@ int pe_re_esp_flame_burst(PeReEspPool *pool, const PeReEspHost *host, const int1
     return 0;
 }
 
-/* ESP.C Esp_kill, Esp_kill2, Esp_kill_all, Esp_ctrl; SCE2.C Sce_espr_task's loop */
+/* ESP.C Esp_kill, Esp_kill2, Esp_kill_all, Esp_die, Esp_ctrl, Esp_ctrl2, Esp_ctrl3, Esp_ctrl4;
+ * SCE2.C Sce_espr_task's loop */
 void pe_re_esp_kill(PeReEspPool *pool, unsigned id, unsigned type, const PeReEspMat *mat) {
     for (int i = 0; i < PE_RE_ESP_SLOTS; i++) {
         PeReEspWork *e = &pool->slot[i];
@@ -3129,6 +3155,14 @@ void pe_re_esp_kill_all(PeReEspPool *pool) {
     for (int i = 0; i < PE_RE_ESP_SLOTS; i++)
         pool->slot[i].Routine1 = pool->slot[i].Routine0 = 0, pool->slot[i].Be_flg = 0;
 }
+void pe_re_esp_die(PeReEspPool *pool) {
+    for (int i = 0; i < PE_RE_ESP_SLOTS; i++) {
+        PeReEspWork *e = &pool->slot[i];
+        if (e->Id == 0) continue;
+        if (e->Id == 5 && (e->Type == 2 || e->Type == 3)) continue;
+        e->Be_flg = e->Routine0 = e->Routine1 = 0;
+    }
+}
 void pe_re_esp_ctrl(PeReEspPool *pool, unsigned id, unsigned type, unsigned routine, const PeReEspMat *mat) {
     for (int i = 0; i < PE_RE_ESP_SLOTS; i++) {
         PeReEspWork *e = &pool->slot[i];
@@ -3136,9 +3170,40 @@ void pe_re_esp_ctrl(PeReEspPool *pool, unsigned id, unsigned type, unsigned rout
             e->Routine0 = (uint8_t)routine;
     }
 }
+void pe_re_esp_ctrl2(PeReEspPool *pool, unsigned slot, unsigned routine) {
+    if (slot < PE_RE_ESP_SLOTS) pool->slot[slot].Routine0 = (uint8_t)routine;
+}
+void pe_re_esp_ctrl3(PeReEspPool *pool, unsigned id, unsigned type, uint16_t magx, uint8_t sinx,
+                     const PeReEspMat *mat) {
+    for (int i = 0; i < PE_RE_ESP_SLOTS; i++) {
+        PeReEspWork *e = &pool->slot[i];
+        if (e->Id == (id & 0xFF) && e->Type == (type & 0xFF) && (!mat || same_mat(e->pMat, *mat))) {
+            e->Transx = magx;
+            e->Free2 = sinx;
+        }
+    }
+}
+void pe_re_esp_ctrl4(PeReEspPool *pool, unsigned id, unsigned type, uint16_t magy, uint16_t siny,
+                     const PeReEspMat *mat) {
+    for (int i = 0; i < PE_RE_ESP_SLOTS; i++) {
+        PeReEspWork *e = &pool->slot[i];
+        if (e->Id == (id & 0xFF) && e->Type == (type & 0xFF) && (!mat || same_mat(e->pMat, *mat))) {
+            e->Transy = magy;
+            e->Free3 = siny;
+        }
+    }
+}
 void pe_re_esp_kill_on(PeReEspPool *pool, PeReEspMat mat) {
     for (int i = 0; i < PE_RE_ESP_SLOTS; i++)
         if (same_mat(pool->slot[i].pMat, mat)) pool->slot[i].Routine1 = pool->slot[i].Routine0 = 0, pool->slot[i].Be_flg = 0;
+}
+
+static void flush_poison(void) {
+    if (G.Player.Poison_timer != 0) {
+        const unsigned timer = G.Player.Poison_timer;
+        G.Player.Poison_timer = 0;
+        if (S.host && S.host->poison_player) S.host->poison_player(S.host->ctx, timer);
+    }
 }
 
 /* ESP.C Esp_move */
@@ -3147,6 +3212,7 @@ static int paused_runs(UCHAR id, int pass1) {
 }
 void pe_re_esp_move(PeReEspPool *pool, const PeReEspHost *host, int paused) {
     enter(pool, host);
+    G.Player.Poison_timer = 0;
     ESP_WORK *const pBeg = Esp, *const pEnd = &Esp[PE_RE_ESP_SLOTS];
     /* pass 1: a running slot whose parent is gone ends, then runs Routine0 */
     for (pESP = pBeg; pESP < pEnd; ++pESP) {
@@ -3155,6 +3221,7 @@ void pe_re_esp_move(PeReEspPool *pool, const PeReEspHost *host, int paused) {
         if ((pEsp->Be_flg & 0x8000) != 0) {
             if (pEsp->Wk_no != 0 && Esp[pEsp->Wk_no].Be_flg == 0) pEsp->Routine1 = pEsp->Routine0 = 0, pEsp->Be_flg = 0;
             ESP_RUN(pESP->Routine0);
+            flush_poison();
         }
     }
     /* pass 2: one started by Esp_call3 begins (0xA003, Routine0); a running one moves (Esp_pos) */
@@ -3163,6 +3230,7 @@ void pe_re_esp_move(PeReEspPool *pool, const PeReEspHost *host, int paused) {
         if ((pESP->Be_flg & 0x4000) != 0) {
             pESP->Be_flg = 0xA003;
             ESP_RUN(pESP->Routine0);
+            flush_poison();
         }
         if ((pESP->Be_flg & 0x8000) != 0) Esp_pos(0);
     }

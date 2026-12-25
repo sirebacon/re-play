@@ -86,6 +86,29 @@ static int met(const int32_t pos[3], int dir) {
     return s_meets;
 }
 
+static int s_pl_hits, s_vibs, s_flashes, s_flash_off;
+static unsigned s_poison_timer;
+static int hit_player(void *ctx, const int32_t pos[3], int radius, unsigned flags, int32_t out_pos[3]) {
+    (void)ctx, (void)flags;
+    s_pl_hits++;
+    CHECK(radius == 800);
+    if (out_pos) out_pos[0] = pos[0], out_pos[1] = pos[1], out_pos[2] = pos[2];
+    return 1;
+}
+static void poisoned(void *ctx, unsigned timer) {
+    (void)ctx;
+    s_poison_timer = timer;
+}
+static void vibrated(void *ctx, int strength, int duration) {
+    (void)ctx, (void)strength, (void)duration;
+    s_vibs++;
+}
+static void flashed(void *ctx, int active, uint32_t color, unsigned alpha) {
+    (void)ctx, (void)color, (void)alpha;
+    if (active) s_flashes++;
+    else s_flash_off++;
+}
+
 int main(void) {
     static PeReEspPool pool;
     const PeReEspHost host = {.data = fake_data, .matrix = fake_matrix};
@@ -191,6 +214,53 @@ int main(void) {
     CHECK(p->Routine0 == 1 && p->Mov_x == 0);
     pe_re_esp_kill_all(&pool);
     for (int i = 0; i < PE_RE_ESP_SLOTS; i++) CHECK(!pool.slot[i].Be_flg);
+
+    /* Esp_die: preserves Id 0 (blood) and Id 5 Type 2/3, kills everything else */
+    pool.slot[10] = (PeReEspWork){.Be_flg = 0xA003, .Id = 0, .Type = 1};
+    pool.slot[11] = (PeReEspWork){.Be_flg = 0xA003, .Id = 5, .Type = 2};
+    pool.slot[12] = (PeReEspWork){.Be_flg = 0xA003, .Id = 5, .Type = 3};
+    pool.slot[13] = (PeReEspWork){.Be_flg = 0xA003, .Id = 5, .Type = 1};
+    pool.slot[14] = (PeReEspWork){.Be_flg = 0xA003, .Id = 0x30, .Type = 0};
+    pe_re_esp_die(&pool);
+    CHECK(pool.slot[10].Be_flg == 0xA003 && pool.slot[11].Be_flg == 0xA003 && pool.slot[12].Be_flg == 0xA003);
+    CHECK(!pool.slot[13].Be_flg && !pool.slot[14].Be_flg);
+    pe_re_esp_kill_all(&pool);
+
+    /* Esp_ctrl2 / Esp_ctrl3 / Esp_ctrl4 */
+    CHECK(pe_re_esp_call(&pool, &host, PE_RE_ESP_CALL, 0x30010000u, 0, mine, hot, NULL) == 95);
+    pe_re_esp_ctrl2(&pool, 95, 0x17);
+    pe_re_esp_ctrl2(&pool, 999, 0x22); /* out-of-range slot is safely ignored */
+    CHECK(pool.slot[95].Routine0 == 0x17);
+    pe_re_esp_ctrl3(&pool, 0x30, 1, 0x1234, 0x56, &other);
+    CHECK(pool.slot[95].Transx != 0x1234);
+    pe_re_esp_ctrl3(&pool, 0x30, 1, 0x1234, 0x56, &mine);
+    CHECK(pool.slot[95].Transx == 0x1234 && pool.slot[95].Free2 == 0x56);
+    pe_re_esp_ctrl4(&pool, 0x30, 1, 0x2345, 0x6789, NULL);
+    CHECK(pool.slot[95].Transy == 0x2345 && pool.slot[95].Free3 == 0x6789);
+    pe_re_esp_kill_all(&pool);
+
+    /* Pos_pl_at_ck + poison_player + vibrate via Esp_20 (Type & 8 poisons and transitions to Free0) */
+    {
+        PeReEspHost poison_host = host;
+        poison_host.player_hit = hit_player;
+        poison_host.poison_player = poisoned;
+        poison_host.vibrate = vibrated;
+        poison_host.screen_flash = flashed;
+        CHECK(pe_re_esp_call(&pool, &poison_host, PE_RE_ESP_CALL, 0x30010000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);
+        pool.slot[95].Routine0 = 0x20;
+        pool.slot[95].Type = 8;
+        pool.slot[95].Free0 = 0x23; /* Esp_23 ends the slot on hit */
+        pe_re_esp_move(&pool, &poison_host, 0);
+        CHECK(s_pl_hits == 1 && s_poison_timer == 0x1518 && s_vibs == 2 && !pool.slot[95].Be_flg);
+
+        /* Fade_set / Fade_adjust / Fade_off via Esp_0e (Spark Shot flash, cases 1..6) */
+        CHECK(pe_re_esp_call(&pool, &poison_host, PE_RE_ESP_CALL, 0x30010000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);
+        pool.slot[95].Routine0 = 0x0e;
+        pool.slot[95].Free0 = 1;
+        for (int i = 0; i < 6; i++) pe_re_esp_move(&pool, &poison_host, 0);
+        CHECK(s_flashes == 5 && s_flash_off == 2 && !pool.slot[95].Be_flg);
+        pe_re_esp_kill_all(&pool);
+    }
 
     puts("re esp passed");
     return 0;

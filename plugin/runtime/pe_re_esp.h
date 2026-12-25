@@ -1,11 +1,11 @@
 /* RE2's effect sprites as the game runs them: ESP.C's pool of 96 effects (Esp_call*, Esp_kill*,
- * Esp_ctrl, Esp_move, Esp_pos, Esp_pos_matrix) and ESP_R.C's move routines Esp_00..Esp_5f, ported
- * from the decompilation (Bio2/prog) with the game's own fields, numbers and order. What the effects
- * need from the game around them comes through PeReEspHost: the effect data, a work's matrix, the
- * ground and water under a point, sounds and a flag. Hits on enemies and on the player (Pos_em_at_ck,
- * PL_Hit_em, Pos_pl_at_ck, Oba_ck_em_at) find nothing here, since the host runs its own battles, but for
- * a flame round's fire and the Flamethrower's flames (pe_re_esp_on_fire, pe_re_esp_on_flame); the
- * screen flashes of the Spark Shot (Fade_set) and the light flag are not kept. docs/RE_PLAY_ROADMAP.md. */
+ * Esp_die, Esp_ctrl*, Esp_move, Esp_pos, Esp_pos_matrix) and ESP_R.C's move routines Esp_00..Esp_5f,
+ * ported from the decompilation (Bio2/prog) with the game's own fields, numbers and order. What the
+ * effects need from the game around them comes through PeReEspHost: the effect data (replacing PSX
+ * CD/VRAM loading in Esp_init_C, Esp_init_R, Esp_data_set1), a work's matrix, the ground and water
+ * under a point, sounds, flags, player hits/poison (Pos_pl_at_ck), screen flashes (Fade_set), and
+ * controller vibration (Pad_vib_*). Enemy hits run through pe_re_esp_on_fire / pe_re_esp_on_flame.
+ * docs/RE_PLAY_ROADMAP.md. */
 #ifndef PE_RE_ESP_H
 #define PE_RE_ESP_H
 
@@ -56,6 +56,15 @@ typedef struct {
     int (*flag)(void *ctx, unsigned group, unsigned bit);
     /* G.Player.Type, and the y of the player's head (Pos_y + Atd[0].Ofs_y). Optional: 0, 0. */
     void (*player)(void *ctx, unsigned *type, int32_t *head_y);
+    /* Pos_pl_at_ck: whether an ESP projectile/cloud at `pos` within `radius` hits the player.
+     * Optional: never hits. When returning non-zero, fills `out_pos` (if non-NULL) with player pos. */
+    int (*player_hit)(void *ctx, const int32_t pos[3], int radius, unsigned flags, int32_t out_pos[3]);
+    /* Called when an ESP routine (Esp_20, Esp_38, Esp_4c) poisons the player (`timer` = Poison_timer). Optional. */
+    void (*poison_player)(void *ctx, unsigned timer);
+    /* Fade_set / Fade_adjust / Fade_off (Esp_0c Spark Shot flash): active 1 on/adjust, 0 off. Optional. */
+    void (*screen_flash)(void *ctx, int active, uint32_t color, unsigned alpha);
+    /* Pad_vib_set0 / Pad_vib_fade_set on ESP impact. Optional. */
+    void (*vibrate)(void *ctx, int strength, int duration);
 } PeReEspHost;
 
 /* ESP.H ESP_WORK. Free4 and Free5 together are the ground y some routines keep (ESP_GROUND_Y). */
@@ -128,11 +137,18 @@ unsigned pe_re_esp_rnd(PeReEspPool *pool);
  * out while placing the children (the parent and the children placed stay). */
 unsigned pe_re_esp_call(PeReEspPool *pool, const PeReEspHost *host, int variant, uint32_t bit, uint32_t dir,
                         PeReEspMat mat, const int16_t svec[3], const int16_t dsv[3]);
-/* Esp_kill (mat NULL: any matrix), Esp_kill2, Esp_kill_all, Esp_ctrl, Sce_espr_task's kill by matrix */
+/* Esp_kill (mat NULL: any matrix), Esp_kill2, Esp_kill_all, Esp_die, Esp_ctrl, Esp_ctrl2/3/4,
+ * and Sce_espr_task's kill by matrix */
 void pe_re_esp_kill(PeReEspPool *pool, unsigned id, unsigned type, const PeReEspMat *mat);
 void pe_re_esp_kill2(PeReEspPool *pool, unsigned id2);
 void pe_re_esp_kill_all(PeReEspPool *pool);
+void pe_re_esp_die(PeReEspPool *pool);
 void pe_re_esp_ctrl(PeReEspPool *pool, unsigned id, unsigned type, unsigned routine, const PeReEspMat *mat);
+void pe_re_esp_ctrl2(PeReEspPool *pool, unsigned slot, unsigned routine);
+void pe_re_esp_ctrl3(PeReEspPool *pool, unsigned id, unsigned type, uint16_t magx, uint8_t sinx,
+                     const PeReEspMat *mat);
+void pe_re_esp_ctrl4(PeReEspPool *pool, unsigned id, unsigned type, uint16_t magy, uint16_t siny,
+                     const PeReEspMat *mat);
 void pe_re_esp_kill_on(PeReEspPool *pool, PeReEspMat mat);
 /* Esp_move: one game frame (1/30 s). `paused` is Stop_flg's 0x10000000 (only some ids run). */
 void pe_re_esp_move(PeReEspPool *pool, const PeReEspHost *host, int paused);
