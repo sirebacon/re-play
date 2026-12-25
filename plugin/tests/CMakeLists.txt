@@ -178,6 +178,10 @@ add_test(NAME re-shape COMMAND test-re-shape)
 add_executable(test-re-blast pe_re_blast_test.c)
 target_link_libraries(test-re-blast PRIVATE re-play-core)
 add_test(NAME re-blast COMMAND test-re-blast)
+# Death demo sequence & RE2 per-enemy wait/camera tables
+add_executable(test-re-diedemo pe_re_diedemo_test.c)
+target_link_libraries(test-re-diedemo PRIVATE re-play-core)
+add_test(NAME re-diedemo COMMAND test-re-diedemo)
 # The arms of G's last form, by RE2's numbers
 add_executable(test-enemy-arm pe_enemy_arm_test.c)
 target_link_libraries(test-enemy-arm PRIVATE re-play-core)
