@@ -504,7 +504,10 @@ static int play(unsigned scenario) {
      * checkpoint (beside the store) brings her back to 2-08 */
     frames(1, RE_HOST_SELECT);
     EXPECT(s.busy && !strcmp(s.text, "Paused"));
-    s.busy = 0, s.choice = 1;
+    s.busy = 0, s.choice = 4;
+    frames(2, 0);
+    EXPECT(s.busy && !strcmp(s.text, "Help"));
+    s.busy = 0, s.choice = 0;
     frames(2, 0);
     EXPECT(s.active && !s.busy);
     {
@@ -515,12 +518,14 @@ static int play(unsigned scenario) {
         if (f) fclose(f);
     }
     frames(1, RE_HOST_SELECT);
-    s.busy = 0, s.choice = 2;
+    s.busy = 0, s.choice = 1;
     frames(3, 0);
     EXPECT(s.active && !strcmp(s.room, "re2:room/208"));
     EXPECT(strstr(s.crash_note, "2-08"));                   /* the crash report's note follows the room */
     frames(1, RE_HOST_SELECT);
-    s.busy = 0, s.choice = 5;                                 /* Write a bug report */
+    s.busy = 0, s.choice = 4;                                 /* Help, Write a bug report */
+    frames(2, 0);
+    s.busy = 0, s.choice = 1;
     frames(8, 0);                                             /* after the box has gone */
     EXPECT(s.reports == 1 && strstr(s.report, "Room: 2-08") && strstr(s.report, "Scene: re2 2-08"));
     s.busy = 0;

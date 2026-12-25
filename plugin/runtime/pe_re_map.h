@@ -56,5 +56,14 @@ int pe_re_map_art_there(const char *store);    /* the map's pictures are importe
 /* NULL when they aren't. */
 const uint8_t *pe_re_map_art(PeReMapArt *a, const char *store, const PeReMapView *v, int *w, int *h);
 void pe_re_map_art_clear(PeReMapArt *a);
+/* Every coloured pixel of a view's pieces, in drawing order, as `put` is given it: PS1 colours (bit 15: the
+ * see-through ones), on the 320 x 240 screen; the player's arrow is left to the caller. 0 when they aren't imported. */
+int pe_re_map_pixels(PeReMapArt *a, const char *store, const PeReMapView *v,
+                     void (*put)(void *to, const PeReMapPiece *p, int x, int y, unsigned colour), void *to);
+
+/* Where the name of a key goes beside its door's mark, `side` wide at (x, y): inside `in`, covering none of the
+ * *n places used if there is such a place, which is then used too. 0 when it fits nowhere. */
+typedef struct { float x, y, w, h; } PeReMapBox;
+int pe_re_map_name_place(PeReMapBox in, PeReMapBox *used, int *n, float x, float y, float side, float gap, PeReMapBox *name);
 
 #endif

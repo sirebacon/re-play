@@ -261,10 +261,26 @@ static void test_pause_and_lifecycle(void) {
     PeReUiFrame f;
     pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
     CHECK(f.screen == PE_RE_SCREEN_PAUSE, "PAUSE screen");
-    int unstick = find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK);
-    CHECK(unstick >= 0, "Unstick row present in PAUSE");
+    CHECK(f.rows[0].action == PE_RE_MENU_ACT_PAUSE_RESUME && f.rows[1].action == PE_RE_MENU_ACT_PAUSE_LAST_ROOM &&
+          f.rows[2].action == PE_RE_MENU_ACT_PAUSE_TITLE, "PAUSE starts with the everyday choices");
+    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK) < 0 && find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_REPORT) < 0,
+          "troubleshooting isn't on PAUSE");
 
     PeReMenuEvent ev;
+    const int help = find_row_by_action(&f, PE_RE_MENU_ACT_OPEN_HELP);
+    pe_re_menu_select(&m, &inv, &s, rules, NULL, help, &ev);
+    CHECK(ev.kind == PE_RE_MENU_EV_NONE && pe_re_menu_screen(&m) == PE_RE_SCREEN_HELP, "Help opens over PAUSE");
+    pe_re_menu_cancel(&m, &ev);
+    CHECK(pe_re_menu_screen(&m) == PE_RE_SCREEN_PAUSE, "Back from Help is PAUSE");
+    pe_re_menu_select(&m, &inv, &s, rules, NULL, help, &ev);
+    pe_re_menu_close(&m, &ev);
+    CHECK(ev.kind == PE_RE_MENU_EV_CLOSED && !pe_re_menu_active(&m), "close leaves every layer");
+    pe_re_menu_open_pause(&m);
+    pe_re_menu_select(&m, &inv, &s, rules, NULL, help, &ev);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_REPORT) >= 0 && find_row_by_action(&f, PE_RE_MENU_ACT_BACK) >= 0, "Help's rows");
+    int unstick = find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK);
+    CHECK(unstick >= 0, "Unstick row present in Help");
     pe_re_menu_select(&m, &inv, &s, rules, NULL, unstick, &ev);
     CHECK(ev.kind == PE_RE_MENU_EV_PAUSE_UNSTICK, "PAUSE_UNSTICK event emitted");
     CHECK(!pe_re_menu_active(&m), "PAUSE closes on action");
@@ -455,7 +471,7 @@ static void test_status_tabs_files_and_descriptions(void) {
     pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
     CHECK(f.active_tab == 3, "Switched to System tab");
     CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_OPEN_NATIVE_MENU) >= 0, "System tab exposes native handoff");
-    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_PAUSE_UNSTICK) >= 0, "System tab exposes Unstick");
+    CHECK(find_row_by_action(&f, PE_RE_MENU_ACT_OPEN_HELP) >= 0, "System tab leads to Help");
 
     /* Wrap back to Tab 0: Inventory */
     pe_re_menu_pane_in_frame(&m, &f, 1);

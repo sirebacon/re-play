@@ -22,6 +22,10 @@
 #include "pe_re_save.h"
 #include "pe_re_story.h"
 #include "pe_re_ui_draw.h"
+#include "pe_re_game_pack.h"
+#include "pe_re_choice.h"
+#include "pe_re_canvas.h"
+#include "pe_re_skin.h"
 #include "pe_ui_extra.h"
 #include "pe_src_re2.h"
 #include "re_host.h"
@@ -613,6 +617,222 @@ static void test_disc_maps(const char *store, const PeReItemRules *rules) {
     printf("ok: all 20 map pages draw from the disc\n");
 }
 
+/* The status screen's sheets as the disc stores them: both on either disc, the third only on some. */
+static void test_disc_status(const char *store) {
+    static const char *const k_sheet[] = {"re2:status/st0", "re2:status/st1", "re2:status/st1_"};
+    static const uint32_t k_sum[][2] = {{0x8C1DB0AAu, 0xF9C74518u}, {0xAB9BFCF4u, 0xF9C74518u}, {0x8776BF8Fu, 0xF9C74518u}};   /* FNV-1a of the TIMs in the USA discs' files */
+    for (int i = 0; i < 3; i++) {
+        PeImpRoomLogic *l = NULL;
+        if (pe_imp_catalog_pictures(store, k_sheet[i], &l, NULL, 0)) { CHECK(i == 2); continue; }
+        uint32_t n[2] = {0}, more = 0;
+        for (uint32_t k = 0; k < 2; k++) {
+            unsigned w = 0, h = 0;
+            const uint8_t *tim = pe_imp_picture_tim(l, k, &n[k]);
+            uint8_t *rgba = tim ? pe_imp_tim_decode(tim, n[k], &w, &h) : NULL;
+            CHECK(rgba && w == 256 && h == (k ? 72u : 256u));
+            free(rgba);
+            uint32_t sum = 2166136261u;
+            for (uint32_t b = 0; tim && b < n[k]; b++) sum = (sum ^ tim[b]) * 16777619u;
+            CHECK(sum == k_sum[i][k]);
+        }
+        CHECK(!pe_imp_picture_tim(l, 2, &more));
+        printf("ok: %s: %u and %u bytes\n", k_sheet[i], (unsigned)n[0], (unsigned)n[1]);
+        free(l);
+    }
+}
+
+/* ---- a skin's whole window: RE2's map, files and system pages ---- */
+
+/* The frame as a w x h window, kept as `name`. */
+static void whole(PeSurface *pic, const PeReUiFrame *f, const PeReUiDraw *d, int w, int h, unsigned look, const char *name) {
+    CHECK(pe_re_ui_window(f, d));
+    CHECK(pe_ui_surface_begin(pic, w, h) && pe_re_ui_draw_window(pic, f, w, h, look, d));
+    int see_through = 0;
+    for (int i = 0; i < w * h; i++) see_through += pic->pixels[4 * i + 3] != 255;
+    CHECK(!see_through);
+    if (name) keep(pic, name);
+}
+
+static void test_canvas(void) {
+    static const int sizes[][2] = {{320, 240}, {640, 480}, {1280, 720}, {1440, 1080}, {1920, 1080}, {3440, 1440}, {600, 900}, {241, 181}, {1366, 768}};
+    for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
+        PeReCanvas c;
+        const int w = sizes[i][0], h = sizes[i][1];
+        CHECK(pe_re_canvas_open(&c, w, h) && c.w >= 960 && c.h >= 720 && c.w == 960 + 2 * c.x0 && c.h == 720 + 2 * c.y0);
+        memset(c.rgb, 200, (size_t)c.w * (size_t)c.h * 3);
+        for (int k = 0; k < 12; k++) pe_re_canvas_put(&c, k % 4 * 240, k / 4 * 240, 240, 31, 0x80, 0);   /* the screen red, what is beside it left */
+        uint8_t *out = calloc((size_t)w * (size_t)h, 4);
+        CHECK(pe_re_canvas_show(&c, out, w, h));
+        const double s = w / 320.0 < h / 240.0 ? w / 320.0 : h / 240.0;
+        int red = 0, other = 0;
+        for (int p = 0; p < w * h; p++) {
+            const uint8_t *q = out + 4 * p;
+            red += q[0] == 255 && !q[1], other += q[0] != 200 && !(q[0] == 255 && !q[1]);
+        }
+        CHECK(abs(red - (int)(320 * s * 240 * s)) <= 4 * (w + h) && other <= 4 * (w + h));   /* in place, blended only at its edge */
+        free(out);
+        pe_re_canvas_close(&c);
+    }
+    PeReCanvas c;
+    CHECK(!pe_re_canvas_open(&c, 0, 100) && !pe_re_canvas_open(&c, 100000, 10));
+    PeReTexture t;
+    CHECK(!pe_re_texture(&t, NULL, 0, 0));
+    CHECK(pe_re_canvas_open(&c, 320, 240));
+    pe_re_canvas_put(&c, 5, 5, 1, 0x801F, 0x80, 1);                      /* half red over black; without its bit, or not asked: whole */
+    pe_re_canvas_put(&c, 6, 5, 1, 0x001F, 0x80, 1), pe_re_canvas_put(&c, 7, 5, 1, 0x801F, 0x80, 0), pe_re_canvas_put(&c, 8, 5, 1, 0x001F, 0x40, 0);
+    const uint8_t *q = c.rgb + 3 * (5 * c.w + 5);
+    CHECK(q[0] == 127 && q[3] == 255 && q[6] == 255 && q[9] == 127);
+    pe_re_canvas_put(&c, -2, -2, 3, 0x1F, 0x80, 0), pe_re_canvas_put(&c, 959, 719, 3, 0x1F, 0x80, 0);
+    CHECK(c.rgb[0] == 255);
+    pe_re_canvas_close(&c);
+}
+
+/* RE2's blink_timer0 and blink_sw0, stepped as its source does, against the skin's. */
+static void test_blink(void) {
+    static PeReUiFrame f;
+    memset(&f, 0, sizeof f);
+    f.skin = pe_re_game_pack("re2")->skin;
+    CHECK(!pe_re_ui_look(&f, 500));
+    for (int file = 0; file < 2; file++) {
+        int timer = 2, sw = 0;
+        f.map.on = f.map.arrow = !file, f.doc.on = (uint8_t)file;
+        for (unsigned step = 0; step < 5000; step++) {
+            const unsigned want = file ? (unsigned)sw << 8 : (unsigned)sw << 8 | (unsigned)timer;
+            if (pe_re_ui_look(&f, step) != want) { CHECK(!"blink"); break; }
+            if (sw) { if (timer < 10) sw = 0; timer -= 2; }
+            else { if (file ? timer >= 0x33 : timer > 0x50) sw = 1; timer += 2; }
+        }
+    }
+}
+
+static void test_disc_window(const char *store, const PeReItemRules *rules) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    static PeReDocs docs;
+    PeReInvState inv;
+    PeReMenu m;
+    PeReMenuEvent ev;
+    PeSurface pic = {0};
+    PeRePics icons = {0}, art = {0}, sheets[PE_RE_SKIN_SHEETS] = {0};
+    PeReMapArt map = {0};
+    const PeReUiDraw d = {.store = store, .icons = &icons, .docs = &art, .map = &map, .sheets = sheets};
+    char name[40];
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2"), s.store = store;
+    CHECK(!pe_imp_catalog_itemtable(store, "re2:items/all", &s.items, NULL, 0) && pe_re_session_exe_tables(&s));
+    CHECK(pe_re_docs_read(&docs, store, "re2") == 25);
+    const PeReMenuHostInfo host = {.map_pictures = 1, .docs = &docs, .map_keys = 1, .items_left = 1, .host_name = "Parasite Eve", .has_native_menu = 1};
+    pe_re_inv_reset(&inv);
+    pe_re_menu_init(&m);
+
+    /* all 20 map pages, each with everything on it: nothing the legend or the prompts would cover */
+    memset(s.progress.flags.bits[PE_RE_FG_MAP], 0xFF, 32), memset(s.progress.flags.bits[PE_RE_FG_MAP_OPENED], 0xFF, 4);
+    for (unsigned p = 0; p < PE_RE_MAP_PAGES; p++) pe_re_flag_set(&s.progress.flags, 33, p, 1);
+    for (int p = 0; p < PE_RE_MAP_PAGES; p++) {
+        pe_re_menu_open_status(&m, 1);
+        m.stack[0].map_page = (uint8_t)(p + 1);
+        pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        CHECK(f.map.on && f.map.page == p);
+        for (int i = 0; i < f.map.count; i++)
+            if (f.map.piece[i].y < 14 || f.map.piece[i].y + f.map.piece[i].h > 232)
+                printf("map page %d: a piece at y %d to %d\n", p, f.map.piece[i].y, f.map.piece[i].y + f.map.piece[i].h);
+        snprintf(name, sizeof name, "whole-map-%02d", p);
+        whole(&pic, &f, &d, 960, 720, 0x102, name);
+    }
+    /* a floor half explored with every key named, in windows of every shape */
+    memset(&s.progress, 0, sizeof s.progress);
+    s.stage = 1, s.room = 0, s.facing = pe_re_facing_of(0xC00), s.floor = 1;
+    const uint8_t been[] = {0, 1, 5, 6, 10, 12, 15};
+    for (size_t i = 0; i < sizeof been; i++) pe_re_flag_set(&s.progress.flags, PE_RE_FG_MAP, (unsigned)pe_re2_map_bit(1, been[i]), 1);
+    pe_re_flag_set(&s.progress.flags, 33, 2, 1), pe_re_flag_set(&s.progress.flags, PE_RE_FG_MAP_OPENED, 3, 1), pe_re_flag_set(&s.progress.flags, PE_RE_FG_MAP_OPENED, 5, 1);
+    static const uint8_t needs[][2] = {{4, 0x5B}, {5, 0x59}, {8, 0x5A}, {12, 0x5C}, {13, 0x5A}, {19, 0x5C}};
+    for (size_t i = 0; i < sizeof needs / sizeof *needs; i++) pe_re_map_learn_key(&s, needs[i][0] | 0x80, needs[i][1]);
+    pe_re_menu_open_status(&m, 1);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(f.map_keys == 6 && f.map.up && f.map.down && f.map.arrow);
+    static const int sizes[][2] = {{320, 240}, {640, 480}, {1920, 1080}, {3440, 1440}, {600, 800}};
+    for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
+        snprintf(name, sizeof name, "whole-hall-%dx%d", sizes[i][0], sizes[i][1]);
+        whole(&pic, &f, &d, sizes[i][0], sizes[i][1], pe_re_ui_look(&f, 100), name);
+    }
+    for (int i = 0; i < 2; i++) {                                        /* it blinks: this has to be quick */
+        const int w = i ? 3840 : 1920, h = i ? 2160 : 1080;
+        const Uint64 from = SDL_GetTicksNS();
+        CHECK(pe_ui_surface_begin(&pic, w, h));
+        for (int k = 0; k < 10; k++) CHECK(pe_re_ui_draw_window(&pic, &f, w, h, (unsigned)k, &d));
+        printf("the map at %d x %d: %.1f ms each\n", w, h, (double)(SDL_GetTicksNS() - from) / 1e7);
+    }
+    CHECK(pe_re_menu_confirm_in_frame(&m, &f));
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    whole(&pic, &f, &d, 960, 720, 0, "whole-rooms");
+
+    /* all 25 files, every page */
+    int pages = 0;
+    for (int i = 0; i < docs.count; i++) {
+        s.progress.held = 1, s.progress.pocket[0] = (PeReHeld){docs.doc[i].item, 1};
+        pe_re_menu_open_status(&m, 2);
+        pe_re_menu_select(&m, &inv, &s, rules, &host, 0, &ev);
+        pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        CHECK(f.doc.on && f.doc.item == docs.doc[i].item);
+        const int readable = f.doc.pages;
+        for (int p = 0; p < readable; p++, pages++) {
+            CHECK(f.doc.page == p);
+            snprintf(name, sizeof name, "whole-file-%02d-%d", i, p);
+            whole(&pic, &f, &d, 640, 480, p & 1 ? 0x100 : 0, p < 2 || p == readable - 1 ? name : NULL);
+            pe_re_menu_pane_in_frame(&m, &f, 1);
+            pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        }
+    }
+    CHECK(pages >= 2 * docs.count);
+    /* a story pack's page there: short, as long as one can be, and with a letter RE2 hasn't */
+    f.doc.written = 1;
+    snprintf(f.doc.words, sizeof f.doc.words, "To whoever finds this:\n\nThe key is under the 3rd desk (left side).\nDon't trust the chief.\n\n- Barry");
+    whole(&pic, &f, &d, 960, 720, 0, "whole-note-short");
+    for (size_t i = 0; i + 1 < sizeof f.doc.words; i++) f.doc.words[i] = i % 7 == 6 ? ' ' : 'w';
+    f.doc.words[sizeof f.doc.words - 1] = 0;
+    whole(&pic, &f, &d, 960, 720, 0, "whole-note-long");
+    snprintf(f.doc.words, sizeof f.doc.words, "Caf\xC3\xA9");
+    CHECK(!pe_re_ui_window(&f, &d));
+
+    /* the lists, in the files tab all 25 in the box */
+    for (int i = 0; i < 25; i++) s.progress.box[i] = (PeReHeld){docs.doc[i].item, 1};
+    s.progress.boxed = 25, s.progress.held = 0;
+    for (int at = 0; at < 6; at++) {
+        static const char *const names[] = {"files", "files-end", "system", "paused", "help", "none"};
+        if (at == 5) s.progress.boxed = 0;
+        if (at == 3 || at == 4) pe_re_menu_open_pause(&m);
+        else pe_re_menu_open_status(&m, at == 2 ? 3 : 2);
+        if (at == 1) m.stack[0].cursor = 24;
+        if (at == 4) pe_re_menu_select(&m, &inv, &s, rules, &host, 4, &ev);
+        pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        CHECK(f.screen != PE_RE_SCREEN_HELP || at == 4);
+        snprintf(name, sizeof name, "whole-%s", names[at]);
+        whole(&pic, &f, &d, at == 3 ? 1280 : 960, 720, 0, name);
+    }
+    pe_re_menu_open_status(&m, 0);                                       /* the inventory keeps its panel */
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(!pe_re_ui_window(&f, &d));
+
+    /* any of the art missing: that screen's panel */
+    PeRePics none[PE_RE_SKIN_SHEETS] = {0};
+    PeReUiDraw bare = {.store = "no-such-store", .icons = &icons, .docs = &art, .map = &map, .sheets = none};
+    pe_re_menu_open_pause(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(!pe_re_ui_window(&f, &bare) && pe_re_ui_window(&f, &d));
+    size_t held = 0;
+    for (int open = 0; open < 50; open++) {                              /* opened and closed: nothing piles up */
+        for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&sheets[i]);
+        if (open == 1) held = HELD();
+        CHECK(open < 2 || HELD() == held);
+        whole(&pic, &f, &d, 320, 240, 0, NULL);
+    }
+    for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&sheets[i]), pe_re_pics_clear(&none[i]);
+    pe_re_pics_clear(&art), pe_re_pics_clear(&icons), pe_re_map_art_clear(&map);
+    pe_ui_surface_free(&pic);
+    free(s.items);
+    printf("ok: 20 map pages, 25 files (%d pages) and the lists over the whole window\n", pages);
+}
+
 static void test_disc(const char *disc) {
     static PeReSession s;
     static PeReUiFrame f;
@@ -624,7 +844,8 @@ static void test_disc(const char *disc) {
     static const char *const store = "pe-re-ui-draw-test";
     const PeReItemRules *rules = pe_re_item_rules("re2");
     CHECK(!pe_imp_add_reader(&g_re2_items_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) &&
-          !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_scan(store, disc, NULL, &sc));
+          !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) &&
+          !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) && !pe_imp_scan(store, disc, NULL, &sc));
     pocket(&s, (const uint16_t[]){2, 0x0F, 0x14, 0x26, 0x23, 0x35, 0x59}, 7);
     s.progress.pocket[2].count = 30;
     CHECK(!pe_imp_catalog_itemtable(store, "re2:items/all", &s.items, NULL, 0));
@@ -660,8 +881,10 @@ static void test_disc(const char *disc) {
     pe_re_pics_clear(&icons);
     pe_ui_surface_free(&pic);
     free(s.items);
+    test_disc_status(store);
     test_disc_maps(store, rules);
     test_disc_docs(store, rules);
+    test_disc_window(store, rules);
 }
 
 /* A voice line's subtitle: one line when it fits, wrapped when it doesn't, never wider than the window. */
@@ -682,11 +905,238 @@ static void test_caption(void) {
     pe_ui_surface_free(&s);
 }
 
+/* Every kind of screen, large and small, with nothing imported. */
+static void test_every_screen(void) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    PeReInvState inv;
+    PeReMenu m;
+    PeSurface pic = {0};
+    PeRePics icons = {0};
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    static const char *const names[] = {"inventory", "map", "files", "system", "actions", "combine", "box-carried", "box-stored",
+                                        "box-empty", "keys", "stages", "pause", "recovery", "help"};
+    pocket(&s, (const uint16_t[]){2, 0x0F, 0x14, 0x26, 0x23, 0x35, 0x59}, 7);
+    s.game = pe_re_game_named("re2");
+    s.progress.pocket[2].count = 30;
+    for (int i = 0; i < 24; i++) s.progress.box[i].item = (uint16_t)(1 + 2 * i), s.progress.box[i].count = 1;   /* scrolls */
+    s.progress.boxed = 24;
+    pe_re_inv_reset(&inv);
+    for (int at = 0; at < (int)(sizeof names / sizeof *names); at++) {
+        PeReMenuEvent ev;
+        pe_re_menu_init(&m);
+        if (at < 4) pe_re_menu_open_status(&m, at);
+        else if (at < 6) {
+            pe_re_menu_open_status(&m, 0);
+            pe_re_menu_select(&m, &inv, &s, rules, NULL, 0, &ev);
+            CHECK(pe_re_menu_screen(&m) == PE_RE_SCREEN_ITEM_ACTIONS);
+            pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+            for (int r = 0; at == 5 && r < f.row_count; r++)
+                if (f.rows[r].action == PE_RE_MENU_ACT_OPEN_COMBINE) { pe_re_menu_select(&m, &inv, &s, rules, NULL, r, &ev); break; }
+            CHECK(at != 5 || pe_re_menu_screen(&m) == PE_RE_SCREEN_COMBINE);
+        } else if (at < 9) pe_re_menu_open_item_box(&m);
+        else if (at == 9) pe_re_menu_open_key_picker(&m);
+        else if (at == 10) pe_re_menu_open_map(&m, 0);
+        else if (at == 11) pe_re_menu_open_pause(&m);
+        else if (at == 12) pe_re_menu_open_battle_recovery(&m);
+        else {
+            pe_re_menu_open_pause(&m);
+            pe_re_menu_select(&m, &inv, &s, rules, NULL, 4, &ev);
+            CHECK(pe_re_menu_screen(&m) == PE_RE_SCREEN_HELP);
+        }
+        if (at == 8) s.progress.boxed = 0;
+        pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+        if (at == 7) {
+            pe_re_menu_pane_in_frame(&m, &f, 1);
+            pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+            CHECK(f.active_pane == 1);
+        }
+        const int box = f.screen == PE_RE_SCREEN_ITEM_BOX;
+        for (int small = 0; small < 2; small++) {
+            const float sc = small ? 0.62f : 1.75f;
+            const int w = (int)((box ? 660 : 480) * sc), h = (int)((box ? 430 : 380) * sc);
+            char name[40];
+            CHECK(pe_ui_surface_begin(&pic, w, h));
+            pe_re_ui_draw(&pic, &f, w, h, sc, &(PeReUiDraw){.store = "no-such-store", .icons = &icons, .life = 45, .life_max = 60});
+            snprintf(name, sizeof name, "screen-%s-%s", names[at], small ? "small" : "large");
+            keep(&pic, name);
+        }
+    }
+    pe_re_pics_clear(&icons);
+    pe_ui_surface_free(&pic);
+}
+
+/* A made-up game's skin: its own canvas and drawing for one screen, its own colours, the rest the plain one's. */
+static int s_drew, s_refuse;
+static int takes_pause(const PeReUiFrame *f, const PeReSkinArt *art) { (void)art; return f->screen == PE_RE_SCREEN_PAUSE && !s_refuse; }
+static unsigned look_pause(const PeReUiFrame *f, unsigned beat) { (void)f; return beat / 30; }
+static int draw_pause(const PeReUiFrame *f, const PeReSkinArt *art, unsigned look, uint8_t *rgba, int w, int h) {
+    s_drew++;
+    CHECK(f->screen == PE_RE_SCREEN_PAUSE && art->store && look == 2 && w == 200 && h == 100);
+    for (int i = 0; i < w * h; i++) rgba[4 * i] = 10, rgba[4 * i + 1] = 200, rgba[4 * i + 2] = 30, rgba[4 * i + 3] = 255;
+    return 1;
+}
+
+static void test_skin(void) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    PeReInvState inv;
+    PeReMenu m;
+    PeSurface pic = {0};
+    PeRePics icons = {0};
+    PeRePics sheets[PE_RE_SKIN_SHEETS] = {0};
+    const PeReUiDraw d = {.store = "no-such-store", .icons = &icons, .sheets = sheets};
+    float w = 0, h = 0;
+
+    /* the plain skin is whole: whatever a game leaves out is there */
+    const PeReSkinWords *words = pe_re_skin_words(NULL);
+    CHECK(!pe_re_skin_plain.window && pe_re_skin_plain.colours && pe_re_skin_plain.words && pe_re_skin_plain.page);
+    for (int i = 0; i < PE_RE_SKIN_SCREENS; i++) {
+        const PeReSkinScreen *screen = pe_re_skin_screen(NULL, (PeReScreenKind)i);
+        CHECK(screen->w > 0 && screen->h > 0 && screen->text > 0 && screen->row > 0 && screen->row_icons > 0);
+    }
+    for (int i = 0; i < PE_RE_SKIN_CATEGORIES; i++) CHECK(words->category[i] && pe_re_skin_colours(NULL)->category[i].a > 0);
+    for (int i = 0; i < PE_RE_SKIN_TABS; i++) CHECK(words->tab[i]);
+    CHECK(pe_re_skin_screen(NULL, (PeReScreenKind)99) == &pe_re_skin_plain.screen[0]);
+
+    /* RE2's: a file's page from ST_SUB04.C, all else the plain one's */
+    const PeReSkin *re2 = pe_re_game_pack("re2")->skin;
+    const PeReSkinPage *page = pe_re_skin_page(re2);
+    CHECK(re2 && page != pe_re_skin_page(NULL) && page->wide == 256 && page->cover_x == 75 && page->cover_y == 30);
+    CHECK(pe_re_skin_colours(re2) == pe_re_skin_colours(NULL) && pe_re_skin_words(re2) == words);
+
+    static PeReSkinColours colours;
+    colours = *pe_re_skin_colours(NULL);
+    colours.panel = (PeReColour){1, 0, 1, 1};
+    static PeReSkin skin;
+    static const PeReSkinWindow window = {takes_pause, look_pause, draw_pause};
+    skin = (PeReSkin){.colours = &colours, .screen = {[PE_RE_SCREEN_PAUSE] = {200, 100, 10, 10, 10}}, .window = &window};
+    static PeReGamePack pack;
+    pack = (PeReGamePack){.game = "madeup", .skin = &skin, .player_names = {"Ann", "Bob"}, .extra_player = 5, .extra_player_name = "Cat"};
+    CHECK(!pe_re_game_pack_register(&pack));
+    static const PeReGame game = {.game = "madeup", .title = "Made up"};
+    memset(&s, 0, sizeof s);
+    s.game = &game;
+    pe_re_inv_reset(&inv);
+    pe_re_menu_init(&m);
+    pe_re_menu_open_status(&m, 0);
+    static const struct { unsigned player, id; const char *name; } who[] = {{0, 0, "Ann"}, {1, 1, "Bob"}, {0, 5, "Cat"}};
+    for (int i = 0; i < 3; i++) {                                        /* the pack's names, in a room without one */
+        s.player = who[i].player, s.player_id = who[i].id;
+        pe_re_menu_build_frame(&m, &inv, &s, NULL, NULL, &f);
+        CHECK(f.skin == &skin && strstr(f.title, who[i].name));
+    }
+    pe_re_ui_canvas(&f, &w, &h);
+    CHECK(w == 480 && h == 380);
+    CHECK(pe_ui_surface_begin(&pic, 480, 380));
+    pe_re_ui_draw(&pic, &f, 480, 380, 1, &d);
+    CHECK(!pe_re_ui_window(&f, &d) && count_near(&pic, 255, 0, 255) > 50000);              /* its colours on the plain screen */
+
+    pe_re_menu_open_pause(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, NULL, NULL, &f);
+    pe_re_ui_canvas(&f, &w, &h);
+    CHECK(w == 200 && h == 100);
+    CHECK(pe_ui_surface_begin(&pic, 200, 100) && pe_re_ui_window(&f, &d));
+    CHECK(pe_re_ui_look(&f, 29) == 0 && pe_re_ui_look(&f, 60) == 2 && pe_re_ui_draw_window(&pic, &f, 200, 100, pe_re_ui_look(&f, 60), &d));
+    CHECK(s_drew == 1 && count_near(&pic, 10, 200, 30) == 200 * 100);
+    CHECK(!pe_re_ui_window(&f, &(PeReUiDraw){.store = "no-such-store", .icons = &icons}));   /* a host without room for its art */
+    s_refuse = 1;                                                        /* its pictures aren't there: the panel */
+    CHECK(!pe_re_ui_window(&f, &d));
+    pe_re_ui_draw(&pic, &f, 200, 100, 1, &d);
+    CHECK(s_drew == 1 && count_near(&pic, 10, 200, 30) < 100);
+    f.skin = NULL;
+    CHECK(!pe_re_ui_window(&f, &d) && !pe_re_ui_look(&f, 60));
+    pe_re_game_pack_unregister("madeup");
+    pe_ui_surface_free(&pic);
+}
+
+/* Questions: where the cursor goes, and every answer drawn at once, the panel as tall as they need. */
+static void test_choice(void) {
+    static PeReChoice c;
+    static PeReUiFrame f;
+    PeSurface pic = {0};
+    PeRePics icons = {0};
+    static const char *const yes_no[] = {"Yes", "No"};
+    static const char *const start[] = {"New Game: Leon A", "New Game: Claire A", "New Game: Leon B", "New Game: Claire B",
+                                        "Continue current save", "Continue from last room", "Load saved game", "Back"};
+    static const char *keys[38], *many[80];
+    static char key[36][2], line[80][24];
+    for (int i = 0; i < 36; i++) key[i][0] = (char)(i < 26 ? 'A' + i : '0' + i - 26), keys[i] = key[i];
+    keys[36] = "Delete", keys[37] = "Enter";
+    for (int i = 0; i < 80; i++) snprintf(line[i], sizeof line[i], "Answer number %d", i + 1), many[i] = line[i];
+
+    CHECK(!pe_re_choice_open(&c, "?", yes_no, 0, 0) && !pe_re_choice_open(&c, "?", NULL, 2, 0) && pe_re_choice_input(&c, PE_RE_UI_IN_CONFIRM, 0, 0) == -1);
+    CHECK(pe_re_choice_open(&c, "Take it?", yes_no, 2, 7) && c.cursor == 0 && c.columns == 1);
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_NONE, 0, 0) == -1 && c.cursor == 0);
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -1, 0) == -1 && c.cursor == 1);      /* round */
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 1) == -1 && c.cursor == 0);       /* Right, as in the text box */
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 0) == -1 && c.cursor == 1);
+    CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_CONFIRM, 0, 0) == 1 && pe_re_choice_input(&c, PE_RE_UI_IN_CANCEL, 0, 0) == -2);
+    CHECK(pe_re_choice_open(&c, "", many, 100, 3) && c.count == 80 && c.columns == 1);
+    pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 6, 0); CHECK(c.cursor == 9);
+    pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -6, 0), pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -6, 0); CHECK(c.cursor == 0);
+
+    /* the keyboard: 8 across, 5 lines, 6 in the last; every key can be reached from every other */
+    CHECK(pe_re_choice_open(&c, "Password\n> ", keys, 38, 0) && c.columns == 8);
+    pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 1, 0); CHECK(c.cursor == 8);
+    c.cursor = 7, pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -1, 0); CHECK(c.cursor == 37);   /* over the short line's end */
+    c.cursor = 34, pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 1, 0); CHECK(c.cursor == 2);
+    c.cursor = 37, pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 1); CHECK(c.cursor == 0);
+    pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 0); CHECK(c.cursor == 37);
+
+    static char longest[PE_RE_QUESTION_MAX + 40];
+    for (size_t i = 0; i + 1 < sizeof longest; i++) longest[i] = i % 7 == 6 ? ' ' : 'w';
+    const struct { const char *name, *question; const char *const *labels; int count, at; } all[] = {
+        {"yesno", "Will you take the Rook Key?", yes_no, 2, 0}, {"start", "Resident Evil 2", start, 8, 1},
+        {"keyboard", "The computer asks for a password.\n> NED", keys, 38, 13}, {"many", "Which one?", many, 80, 40},
+        {"one", "Leon A complete", (const char *const[]){"Return to title"}, 1, 0}, {"long", longest, yes_no, 2, 1}, {"none", "", yes_no, 2, 0}};
+    for (int i = 0; i < (int)(sizeof all / sizeof *all); i++)
+        for (int small = 0; small < 2; small++) {
+            const float sc = small ? 0.62f : 1.5f;
+            float w = 0, h = 0;
+            char name[40];
+            CHECK(pe_re_choice_open(&c, all[i].question, all[i].labels, all[i].count, all[i].at));
+            pe_re_choice_frame(&c, NULL, &f);
+            CHECK(f.screen == PE_RE_SCREEN_CHOICE && f.row_count == all[i].count && !strcmp(f.rows[f.cursor].label, all[i].labels[all[i].at]));
+            pe_re_ui_canvas(&f, &w, &h);
+            CHECK(w == 440 && h <= 430 && (all[i].count == 80) == (h == 430));
+            const int pw = (int)(w * sc), ph = (int)(h * sc);
+            CHECK(pe_ui_surface_begin(&pic, pw, ph));
+            pe_re_ui_draw(&pic, &f, pw, ph, sc, &(PeReUiDraw){.icons = &icons});
+            /* the bar under the cursor, whole; and no letters past the last answer's line, where the hint starts */
+            CHECK(count_near(&pic, 57, 90, 138) > (int)((f.columns > 1 ? 700 : 5000) * sc * sc));
+            snprintf(name, sizeof name, "choice-%s-%s", all[i].name, small ? "small" : "large");
+            keep(&pic, name);
+        }
+    /* at every window size a short list is whole: the scroll bar's place, right of the rows, has the panel's colour */
+    for (int count = 1; count <= 8; count++)
+        for (int step = 62; step <= 175; step++) {
+            const float sc = (float)step / 100.0f;
+            float w = 0, h = 0;
+            pe_re_choice_open(&c, "Resident Evil 2", start, count, 0);
+            pe_re_choice_frame(&c, NULL, &f);
+            pe_re_ui_canvas(&f, &w, &h);
+            const int pw = (int)(w * sc), ph = (int)(h * sc);
+            CHECK(pe_ui_surface_begin(&pic, pw, ph));
+            pe_re_ui_draw(&pic, &f, pw, ph, sc, &(PeReUiDraw){.icons = &icons});
+            const uint8_t *bar = pic.pixels + ((size_t)(ph - (int)(40.0f * sc)) * (size_t)pic.w + (size_t)(pw - (int)(21.0f * sc))) * 4u;
+            const uint8_t *plain = pic.pixels + ((size_t)(ph - (int)(40.0f * sc)) * (size_t)pic.w + (size_t)(pw - (int)(10.0f * sc))) * 4u;
+            const uint8_t *top = pic.pixels + ((size_t)(ph - (int)(count * 28.0f * sc) - (int)(20.0f * sc)) * (size_t)pic.w + (size_t)(pw - (int)(21.0f * sc))) * 4u;
+            CHECK(!(bar[0] > 200 && bar[1] < 120) && !(top[0] > 200 && top[1] < 120) && plain[0] < 60);
+        }
+    pe_ui_surface_free(&pic);
+}
+
 int main(void) {
     const char *disc = getenv("PE_TEST_RE2_DISC");
     test_rules();
     test_image();
     test_draw();
+    test_every_screen();
+    test_skin();
+    test_choice();
+    test_canvas();
+    test_blink();
     test_map_rules();
     test_map_menu();
     test_items_left();

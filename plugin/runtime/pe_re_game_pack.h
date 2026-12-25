@@ -30,6 +30,7 @@ struct PeReCombatTuning;
 struct PeReMusicRules;
 struct PeReMovieList;
 struct ReTitleGameDesc;
+struct PeReSkin;
 struct PeReRunScore;
 struct PeReResultsRules;
 
@@ -51,6 +52,7 @@ typedef struct PeReGamePack {
     const struct PeReMusicRules *music;            /* RE-Play's music player plays its rooms' music */
     const struct PeReMovieList *movies;            /* the movies its scripts, openings and endings play */
     const struct ReTitleGameDesc *title;           /* its entry on the title screen (pe_re_title.h) */
+    const struct PeReSkin *skin;                   /* its menus' look (pe_re_skin.h); NULL: the plain one */
 
     /* ---- what the game has (0 or NULL: it doesn't) ---- */
     int walk_sounds;                               /* floors sound under the player's steps */
