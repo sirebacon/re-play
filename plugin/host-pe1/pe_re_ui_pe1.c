@@ -307,6 +307,28 @@ void pe_re_ui_pe1_caption_show(const char *text) {
         pe_ui_gpu_hide_caption();
 }
 
+int pe_re_ui_pe1_window_size(unsigned *w, unsigned *h) {
+    int ww = 0, wh = 0;
+    if (!pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&ww, &wh) || ww <= 0 || wh <= 0) return 0;
+    *w = (unsigned)ww, *h = (unsigned)wh;
+    return 1;
+}
+
+static int s_picture_up;
+int pe_re_ui_pe1_show_window(const uint8_t *rgba, unsigned w, unsigned h) {
+    if (s_open) return -1;
+    if (!rgba) {
+        if (s_picture_up) pe_ui_gpu_hide();
+        s_picture_up = 0;
+        return 0;
+    }
+    if (!pe_ui_gpu_ready() || !pe_ui_surface_begin(&s_menu_surf, (int)w, (int)h)) return -1;
+    memcpy(s_menu_surf.pixels, rgba, (size_t)w * h * 4);
+    pe_ui_surface_finish(&s_menu_surf);
+    s_picture_up = pe_ui_gpu_show(&s_menu_surf, 0, 0, 0.0f) != 0;
+    return s_picture_up ? 0 : -1;
+}
+
 /* Capture PS1 pad before field logic while rich UI is open (anti-bleed). */
 static int on_frame(void *ctx, void *user) {
     (void)ctx, (void)user;
@@ -420,6 +442,7 @@ void pe_re_ui_pe1_shutdown(void) {
     pe_re_ui_pe1_hide();
     pe_re_ui_pe1_prompt_show(NULL);
     pe_re_ui_pe1_caption_show(NULL);
+    pe_re_ui_pe1_show_window(NULL, 0, 0);
     pe_ui_surface_free(&s_caption_surf);
     pe_ui_surface_free(&s_menu_surf);
     pe_ui_surface_free(&s_prompt_surf);

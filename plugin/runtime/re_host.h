@@ -376,6 +376,12 @@ typedef struct ReHost {
     /* Optional. A 320 x 240 picture over the whole field, the player and the room not drawn (RE2's results
      * screen); NULL takes it off. 0, or -1 when the host can't show one now. */
     int (*show_picture)(const uint8_t *rgb24);
+    /* Optional. A picture file a pack names, as RGBA32 (free *out_rgba): 1, or 0 when it can't be read. */
+    int (*picture_file)(const char *path, uint8_t **out_rgba, unsigned *out_w, unsigned *out_h);
+    /* Optional, together. The window's size in pixels (0: none), and a picture of that size over all of it, above
+     * show_picture's; NULL takes it off. 0, or -1 when the host can't show one now. */
+    int (*window_size)(unsigned *out_w, unsigned *out_h);
+    int (*show_window)(const uint8_t *rgba, unsigned w, unsigned h);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

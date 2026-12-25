@@ -140,6 +140,27 @@ page = Don't wait for me.
 `page` starts a new page and `line` goes on under it. An empty `line` leaves a gap. A page holds 12 lines and 600
 characters. Your pages replace all of the old ones. With only a `title`, the old pages stay.
 
+### The picture at the end
+
+```ini
+format = 1
+game = re2
+
+[ending leon]
+scenario = a
+picture = aya_leon_a.png
+```
+
+The picture behind the results when a scenario is finished. Use `[ending leon]`, `[ending claire]` or `[ending both]`, with
+`scenario = a` or `b` for one of their two.
+
+- A PNG file in your pack's folder, at most 4096 x 4096. 1920 x 1080 is a good size.
+- Widescreen (16:9) or 4:3 both work. A widescreen picture fills a widescreen window; in a 4:3 window its sides are cut.
+  A 4:3 picture is never cut, and has black bars beside it in a widescreen window.
+- The results are written over the middle 4:3 part, on most of its height. Keep faces near the edges of that part or
+  outside it, and the picture dark enough for light letters.
+- Draw your own: don't share a picture taken or repainted from a game.
+
 ## 4. Try it without restarting
 
 After saving your file, choose **Read story packs again**. New looks show at once. New words show the next time that

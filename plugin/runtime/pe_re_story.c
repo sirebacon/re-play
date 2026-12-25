@@ -13,20 +13,20 @@
 #include "pe_re_rules.h"
 
 enum { STORY_TEXT = sizeof ((PeReSession *)0)->said, STORY_RULES_MAX = 8192, STORY_NAME = 48,
-       BOTH_PLAYERS = 2, ANY_SCENARIO = 2, STORY_PAGES_MAX = 64, STORY_PAGE_LINES = 12, CAPTION_FRAMES = 40, CAPTION_FRAMES_A_LETTER = 2 };
-typedef enum { RULE_NONE, RULE_TEXT, RULE_VOICE, RULE_PERSON, RULE_NOTE } RuleKind;
+       BOTH_PLAYERS = 2, ANY_SCENARIO = 2, STORY_PAGES_MAX = 64, STORY_PAGE_LINES = 12, STORY_SIDE_MAX = 4096, CAPTION_FRAMES = 40, CAPTION_FRAMES_A_LETTER = 2 };
+typedef enum { RULE_NONE, RULE_TEXT, RULE_VOICE, RULE_PERSON, RULE_NOTE, RULE_ENDING } RuleKind;
 typedef struct {
     RuleKind kind;
     int line, off;                                 /* off: it can't be used, or a later one replaced it */
     char pack[STORY_NAME], file[STORY_NAME], game[16];
     unsigned at[3];                                /* text: stage, room, message; voice: 0, group, track; note: item */
-    unsigned player, scenario;                     /* text, voice: only when playing as this one (0, 1 or both), and in A or B (0, 1 or any) */
+    unsigned player, scenario;                     /* text, voice, ending: only when playing as this one (0, 1 or both), and in A or B (0, 1 or any) */
     char person[STORY_NAME];                       /* or note: as the pack names them */
     char asset[PE_IMP_ID_MAX];                     /* person: their model */
     char look[PE_IMP_ID_MAX];
     char say[STORY_TEXT];                          /* text: the words; voice: the subtitle; note: its name */
     int mute, refused;                             /* refused: it says when in a way that can't be read, so never */
-    char *recording;                               /* voice: the file to play */
+    char *recording;                               /* voice: the file to play; ending: its picture */
     char *pages;                                   /* note: its pages one after another, each with its NUL */
     size_t pages_size, page_at;                    /* all of them; where the last one starts */
     int page_count, page_lost;                     /* lost: the page being read was refused, its lines go with it */
@@ -125,6 +125,10 @@ static int section(Rule *r, const char *kind, const char *key, const Report *rep
         pe_re_story_slug(key, r->person, sizeof r->person);
         if (!r->person[0]) return problem(rep, "[note] needs a name, like [note chris_diary]"), -1;
         r->kind = RULE_NOTE;
+    } else if (!strcmp(kind, "ending")) {
+        if (player_named(r->game, key, &r->player))
+            return problem(rep, "[ending %s]: %s doesn't play %s. Use a player's name or \"both\"", key, key, r->game), -1;
+        r->kind = RULE_ENDING;
     } else return problem(rep, "[%s] isn't something a pack can change yet", kind), -1;
     return 0;
 }
@@ -152,24 +156,36 @@ static void write_page(Rule *r, int line, const char *value, const Report *rep) 
     r->pages = pages, r->pages_size += more, r->page_at = start, r->page_count += !line, r->page_lost = 0;
 }
 
-/* `name` in the pack's own folder, for a voice: nothing above or beside it, and only what looks like a WAV file. */
-static void record(Rule *r, const char *pack, const char *name, const Report *rep) {
+static int is_wav(const uint8_t *head) { return !memcmp(head, "RIFF", 4) && !memcmp(head + 8, "WAVE", 4); }
+static int is_png(const uint8_t *head) { return !memcmp(head, "\x89PNG\r\n\x1a\n", 8) && !memcmp(head + 12, "IHDR", 4); }
+static unsigned big32(const uint8_t *b) { return (unsigned)b[0] << 24 | (unsigned)b[1] << 16 | (unsigned)b[2] << 8 | b[3]; }
+
+/* `name` in the pack's own folder: nothing above or beside it, and only what looks like a WAV file (a voice) or a PNG
+ * picture (an ending). */
+static void own_file(Rule *r, const char *pack, const char *key, const char *name, const Report *rep) {
+    const int picture = r->kind == RULE_ENDING;
+    const char *end = picture ? ".png" : ".wav", *kept = picture ? "original shows" : "original plays";
     const size_t n = strlen(name);
     char path[1500];
-    uint8_t head[12] = {0};
-    if (n < 5 || name[n - 4] != '.' || tolower((unsigned char)name[n - 3]) != 'w' || tolower((unsigned char)name[n - 2]) != 'a' ||
-        tolower((unsigned char)name[n - 1]) != 'v') {
-        problem(rep, "play = %s: use \"off\", or a .wav file in the pack's folder", name);
+    uint8_t head[24] = {0};
+    int same = n >= 5;
+    for (int i = 0; same && i < 4; i++) same = tolower((unsigned char)name[n - 4 + (size_t)i]) == end[i];
+    if (!same) {
+        problem(rep, "%s = %s: use %sa %s file in the pack's folder", key, name, picture ? "" : "\"off\", or ", end);
         return;
     }
-    if (strpbrk(name, "/\\:") || name[0] == '.') { problem(rep, "play = %s: the file has to be in the pack's own folder", name); return; }
+    if (strpbrk(name, "/\\:") || name[0] == '.') { problem(rep, "%s = %s: the file has to be in the pack's own folder", key, name); return; }
     if (!s_folder[0] || snprintf(path, sizeof path, "%s/%s/%s", s_folder, pack, name) >= (int)sizeof path) path[0] = 0;
     FILE *f = path[0] ? fopen(path, "rb") : NULL;
     const size_t got = f ? fread(head, 1, sizeof head, f) : 0;
     if (f) fclose(f);
-    if (!f) { problem(rep, "play = %s: there is no such file in the pack's folder, so the original plays", name); return; }
-    if (got != sizeof head || memcmp(head, "RIFF", 4) || memcmp(head + 8, "WAVE", 4)) {
-        problem(rep, "play = %s: it isn't a WAV file inside, so the original plays", name);
+    if (!f) { problem(rep, "%s = %s: there is no such file in the pack's folder, so the %s", key, name, kept); return; }
+    if (picture ? got < 24 || !is_png(head) : got < 12 || !is_wav(head)) {
+        problem(rep, "%s = %s: it isn't a %s file inside, so the %s", key, name, picture ? "PNG" : "WAV", kept);
+        return;
+    }
+    if (picture && (big32(head + 16) - 1u >= STORY_SIDE_MAX || big32(head + 20) - 1u >= STORY_SIDE_MAX)) {
+        problem(rep, "%s = %s: it is %u x %u; the most is %d either way", key, name, big32(head + 16), big32(head + 20), STORY_SIDE_MAX);
         return;
     }
     char *own = malloc(strlen(path) + 1);
@@ -189,15 +205,17 @@ static void setting(Rule *r, const char *pack, const char *key, const char *valu
             problem(rep, "player = %s: %s doesn't play %s, so this is left out. Use a player's name or \"both\"", value, value, r->game);
             r->refused = 1;
         }
-    } else if ((r->kind == RULE_TEXT || r->kind == RULE_VOICE) && !strcmp(key, "scenario")) {
+    } else if ((r->kind == RULE_TEXT || r->kind == RULE_VOICE || r->kind == RULE_ENDING) && !strcmp(key, "scenario")) {
         const PeReGame *g = pe_re_game_named(r->game);
         const char c = (char)tolower((unsigned char)value[0]);
         if (!strcmp(value, "both")) r->scenario = ANY_SCENARIO;
         else if (value[0] && !value[1] && (c == 'a' || (c == 'b' && g && g->b_room))) r->scenario = c == 'b';
         else problem(rep, "scenario = %s: use a, b or both, so this is left out", value), r->refused = 1;
     } else if (r->kind == RULE_VOICE && !strcmp(key, "play")) {
-        if (strcmp(value, "off")) record(r, pack, value, rep);
+        if (strcmp(value, "off")) own_file(r, pack, key, value, rep);
         else r->mute = 1, free(r->recording), r->recording = NULL;
+    } else if (r->kind == RULE_ENDING && !strcmp(key, "picture")) {
+        own_file(r, pack, key, value, rep);
     } else if (r->kind == RULE_PERSON && !strcmp(key, "look")) {
         if (strlen(value) >= sizeof r->look || !strchr(value, ':')) problem(rep, "look = %s: a look is named like re1:barry", value);
         else snprintf(r->look, sizeof r->look, "%s", value);
@@ -476,7 +494,7 @@ int pe_re_story_check(const char *store, int (*drawable)(const PeImpModel *), Pe
     for (int i = 0; i < s_count; i++) {
         const Rule *r = &s_rule[i];
         const Report rep = {counted, &found, r->file, r->line};
-        if (r->off || r->kind == RULE_NOTE) continue;
+        if (r->off || r->kind == RULE_NOTE || r->kind == RULE_ENDING) continue;
         if (strcmp(listed, r->game)) {
             free(list), list = NULL;
             n = store ? pe_imp_catalog_assets(store, r->game, &list) : 0;
@@ -565,6 +583,18 @@ int pe_re_story_voice(const char *id, int scenario, PeReStoryVoice *out) {
     if (!found) return -1;
     *out = (PeReStoryVoice){found->mute, found->say, found->recording};
     return 0;
+}
+
+const char *pe_re_story_ending(const PeReSession *s) {
+    const Rule *found = NULL;
+    int best = 0;
+    for (int i = 0; s_on && s && s->game && i < s_count; i++) {
+        const Rule *r = &s_rule[i];
+        if (r->off || r->kind != RULE_ENDING || strcmp(r->game, s->game->game)) continue;
+        const int fit = fits(r, s->player, pe_re_story_scenario(s));
+        if (fit > best) best = fit, found = r;
+    }
+    return found ? found->recording : NULL;
 }
 
 const char *pe_re_story_look(const char *id) {

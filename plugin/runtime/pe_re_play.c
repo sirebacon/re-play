@@ -2471,12 +2471,20 @@ static struct {
     const char *behind;                        /* art.backdrop's, NULL none */
     uint32_t last;                             /* the blanks at the last step */
     uint8_t rgb[PE_RE_RESULTS_W * PE_RE_RESULTS_H * 3];
+    uint8_t *pack;                             /* a story pack's picture, whole; NULL: the game's own shows */
+    unsigned pack_w, pack_h;
+    uint8_t *bare, *window, *shown;            /* it in the window's size: alone, with the words, darkened */
+    unsigned window_w, window_h;
+    PeReResults worded;                        /* whose words `window` has */
 } *s_screen;
 
+static void close_window(void);                /* below, with the rest of it */
 static void close_results(void) {
     if (!s_screen) return;
     pe_re_music_results_volume(255);
     if (RE_HOST_HAS(re_host(), show_picture)) re_host()->show_picture(NULL);
+    close_window();
+    free(s_screen->pack);
     free((void *)s_screen->art.backdrop);
     for (int i = 0; i < PE_RE_RESULTS_SHEETS; i++) free((void *)s_screen->art.sheet[i]);
     free(s_screen);
@@ -2490,12 +2498,86 @@ static uint8_t *results_picture(const char *name, unsigned palette, unsigned *w,
     return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;   /* host: title_picture checked in open_results */
 }
 
+/* A story pack's picture in place of the one that shows who played: the screen's own size of it, or NULL. */
+static uint8_t *pack_portrait(const char *want) {
+    const ReHost *host = re_host();
+    const char *const *p = s_screen->rules->portraits;
+    if (s_screen->pack) close_window();
+    free(s_screen->pack);
+    s_screen->pack = NULL;
+    while (want && p && *p && strcmp(*p, want)) p++;
+    const char *path = want && p && *p && RE_HOST_HAS(host, picture_file) ? pe_re_story_ending(&s_session) : NULL;
+    if (!path) return NULL;
+    uint8_t *fit = NULL;
+    if (host->picture_file(path, &s_screen->pack, &s_screen->pack_w, &s_screen->pack_h))
+        fit = pe_re_results_fit(s_screen->pack, s_screen->pack_w, s_screen->pack_h, PE_RE_RESULTS_W, PE_RE_RESULTS_H);
+    pe_mod_log(MOD_ID, "results: %s %s", path, fit ? "shows, from a story pack" : "can't be read, so the original shows");
+    if (!fit) free(s_screen->pack), s_screen->pack = NULL;
+    return fit;
+}
+
+static void close_window(void) {
+    const ReHost *host = re_host();
+    if (s_screen->window && RE_HOST_HAS(host, show_window)) host->show_window(NULL, 0, 0);
+    free(s_screen->bare), free(s_screen->window), free(s_screen->shown);
+    s_screen->bare = s_screen->window = s_screen->shown = NULL;
+    s_screen->window_w = s_screen->window_h = 0;
+}
+
+/* A pack's picture over the whole window, as sharp as that is, with the page's words. The 320 x 240 screen stays
+ * under it, for a host that can't. */
+static void show_in_window(void) {
+    const ReHost *host = re_host();
+    unsigned w = 0, h = 0;
+    if (!s_screen->pack || !RE_HOST_HAS(host, window_size) || !RE_HOST_HAS(host, show_window) || !host->window_size(&w, &h)) {
+        close_window();
+        return;
+    }
+    const PeReResults *v = &s_screen->view;
+    const size_t size = (size_t)w * h * 4;
+    int words = !s_screen->bare || v->part != s_screen->worded.part || v->text != s_screen->worded.text ||
+                v->text_blend != s_screen->worded.text_blend;
+    if (w != s_screen->window_w || h != s_screen->window_h) {
+        close_window();
+        s_screen->bare = pe_re_results_fit(s_screen->pack, s_screen->pack_w, s_screen->pack_h, w, h);
+        s_screen->window = malloc(size), s_screen->shown = malloc(size);
+        if (!s_screen->bare || !s_screen->window || !s_screen->shown) { close_window(); return; }
+        s_screen->window_w = w, s_screen->window_h = h;
+        words = 1;
+    }
+    if (words) {                               /* the page without its fade, which then darkens the whole window */
+        PeReResults lit = *v;
+        lit.dark = 0;
+        s_screen->rules->draw(&lit, &s_screen->art, s_screen->rgb);
+        memcpy(s_screen->window, s_screen->bare, size);
+        pe_re_results_words(s_screen->window, w, h, s_screen->rgb, s_screen->art.backdrop);
+        s_screen->worded = *v;
+    }
+    const uint8_t *shown = s_screen->window;
+    if (v->dark > 0) {
+        const uint8_t dark = (uint8_t)(v->dark > 255 ? 255 : v->dark);
+        for (size_t i = 0; i < size; i++) s_screen->shown[i] = shown[i] > dark ? (uint8_t)(shown[i] - dark) : 0;
+        for (size_t i = 3; i < size; i += 4) s_screen->shown[i] = 255;
+        shown = s_screen->shown;
+    }
+    if (host->show_window(shown, w, h)) close_window();
+}
+
+/* 1 when the window is another size than the picture in it was made for. */
+static int window_changed(void) {
+    const ReHost *host = re_host();
+    unsigned w, h;
+    return s_screen->window && RE_HOST_HAS(host, window_size) && host->window_size(&w, &h) &&
+           (w != s_screen->window_w || h != s_screen->window_h);
+}
+
 /* The picture behind the page now: black when the import has none (the 1998 discs have no HUNK's). */
 static void results_backdrop(void) {
     const char *want = s_screen->view.backdrop;
     if (want == s_screen->behind) return;
     s_screen->behind = want;
     free((void *)s_screen->art.backdrop);
+    if ((s_screen->art.backdrop = pack_portrait(want))) return;
     unsigned w = 0, h = 0;
     uint8_t *rgba = want ? results_picture(want, 0, &w, &h) : NULL;
     if (rgba && (w != PE_RE_RESULTS_W || h != PE_RE_RESULTS_H)) free(rgba), rgba = NULL;
@@ -2505,6 +2587,7 @@ static void results_backdrop(void) {
 
 static int show_results(void) {
     results_backdrop();
+    show_in_window();
     s_screen->rules->draw(&s_screen->view, &s_screen->art, s_screen->rgb);
     s_screen->drawn = s_screen->view;
     return re_host()->show_picture(s_screen->rgb);   /* host: show_picture checked in open_results */
@@ -2558,7 +2641,7 @@ static int tick_results(void) {
         if (s_screen->rules->step(v, skip)) return 0;
     const PeReResults *d = &s_screen->drawn;
     if (v->dark != d->dark || v->text != d->text || v->text_blend != d->text_blend || v->part != d->part ||
-        v->backdrop != d->backdrop) show_results();
+        v->backdrop != d->backdrop || window_changed()) show_results();
     play_results_song();
     return 1;
 }
