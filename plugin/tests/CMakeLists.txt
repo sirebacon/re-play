@@ -185,3 +185,10 @@ target_include_directories(test-re-host-stub PRIVATE ../host-stub ../host-pe1 ..
 target_compile_definitions(test-re-host-stub PRIVATE PE_RE_STUB_DIR="${CMAKE_CURRENT_BINARY_DIR}/re-host-stub")
 target_compile_options(test-re-host-stub PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME re-host-stub COMMAND test-re-host-stub)
+
+# The design and balance sims (tools/sims/): the design's model of the inventory, drops, band and life cut
+# against the game pack's own tables, then a short run of the two whose report has no targets to miss. The
+# preset check (re2_preset_check.py) fails on a missed target by design, so it is run by hand.
+add_test(NAME re-sims COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_re2_design_check.py)
+add_test(NAME re-sims-balance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_balance_sim.py --trials 5)
+add_test(NAME re-sims-design COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_design_check.py --trials 3)
