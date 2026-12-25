@@ -15,11 +15,21 @@
 #define PE_STAGE_PIC_TOP ((PE_STAGE_PIC_H - PE_STAGE_FIELD_H) / 2)
 #define PE_STAGE_PIC_SPLIT (PE_STAGE_PIC_W / 2)
 
+typedef struct {
+    RenderNativeTag tag;
+    u8 r, g, b, code;
+    s16 x0, y0;
+    s16 w, h;
+} StageFlatTile;
+
 /* Stage state accessors provided by pe_re_stage.c */
 const char *pe_re_stage_store_path(void);
 const char *pe_re_stage_room_id(void);
 int pe_re_stage_is_shown(void);
 int pe_re_stage_is_backdrop_on(void);
+double pe_re_stage_backdrop_room_y(void);
+double pe_re_stage_camera_distance(void);
+void pe_re_stage_camera_view_point(const double point[3], double view[3]);
 uint16_t *pe_re_stage_room_picture(void);
 uint16_t *pe_re_stage_orig_picture(void);
 void pe_re_stage_forget_scroll(void);
@@ -27,6 +37,16 @@ void pe_re_stage_picture_upload(RECT *r, void *pixels);
 void pe_re_stage_picture_give_back(RECT *r, void *pixels);
 void pe_re_stage_picture_quad(RenderTexturedQuad *q, int x0, int y0, int x1, int y1);
 void pe_re_stage_link_quad(RenderNativeTag *entry, RenderTexturedQuad *quad);
+int pe_re_stage_project_point(double x, double y, double z, double screen[3]);
+void pe_re_stage_link_field_tri(RenderNativeTag *entry, RenderColorTrianglePacket *packet);
+
+/* Overlays submodule (pe_re_stage_overlays.c) */
+void pe_re_stage_overlays_clear_marks(void);
+void pe_re_stage_overlays_shutdown(void);
+void pe_re_stage_overlays_draw_marks(RenderNativeTag *ordering, int slot);
+void pe_re_stage_overlays_draw_bolts(RenderNativeTag *ordering, int slot);
+void pe_re_stage_overlays_draw_clock(RenderNativeTag *ordering, int slot);
+int pe_re_stage_overlays_on_menu_bar(void *ctx, void *user);
 
 /* Movie submodule (pe_re_stage_movie.c) */
 int pe_re_stage_movie_active(void);
