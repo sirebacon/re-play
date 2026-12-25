@@ -1,0 +1,41 @@
+/* Internal shared constants and helpers for RE-Play's PE1 stage renderer (host-pe1).
+ * Submodules (pe_re_stage_movie.c, pe_re_stage_card_re2.c) link into pe_re_stage.c through here. */
+#pragma once
+
+#include <stdint.h>
+#include "pe1/psyq_gpu.h"
+#include "pe1/render_packets.h"
+#include "pe_hooks.h"
+
+#define PE_STAGE_VRAM_X 320
+#define PE_STAGE_VRAM_Y 256
+#define PE_STAGE_PIC_W 320
+#define PE_STAGE_PIC_H 240
+#define PE_STAGE_FIELD_H 224
+#define PE_STAGE_PIC_TOP ((PE_STAGE_PIC_H - PE_STAGE_FIELD_H) / 2)
+#define PE_STAGE_PIC_SPLIT (PE_STAGE_PIC_W / 2)
+
+/* Stage state accessors provided by pe_re_stage.c */
+const char *pe_re_stage_store_path(void);
+const char *pe_re_stage_room_id(void);
+int pe_re_stage_is_shown(void);
+int pe_re_stage_is_backdrop_on(void);
+uint16_t *pe_re_stage_room_picture(void);
+uint16_t *pe_re_stage_orig_picture(void);
+void pe_re_stage_forget_scroll(void);
+void pe_re_stage_picture_upload(RECT *r, void *pixels);
+void pe_re_stage_picture_give_back(RECT *r, void *pixels);
+void pe_re_stage_picture_quad(RenderTexturedQuad *q, int x0, int y0, int x1, int y1);
+void pe_re_stage_link_quad(RenderNativeTag *entry, RenderTexturedQuad *quad);
+
+/* Movie submodule (pe_re_stage_movie.c) */
+int pe_re_stage_movie_active(void);
+void pe_re_stage_movie_clear(void);
+void pe_re_stage_upload_picture(uint16_t *pixels);
+
+/* Save card screen submodule (pe_re_stage_card_re2.c) */
+int pe_re_stage_card_active(void);
+int pe_re_stage_card_is_field(void);
+int pe_re_stage_card_frame(PeHookFieldBackground *b);
+void pe_re_stage_card_close(void);
+int pe_re_stage_card_font(int col, uint8_t **out_rgba, unsigned *out_w, unsigned *out_h);
