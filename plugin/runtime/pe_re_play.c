@@ -812,6 +812,18 @@ static unsigned api_attack_gap(void) {
     return pe_re_assist_gap(pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined));
 }
 
+static void api_battle_shake(int large, int frames, int from, int to, int delay) {
+    if (battle_current()) pe_re_rumble_start(&s_battle_rumble, large ? PE_RE_MOTOR_LARGE : PE_RE_MOTOR_SMALL, frames, from, to, delay);
+}
+static int api_battle_sound(unsigned kind, unsigned n) {
+    const PeReBattleRules *rules = battle_current() && s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;
+    unsigned first = 0;
+    const int bank = rules && rules->battle_sounds ? rules->battle_sounds(kind, &first) : -1;
+    char ids[8][48];
+    const unsigned waves = bank < 0 ? 0 : pe_re_session_enemy_sound(&s_session, (unsigned)bank, first + n, ids);
+    for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
+    return waves ? 0 : -1;
+}
 static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
 
 /* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
@@ -917,7 +929,7 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide, api_battle_player_loss
+    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
