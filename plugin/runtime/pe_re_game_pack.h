@@ -61,6 +61,8 @@ typedef struct PeReGamePack {
     int menus_hold_room;                           /* the room stands still under the menus (scripts, enemies,
                                                     * the partner, zones, fades), as RE2's status screen */
     int door_scenes;                               /* a door plays its own scene file */
+    uint16_t texture_row;                          /* the texture memory row its models' faces count their palettes from
+                                                    * (pe_re_model_origin); 0: each model's lowest */
     unsigned rdt_moves;                            /* the room file's section of scripted moves, 0: none */
     uint16_t drawer_key;                           /* the key a locked drawer takes, 0: drawers don't lock */
     uint16_t map_key_first;                        /* the keys the map can name beside a locked door */

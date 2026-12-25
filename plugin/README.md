@@ -124,8 +124,9 @@ in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
 - The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
   Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
 - The Flamethrower sits on a PE machine gun, so PE's own shot is seen and heard along with its flames.
-- Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
-  takes RE2's lights as RE2 does, side by side.
+- Aya and what she holds take RE2's lights as everybody in the room does, in battle too. Who she fights doesn't: the
+  game's enemy importer draws them in one plain light of its own. If the game's Dynamic lighting is on when
+  RE-Play starts, she keeps the game's lights, with one colour from RE2's.
 - **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in
   HD yet, nor is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds

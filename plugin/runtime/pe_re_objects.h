@@ -50,6 +50,14 @@ void pe_re_objects_reset(void);
 /* For the rules: the surface model `asset`'s cells, read from the import store once and kept until
  * pe_re_objects_reset. NULL when it can't be read or isn't a surface. */
 const PeReSurfaceCells *pe_re_objects_surface(const char *store, const char *asset, int cell);
+/* Where model `asset`'s own texture starts in the page and palette numbers its faces carry: a face's palette
+ * is row (clut >> 6) - *row of the model's, its page (page & 15) - *page along the picture. The game's pack
+ * knows (texture_row), as a model needn't use its first palette: two props can share a picture and each take
+ * a palette of its own. A model whose faces lie past the palettes it has, counted so, is one stored with its
+ * place in texture memory (RE2's door 28), and starts at the lowest it uses; so is any of a game that
+ * doesn't say. */
+void pe_re_model_origin(const char *asset, const PeImpModel *model, unsigned *page, unsigned *row);
+
 /* For the rules: the palette rows (counted from the model's first, as a host counts them) of model
  * `asset`'s first triangle and first quad (-1: it has none), and where on its row each face's palette
  * starts, in blocks of 16 colours from VRAM x 0 (the PS1 word's low 6 bits; a host's row starts

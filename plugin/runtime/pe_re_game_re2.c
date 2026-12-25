@@ -300,6 +300,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .field_chase = 1,
     .menus_hold_room = 1,                                  /* the status screen, map, files, item box */
     .door_scenes = 1,
+    .texture_row = 480,                            /* SUB.C Mapping_tim puts a model's palettes from 480 on, Mapping_tmd its faces along */
     .rdt_moves = 22,                                       /* Rbj_set's records (RDT section 22) */
     .drawer_key = 0x1F,                                    /* the small key */
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */

@@ -151,6 +151,25 @@ static PeReModelRows *rows_slot(const char *asset) {
     return slot;
 }
 
+void pe_re_model_origin(const char *asset, const PeImpModel *model, unsigned *page, unsigned *row) {
+    unsigned low_page = 16, low = 1024, high = 0;           /* the clut word's row has 10 bits */
+    for (uint32_t b = 0; b < model->parts; b++)
+        for (int quad = 0; quad < 2; quad++) {
+            const PeImpFace *faces = quad ? model->part[b].quad : model->part[b].tri;
+            const uint32_t count = quad ? model->part[b].quads : model->part[b].tris;
+            for (uint32_t j = 0; j < count; j++) {
+                const unsigned at = faces[j].clut >> 6, on = faces[j].page & 15u;
+                low = at < low ? at : low, high = at > high ? at : high, low_page = on < low_page ? on : low_page;
+            }
+        }
+    char game[16];
+    snprintf(game, sizeof game, "%.*s", (int)strcspn(asset, ":"), asset);
+    const PeReGamePack *pack = pe_re_game_pack(game);
+    const unsigned first = pack ? pack->texture_row : 0;
+    const int from_first = first && low >= first && high < first + model->pal_rows;
+    *page = from_first ? 0 : low_page, *row = from_first ? first : low;
+}
+
 const PeReModelRows *pe_re_objects_model_rows(const char *store, const char *asset) {
     if (!store || !asset || !asset[0]) return NULL;
     PeReModelRows *r = rows_slot(asset);
@@ -160,21 +179,15 @@ const PeReModelRows *pe_re_objects_model_rows(const char *store, const char *ass
     char why[160];
     memset(&model, 0, sizeof model);
     if (pe_imp_catalog_model(store, asset, &model, why, sizeof why)) return NULL;
-    unsigned lowest = ~0u;                                  /* a host counts rows from the lowest any face uses */
-    for (uint32_t b = 0; b < model.parts; b++)
-        for (int quad = 0; quad < 2; quad++) {
-            const PeImpFace *faces = quad ? model.part[b].quad : model.part[b].tri;
-            const uint32_t count = quad ? model.part[b].quads : model.part[b].tris;
-            for (uint32_t j = 0; j < count; j++)
-                if ((unsigned)(faces[j].clut >> 6) < lowest) lowest = faces[j].clut >> 6;
-        }
+    unsigned page, origin;                                  /* as a host counts them */
+    pe_re_model_origin(asset, &model, &page, &origin);
     for (uint32_t b = 0; b < model.parts; b++)
         for (int quad = 0; quad < 2; quad++) {
             const PeImpFace *faces = quad ? model.part[b].quad : model.part[b].tri;
             const uint32_t count = quad ? model.part[b].quads : model.part[b].tris;
             int16_t *first = quad ? &r->first_quad : &r->first_tri;
             if (count && *first < 0) {
-                *first = (int16_t)((faces[0].clut >> 6) - lowest);
+                *first = (int16_t)((faces[0].clut >> 6) - origin);
                 *(quad ? &r->first_quad_x : &r->first_tri_x) = (uint8_t)(faces[0].clut & 0x3F);
             }
         }

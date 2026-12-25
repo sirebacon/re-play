@@ -18,6 +18,7 @@
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
+#include "pe_re_actor_light.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
 #include "pe_re_story.h"
@@ -25,6 +26,8 @@
 #include "pe_re_game_pack.h"
 #include "pe_re_battle.h"
 #include "pe_re_card.h"
+#include "pe_re_objects.h"
+#include "pe_re_shadow.h"
 #include "pe_re_scene_object.h"
 #include "pe_re_walk_axes.h"
 #include "pe_re_tank.h"
@@ -137,8 +140,7 @@ static int s_scroll_rows;
 static const uint8_t *s_scroll_above;
 static uint16_t *s_scroll_pixels;
 static void forget_scroll(void) { s_scroll_rows = 0, s_scroll_above = NULL; }
-/* Actor floor shadows (re_host set_shadows, RE2 Kage_set): feathered 8-triangle subtractive ovals. */
-#define SHADOW_SEGMENTS 8
+/* Actor floor shadows (re_host set_shadows, RE2 Kage_set): feathered subtractive ovals (pe_re_shadow.h). */
 typedef struct {
     RenderNativeTag tag;
     u8 r0, g0, b0, code;
@@ -154,7 +156,7 @@ typedef struct {
 } ShadowTriPacket;
 static PeReActorShadow s_shadows[PE_RE_LOOK_ACTORS];
 static int s_shadow_count;
-static ShadowTriPacket s_shadow_tris[2][PE_RE_LOOK_ACTORS * SHADOW_SEGMENTS];
+static ShadowTriPacket s_shadow_tris[2][PE_RE_LOOK_ACTORS * PE_RE_SHADOW_SLICES + 5 * PE_RE_SHADOW_PIECES_MAX];   /* RE2 has 5 tiled */
 /* Per-camera room lighting (re_host set_room_light, RDT LIT + Light_*_set(*2)). */
 static PeReRoomLight s_room_light;
 static RenderLightColor s_saved_room_light;
@@ -2344,12 +2346,47 @@ static int project_field_point(double x, double y, double z, double screen[3]) {
         for (int col = 0; col < 3; col++)
             view[row] += s_camera.view.m[row][col] * relative[col] / 4096.0;
     const PeReDepth d = pe_re_depth_pe1(RE_UNITS_PER_PE_UNIT);
-    const double depth = pe_re_depth_at(&d, view[2]);
+    const double depth = screen[2] = pe_re_depth_at(&d, view[2]);   /* known out of the picture too: a face sorts by it */
     if (depth < 1 || depth >= ROOM_BACKGROUND_OT) return 0;
     screen[0] = PIC_W / 2 + s_camera.distance * view[0] / view[2];
     screen[1] = FIELD_H / 2 + s_camera.distance * view[1] / view[2];
-    screen[2] = depth;
     return fabs(screen[0]) < 1024 && fabs(screen[1]) < 1024;
+}
+
+/* A camera depth from project_field_point back in room units */
+static double field_camera_z(double depth) { return depth * PE_RE_PE1_Z_PER_STEP * RE_UNITS_PER_PE_UNIT; }
+
+/* The ordering step for something of `corners` corners (pe_re_depth.h), `nearer` nearer when it is far enough */
+static int field_corners_step(double screen[][3], int corners, int nearer) {
+    double z[4];
+    for (int k = 0; k < corners; k++) z[k] = field_camera_z(screen[k][2]);
+    const int depth = pe_re_depth_z(z, corners);
+    const PeReDepth d = pe_re_depth_pe1(RE_UNITS_PER_PE_UNIT);
+    return pe_re_depth_z_step(&d, depth >= nearer ? depth - nearer : depth);
+}
+
+/* The step for something sorted by one point (gte_stszotz) */
+static int field_point_step(double depth) {
+    const PeReDepth d = pe_re_depth_pe1(RE_UNITS_PER_PE_UNIT);
+    return pe_re_depth_z_step(&d, (int)field_camera_z(depth) >> 2);
+}
+
+/* Where a model's face goes, all its corners together; -1 when RE2 leaves it out: seen from behind, or
+ * (a lit one) too near. The parts of something breaking apart show both sides at any distance.
+ * `visible` has a bit for each corner in reach of the screen. */
+enum { FACE_LIT, FACE_UNLIT, FACE_BOTH_SIDES };
+static int field_face_step(double screen[][3], int corners, int visible, int kind) {
+    if (kind != FACE_BOTH_SIDES) {
+        const int *v = (const int[2][3]){{0, 1, 2}, {1, 3, 2}}[(visible & 7) != 7 && corners == 4];
+        if ((visible >> v[0] & visible >> v[1] & visible >> v[2] & 1) &&
+            pe_re_face_turned_away(screen[v[0]], screen[v[1]], screen[v[2]])) return -1;
+    }
+    if (kind == FACE_LIT) {
+        double z[4];
+        for (int k = 0; k < corners; k++) z[k] = field_camera_z(screen[k][2]);
+        if (pe_re_depth_z(z, corners) < PE_RE_DEPTH_Z_LIT_NEAREST) return -1;
+    }
+    return field_corners_step(screen, corners, 0);
 }
 
 /* A person standing at x, z on floor height y is in the picture: their feet or their chest is. */
@@ -2634,7 +2671,7 @@ static void load_field_meshes(void) {
         snprintf(s_field_mesh[kind].asset, sizeof s_field_mesh[kind].asset, "%s", id);
         wear_look(kind, id, model);
         int64_t foot = INT64_MIN;
-        unsigned first_page = 16, first_palette = 512, triangles = 0;
+        unsigned triangles = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             const PeImpPart *part = &model->part[b];
             triangles += part->tris + 2 * part->quads;
@@ -2643,9 +2680,6 @@ static void load_field_meshes(void) {
                 const uint32_t count = quad ? part->quads : part->tris;
                 const int offset = (quad ? part->quad_skin : part->tri_skin) ? 0 : model->pos[b][1];
                 for (uint32_t i = 0; i < count; i++) {
-                    const unsigned page = faces[i].page & 15u, palette = faces[i].clut >> 6;
-                    if (page < first_page) first_page = page;
-                    if (palette < first_palette) first_palette = palette;
                     for (int v = 0; v < 3 + quad; v++) {
                         const int64_t y = (int64_t)faces[i].v[v][1] + offset;
                         if (y > foot) foot = y;
@@ -2657,8 +2691,7 @@ static void load_field_meshes(void) {
             pe_mod_log("pe_re_play", "%s has %u triangles, a room draws %d of a body: its last parts are left out",
                        s_field_mesh[kind].asset, triangles, FIELD_MESH_TRIANGLES);
         s_field_mesh[kind].foot_y = foot == INT64_MIN ? 0 : foot;
-        s_field_mesh[kind].first_page = first_page;
-        s_field_mesh[kind].first_palette = first_palette;
+        pe_re_model_origin(s_field_mesh[kind].asset, model, &s_field_mesh[kind].first_page, &s_field_mesh[kind].first_palette);
         load_field_moves(kind, model);
         /* a body that changes shape: its own, not a look's */
         const PeReShapes *shapes = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_shapes_of(s_store, s_mesh_game, kind);
@@ -2915,53 +2948,58 @@ static int field_face_texture(const PeImpModel *model, const PeImpFace *face, co
     return 1;
 }
 
+/* The actors' floor shadows (pe_re_shadow.h), each sheet of them at one depth */
 static void draw_shadows(RenderNativeTag *ordering, int slot, unsigned shade,
                          const PeReActorShadow *shadows, int count) {
-    static const double k_cos[SHADOW_SEGMENTS] = {1.0, 0.70710678, 0.0, -0.70710678, -1.0, -0.70710678, 0.0, 0.70710678};
-    static const double k_sin[SHADOW_SEGMENTS] = {0.0, 0.70710678, 1.0, 0.70710678, 0.0, -0.70710678, -1.0, -0.70710678};
+    static PeReShadowCut cut;
     int used = 0;
-    const int cap = PE_RE_LOOK_ACTORS * SHADOW_SEGMENTS;
+    const int cap = (int)(sizeof s_shadow_tris[0] / sizeof s_shadow_tris[0][0]);
     for (int i = 0; i < count && used < cap; i++) {
         const PeReActorShadow *sh = &shadows[i];
-        const double cx = sh->x;
         const double cy = (sh->work == 0 && s_walk.active && !s_backdrop.on) ? s_walk.y : sh->y;
-        const double cz = sh->z;
-        double center[3];
-        if (!project_field_point(cx, cy, cz, center)) continue;
+        const unsigned dark[3] = {(unsigned)sh->r * shade / 128u, (unsigned)sh->g * shade / 128u, (unsigned)sh->b * shade / 128u};
+        if (!(dark[0] | dark[1] | dark[2])) continue;
         const double yaw = sh->dir * FIELD_TURN_RADIANS;
         const double cs = cos(yaw), sn = sin(yaw);
-        double rim[SHADOW_SEGMENTS][3];
-        int rim_ok[SHADOW_SEGMENTS];
-        for (int k = 0; k < SHADOW_SEGMENTS; k++) {
-            const double lx = (double)sh->half_x * k_cos[k];
-            const double lz = (double)sh->half_z * k_sin[k];
-            rim_ok[k] = project_field_point(cx + lx * cs + lz * sn, cy, cz - lx * sn + lz * cs, rim[k]);
+        pe_re_shadow_cut(sh->half_x, sh->half_z, sh->tiled, &cut);
+        int step[9];
+        for (int t = 0; t < cut.sheets; t++) {
+            double corner[4][3];
+            for (int k = 0; k < 4; k++) {
+                const double lx = cut.sheet[t][k][0], lz = cut.sheet[t][k][1];
+                project_field_point(sh->x + lx * cs + lz * sn, cy, sh->z - lx * sn + lz * cs, corner[k]);
+            }
+            step[t] = field_corners_step(corner, 4, sh->tiled ? PE_RE_SHADOW_TILE_NEARER : 0);
         }
-        const u8 cr = (u8)((unsigned)sh->r * shade / 128u);
-        const u8 cg = (u8)((unsigned)sh->g * shade / 128u);
-        const u8 cb = (u8)((unsigned)sh->b * shade / 128u);
-        if (!(cr | cg | cb)) continue;
-        for (int k = 0; k < SHADOW_SEGMENTS && used < cap; k++) {
-            const int next = (k + 1) % SHADOW_SEGMENTS;
-            if (!rim_ok[k] || !rim_ok[next]) continue;
-            const double *a = center, *b = rim[k], *c = rim[next];
+        for (int k = 0; k < cut.pieces && used < cap; k++) {
+            const PeReShadowPiece *piece = &cut.piece[k];
+            double at[3][3];
+            int seen = 1;
+            for (int j = 0; j < 3; j++) {
+                const double lx = piece->at[j][0], lz = piece->at[j][1];
+                seen &= project_field_point(sh->x + lx * cs + lz * sn, cy, sh->z - lx * sn + lz * cs, at[j]);
+            }
+            if (!seen) continue;
+            const double *a = at[0], *b = at[1], *c = at[2];
             if ((a[0] < 0 && b[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && b[0] >= PIC_W && c[0] >= PIC_W) ||
                 (a[1] < 0 && b[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && b[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-            int bucket = (int)((a[2] + b[2] + c[2]) / 3.0) + 2;
-            if (bucket <= FIELD_UI_OT_LAST) bucket = FIELD_UI_OT_LAST + 1;
-            if (bucket >= ROOM_BACKGROUND_OT) bucket = ROOM_BACKGROUND_OT - 1;
+            u8 tone[3][3];
+            for (int j = 0; j < 3; j++) for (int n = 0; n < 3; n++) tone[j][n] = (u8)lround(dark[n] * piece->dark[j]);
             ShadowTriPacket *p = &s_shadow_tris[slot][used++];
             memset(p, 0, sizeof *p);
             SetDrawTPage(&p->mode, 0, 1, GetTPage(0, 2, 0, 0)); /* abr = 2: subtractive (B - F) */
             p->tri.tag.length = 6;
             p->tri.code = 0x32;                                /* semi-transparent POLY_G3 */
-            p->tri.r0 = cr; p->tri.g0 = cg; p->tri.b0 = cb;
+            p->tri.r0 = tone[0][0]; p->tri.g0 = tone[0][1]; p->tri.b0 = tone[0][2];
+            p->tri.r1 = tone[1][0]; p->tri.g1 = tone[1][1]; p->tri.b1 = tone[1][2];
+            p->tri.r2 = tone[2][0]; p->tri.g2 = tone[2][1]; p->tri.b2 = tone[2][2];
             p->tri.x0 = (s16)lround(a[0]); p->tri.y0 = (s16)lround(a[1]);
             p->tri.x1 = (s16)lround(b[0]); p->tri.y1 = (s16)lround(b[1]);
             p->tri.x2 = (s16)lround(c[0]); p->tri.y2 = (s16)lround(c[1]);
             MargePrim(&p->mode, &p->tri);
-            p->mode.tag.address = ordering[bucket].address;
-            ordering[bucket].address = (uintptr_t)p;
+            RenderNativeTag *at_step = &ordering[step[piece->sheet]];
+            p->mode.tag.address = at_step->address;
+            at_step->address = (uintptr_t)p;
         }
     }
 }
@@ -2978,7 +3016,7 @@ static void draw_battle_shadow(RenderNativeTag *ordering, int slot) {
         .y = s_backdrop.room[1],
         .z = s_backdrop.room[2] + (aya->pos_z / 65536.0 - s_backdrop.anchor[2]) * k,
         .dir = aya->rot_y,
-        .half_x = 500, .half_z = 600,
+        .half_x = 500, .half_z = 600, .tiled = 1,
         .r = 48, .g = 48, .b = 48
     };
     draw_shadows(ordering, slot, 128, &shadow, 1);
@@ -3013,17 +3051,7 @@ static void load_model_slot(FieldModelSlot *m, const char *asset, const char *wh
         pe_mod_log("pe_re_play", "%s %d: no %s (%s)", what, i, asset, why);
         return;
     }
-    unsigned first_page = 16, first_palette = 512;
-    for (uint32_t b = 0; b < model->parts && b < model->bones; b++)
-        for (int quad = 0; quad < 2; quad++) {
-            const PeImpFace *faces = quad ? model->part[b].quad : model->part[b].tri;
-            const uint32_t count = quad ? model->part[b].quads : model->part[b].tris;
-            for (uint32_t f = 0; f < count; f++) {
-                if ((faces[f].page & 15u) < first_page) first_page = faces[f].page & 15u;
-                if ((unsigned)(faces[f].clut >> 6) < first_palette) first_palette = faces[f].clut >> 6;
-            }
-        }
-    m->first_page = first_page, m->first_palette = first_palette;
+    pe_re_model_origin(asset, model, &m->first_page, &m->first_palette);
     m->loaded = 1;
 }
 
@@ -3134,6 +3162,8 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
                         if (project_field_point(door->x + rx, door->y + ry, door->z + rz, screen[k])) visible |= 1 << k;
                     }
+                    const int bucket = field_face_step(screen, 3 + quad, visible, FACE_LIT);
+                    if (bucket < 0) continue;
                     u8 lit[4][3];
                     if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < DOOR_TRIANGLES; t++) {
@@ -3142,8 +3172,6 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                         const double *a = screen[v[0]], *e = screen[v[1]], *c = screen[v[2]];
                         if ((a[0] < 0 && e[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && e[0] >= PIC_W && c[0] >= PIC_W) ||
                             (a[1] < 0 && e[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && e[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-                        const int depth = (int)((a[2] + e[2] + c[2]) / 3);
-                        const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
                         unsigned clut, u_shift = 0;
                         FieldFacePlace place;
                         if (texture && field_face_texture(model, f, v, s_door_mesh[i].first_page, s_door_mesh[i].first_palette,
@@ -3229,16 +3257,14 @@ static void object_point(const PeReSceneObject *o, const double v[3], double out
 }
 
 /* One triangle of an object, its corners already on screen: textured from the model's page, else in
- * the face's colour; half see-through in the face's own page blend with `blend`. 1 when linked. */
+ * the face's colour; half see-through in the face's own page blend with `blend`. It goes in at step
+ * `bucket`, its whole face's. 1 when linked. */
 static int object_triangle(RenderNativeTag *ordering, int slot, int *used, FieldModelSlot *m, const PeImpFace *f,
-                           const int v[3], double screen[][3], const u8 lit[4][3], int blend, int index, int clut_row) {
+                           const int v[3], double screen[][3], const u8 lit[4][3], int blend, int index, int clut_row, int bucket) {
     const double *a = screen[v[0]], *e = screen[v[1]], *c = screen[v[2]];
     if ((a[0] < 0 && e[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && e[0] >= PIC_W && c[0] >= PIC_W) ||
         (a[1] < 0 && e[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && e[1] >= FIELD_H && c[1] >= FIELD_H)) return 0;
     if (*used >= OBJECT_TRIANGLES) return 0;
-    const int depth = (int)((a[2] + e[2] + c[2]) / 3);
-    int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
-    if (bucket >= ROOM_BACKGROUND_OT) bucket = ROOM_BACKGROUND_OT - 1;
     blend = blend || (f->page & PE_IMP_FACE_BLEND);
     unsigned clut, u_shift = 0;
     FieldFacePlace place;
@@ -3282,7 +3308,7 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, Field
 
 /* The room's scene objects as the shared code sent them: each model rigid at its place, lit by the room
  * (or not, when unlit) times its colour, leaving out the faces it names; then the pieces drawn in place
- * of faces, each sorted on its own. Every triangle goes in at its own depth among the actors. */
+ * of faces, each sorted on its own. Every face goes in at its own depth among the actors. */
 /* Face `f` of object `o` with its swapped texture block (PE_RE_SOBJ_SWAP_TEXELS) into `out`: 1 when it
  * is on the model's first page, wholly inside the block, and the block it reads is in the picture */
 static int object_swap_texels(const FieldModelSlot *m, const PeReSceneObject *o, const PeImpFace *f, int corners,
@@ -3345,11 +3371,15 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
                         object_point(o, local, world);
                         if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
                     }
+                    const int bucket = field_face_step(screen, 3 + quad, visible, burst ? FACE_BOTH_SIDES :
+                                                       o->flags & PE_RE_SOBJ_UNLIT ? FACE_UNLIT : FACE_LIT);
+                    if (bucket < 0) continue;
                     u8 lit[4][3];
                     if (visible) light_face(&light, f, 3 + quad, turn, NULL, own, lit);
                     for (int t = 0; t <= quad; t++)
                         if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                            object_triangle(ordering, slot, &used, m, f, split[t], screen, lit, blend, (int)o->key, clut_row);
+                            object_triangle(ordering, slot, &used, m, f, split[t], screen, lit, blend, (int)o->key, clut_row,
+                                            bucket);
                 }
             }
         }
@@ -3377,7 +3407,8 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
         for (int k = 0; k < 4; k++) for (int c = 0; c < 3; c++) lit[k][c] = (u8)((unsigned)shade * p->rgb[c] / 128u);
         for (int t = 0; t < 2; t++)
             if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                object_triangle(ordering, slot, &used, m, &f, split[t], screen, lit, p->blend, (int)o->key, -1);
+                object_triangle(ordering, slot, &used, m, &f, split[t], screen, lit, p->blend, (int)o->key, -1,
+                                field_point_step(screen[0][2]));   /* MIZU_SYS.C: by its first corner */
     }
 }
 
@@ -3806,6 +3837,8 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
                         if (project_field_point(world_x + rx, world_y + ry, world_z + rz, screen[k])) visible |= 1 << k;
                     }
+                    const int bucket = field_face_step(screen, 3 + quad, visible, FACE_LIT);
+                    if (bucket < 0) continue;
                     u8 lit[4][3];
                     if (visible) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
@@ -3814,8 +3847,6 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
                         if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
                             (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-                        const int depth = (int)((a[2] + d[2] + c[2]) / 3);
-                        const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
                         unsigned clut;
                         FieldFacePlace place;
                         const unsigned first_page = s_field_mesh[p->kind].first_page;
@@ -3928,8 +3959,9 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                 if (!project_field_point(sx + cos(a0) * size, sy - size * 0.7, sz - sin(a0) * size, p0)) continue;
                 if (!project_field_point(sx - cos(a0) * size, sy + size * 0.5, sz + sin(a0) * size, p1)) continue;
                 if (!project_field_point(sx - sin(a0) * size * 0.8, sy + size * 0.2, sz - cos(a0) * size * 0.8, p2)) continue;
-                const int depth = (int)((p0[2] + p1[2] + p2[2]) / 3.0);
-                const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
+                double shard[3][3];
+                memcpy(shard[0], p0, sizeof p0), memcpy(shard[1], p1, sizeof p1), memcpy(shard[2], p2, sizeof p2);
+                const int bucket = field_corners_step(shard, 3, 0);
                 RenderColorTrianglePacket *pkt = &s_part_color_packets[slot][i][emitted++];
                 *pkt = (RenderColorTrianglePacket){
                     .color.bytes = {cr, cg, cb, 0x20},
@@ -3996,6 +4028,9 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                     const double wz = pf->z + rm[2][0] * mx + rm[2][1] * my + rm[2][2] * mz;
                     if (project_field_point(wx, wy, wz, screen[k])) visible |= 1 << k;
                 }
+                const int bucket = field_face_step(screen, 3 + quad, visible,
+                                                   pf->action == PE_RE_PART_SCATTERED ? FACE_BOTH_SIDES : FACE_LIT);
+                if (bucket < 0) continue;
                 u8 lit[4][3];
                 if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
                 for (int t = 0; t <= quad && emitted < PART_FX_TRIANGLES; t++) {
@@ -4004,8 +4039,6 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
                     const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
                     if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
                         (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-                    const int depth = (int)((a[2] + d[2] + c[2]) / 3.0);
-                    const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
                     unsigned clut, u_shift = 0;
                     FieldFacePlace place;
                     if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place, 0, &u_shift)) {
@@ -4431,8 +4464,7 @@ static void draw_effects(RenderNativeTag *ordering, int slot, unsigned shade) {
             q->u1 = q->u3 = at->u_offset + sprite.u + w;
             q->v0 = q->v1 = at->v_offset + sprite.v;
             q->v2 = q->v3 = at->v_offset + sprite.v + h;
-            const int depth = (int)near_depth;
-            link_quad(&ordering[depth > FIELD_UI_OT_LAST ? depth : FIELD_UI_OT_LAST + 1], q);
+            link_quad(&ordering[field_point_step(near_depth)], q);
         }
     }
 }
@@ -4638,6 +4670,38 @@ int pe_re_stage_show_picture(const uint8_t *rgb24) {
     return 0;
 }
 
+/* The game's own models, queued by now, in the room's light, each lit from where its hips are, as RE2 does:
+ * Aya and what she holds, in the field and in battle (whoever she fights is drawn by the game's enemy
+ * importer, in a light of its own). `at`: the room's place of `from`, in the game's world. */
+static void light_from(RenderObjectEntity *o, int bone, const double at[3], const double from[3], int slot, unsigned shade,
+                       PeReModelLight *light) {
+    memset(light, 0, sizeof *light);
+    if (!o->header || !o->matrices || bone < 0 || bone >= o->header->part_count) return;
+    double p[3];
+    for (int i = 0; i < 3; i++) p[i] = at[i] + RE_UNITS_PER_PE_UNIT * (o->matrices[bone].translation[i] - from[i]);
+    pe_re_light_model(&s_room_light, p[0], p[1], p[2], light);
+    pe_re_actor_light(o, light, slot, shade);
+}
+static void light_game_models(int slot, unsigned shade) {
+    FieldActor *aya = g_PlayerEntity;
+    if (!s_room_light.active || !aya) return;
+    static int tried;                              /* not known (Dynamic lighting on): again now and then */
+    if (tried) tried--;
+    else {
+        const PeReActorLightHost host = {Render_DrawEntity, Render_InitRoomPrimState, &g_GeomScroll.state.position.lightTint, slot};
+        static int said;
+        const int known = pe_re_actor_normals(&host);
+        if (known != 1 || !said) pe_mod_log("pe_re_play", known ? "Aya takes the room's lights" : "Aya keeps the game's lights: its Dynamic lighting is on");
+        said = known, tried = known ? 0x7FFFFFFF : 600;
+    }
+    const double walks[3] = {s_walk.x, s_walk.y, s_walk.z};
+    const double stands[3] = {aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0};
+    const double *at = s_backdrop.on ? s_backdrop.room : walks, *from = s_backdrop.on ? s_backdrop.anchor : stands;
+    PeReModelLight light;
+    light_from(&aya->render_object, g_pe1_skeleton.bone[PE_JOINT_HIPS], at, from, slot, shade, &light);
+    pe_re_actor_light(&g_GameState.scene_object, &light, slot, shade);
+}
+
 static int on_background(void *ctx, void *user) {
     (void)user;
     PeHookFieldBackground *b = ctx;
@@ -4681,11 +4745,12 @@ static int on_background(void *ctx, void *user) {
         pe_re_hd_begin(b->slot, 1);                    /* the room picture's HD version, when a pack has it */
         pe_re_hd_link(&((RenderNativeTag *)b->ordering)[ROOM_BACKGROUND_OT], b->slot, &quads[0]);
         pe_re_hd_link(&((RenderNativeTag *)b->ordering)[ROOM_BACKGROUND_OT], b->slot, &quads[1]);
-        draw_battle_shadow((RenderNativeTag *)b->ordering, b->slot);
+        light_game_models(b->slot, 128);
         if (s_bystanders && s_placement_meshes) {
             prepare_field_texture();
             draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);
         }
+        draw_battle_shadow((RenderNativeTag *)b->ordering, b->slot);
         /* D8: the room's effects and its foreground in front of the battle, as in the field (the
          * effects and the enemy packs are both in texture memory, so neither overwrites the other) */
         draw_effects((RenderNativeTag *)b->ordering, b->slot, 128);
@@ -4747,15 +4812,17 @@ static int on_background(void *ctx, void *user) {
         pe_re_hd_link(&ordering[ROOM_BACKGROUND_OT], b->slot, &quads[1]);
     }
     memset(s_effect_pose, 0, sizeof s_effect_pose);
-    if (s_shadow_count > 0 && !s_hold) draw_shadows(ordering, b->slot, shade, s_shadows, s_shadow_count);
-    if (s_door_count > 0 && !s_hold) draw_door_models(ordering, b->slot, shade);
-    if (s_object_count > 0 && !s_hold) draw_scene_objects(ordering, b->slot, shade);
+    light_game_models(b->slot, shade);
+    /* GAME.C's order: bodies, shadows, props, then effects. Of two at one step the first linked is in front. */
     if ((s_placement_meshes || s_scene_count) && !s_hold) {
         prepare_field_texture();
         draw_placement_meshes(ordering, b->slot, shade);
         if (s_mirror.on) draw_mirror_actors(ordering, b->slot, shade);
     }
     if (s_part_fx_count > 0 && !s_hold) draw_part_fx(ordering, b->slot, shade);
+    if (s_shadow_count > 0 && !s_hold) draw_shadows(ordering, b->slot, shade, s_shadows, s_shadow_count);
+    if (s_door_count > 0 && !s_hold) draw_door_models(ordering, b->slot, shade);
+    if (s_object_count > 0 && !s_hold) draw_scene_objects(ordering, b->slot, shade);
     if (!s_hold) draw_effects(ordering, b->slot, shade);
     if ((s_placement_markers || s_placement_meshes) && !s_hold) draw_placement_markers(ordering, b->slot, shade);
     if (s_foreground) {
@@ -4911,6 +4978,8 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
                         if (project_field_point(wx + cs * mx + sn * mz, oy + my, wz - sn * mx + cs * mz, screen[k]))
                             visible |= 1 << k;
                     }
+                    const int bucket = field_face_step(screen, 3 + quad, visible, FACE_LIT);
+                    if (bucket < 0) continue;
                     for (int t = 0; t <= quad && emitted < MIRROR_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -4919,8 +4988,6 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
                             (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
                         const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
                         if (!rgb) continue;
-                        const int depth = (int)((a[2] + d[2] + c[2]) / 3.0);
-                        const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
                         RenderColorTrianglePacket *pkt = &s_mirror_packets[slot][i][emitted++];
                         *pkt = (RenderColorTrianglePacket){
                             .color.bytes = {(u8)((rgb & 31) * 8 * mshade / 255u),

@@ -3849,7 +3849,9 @@ int pe_re_scd_shadows(const PeReScdRun *run, PeReActorShadow *out, int max) {
             .x = (double)wx + ox * cs + oz * sn,
             .y = (double)wy,
             .z = (double)wz - ox * sn + oz * cs,
-            .dir = wdir
+            .dir = wdir,
+            /* Kage_work9_set: the player (PLAYER.C), the alligator (EM33.C) and G's fourth form (EM34.C) */
+            .tiled = a == 0 || (a >= 2 && (run->works[a][PE_RE_MEMBER_ID] == 0x33 || run->works[a][PE_RE_MEMBER_ID] == 0x34))
         };
     }
     return count;

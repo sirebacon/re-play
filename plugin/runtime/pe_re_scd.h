@@ -756,6 +756,7 @@ typedef struct PeReActorShadow {
     int16_t off_x, off_z;
     double x, y, z;
     int dir;
+    uint8_t tiled;              /* a large one, sorted as three by three sheets (pe_re_shadow.h) */
 } PeReActorShadow;
 
 /* Active Kage_set shadows this frame (set, non-zero rgb, positive half_x/half_z, live actor).

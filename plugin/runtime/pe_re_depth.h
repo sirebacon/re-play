@@ -31,4 +31,29 @@ static inline int pe_re_depth_mask_step(const PeReDepth *d, unsigned stored, int
     return step < d->first ? d->first : step;
 }
 
+/* How far a whole face is, from its corners' camera depths, as the PS1 works it out (gte_avsz3 and avsz4
+ * with InitGeom's factors): about a quarter of their mean. A quad is one face, never two triangles. */
+static inline int pe_re_depth_z(const double *z, int corners) {
+    long sum = 0;
+    for (int k = 0; k < corners; k++) sum += z[k] < 0 ? 0 : z[k] > 65535 ? 65535 : (long)z[k];
+    return (int)(sum * (corners == 4 ? 256 : 341) >> 12);
+}
+
+/* RE2 draws a lit model's face only from here on (JOINT.C SortGT3_neo, SortGT4_neo) */
+#define PE_RE_DEPTH_Z_LIT_NEAREST 8
+
+/* Where something at depth `z` (pe_re_depth_z) sorts. RE2 sorts in steps of 8 of these, a mask unit each,
+ * and within a step the masks draw last, then bodies, shadows, props and effects. A host's steps are
+ * finer: this is the last one before the next mask unit, so the host's own actor in the same unit stays
+ * in front, and what a host links there in RE2's order (its latest drawn first) draws in RE2's order. */
+static inline int pe_re_depth_z_step(const PeReDepth *d, int z) {
+    const int step = pe_re_depth_mask_step(d, ((unsigned)(z < 0 ? 0 : z > 0x1FFF ? 0x1FFF : z) >> 3) + 1, PE_RE_MASK_UNIT_RE2);
+    return step < 0 ? d->last : step;
+}
+
+/* A face seen from behind, by three corners on screen (gte_nclip): RE2 doesn't draw it */
+static inline int pe_re_face_turned_away(const double *a, const double *b, const double *c) {
+    return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0;
+}
+
 #endif
