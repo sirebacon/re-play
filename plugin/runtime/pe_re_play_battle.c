@@ -1,0 +1,726 @@
+/* The "re_play" battle bridge service (re_play_api.h): connects room sessions to the encounter/battle host.
+ * Split from pe_re_play.c so battle orchestration, tuning, feedback, and VFX stay modular. */
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pe_re_play_internal.h"
+#include "pe_re_assist.h"
+#include "pe_re_battle.h"
+#include "pe_re_clips.h"
+#include "pe_re_door.h"
+#include "pe_re_feedback.h"
+#include "pe_re_game_pack.h"
+#include "pe_re_item_rules.h"
+#include "pe_re_music.h"
+#include "pe_re_reaction.h"
+#include "pe_re_rules.h"
+#include "pe_re_tuning.h"
+#include "pe_re_walls.h"
+#include "pe_re_drops.h"
+#include "pe_re_shop.h"
+#include "pe_mod_api.h"
+#include "re_host.h"
+
+#define MOD_ID "pe_re_play"
+#define s_session (*pe_re_play_session_ptr())
+#define s_playing pe_re_play_is_playing()
+#define s_room_reported pe_re_play_is_room_reported()
+#define s_battle_paused pe_re_play_is_battle_paused()
+#define s_enemies pe_re_play_enemies_ptr()
+#define s_nenemies (*pe_re_play_nenemies_ptr())
+#define s_session_serial (*pe_re_play_session_serial_ptr())
+#define s_clock (*pe_re_play_clock_ptr())
+#define s_run_timer (*pe_re_play_run_timer_ptr())
+#define s_settings (*pe_re_play_settings_ptr())
+#define s_held_room (*pe_re_play_held_room_ptr())
+#define api_room pe_re_play_api_room
+#define api_defeated pe_re_play_api_defeated
+#define api_defeated_slot pe_re_play_api_defeated_slot
+#define pause_for_battle pe_re_play_pause_for_battle
+#define resume_after_battle pe_re_play_resume_after_battle
+#define encounter_position pe_re_play_encounter_position
+#define encounter_reachable pe_re_play_encounter_reachable
+#define encounter_boss pe_re_play_encounter_boss
+#define prepare_boss pe_re_play_prepare_boss
+#define report_effects pe_re_play_report_effects
+
+static unsigned s_battle_serial;
+static int battle_current(void) { return s_playing && s_battle_serial && s_battle_serial == s_session_serial; }
+static void battle_owned(void) { s_battle_serial = s_session_serial; }
+
+static int s_reaction_live;   /* a battle shows Aya in a clip of her own (api_battle_player_state) */
+/* what a battle does to Aya besides her clip: where her state stands for its clip and its cues, the pad's
+ * motors, and where she stands (the battle's host point) for her blood */
+static PeReReactMemo s_react_memo;
+static PeRePlayerClip s_react_clip;      /* the clip shown now, with its slide (battle_player_slide) */
+static PeReCueMemo s_cue_memo;
+static PeReRumble s_battle_rumble;
+static int s_react_state = -1, s_battle_rumbling;
+static unsigned s_react_frames;
+static double s_aya_x, s_aya_z;
+
+static int api_canister_defeat(uint8_t slot) {
+    if (!s_playing || !s_room_reported || s_battle_paused || !re_host()->room_active() || pe_re_door_busy()) return -1;
+    for (int i = 0; i < s_nenemies; i++) {
+        if (s_enemies[i].slot == slot)
+            return pe_re_session_canister_win(&s_session, slot, s_enemies[i].killed_flag);
+    }
+    return -1;
+}
+static const char *api_enemy_archive(void) {
+    const PeReGamePack *pack = s_playing ? pe_re_session_pack(&s_session) : NULL;
+    /* the game's own archive by player (RE2: Leon and HUNK, or Claire); Sce_em_set's Model_type
+     * controls animation handling */
+    return pack && pack->enemy_archive ? pack->enemy_archive(s_session.player) : NULL;
+}
+static int api_enemy_room_move(unsigned slot, char *asset, size_t size) {
+    return s_playing ? pe_re_session_enemy_room_move(&s_session, slot, asset, size) : -1;
+}
+static int api_battle_result(const PeReBattleResult *result)
+{
+    if (!result || !result->game || !result->defeated_slots) return -1;
+    PeReRoomEvent room;
+    if (api_room(&room)) return 0;
+    if (strcmp(result->game, room.game) || result->stage != room.stage || result->room != room.room) return -1;
+    int applied = 0;
+    for (unsigned slot = 0; slot < PE_RE_ENEMIES_MAX; ++slot) {
+        const unsigned bit = 1u << slot;
+        if (!(result->defeated_slots & bit)) continue;
+        if ((result->canister_slots & bit) && !api_canister_defeat((uint8_t)slot)) {
+            ++applied;
+            continue;
+        }
+        applied += !api_defeated_slot((uint8_t)slot);
+    }
+    return applied ? applied : -1;
+}
+
+static double api_units_per_pe_unit(void) {
+    const ReHost *host = re_host();
+    return s_playing && host->player_scale ? host->player_scale() : 0;
+}
+
+static int api_in_view(const PeReEnemyPlacement *e) {
+    const ReHost *host = re_host();
+    if (!s_playing || host->struct_size < offsetof(ReHost, in_view) + sizeof host->in_view || !host->in_view) return -1;
+    return host->in_view(e->x, e->y, e->z);
+}
+
+static int api_room_extent(double *x0, double *z0, double *x1, double *z1) {
+    const ReHost *host = re_host();
+    const PeRe2RoomCollision *c = s_playing && RE_HOST_HAS(host, room_collision) ? host->room_collision() : NULL;
+    if (!c || !c->count) return -1;
+    *x0 = *z0 = 1e9, *x1 = *z1 = -1e9;
+    for (unsigned i = 0; i < c->count; i++) {
+        const PeRe2Collider *e = &c->entries[i];
+        const double a = e->x0 < e->x1 ? e->x0 : e->x1, b = e->x0 < e->x1 ? e->x1 : e->x0;
+        const double p = e->z0 < e->z1 ? e->z0 : e->z1, q = e->z0 < e->z1 ? e->z1 : e->z0;
+        if (a < *x0) *x0 = a;
+        if (b > *x1) *x1 = b;
+        if (p < *z0) *z0 = p;
+        if (q > *z1) *z1 = q;
+    }
+    return 0;
+}
+
+static int api_vram_reserved(int *out, int max) {
+    const ReHost *host = re_host();
+    if (!s_playing || host->struct_size < offsetof(ReHost, vram_reserved) + sizeof host->vram_reserved ||
+        !host->vram_reserved) return 0;
+    return host->vram_reserved(out, max);
+}
+
+/* The battle director (docs/RE_PLAY_BATTLES.md, layer 2): one battle at a time, with the room's
+ * grace periods after it. The PE adapter drives it through the API below; RE play steps its grace
+ * on field frames. */
+static PeReBattle s_battle;
+static int s_battle_ready;
+
+static PeReBattle *battle(void) {
+    if (!s_battle_ready) pe_re_battle_init(&s_battle), s_battle_ready = 1;
+    return &s_battle;
+}
+
+/* A session begins: its own serial, no battle yet, and a director with nothing of the last one's
+ * (rooms, grace, joined foes; the F1 settings stay). */
+void pe_re_play_battle_session_begins(void) {
+    if (!++s_session_serial) ++s_session_serial;
+    s_battle_serial = 0;
+    s_nenemies = 0;
+    pe_re_run_restart(&s_run_timer);
+    s_held_room = 0;
+    pe_re_battle_reset(battle());
+}
+
+static int battle_in_view(const PeReEnemyPlacement *e) {
+    const ReHost *host = re_host();
+    if (host->struct_size < offsetof(ReHost, in_view) + sizeof host->in_view || !host->in_view) return -1;
+    return host->in_view(e->x, e->y, e->z);
+}
+
+static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *enemies, int n) {
+    const ReHost *host = re_host();
+    if (!RE_HOST_HAS(host, battle_bystanders)) return;
+    uint32_t mask = 0, alerts = 0;
+    for (int i = 0; i < n; ++i) {
+        const PeReEnemyPlacement *e = &enemies[i];
+        if (e->slot >= PE_RE_ENEMIES_MAX || e->slot >= 32) continue;
+        const PeReBattleFoeState state = b->foe[e->slot].state;
+        if (((b->pending_actors & (1u << e->slot)) || state == PE_RE_BATTLE_FOE_NONE ||
+             state == PE_RE_BATTLE_FOE_QUEUED || state == PE_RE_BATTLE_FOE_LEFT) &&
+            b->rules->combatant(&s_session, e)) {
+            mask |= 1u << e->slot;
+            if (state == PE_RE_BATTLE_FOE_QUEUED || b->alert[e->slot] || b->investigating[e->slot])
+                alerts |= 1u << e->slot;
+        }
+    }
+    if (mask) host->set_placements(enemies, n);
+    host->battle_bystanders(mask, alerts);
+}
+
+void pe_re_play_battle_cues_off(void);
+#define battle_cues_off pe_re_play_battle_cues_off
+static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    if (!s_playing || !s_session.game) return -1;
+    const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
+    const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    for (int i = 0; i < n; i++)
+        if (enemies[i].slot == lead_slot) {
+            PeReBattle *b = battle();
+            b->reachable = encounter_reachable;
+            if (pe_re_battle_begin(b, &s_session, rules, &enemies[i], battle_in_view)) return -1;
+            battle_owned();
+            battle_cues_off();
+            report_bystanders(b, enemies, n);
+            int count = 0;
+            for (int k = 0; k < b->initial_count && count < max; k++) slots[count++] = b->initial_slots[k];
+            return count;
+        }
+    return -1;
+}
+
+
+/* One frame of the pad's motors for what the battle does to Aya; off with the option screen's
+ * VIBRATION OFF */
+static void battle_rumble(void) {
+    const ReHost *host = re_host();
+    int small = 0, large = 0;
+    const int running = pe_re_rumble_step(&s_battle_rumble, &small, &large);
+    if (s_settings.vibration_off) small = large = 0;
+    if (RE_HOST_HAS(host, rumble) && (running || s_battle_rumbling)) host->rumble(small, large);
+    s_battle_rumbling = running;
+}
+
+static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyPlacement *joins, int max) {
+    PeReBattleEvent ev[PE_RE_ENEMIES_MAX];
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    if (!battle_current()) return 0;
+    s_aya_x = aya_x, s_aya_z = aya_z;
+    battle_rumble();
+    if (s_battle_paused && time_runs) {   /* the room's effects (an enemy's blood) run with the battle's clock */
+        pe_re_session_effects_step(&s_session);
+        report_effects();
+        const ReHost *host = re_host();
+        const int lit = pe_re_scd_glowing(&s_session.run);
+        PeReRoomLight light;
+        if (lit >= 0 && RE_HOST_HAS(host, set_room_light) &&
+            pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light)) {
+            /* it moves about in the battle, and its light with it */
+            light.light[2].pos[0] = (int16_t)lround(battle()->foe[lit].x), light.light[2].pos[2] = (int16_t)lround(battle()->foe[lit].z);
+            host->set_room_light(&light);
+        }
+        pe_re_music_battle_effects(&s_session);
+    }
+    const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
+                                    max < PE_RE_ENEMIES_MAX ? max : PE_RE_ENEMIES_MAX);
+    const int placed = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    report_bystanders(battle(), enemies, placed);
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        if (ev[i].kind != PE_RE_BATTLE_EV_JOIN || count >= max) continue;
+        for (int k = 0; k < placed; k++)
+            if (enemies[k].slot == ev[i].slot) { joins[count++] = enemies[k]; break; }
+    }
+    return count;
+}
+
+static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
+
+/* The room's effects as they stand, to the host to draw. TRANS.C draws none whose place is outside the
+ * area of the camera in use (Hit_ck_point4 on Cccut), as hide_outside_camera does the enemies; a battle
+ * draws its enemies wherever they are, so their effects too. */
+void pe_re_play_report_effects(void) {
+    const ReHost *host = re_host();
+    if (host->struct_size < offsetof(ReHost, set_effects) + sizeof host->set_effects || !host->set_effects) return;
+    PeReEffect effects[PE_RE_EFFECT_MAX];
+    const int count = pe_re_scd_effects(&s_session.run, effects);
+    const int camera = pe_re_session_picture_camera(&s_session);
+    for (int i = 0; i < count && !battle_current(); i++) {
+        double x = effects[i].x, z = effects[i].z;
+        if ((effects[i].attachment & 0xe0) == 0xc0) {       /* x, y, z are in the enemy part's space */
+            const int16_t *work = s_session.run.works[2 + effects[i].target];
+            x = work[PE_RE_MEMBER_POS_X], z = work[PE_RE_MEMBER_POS_Z];
+        }
+        effects[i].hidden = !pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z);
+    }
+    host->set_effects(s_session.logic, effects, count);
+}
+
+/* PeRePlayApi.battle_effect: an enemy's effect (its blood) started in the held room's pool, at the
+ * battle's host point taken to the room, `up` above the player's floor (y grows downward) */
+static int effect_place(double x, double z, double up, int16_t pos[3]) {
+    double rx, rz;
+    if (!battle_current() || !s_battle_paused || api_battle_point(1, x, z, &rx, &rz)) return -1;
+    const double y = s_session.run.works[0][PE_RE_MEMBER_POS_Y] - up;
+    const double at[3] = {rx, y, rz};
+    for (int k = 0; k < 3; k++) pos[k] = (int16_t)fmax(-32768, fmin(32767, lround(at[k])));
+    return 0;
+}
+static int api_battle_effect(double x, double z, double up, uint32_t bit, int dir) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
+    return pe_re_session_effect_start(&s_session, bit, (uint32_t)dir & 4095u, pos);
+}
+
+/* The held room's walls in a battle, and the classes the game's rules name for shots and rounds. */
+static const PeRe2RoomCollision *battle_walls(unsigned *shot, unsigned *round) {
+    const ReHost *host = re_host();
+    const PeReBattleRules *rules = s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;
+    if (!rules || !RE_HOST_HAS(host, room_collision)) return NULL;
+    if (shot) *shot = rules->shot_walls;
+    if (round) *round = rules->round_walls;
+    return host->room_collision();
+}
+static int api_battle_shot_blocked(double x0, double z0, double up0, double x1, double z1, double up1) {
+    int16_t a[3], b[3];
+    unsigned att = 0;
+    const PeRe2RoomCollision *walls = battle_walls(&att, NULL);
+    if (!walls || effect_place(x0, z0, up0, a) || effect_place(x1, z1, up1, b)) return -1;
+    const int pa[3] = {a[0], a[1], a[2]}, pb[3] = {b[0], b[1], b[2]};
+    return att && pe_re_walls_between(walls, pa, pb, att, 1);
+}
+static int api_battle_round_inside(double x, double z, double up, int radius) {
+    int16_t at[3];
+    unsigned att = 0;
+    const PeRe2RoomCollision *walls = battle_walls(NULL, &att);
+    if (!walls || effect_place(x, z, up, at)) return -1;
+    const int p[3] = {at[0], at[1], at[2]};
+    return att && pe_re_walls_inside(walls, p, radius, att);
+}
+
+static int (*s_burns)(double x, double z, double up, int dir, int reach);
+static int flame_burns(const int32_t pos[3], int dir, int reach) {
+    double x, z;
+    if (!s_burns || !battle_current() || api_battle_point(0, pos[0], pos[2], &x, &z)) return 0;
+    return s_burns(x, z, s_session.run.works[0][PE_RE_MEMBER_POS_Y] - pos[1], dir, reach);
+}
+static int api_battle_fire(double x, double z, double up, int dir,
+                           int (*burns)(double x, double z, double up, int dir, int reach)) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
+    s_burns = burns;
+    pe_re_esp_on_fire(flame_burns);
+    return pe_re_session_flame_burst(&s_session, pos, dir & 4095);
+}
+
+static int (*s_flame_burns)(double x, double z, double up, int dir);
+static int thrown_burns(const int32_t pos[3], int dir) {
+    double x, z;
+    if (!s_flame_burns || !battle_current() || api_battle_point(0, pos[0], pos[2], &x, &z)) return 0;
+    return s_flame_burns(x, z, s_session.run.works[0][PE_RE_MEMBER_POS_Y] - pos[1], dir);
+}
+static int api_battle_flames(int frame, double x, double z, double up, int dir, int rise,
+                             int (*burns)(double x, double z, double up, int dir)) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
+    s_flame_burns = burns;
+    pe_re_esp_on_flame(thrown_burns);
+    return pe_re_session_flamethrower(&s_session, frame, pos, dir & 4095, rise);
+}
+
+static void api_battle_foe_moved(uint8_t slot, double x, double z) {
+    if (battle_current()) pe_re_battle_foe_moved(battle(), slot, x, z);
+}
+static int api_battle_foe_kind(uint8_t slot);
+/* A foe's kill counts once: it pays the preset's BP for its kind (pe_re_shop.h) */
+/* The rare drop's generator: seeded once, moved on by every kill and by each session's number, so a
+ * reload doesn't replay the same luck */
+static uint32_t s_drop_rng;
+static int drop_carried(uint16_t item, void *user) {
+    const ReHost *host = user;
+    return RE_HOST_HAS(host, ammo_carried) && host->ammo_carried(item) > 0;
+}
+static void api_battle_foe_died(uint8_t slot) {
+    if (!battle_current() || !pe_re_battle_foe_died(battle(), slot) || !s_session.game) return;
+    const ReHost *host = re_host();
+    const char *game = s_session.game->game;
+    PeReBossPart part;
+    if (pe_re_session_boss_part(&s_session, slot, &part) && !part.last) return;   /* not dead: it changes */
+    const int points = pe_re_kill_points(game, api_battle_foe_kind(slot));
+    if (points > 0 && RE_HOST_HAS(host, add_points)) host->add_points((unsigned)points);
+    PeReDrop drop;
+    if (!RE_HOST_HAS(host, ammo_carried) || !RE_HOST_HAS(host, give_drop)) return;
+    s_drop_rng ^= s_session_serial * 0x9E3779B9u;
+    if (!pe_re_drop_roll_game(game, &s_drop_rng, drop_carried, (void *)host, &drop)) return;
+    const int given = host->give_drop(drop.item, drop.rounds);
+    pe_mod_log("pe_re_play", "drop: kill in slot %u dropped %u of item 0x%02X%s", (unsigned)slot,
+               (unsigned)drop.rounds, (unsigned)drop.item, given > 0 ? "" : " (refused: full or no gun for it)");
+}
+/* The pad's motors off and the memo of Aya's state and its cues cleared: a battle's start and end */
+void pe_re_play_battle_cues_off(void) {
+    const ReHost *host = re_host();
+    if (s_battle_rumbling && RE_HOST_HAS(host, rumble)) host->rumble(0, 0);
+    pe_re_rumble_clear(&s_battle_rumble);
+    s_battle_rumbling = 0, s_react_state = -1, s_react_frames = 0;
+    memset(&s_cue_memo, 0, sizeof s_cue_memo);
+    memset(&s_react_memo, 0, sizeof s_react_memo);
+    s_react_memo.lie_step = -1;
+}
+/* The room's picture is back a moment before the room itself, which is when its beaten enemies count as
+ * beaten: until then it shows without them. */
+static void show_without_beaten(const PeReBattle *b) {
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    int left = 0;
+    for (int i = 0; i < n; i++)
+        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD)
+            enemies[left++] = enemies[i];
+    if (left < n) re_host()->set_placements(enemies, left);
+}
+
+static void api_battle_end(int escaped) {
+    battle_cues_off();
+    if (!battle_current()) return;
+    if (s_battle_paused) show_without_beaten(battle());
+    pe_re_battle_end(battle(), &s_session, escaped);
+}
+static int api_battle_target_order(uint8_t *slots, int max) {
+    return battle_current() ? pe_re_battle_target_order(battle(), slots, max) : 0;
+}
+static int api_battle_encounter_allowed_for(uint8_t slot) {
+    return s_playing ? pe_re_battle_encounter_allowed_for(battle(), &s_session, slot) : 1;
+}
+static void api_battle_settings(double seconds, double distance, int halve) {
+    PeReBattle *b = battle();
+    b->settings.seconds = seconds, b->settings.distance = distance, b->settings.halve_on_repeat = halve;
+}
+static void api_battle_outside_pace(int percent) {
+    battle()->settings.outside_pace = percent - 100;
+}
+static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
+    const ReHost *host = re_host();
+    if (host->struct_size < offsetof(ReHost, battle_point) + sizeof host->battle_point || !host->battle_point) return -1;
+    return host->battle_point(to_room, x, z, out_x, out_z);
+}
+
+static void api_battle_mark(int id, int kind, double x, double z) {
+    const ReHost *host = re_host();
+    if (host->struct_size >= offsetof(ReHost, battle_mark) + sizeof host->battle_mark && host->battle_mark)
+        host->battle_mark(id, kind, x, z);
+}
+
+static double api_enemy_walk_speed(uint8_t slot) {
+    if (!s_playing) return 0;
+    for (int i = 0; i < s_nenemies; i++)
+        if (s_enemies[i].slot == slot) return pe_re_session_walk_speed(&s_session, &s_enemies[i]);
+    return 0;
+}
+
+static unsigned s_games_started;
+static unsigned api_games_started(void) { return s_games_started; }
+static const char *api_playing_game(void) { return s_playing && s_session.game ? s_session.game->game : NULL; }
+static int api_weapon_role(const void *weapon) {
+    const ReHost *host = re_host();
+    return s_playing && RE_HOST_HAS(host, weapon_role) ? host->weapon_role(weapon) : PE_RE_WEAPON_DEFAULT;
+}
+static int api_weapon_item(const void *weapon) {
+    const ReHost *host = re_host();
+    return s_playing && RE_HOST_HAS(host, weapon_item) ? host->weapon_item(weapon) : 0;
+}
+static void api_battle_bolt(double x0, double z0, double x1, double z1, int frames) {
+    const ReHost *host = re_host();
+    if (s_playing && RE_HOST_HAS(host, battle_bolt) && host->battle_bolt) host->battle_bolt(x0, z0, x1, z1, frames);
+}
+static int api_battle_foe_kind(uint8_t slot) {
+    for (int i = 0; s_playing && i < s_nenemies; i++)
+        if (s_enemies[i].slot == slot) return s_enemies[i].kind;
+    return -1;
+}
+
+static int reaction_length(void *ctx, const char *asset, unsigned move) {
+    (void)ctx;
+    return pe_re_session_asset_frames(&s_session, asset, move);
+}
+void pe_re_play_battle_end_reaction(void) {
+#define end_reaction pe_re_play_battle_end_reaction
+    if (!s_reaction_live) return;
+    s_reaction_live = 0;
+    const ReHost *host = re_host();
+    if (RE_HOST_HAS(host, set_player_clip)) host->set_player_clip(NULL, 0, 0, 0, 0, 0);
+}
+/* The sounds, shakes and blood the game starts for Aya's state now (pe_re_feedback.c) */
+typedef struct { int sounds, silent, shakes, blood; } CueCount;
+static CueCount battle_cues(const PeRePlayerState *st, int kind) {
+    const PeReCue *due[32];                 /* RE2's longest kill starts 16 at once */
+    CueCount count = {0};
+    const int n = pe_re_cues_due(s_session.game->game, st, kind, &s_cue_memo, due, 32);
+    for (int i = 0; i < n; i++) {
+        const PeReCue *c = due[i];
+        if (c->what == PE_RE_CUE_SOUND) {
+            char ids[8][48];
+            const unsigned waves = pe_re_session_enemy_sound(&s_session, (unsigned)c->bank, (unsigned)c->a, ids);
+            for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
+            ++*(waves ? &count.sounds : &count.silent);
+        } else if (c->what == PE_RE_CUE_SHAKE) {
+            pe_re_rumble_start(&s_battle_rumble, c->a, c->b, c->c, c->d, c->e);
+            ++count.shakes;
+        } else if (c->what == PE_RE_CUE_ROOM_SOUND) {
+            int16_t at[3];
+            ++*(effect_place(s_aya_x, s_aya_z, 0, at) || pe_re_session_room_sound(&s_session, (uint32_t)c->a, at) ? &count.silent : &count.sounds);
+        } else if (c->what == PE_RE_CUE_BLOOD) {
+            api_battle_effect(s_aya_x, s_aya_z, c->b, (uint32_t)c->a, 0);
+            ++count.blood;
+        }
+    }
+    return count;
+}
+
+/* One line each time an enemy takes hold of Aya, strikes her or kills her: what she plays and what goes
+ * with it, so a missing clip or sound shows in the log (tests/re2_aya_hits.py reads these). */
+static void log_reaction(const PeRePlayerState *st, int kind, const PeRePlayerClip *clip, CueCount c) {
+    static const char *const names[] = {"free", "held", "let go", "killed while held", "killed", "struck"};
+    char shown[PE_IMP_ID_MAX + 16] = "no clip";
+    if (clip) snprintf(shown, sizeof shown, "%s move %u", clip->asset, clip->move);
+    pe_mod_log(MOD_ID, "player %s by 0x%02X (move %d, %s): %s; sounds %d, silent %d, shakes %d, blood %d",
+               st->state >= 0 && st->state < (int)(sizeof names / sizeof *names) ? names[st->state] : "?",
+               kind < 0 ? 0u : (unsigned)kind,
+               st->struct_size >= offsetof(PeRePlayerState, blow) + sizeof st->blow ? st->blow : -1,
+               st->behind ? "behind" : "front", shown, c.sounds, c.silent, c.shakes, c.blood);
+}
+
+/* The battle tells how Aya stands (held, let go, struck, killed); the game's own rules pick her clip
+ * (pe_re_reaction.c), which the host plays on her, and the sounds, shakes and blood that go with it
+ * (pe_re_feedback.c). 1 while a clip shows. */
+static int api_battle_player_state(const PeRePlayerState *st) {
+    const ReHost *host = re_host();
+    if (!st || !battle_current() || !s_session.game ||
+        st->struct_size < offsetof(PeRePlayerState, frames) + sizeof st->frames) {
+        end_reaction();
+        return 0;
+    }
+    PeReReactFoe foe = {-1, 0, 0, NULL};
+    char room_moves[PE_IMP_ID_MAX];         /* the room's own moves for the player, where it has them */
+    if (!pe_re_session_player_room_move(&s_session, room_moves, sizeof room_moves)) foe.room_moves = room_moves;
+    for (int i = 0; st->foe_slot >= 0 && i < s_nenemies; i++)
+        if (s_enemies[i].slot == st->foe_slot) {
+            foe.kind = s_enemies[i].kind, foe.type = s_enemies[i].behaviour;
+            if (s_enemies[i].slot < 16 && s_session.run.works[2 + s_enemies[i].slot][PE_RE_MEMBER_ID])
+                foe.model = pe_re_scd_clip_model(&s_session.run, s_enemies[i].slot, PE_RE_CLIP_SUB1);
+            break;
+        }
+    if (st->state != s_react_state || st->frames < s_react_frames) {   /* a state begins */
+        memset(&s_react_memo, 0, sizeof s_react_memo);
+        s_react_memo.lie_step = -1;
+    }
+    const int begins = st->state != PE_RE_PLAYER_FREE && st->frames == 0;
+    s_react_state = st->state, s_react_frames = st->frames;
+    const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
+    PeRePlayerClip clip;
+    memset(&s_react_clip, 0, sizeof s_react_clip);
+    /* (first: it is what tells whether a wall stopped her) */
+    const int shows = pe_re_player_reaction_ex(s_session.game->game, st, &foe, player, reaction_length, NULL, &s_react_memo, &clip);
+    const unsigned walled = s_cue_memo.wall;
+    s_cue_memo.wall = s_react_memo.wall_at;
+    const CueCount cues = battle_cues(st, foe.kind);
+    if (s_cue_memo.wall && s_cue_memo.wall != walled)
+        pe_mod_log(MOD_ID, "player knocked into a wall: sounds %d, silent %d, shakes %d", cues.sounds, cues.silent, cues.shakes);
+    if (!RE_HOST_HAS(host, set_player_clip)) return 0;
+    if (!shows) {
+        if (begins) log_reaction(st, foe.kind, NULL, cues);
+        end_reaction();
+        return 0;
+    }
+    if (begins) log_reaction(st, foe.kind, &clip, cues);
+    host->set_player_clip(clip.asset, clip.move, player, clip.frame, clip.loop, 0);
+    s_reaction_live = 1;
+    s_react_clip = clip;
+    return 1;
+}
+
+/* How far the clip shown moves her this frame (the game's knocked-back slides), in field units */
+static double api_battle_player_slide(int *by_foe) {
+    const double per = api_units_per_pe_unit();
+    if (by_foe) *by_foe = 0;
+    if (!s_reaction_live || !s_react_clip.slide || per <= 0) return 0;
+    if (by_foe) *by_foe = s_react_clip.slide_by_foe;
+    return s_react_clip.slide / per;
+}
+
+static int api_battle_foe_life_percent(uint8_t slot) {
+    const int kind = api_battle_foe_kind(slot);
+    PeReBossPart part;
+    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return pe_re_assist_foe_life(100);   /* its tuning has it */
+    return pe_re_assist_foe_life(kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind));
+}
+
+static void refresh_battle_actors(void) {
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    const int count = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    report_bystanders(battle(), enemies, count);
+}
+
+static void api_battle_reject(uint8_t slot) {
+    if (battle_current() && pe_re_battle_reject(battle(), slot)) refresh_battle_actors();
+}
+
+static void api_battle_handoff(uint8_t slot, int ready) {
+    if (battle_current() && pe_re_battle_handoff(battle(), slot, ready)) refresh_battle_actors();
+}
+
+static void api_battle_noise(double x, double z) {
+    if (battle_current() && s_battle_paused) pe_re_battle_noise(battle(), x, z);
+}
+
+static unsigned api_attack_gap(void) {
+    const PeReBattle *b = battle();
+    if (!b->rules || b->boss_fight) return 0;
+    return pe_re_assist_gap(pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined));
+}
+
+static void api_battle_shake(int large, int frames, int from, int to, int delay) {
+    if (battle_current()) pe_re_rumble_start(&s_battle_rumble, large ? PE_RE_MOTOR_LARGE : PE_RE_MOTOR_SMALL, frames, from, to, delay);
+}
+static int api_battle_sound(unsigned kind, unsigned n) {
+    const PeReBattleRules *rules = battle_current() && s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;
+    unsigned first = 0;
+    const int bank = rules && rules->battle_sounds ? rules->battle_sounds(kind, &first) : -1;
+    char ids[8][48];
+    const unsigned waves = bank < 0 ? 0 : pe_re_session_enemy_sound(&s_session, (unsigned)bank, first + n, ids);
+    for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
+    return waves ? 0 : -1;
+}
+static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
+
+/* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
+int pe_re_play_battle_clock_takes(int half_frames, int fight) {
+#define clock_takes pe_re_play_battle_clock_takes
+    return pe_re_flag(&s_session.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_TIMER) ? half_frames
+                                                                                 : pe_re_assist_clock(half_frames, fight);
+}
+
+static int foe_is_boss_kind(const char *game, int kind) {
+    const PeReGamePack *pack = pe_re_game_pack(game);
+    return kind >= 0 && pack && pack->boss_kind && pack->boss_kind(kind);
+}
+
+static int foe_is_decap_kind(const char *game, int kind) {
+    const PeReGamePack *pack = pe_re_game_pack(game);
+    return kind >= 0 && pack && pack->decap_kind && pack->decap_kind(kind);
+}
+
+static void api_battle_foe_tuning(uint8_t slot, int base_hp, int base_exp, int *out_hp, int *out_exp) {
+    if (!s_playing || !s_session.game) {
+        if (out_hp) *out_hp = base_hp;
+        if (out_exp) *out_exp = base_exp;
+        return;
+    }
+    const char *game = s_session.game->game;
+    const int kind = api_battle_foe_kind(slot);
+    const int boss = battle()->boss_fight || foe_is_boss_kind(game, kind);
+    PeReBossPart part;
+    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) {   /* this fight's share of the boss */
+        base_hp = (int)((long long)base_hp * part.life / part.listed);
+        base_exp = (int)((long long)base_exp * part.life / part.all);
+    }
+    const PeReCombatTuning *t = pe_re_tuning_active(game);
+    const ReHost *host = re_host();
+    const int level = RE_HOST_HAS(host, player_level) ? host->player_level() : 0;
+    pe_re_tuning_enemy_stats_at(t, s_session.stage, boss, level, base_hp, base_exp, out_hp, out_exp);
+    const float band = pe_re_tuning_band_scale(t, s_session.stage, level);
+    if (band < 1.0f)   /* the disc rows for the level band read this */
+        pe_mod_log("pe_re_play", "band: level %d in stage %u, under the band: enemy HP x%.2f", level,
+                   s_session.stage + 1, (double)band);
+}
+
+static uint32_t s_hs_rng = 0x5EED1234u;
+static unsigned hs_next_100(void) {
+    uint32_t x = s_hs_rng ? s_hs_rng : 0x5EED1234u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    s_hs_rng = x;
+    return x % 100u;
+}
+
+static int api_battle_headshot(uint8_t slot, int weapon_class, int cur_hp, int max_hp,
+                               int base_damage, int *out_headshot, int *out_decap) {
+    if (!s_playing || !s_session.game || base_damage <= 0) {
+        if (out_headshot) *out_headshot = 0;
+        if (out_decap) *out_decap = 0;
+        return base_damage;
+    }
+    const char *game = s_session.game->game;
+    const int kind = api_battle_foe_kind(slot);
+    const int boss = battle()->boss_fight || foe_is_boss_kind(game, kind);
+    const int decap_ok = foe_is_decap_kind(game, kind);
+    const PeReCombatTuning *t = pe_re_tuning_active(game);
+    return pe_re_tuning_eval_headshot(t, weapon_class, boss, decap_ok, cur_hp, max_hp,
+                                      hs_next_100(), hs_next_100(), base_damage, out_headshot, out_decap);
+}
+
+/* The escape clock on the picture as it stands, or off it. The host keeps it off its own menus. */
+void pe_re_play_battle_show_clock(int on) {
+    const ReHost *h = re_host();
+    char text[16];
+    int colour = 0;
+    if (!RE_HOST_HAS(h, show_clock)) return;
+    if (on && s_playing && pe_re_clock_text(&s_clock, &s_session.progress.flags, text, &colour)) h->show_clock(text, colour);
+    else h->show_clock(NULL, 0);
+}
+
+static void api_battle_clock(int half_frames) {
+    if (!battle_current() || !s_battle_paused) return;
+    pe_re_run_add(&s_session.progress, (unsigned)half_frames);
+    pe_re_clock_step(&s_clock, &s_session.progress.flags, clock_takes(half_frames, 1), 1);
+    pe_re_play_battle_show_clock(1);
+}
+
+static unsigned api_session_id(void) { return s_playing ? s_session_serial : 0; }
+
+static uint32_t api_field_ready(void) {
+    return s_playing && s_room_reported && !s_battle_paused ? battle()->field_ready : 0;
+}
+
+static int api_battle_walk_area(unsigned pick, double *x, double *z) {
+    int at[2];
+    if (!x || !z || !battle_current() || !s_session.game || !s_session.logic || pe_re_scd_walk_area(s_session.logic, pick, at)) return -1;
+    return api_battle_point(0, at[0], at[1], x, z);
+}
+static const PeRePlayApi s_api = {
+    sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
+    api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
+    NULL, /* field movement is driven by the room, independently of encounter selection */
+    api_battle_result, api_units_per_pe_unit, api_in_view, api_room_extent, api_vram_reserved,
+    api_battle_begin, api_battle_step, api_battle_foe_moved, api_battle_foe_died, api_battle_end,
+    api_battle_target_order, api_battle_encounter_allowed_for, api_battle_settings, api_battle_point,
+    api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
+    api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
+    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
+    api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
+    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area
+};
+
+const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }
+PeReBattle *pe_re_play_battle_state(void) { return battle(); }
+int pe_re_play_battle_is_ready(void) { return s_battle_ready; }
+int pe_re_play_battle_is_current(void) { return battle_current(); }
+void pe_re_play_battle_mark_owned(void) { battle_owned(); }
+void pe_re_play_battle_clear_serial(void) { s_battle_serial = 0; }
+int pe_re_play_battle_reaction_live(void) { return s_reaction_live; }
+void pe_re_play_battle_clear_reaction(void) { s_reaction_live = 0; }
+void pe_re_play_battle_note_game_started(void) { s_games_started++; }

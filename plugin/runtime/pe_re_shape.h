@@ -17,6 +17,7 @@ typedef struct {
     /* the vertices as the part's faces first use them (triangles, then quads), each place once: a model built
      * from the faces alone has them in this order */
     uint16_t *order, ordered;
+    uint16_t tris;                                 /* its faces are this many triangles, then quads */
 } PeReShapePart;
 
 /* Some of a part's faces whose picture slides over them (an eye that looks about): each face by its number among
@@ -25,6 +26,7 @@ typedef struct {
 typedef struct {
     uint8_t part, faces;
     uint16_t ordered;                              /* the part's places in all */
+    uint8_t page, row;                             /* the picture page and palette row the game puts them on */
     uint8_t quad[PE_RE_SHAPE_SLIDE_FACES];         /* 0: a triangle, 1: a quad */
     uint16_t face[PE_RE_SHAPE_SLIDE_FACES];
     uint16_t at[PE_RE_SHAPE_SLIDE_FACES][4];
@@ -45,7 +47,10 @@ typedef struct PeReShape {
     uint32_t shown;                                /* parts blended at all; the others are the model's own */
     uint32_t hidden, sized;                        /* parts not drawn; parts drawn at `size` */
     uint8_t mesh[PE_RE_SHAPE_PARTS];               /* the part (+ 1) whose mesh is drawn there, 0 its own */
+    uint32_t level;                                /* sized parts whose size is along the room's axes, not their own */
     int16_t size[PE_RE_SHAPE_PARTS][3];            /* 4096ths, on the part's own axes; what hangs on it stays */
+    uint32_t tinted, wet;                          /* parts drawn in `rgb`; parts that glisten (pe_re_tint.h) */
+    uint8_t rgb[PE_RE_SHAPE_PARTS][3];             /* a part's colour, 128: as its picture is */
     int16_t root_y;                                /* the root's height, 4096ths of its move's */
     int16_t weight[PE_RE_SHAPE_PARTS][PE_RE_SHAPE_BLOCKS];
     int8_t slide[PE_RE_SHAPE_SLIDES][2];           /* texels each slide's picture has moved: across (u), down (v) */
@@ -74,6 +79,9 @@ int pe_re_ramp_step(PeReShape *s, unsigned part, const PeReShapeRamp *steps, uns
 void pe_re_shape_begin(PeReShape *s);              /* on, with nothing blended */
 void pe_re_shape_move(PeReShape *s, unsigned part);       /* the part takes its weights */
 void pe_re_shape_place(PeReShape *s, unsigned part);      /* every part's place is blended by this part's weights */
+
+/* A colour channel of a part goes down by 1 until it is `least`; every channel starts at 128 */
+void pe_re_shape_darken(PeReShape *s, unsigned part, const uint8_t least[3]);
 
 /* Part `part`'s vertices now, into out (its verts): the count, or 0 when it has no key shapes. */
 unsigned pe_re_shape_verts(const PeReShapes *data, const PeReShape *s, unsigned part, int16_t (*out)[3]);

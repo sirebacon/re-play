@@ -134,7 +134,7 @@ in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.
 - G's last form's entrance, swallow, death and eyes haven't been seen in the game (no import is needed for them).
-  Not carried from RE2: its colours darkening as it dies, the pad shaking, Aya's own
+  Not carried from RE2: Aya's own
   death in its mouth, and the page and palette RE2 gives its eyes.
 - The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
   Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.

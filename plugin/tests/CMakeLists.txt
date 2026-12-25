@@ -157,7 +157,7 @@ add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
 target_link_libraries(test-re-sound-tables PRIVATE re-play-core)
 add_test(NAME re-sound-tables COMMAND test-re-sound-tables)
 # Bodies that change shape
-add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_shapes.c ../host-pe1/pe_re_shapes_re2.c
+add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_tint.c ../host-pe1/pe_re_shapes.c ../host-pe1/pe_re_shapes_re2.c
     ${reader_sources} ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c)
 target_link_libraries(test-re-shape PRIVATE re-play-core SDL3::SDL3-static)
 target_include_directories(test-re-shape PRIVATE ../host-pe1 ../../src/pe_src_re2)

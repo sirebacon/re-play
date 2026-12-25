@@ -226,6 +226,68 @@ static void test_deaths(void) {
     assert(s_blood[0] && s_blood[1] == 16 && s_blood[2] == 16 && s_bits_or == 0x11 && s_shakes[0] == 4 + 16);
 }
 
+/* EM36.C Em36_mv01, EM37.C mv0b: the arms lash out in turn as G lunges, hold on, shorten as it comes up to where
+ * they hold, and let go as it rears */
+static void test_lunge(void) {
+    static const unsigned char order[4][4] = {{0, 2, 1, 3}, {1, 2, 3, 0}, {3, 0, 2, 1}, {3, 1, 2, 0}};
+    for (int row = 0; row < 4; row++) {
+        PeGArm arm[4], *p[4];
+        fresh();
+        s_byte = (unsigned)row << 2, s_step = 0;           /* >> (0 & 3) & 3 = 0, whatever the row */
+        assert(pe_g_arms_order(&k_host) == 0);
+        s_byte = (unsigned)row;
+        for (int i = 0; i < 4; i++) pe_g_arm_begin(&arm[i], i), p[i] = &arm[i];
+        int held = 0;
+        for (int rears = 0; rears < 2; rears++)
+            for (int f = rears; f < (rears ? 86 : 100); f++) {
+                pe_g_arms_lunge(p, row, rears, f);
+                for (int i = 0; i < 4; i++) {
+                    PeGArm *a = &arm[i];
+                    if (a->step != 7) a->pos[1] = -2500, a->pos[2] = -23400;
+                    a->pos[0] = rears ? 4900 : f < 50 ? 0 : (f - 50) * 100;
+                    const int was = a->step, hold = a->held;
+                    assert(!go(a, 1, &k_away) && !a->busy && a->seat == PE_G_ARM_SEATED);
+                    if (a->held) {                         /* its length is a share of what it was: what is left to go */
+                        held |= 1 << i;
+                        if (a->step >= 6 && a->step <= 8 && was >= 6 && was != 7)
+                            assert(a->size[0] == ((a->hold_x - a->pos[0]) * 256 / 0x2000 * a->hold_size) >> 8);
+                    }
+                    if (hold && !a->held) assert(was == 9 && a->step == 10 && a->size[0] == a->hold_size);
+                }
+                if (!rears && f == 0) for (int i = 0; i < 4; i++) assert(arm[i].act == PE_G_ARM_HAULS && arm[i].step == 1);
+                if (!rears && f == 10) assert(arm[order[row][0]].size[0] > arm[order[row][1]].size[0] && !arm[order[row][2]].size[0]);
+                if (!rears && f == 55) assert(arm[order[row][0]].step == 7 && arm[order[row][2]].step == 7 && arm[order[row][1]].step != 7);
+                if (!rears && f == 61) assert(arm[order[row][1]].step == 7 && arm[order[row][3]].step == 7);
+                if (rears && f == 15) assert(arm[order[row][1]].step >= 9 && arm[order[row][0]].step < 9);
+            }
+        for (int i = 0; i < 4; i++) go(&arm[i], 60, &k_away);   /* they draw in on their own as it rests */
+        for (int i = 0; i < 4; i++) assert(arm[i].act == PE_G_ARM_IN && !arm[i].size[0] && !arm[i].held);
+        assert(held == 15);
+    }
+    /* its blow, while it lashes about and she isn't reeling */
+    PeGArm a;
+    PeGArmView v = k_away;
+    fresh();
+    pe_g_arm_begin(&a, 0);
+    pe_g_arm_do(&a, PE_G_ARM_HAULS, 0);
+    a.pos[1] = -2500, a.pos[2] = -23400, v.touched = 1;
+    int n = 0;
+    while (a.step < 4) {
+        const int was = a.step, h = pe_g_arm_step(&a, &s_moves, &v, &k_host);
+        assert(h == (was == 2 || was == 3 ? 15 : 0)), n += h > 0;
+    }
+    assert(n > 0);
+    /* held, its skin is sized along the room's x, not its own */
+    PeGArmJoint j[4];
+    double whole[3], half[3];
+    pe_g_arm_begin(&a, 0);
+    a.turn[2] = 512, a.held = 1, a.hold_size = a.size[0] = 0x1000;
+    pe_g_arm_joints(&a, j), pe_g_arm_skin(&a, j, (double[3]){6000, 100, 50}, whole);
+    a.size[0] = 0x800;
+    pe_g_arm_joints(&a, j), pe_g_arm_skin(&a, j, (double[3]){6000, 100, 50}, half);
+    assert(fabs(half[0] - whole[0] / 2) < 1e-6 && fabs(half[1] - whole[1]) < 1e-6 && fabs(half[2] - whole[2]) < 1e-6);
+}
+
 /* straight, its rings are where the model has them; half as long, its skin is a quarter as long (its joints
  * draw in, and the whole of it is then sized again) */
 static void test_skin(void) {
@@ -264,6 +326,7 @@ int main(void) {
     test_entrance();
     test_sends();
     test_deaths();
+    test_lunge();
     test_skin();
     return 0;
 }

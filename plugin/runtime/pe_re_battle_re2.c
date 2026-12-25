@@ -72,13 +72,17 @@ static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
     static const PeReBattleClip k_g5[] = {{"lunge", 5},        {"rear", 2},        {"enter_slide", 1}, {"enter_rise", 3},
                                           {"enter_advance", 4}, {"dying", 6},       {"dying_wait", 7},  {"dying_alt", 8},
                                           {"finish", 9},        {"dying_end", 10}};
+    /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
+    static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16}};
+    static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}};
     /* the dog's (EM20.C), each named by its number (pe_re_enemy_beasts_re2.c) */
     static const PeReBattleClip k_dog[] = {{"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},
                                            {"dog_7", 7},   {"dog_9", 9},   {"dog_12", 12}, {"dog_13", 13},
                                            {"dog_17", 17}, {"dog_18", 18}, {"dog_20", 20}, {"dog_21", 21},
                                            {"dog_22", 22}, {"dog_23", 23}, {"dog_24", 24}, {"dog_25", 25}};
-    *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : kind == 0x20 ? sizeof k_dog / sizeof *k_dog : 0;
-    return kind == 0x36 ? k_g5 : kind == 0x20 ? k_dog : NULL;
+    *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : kind == 0x28 ? sizeof k_adult / sizeof *k_adult :
+         kind == 0x34 ? sizeof k_g4 / sizeof *k_g4 : kind == 0x20 ? sizeof k_dog / sizeof *k_dog : 0;
+    return kind == 0x36 ? k_g5 : kind == 0x28 ? k_adult : kind == 0x34 ? k_g4 : kind == 0x20 ? k_dog : NULL;
 }
 
 /* The banks of the dog, the moth's larvae and G's forms, as the importer reads them (pe_src_re2_enemies.c).

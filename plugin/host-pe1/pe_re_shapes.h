@@ -30,4 +30,8 @@ void pe_re_shaped_free(PeReShaped *m);
 void pe_re_shape_pack_fold(PeEnemyPack *pack, uint32_t parts);
 /* The shape on a fight's pack, in place; NULL puts it back as it was built. */
 void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape);
+/* ... with how each part is turned now (rows: the room's axes; bones of them), for parts sized along the room's
+ * axes (PeReShape.level); NULL: those are sized along their own. */
+void pe_re_shape_pack_turned(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape,
+                             const double (*turn)[3][3]);
 #endif

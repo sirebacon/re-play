@@ -13,7 +13,7 @@ const PeImpRoomLogic *pe_re_enemy_sound_table(const char *store, const char *gam
 /* 1 once it has been asked for (read or not). */
 int pe_re_enemy_sound_table_kept(const char *store, const char *game, unsigned bank);
 /* The banks an enemy of `kind` sounds from, by the game's cues for the player (pe_re_feedback.h), for its
- * reaches (pe_re_reach.h) and in a battle (pe_re_battle_rules.h): each once, up to `max`; how many. */
+ * reaches (pe_re_reach.h) and for its scenes in a battle (pe_re_battle_rules.h): each once, up to `max`; how many. */
 int pe_re_enemy_sound_banks(const char *game, unsigned kind, uint8_t *out, int max);
 /* How a table is read: the host's reader, that may have it ready; NULL: pe_imp_catalog_roomlogic. The table
  * is one block, freed with free. */

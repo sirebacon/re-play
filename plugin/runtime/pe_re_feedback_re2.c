@@ -93,7 +93,10 @@ static const PeReCue k_re2[] = {
     SE(ON, STRUCK, 0x31, 0x31, 7, 21, 3), V0(ON, STRUCK, 0x31, 0x31, 7, 8, 0), V1(ON, STRUCK, 0x31, 0x31, 7, 8, 250, 4),
     V0(ON, STRUCK, 0x33, 0x33, -1, 8, 0), V1(ON, STRUCK, 0x33, 0x33, -1, 8, 250, 4),
     SE(ON, STRUCK, 0x37, 0x37, 7, 25, 3), SE(ON, STRUCK, 0x37, 0x37, 8, 25, 3),
-    V0(ON, STRUCK, 0x37, 0x37, -1, 3, 0), V1(ON, STRUCK, 0x37, 0x37, -1, 10, 250, 0),
+    SE(ON, STRUCK, 0x37, 0x37, 21, 25, 3), SE(ON, STRUCK, 0x37, 0x37, 23, 25, 3),
+    V0(ON, STRUCK, 0x37, 0x37, -1, 3, 0), V1(ON, STRUCK, 0x37, 0x37, 2, 5, 250, 0),   /* (2: as G lunges, mv0b) */
+    V1(ON, STRUCK, 0x37, 0x37, 7, 10, 250, 0), V1(ON, STRUCK, 0x37, 0x37, 8, 10, 250, 0),
+    V1(ON, STRUCK, 0x37, 0x37, 21, 10, 250, 0), V1(ON, STRUCK, 0x37, 0x37, 23, 10, 250, 0),
     SE(ON, STRUCK, 0x3A, 0x3A, 4, 18, 4), V0(ON, STRUCK, 0x3A, 0x3A, 4, 3, 0), V1(ON, STRUCK, 0x3A, 0x3A, 4, 8, 250, 0),
     /* the kills with shakes of their own (pe_re_reaction.c), each ending the cues for its kill */
     VF(ON, DIED, 0x23, 0x23, 4, 10, 40, 150, 11), V0(ON, DIED, 0x23, 0x23, 4, 3, 22), V0(ON, DIED, 0x23, 0x23, 4, 3, 26),

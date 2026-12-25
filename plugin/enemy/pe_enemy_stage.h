@@ -9,8 +9,8 @@
 
 #define PE_STAGE_CUES 8
 
-/* a cue's kind; PE_CUE_END ends the list */
-enum { PE_CUE_END, PE_CUE_SOUND, PE_CUE_MOUTH, PE_CUE_EYES, PE_CUE_MARK };
+/* a cue's kind; PE_CUE_END ends the list. PE_CUE_SHAKE: the pad shakes, by the scene's own list `value` */
+enum { PE_CUE_END, PE_CUE_SOUND, PE_CUE_MOUTH, PE_CUE_EYES, PE_CUE_MARK, PE_CUE_SHAKE };
 
 typedef struct { short at; unsigned char what; short value; } PeStageCue;
 

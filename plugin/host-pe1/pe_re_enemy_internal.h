@@ -132,7 +132,8 @@ struct Foe {
     int back_left, back_count;
     int aside;
     PeGArm limb;
-    int row;
+    int row, order;                  /* G: the row it picks its arms' attacks from, and their order in a lunge */
+    int pace, shook;                 /* G: how far it last went in a frame (Spd_x), and the pad shakes under way for it */
     double box[BODIES][3];
     const PeDamageProfile *dmg_prof;
     PeDamageState dmg;
@@ -170,6 +171,9 @@ int pe_enemy_start_move(Foe *f, int move);
 int pe_enemy_find_anim(const PeEnemyPack *pack, const char *name);
 int pe_enemy_land(Foe *f, int damage200, int floor200, int power);
 void pe_enemy_step_shape(Foe *f);
+void pe_enemy_wear_shape(const Foe *f, const PeReShape *shape);
+void pe_enemy_let_go(Foe *f);
+void pe_enemy_adult_g_births(Foe *f);   /* the young its death gives birth to, once */
 const char *pe_enemy_import_store(void);
 void pe_enemy_bleed(Foe *f, int n);
 void pe_enemy_idle(Foe *f);

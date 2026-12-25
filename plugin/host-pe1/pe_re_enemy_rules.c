@@ -35,6 +35,7 @@
 #include "pe_re_stage.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_shapes.h"
+#include "pe_re_tint.h"
 #include "pe_enemy_scene_re2.h"
 #include "pe_enemy_arm_re2.h"
 #include "pe_enemy_stage.h"
@@ -489,6 +490,10 @@ void pe_enemy_play(Foe *f, int anim, int loop) { play(f, anim, loop); }
 int pe_enemy_find_anim(const PeEnemyPack *pack, const char *name) { return pack_anim(pack, name); }
 int pe_enemy_land(Foe *f, int damage200, int floor200, int power) { return land(f, damage200, floor200, power); }
 void pe_enemy_step_shape(Foe *f) { step_shape(f); }
+static void wear_shape(const Foe *f, const PeReShape *shape);
+void pe_enemy_wear_shape(const Foe *f, const PeReShape *shape) { wear_shape(f, shape); }
+static void let_go(Foe *f);
+void pe_enemy_let_go(Foe *f) { let_go(f); }
 const char *pe_enemy_import_store(void) { return import_store(); }
 static int leaves_for_scene(void);
 static int grab_busy(const Foe *f);
@@ -1139,7 +1144,9 @@ static void place_riders(Foe *f) {
 
 /* Its source gives it no life to lose (EM37.C: Life -1): nothing of Aya's aims at it or hurts it */
 static int unhurt(const Foe *f) { return f->mount && f->mount->unhurt && f->parent >= 0; }
-int pe_re_enemy_rules_unhurt(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && unhurt(&s_foe[foe]); }
+int pe_re_enemy_rules_unhurt(int foe) {
+    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES);
+}
 
 /* A rider at its seat; when its parent is beaten an unhurt one goes with it, as nothing to beat. 1 while
  * it rides (it doesn't walk), -1 once it has left. */
@@ -1197,31 +1204,31 @@ static int take_birth(int foe, int *angle, double *out) {
     return 0;
 }
 
-/* EM25.C Em25_Set_child (giant spider -> 3 small spiders) and EM28.C (adult G -> up to 3 G young at death). */
+/* EM25.C Em25_Set_child: 3 small spiders from the giant one. EM28.C die00: G young from the adult G, as many as
+ * make the enemies 4 with it, where it lies and facing any way. */
 static void spawn_death_young(Foe *f) {
-    if (!f || f->death_born) return;
-    unsigned child_kind = 0;
-    int count = 0;
+    if (!f || f->death_born || (f->kind != 0x25 && f->kind != 0x28)) return;
     static const int k_spider_angles[3] = {-900, 0, 900};
-    static const int k_adult_angles[3] = {-1024, 0, 1024};
-    const int *angles = NULL;
-    if (f->kind == 0x25) child_kind = 0x26, count = 3, angles = k_spider_angles;
-    else if (f->kind == 0x28) child_kind = 0x27, count = 3, angles = k_adult_angles;
-    else return;
+    const int adult = f->kind == 0x28;
+    const unsigned child_kind = adult ? 0x27 : 0x26;
+    int count = adult ? 4 : 3;
+    for (int i = 0; adult && i < FOES; i++) count -= s_foe[i].used && s_foe[i].hp > 0;
     f->death_born = 1;
     const PeEnemyBattleApi *b = battle_api();
     char pack[64];
     if (!b || !b->active() || pe_re_director_pack(child_kind, pack)) return;
     int spawned = 0;
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count && i < 3; i++) {
         const int born = b->join(pack, -1, f->x, f->z);
         if (born < 0 || born >= FOES) break;
-        enqueue_birth(born, f->facing + angles[i], f->radius);
+        if (adult) enqueue_birth(born, (int)(rnd() * 256) << 4, -1);
+        else enqueue_birth(born, f->facing + k_spider_angles[i], f->radius);
         spawned++;
     }
     if (spawned)
         pe_mod_log(MOD_ID, "battle: %s spawned %d young (kind 0x%02x) at death", f->pack->name, spawned, child_kind);
 }
+void pe_enemy_adult_g_births(Foe *f) { spawn_death_young(f); }
 
 static void step_summon(Foe *f) {
     if (!s_battle.born && s_v->frame >= (s_v->frames - 1) / 2.0) {
@@ -1268,7 +1275,8 @@ static int start_clip(Foe *f) {
     int birth_angle = 0;
     double birth_out = 0;
     if (take_birth(s_cur, &birth_angle, &birth_out)) {
-        const double out = birth_out + f->pack->radius, a = birth_angle * 2 * PE_PI / 4096.0;
+        const double out = birth_out < 0 ? 0 : birth_out + f->pack->radius, a = birth_angle * 2 * PE_PI / 4096.0;
+        if (birth_out < 0) f->facing = birth_angle, s_ctl->face(s_cur, f->facing);   /* born where its parent lies */
         go(sin(a) * out, cos(a) * out);
         return 0;
     }
@@ -1389,7 +1397,7 @@ static EnemyCombatant *standing(const Foe *f) {
 /* As the game takes a hook's `spread` from another foe, which carries two at most: its life, and its hit
  * reaction (Battle_ApplyDamage) */
 static void hurt(EnemyCombatant *core, int damage) {
-    for (int i = 0; i < FOES; i++)   /* G's last form plays its death */
+    for (int i = 0; i < FOES; i++)   /* some of G's forms play their deaths */
         if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
             (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive)) &&
             damage >= core->hpAlive)
@@ -1748,8 +1756,8 @@ static int on_enemy_damage(void *ctx, void *user) {
                                 core->hpAlive - *hit->damage, core->hpAliveCap);
     }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive)) {
-        /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); EM36.C: G's last form
-         * until its death is over; a dog in the air until it is down */
+        /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
+         * forms until their deaths are over; a dog in the air until it is down */
         core->coreFlags &= ~0x400u;
         if (*hit->damage >= core->hpAlive) *hit->damage = core->hpAlive - 1;
     }
@@ -1809,7 +1817,8 @@ static int step_launcher(Foe *f) {
 /* A kind that finishes her, by the move that took the last of her life */
 static int finisher_kind(const Foe *f) {
     return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2A) || f->habit == pe_enemy_habit_of(0x2B) ||
-           f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) || f->habit == pe_enemy_habit_of(0x20) || g5_can(f, pe_g5_swallow, pe_g5_swallow_stages);
+           f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) || f->habit == pe_enemy_habit_of(0x20) ||
+           (f->kind == 0x36 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages));
 }
 static int finishes(const Foe *f, int move) {
     return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
@@ -1931,7 +1940,32 @@ static const PeReShapes *shapes_of(const Foe *f) {
  * of it back from the disc's own). */
 static void wear_shape(const Foe *f, const PeReShape *shape) {
     const PeReShapes *shapes = shapes_of(f);
-    if (shapes && f->pack) pe_re_shape_pack((PeEnemyPack *)(uintptr_t)f->pack, shapes, shape);
+    static double turn[PE_ENEMY_MAX_BONES][3][3];
+    const int turned = shape && shape->level && f == &s_foe[s_cur];
+    for (int b = 0; turned && b < f->pack->bones; b++) {   /* how each part stands in the room now */
+        static const double origin[3] = {0, 0, 0};
+        double from[3], to[3];
+        const int ok = !s_ctl->bone_point(s_cur, b, origin, from);
+        for (int c = 0; c < 3; c++) {
+            double unit[3] = {0, 0, 0};
+            unit[c] = 1;
+            if (!ok || s_ctl->bone_point(s_cur, b, unit, to)) to[0] = from[0] = to[1] = from[1] = to[2] = from[2] = 0, to[c] = 1;
+            for (int r = 0; r < 3; r++) turn[b][r][c] = to[r] - from[r];
+        }
+    }
+    if (shapes && f->pack)
+        pe_re_shape_pack_turned((PeEnemyPack *)(uintptr_t)f->pack, shapes, shape, turned ? (const double (*)[3][3])turn : NULL);
+}
+
+/* The colours its parts have, once every enemy is in the frame's draw list. A beaten one is let go of before
+ * its body has faded, and keeps them: its pack is there until the battle is over. */
+static int on_foreground(void *ctx, void *user) {
+    const PeHookFieldForeground *frame = ctx;
+    (void)user;
+    for (int i = 0; frame && pe_in_battle() && i < FOES; i++)
+        if ((s_foe[i].used || s_foe[i].g5 == G5_GONE) && s_foe[i].pack && s_foe[i].shape.on)
+            pe_re_tint(frame->ordering, 4096, frame->slot, s_foe[i].pack, shapes_of(&s_foe[i]), &s_foe[i].shape);
+    return 0;
 }
 
 /* An importer guesses a pack's size from how tall its idle pose stands, a few hundredths off the room it is
@@ -2036,7 +2070,7 @@ static void step_shape(Foe *f) {
         if (!pe_re2_shape_licker_step(&f->shape, &f->shaping)) return;
     } else if (f->kind == 0x34) {                       /* its jaws, and its three eyes looking about */
         if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
-        pe_re2_shape_g4_eyes(&f->shape, &f->shaping, &h, f->anim >= 0 ? (int)f->frame : 0, f->hp <= 0 && s_v->clip_done);
+        pe_re2_shape_g4_eyes(&f->shape, &f->shaping, &h, f->anim >= 0 ? (int)f->frame : 0, (f->hp <= 0 && s_v->clip_done) || f->shaping.swell.over);
     } else if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
     else return;
     wear_shape(f, &f->shape);
@@ -2087,6 +2121,8 @@ static void release(void *user, int foe) {
 
 /* A frame of G's arm: its own rules (pe_enemy_arm_re2.h), on RE2's own moves. One on its own, on PE's Fights
  * page, which RE2 hasn't, waves about and sweeps when Aya is as near as its tip goes. */
+/* Wall, ceiling, and ledge combat (lickers, giant spider, giant moth, G fourth form). 1 while the enemy is off
+ * the ground and handled by the vertical surface state machine. */
 static int step_perch(Foe *f, int may) {
     if (!f->perch_prof) return 0;
     const int loud = pe_re_stage_player_running() || s_re.loud_until > (unsigned)g_BattleFrameCounter;
@@ -2245,7 +2281,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int riding = ride(f);
     if (riding < 0) return PE_CONTROL_DONE;   /* it left with its parent */
     step_flecks(foe);
-    if (f->dmg_prof) {
+    const int dying = f->g5 == G5_DIES || f->g5 == G5_GONE;   /* its death is all it does: no burning, jerking or cries */
+    if (f->dmg_prof && !dying) {
         int dot = 0, jitter = 0;
         const int active_elem = pe_enemy_damage_tick(f->dmg_prof, &f->dmg, v->hp_max, &dot, &jitter);
         if (dot > 0 && f->actor && f->actor->state) {
@@ -2262,7 +2299,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
-    if (!pe_enemy_beast_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
+    if (!dying && !pe_enemy_beast_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }
     if (g5_step(f)) return PE_CONTROL_DONE;
@@ -2509,6 +2546,7 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle_update, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_actor_render, NULL, PE_PRIORITY_EARLY, MOD_ID);
+    pe_hook_add(PE_HOOK_FIELD_FOREGROUND, on_foreground, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FIELD_FOREGROUND, on_actors_drawn, NULL, PE_PRIORITY_EARLY, MOD_ID);
     pe_hook_add(PE_HOOK_WEAPON_FIRED, on_weapon_fired, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_WEAPON_SHOT, on_weapon_shot, NULL, PE_PRIORITY_NORMAL, MOD_ID);

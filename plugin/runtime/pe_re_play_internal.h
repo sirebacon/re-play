@@ -1,0 +1,50 @@
+/* Internal bridge between pe_re_play.c (session/room loop) and pe_re_play_battle.c (re_play service API). */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+#include "pe_re_battle.h"
+#include "pe_re_clock.h"
+#include "pe_re_config.h"
+#include "pe_re_run.h"
+#include "pe_re_session.h"
+#include "re_play_api.h"
+
+/* Core session state & callbacks exported by pe_re_play.c to pe_re_play_battle.c */
+PeReSession *pe_re_play_session_ptr(void);
+int pe_re_play_is_playing(void);
+int pe_re_play_is_room_reported(void);
+int pe_re_play_is_battle_paused(void);
+PeReEnemyPlacement *pe_re_play_enemies_ptr(void);
+int *pe_re_play_nenemies_ptr(void);
+unsigned *pe_re_play_session_serial_ptr(void);
+PeReClock *pe_re_play_clock_ptr(void);
+PeReRunTimer *pe_re_play_run_timer_ptr(void);
+const PeReConfigSettings *pe_re_play_settings_ptr(void);
+unsigned *pe_re_play_held_room_ptr(void);
+int pe_re_play_api_room(PeReRoomEvent *out);
+int pe_re_play_api_defeated(uint8_t killed_flag);
+int pe_re_play_api_defeated_slot(uint8_t slot);
+int pe_re_play_pause_for_battle(void);
+void pe_re_play_resume_after_battle(void);
+int pe_re_play_encounter_position(double *x, double *z, int *floor);
+int pe_re_play_encounter_reachable(double x, double z, double target_x, double target_z);
+int pe_re_play_encounter_boss(void);
+int pe_re_play_prepare_boss(uint8_t slot);
+void pe_re_play_report_effects(void);
+
+/* Battle bridge service exported by pe_re_play_battle.c to pe_re_play.c */
+const PeRePlayApi *pe_re_play_battle_api(void);
+PeReBattle *pe_re_play_battle_state(void);
+int pe_re_play_battle_is_ready(void);
+int pe_re_play_battle_is_current(void);
+void pe_re_play_battle_mark_owned(void);
+void pe_re_play_battle_clear_serial(void);
+int pe_re_play_battle_reaction_live(void);
+void pe_re_play_battle_clear_reaction(void);
+void pe_re_play_battle_note_game_started(void);
+void pe_re_play_battle_show_clock(int on);
+void pe_re_play_battle_session_begins(void);
+void pe_re_play_battle_end_reaction(void);
+void pe_re_play_battle_cues_off(void);
+int pe_re_play_battle_clock_takes(int half_frames, int fight);

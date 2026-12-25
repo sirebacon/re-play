@@ -66,7 +66,8 @@ int pe_re_enemy_sound_banks(const char *game, unsigned kind, uint8_t *out, int m
     if (arm) n = add_bank(out, n, max, arm->sound_bank);
     if (fly) n = add_bank(out, n, max, fly->sound_bank);
     const PeReBattleRules *battle = pe_re_battle_rules(game);
-    unsigned first;
-    if (battle && battle->battle_sounds) n = add_bank(out, n, max, battle->battle_sounds(kind, &first));
+    unsigned first = 0;
+    const int own = battle && battle->battle_sounds ? battle->battle_sounds(kind, &first) : -1;
+    if (own >= 0) n = add_bank(out, n, max, own);
     return n;
 }
