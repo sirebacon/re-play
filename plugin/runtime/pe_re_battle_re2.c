@@ -71,8 +71,19 @@ static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
     static const PeReBattleClip k_g5[] = {{"lunge", 5},        {"rear", 2},        {"enter_slide", 1}, {"enter_rise", 3},
                                           {"enter_advance", 4}, {"dying", 6},       {"dying_wait", 7},  {"dying_alt", 8},
                                           {"finish", 9},        {"dying_end", 10}};
-    *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : 0;
-    return *n ? k_g5 : NULL;
+    /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
+    static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16}};
+    static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}};
+    *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : kind == 0x28 ? sizeof k_adult / sizeof *k_adult :
+         kind == 0x34 ? sizeof k_g4 / sizeof *k_g4 : 0;
+    return kind == 0x36 ? k_g5 : kind == 0x28 ? k_adult : kind == 0x34 ? k_g4 : NULL;
+}
+
+/* The banks of G's forms, as the importer reads them (pe_src_re2_enemies.c). The adult G shares set 59 with its
+ * young, whose sounds come first: its own go from 16 on (SND.C Snd_se_enem, Be_flg 0x2000). */
+static int battle_sounds(unsigned kind, unsigned *first) {
+    *first = kind == 0x28 ? 16 : 0;
+    return kind == 0x28 ? 59 : kind == 0x34 ? 24 : kind == 0x36 ? 25 : -1;
 }
 
 /* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
@@ -155,6 +166,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .approaches = approaches,
     .keeps_room_move = keeps_room_move,
     .battle_clips = battle_clips,
+    .battle_sounds = battle_sounds,
     .approach_reach = approach_reach,
     .zone_names = k_zone_names,
     .zone_help = k_zone_help,

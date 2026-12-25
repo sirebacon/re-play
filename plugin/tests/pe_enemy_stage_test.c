@@ -62,6 +62,38 @@ static void test_scenes(void) {
         }
 }
 
+/* the deaths of the adult G and the fourth form run to their ends, on clips the battle adds */
+static void test_deaths(void) {
+    static const struct { int kind, marks; } k[] = {{0x28, PE_ADULT_MARK_SWELLS}, {0x34, PE_G4_MARK_SWELLS}};
+    for (int i = 0; i < 2; i++) {
+        const PeStage *list = i ? pe_g4_death : pe_adult_g_death;
+        const int n = i ? pe_g4_death_stages : pe_adult_g_death_stages;
+        int clips = 0, frame = 0, swells = 0, clip_at = 0;
+        const PeG5SceneClip *own = pe_g_scene_clips(k[i].kind, &clips);
+        PeStageRun r;
+        PeStageDo d;
+        pe_stage_begin(&r);
+        for (; frame < 5000 && pe_stage_step(list, n, &r, clip_at == 29, 0.9, &d); frame++) {
+            clip_at = d.start ? 0 : clip_at + 1;
+            int found = !d.clip;
+            for (int c = 0; c < clips && !found; c++) found = !strcmp(d.clip, own[c].name);
+            CHECK(found && d.stage->mark);
+            for (int c = 0; c < d.fired; c++) {
+                int shakes = 0;
+                if (d.cue[c]->what == PE_CUE_SHAKE) CHECK(pe_g_scene_shakes(d.cue[c]->value, &shakes) && shakes == 1);
+            }
+            if (d.stage->mark == k[i].marks) swells++;
+            if (swells == 400 || (swells > 400 && d.stage->frames < 0 && d.stage->mark != k[i].marks)) pe_stage_next(&r);
+        }
+        CHECK(swells == 400 && frame == 30 + 400 + 1);
+    }
+    int n = 0;
+    CHECK(pe_g_scene_shakes(PE_G5_SHAKE_DIES, &n) && n == 10);
+    CHECK(pe_g_scene_shakes(PE_G5_SHAKE_STILL, &n) && n == 14);
+    CHECK(!pe_g_scene_shakes(99, &n) && !n);
+    CHECK(!pe_g_scene_clips(0x10, &n) && !n);
+}
+
 /* a clip that ends early in a timed stage plays again, or one time in alt_in the other */
 static void test_stage_again(void) {
     static const PeStage list[] = {{.clip = "a", .frames = 100, .again_clip = "b", .alt_clip = "c", .alt_in = 4}};
@@ -82,6 +114,7 @@ static void test_stage_again(void) {
 
 int main(void) {
     test_scenes();
+    test_deaths();
     test_stage_again();
     if (s_fail) return 1;
     puts("enemy stage: ok");

@@ -32,7 +32,9 @@ const PeReShapes *pe_re_shapes_of(const char *store, const char *game, unsigned 
 }
 
 static void slides_forget(const PeEnemyPack *pack);
+static void built_forget(void);
 void pe_re_shapes_clear(void) {
+    built_forget();
     slides_forget(NULL);   /* (the packs it found slides on are gone too) */
     for (int i = 0; i < s_kept_count; i++) pe_re_shapes_free(&s_kept[i].shapes);
     memset(s_kept, 0, sizeof s_kept);
@@ -83,6 +85,15 @@ PeReShaped *pe_re_shaped_new(const PeImpModel *model, const PeReShapes *shapes) 
             if (!(m->corner[b][quad] = malloc(count * sizeof **m->corner[b]))) { bad = 1; break; }
             for (uint32_t i = 0; i < count; i++)
                 for (int k = 0; k < 4; k++) m->corner[b][quad][i][k] = k < 3 + quad ? vertex_at(s, f[i].v[k]) : NO_VERTEX;
+        }
+    }
+    for (unsigned e = 0; !bad && e < shapes->slides; e++) {   /* the page and palette the game puts them on */
+        const PeReShapeSlide *sl = &shapes->slide[e];
+        for (unsigned k = 0; sl->part < model->parts && k < sl->faces; k++) {
+            PeImpFace *own = sl->quad[k] ? m->face[sl->part].quad : m->face[sl->part].tri;
+            if (sl->face[k] >= (sl->quad[k] ? model->part[sl->part].quads : model->part[sl->part].tris)) continue;
+            own[sl->face[k]].page = (uint16_t)((own[sl->face[k]].page & ~15) | sl->page);
+            own[sl->face[k]].clut = (uint16_t)((own[sl->face[k]].clut & 0x3F) | (0x1E0 + sl->row) << 6);
         }
     }
     if (bad || !(m->verts = malloc(most * sizeof *m->verts))) { pe_re_shaped_free(m); return NULL; }
@@ -162,7 +173,7 @@ static void slides_forget(const PeEnemyPack *pack) {
         if (!pack || s_slid[i].pack == pack) memset(&s_slid[i], 0, sizeof s_slid[i]);
 }
 
-static int slides_found(const PeEnemyPack *pack, const PeReShapes *shapes) {
+static int slides_found(PeEnemyPack *pack, const PeReShapes *shapes) {
     for (int i = 0; i < SLID_PACKS; i++)
         if (s_slid[i].pack == pack && s_slid[i].triangle == pack->triangle && s_slid[i].triangles == pack->triangles) return i;
     slides_forget(pack);
@@ -176,11 +187,15 @@ static int slides_found(const PeEnemyPack *pack, const PeReShapes *shapes) {
             if (pack->vertex[i].bone == sl->part) { if (first < 0) first = i; count++; }
         if (first < 0 || count != sl->ordered) continue;   /* not built from the faces alone */
         for (int t = 0; t < pack->triangles && s_slid[k].tris[e] < SLID_TRIS; t++) {
-            const PeEnemyTriangle *tr = &pack->triangle[t];
+            PeEnemyTriangle *tr = &pack->triangle[t];
             for (unsigned f = 0; f < sl->faces; f++)
                 if (corner_of(sl, f, first, tr->v[0]) && corner_of(sl, f, first, tr->v[1]) && corner_of(sl, f, first, tr->v[2])) {
                     const unsigned n = s_slid[k].tris[e]++;
                     s_slid[k].tri[e][n] = t;
+                    if (sl->row < pack->palettes && (sl->page + 1) * 128 <= pack->tex_w) {   /* where the game puts it */
+                        tr->palette = sl->row;
+                        for (int c = 0; c < 3; c++) tr->u[c] = (uint16_t)(sl->page * 128 + tr->u[c] % 128);
+                    }
                     memcpy(s_slid[k].u[e][n], tr->u, sizeof tr->u), memcpy(s_slid[k].t[e][n], tr->t, sizeof tr->t);
                     break;
                 }
@@ -232,7 +247,46 @@ void pe_re_shape_pack_fold(PeEnemyPack *pack, uint32_t parts) {
     }
 }
 
+/* The parts without shapes of their own are only where the pack has them, so a body that sizes or hides those
+ * keeps them as they were built, from the first time until it is put back. */
+static struct { const PeEnemyPack *pack; const PeEnemyVertex *vertex; int vertices; int16_t (*own)[3]; } s_built;
+
+static void built_forget(void) { free(s_built.own), memset(&s_built, 0, sizeof s_built); }
+static int built_is(const PeEnemyPack *p) {
+    return s_built.own && s_built.pack == p && s_built.vertex == p->vertex && s_built.vertices == p->vertices;
+}
+static int built_keep(const PeEnemyPack *p, int32_t (*was)[3]) {
+    if (built_is(p)) return 1;
+    built_forget();
+    if (!(s_built.own = malloc((size_t)p->vertices * sizeof *s_built.own))) return 0;
+    s_built.pack = p, s_built.vertex = p->vertex, s_built.vertices = p->vertices;
+    for (int i = 0; i < p->vertices; i++) {
+        const PeEnemyVertex *v = &p->vertex[i];
+        s_built.own[i][0] = (int16_t)(v->x - was[v->bone][0]), s_built.own[i][1] = (int16_t)(v->y - was[v->bone][1]);
+        s_built.own[i][2] = (int16_t)(v->z - was[v->bone][2]);
+    }
+    return 1;
+}
+
+/* A part's corner `d` (on its own axes) at its size: along those axes, or the room's as it is turned now */
+static void size_corner(const PeReShape *shape, int b, const double (*turn)[3][3], double d[3]) {
+    if (!shape || b >= PE_RE_SHAPE_PARTS || !(shape->sized >> b & 1)) return;
+    const int16_t *size = shape->size[b];
+    if (!(shape->level >> b & 1) || !turn) {
+        for (int c = 0; c < 3; c++) d[c] = d[c] * size[c] / 4096.0;
+        return;
+    }
+    double at[3];
+    for (int r = 0; r < 3; r++) at[r] = (turn[b][r][0] * d[0] + turn[b][r][1] * d[1] + turn[b][r][2] * d[2]) * size[r] / 4096.0;
+    for (int c = 0; c < 3; c++) d[c] = turn[b][0][c] * at[0] + turn[b][1][c] * at[1] + turn[b][2][c] * at[2];
+}
+
 void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape) {
+    pe_re_shape_pack_turned(pack, shapes, shape, NULL);
+}
+
+void pe_re_shape_pack_turned(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape,
+                             const double (*turn)[3][3]) {
     static int16_t verts[4096][3];
     int32_t rel[PE_ENEMY_MAX_BONES][3], was[PE_ENEMY_MAX_BONES][3], now[PE_ENEMY_MAX_BONES][3];
     /* each part's place in the model's own units, where the shapes know it: a part past the skeleton's (the
@@ -265,6 +319,10 @@ void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReSha
             if (bone->parent >= 0) now[b][c] += now[bone->parent][c];
         }
     }
+    uint32_t bare = 0;                                     /* parts with no shapes, sized or hidden */
+    for (int b = 0; shape && b < pack->bones && b < PE_RE_SHAPE_PARTS; b++)
+        if (((shape->sized | shape->hidden) >> b & 1) && !shapes->part[b].blocks) bare |= 1u << b;
+    const int kept = bare ? built_keep(pack, was) : built_is(pack);
     int loaded = -1;
     for (int i = 0; i < pack->vertices; i++) {             /* a bone's vertices lie together */
         PeEnemyVertex *v = &pack->vertex[i];
@@ -276,12 +334,20 @@ void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReSha
             if (loaded != b) pe_re_shape_verts(shapes, shape, (unsigned)b, verts), loaded = b;
             const int hidden = shape && (shape->hidden >> b & 1);     /* folded into its joint: nothing to draw */
             int16_t *to[3] = {&v->x, &v->y, &v->z};
-            for (int c = 0; c < 3; c++) {
-                const int32_t d = hidden ? 0 : verts[at][c];
-                *to[c] = placed[b] ? scaled((at_rest[b][c] + d) * sc) : (int16_t)(now[b][c] + scaled(d * sc));
-            }
+            double d[3] = {hidden ? 0 : verts[at][0], hidden ? 0 : verts[at][1], hidden ? 0 : verts[at][2]};
+            size_corner(shape, b, turn, d);
+            for (int c = 0; c < 3; c++)
+                *to[c] = placed[b] ? scaled((at_rest[b][c] + d[c]) * sc) : (int16_t)(now[b][c] + scaled(d[c] * sc));
+            continue;
+        }
+        if (kept) {
+            const int hidden = shape && b < PE_RE_SHAPE_PARTS && (shape->hidden >> b & 1);
+            double d[3] = {hidden ? 0 : s_built.own[i][0], hidden ? 0 : s_built.own[i][1], hidden ? 0 : s_built.own[i][2]};
+            size_corner(shape, b, turn, d);
+            v->x = scaled(now[b][0] + d[0]), v->y = scaled(now[b][1] + d[1]), v->z = scaled(now[b][2] + d[2]);
             continue;
         }
         v->x = (int16_t)(now[b][0] + own[0]), v->y = (int16_t)(now[b][1] + own[1]), v->z = (int16_t)(now[b][2] + own[2]);
     }
+    if (kept && !bare) built_forget();                     /* it is as it was built again */
 }

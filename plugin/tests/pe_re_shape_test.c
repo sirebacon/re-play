@@ -12,6 +12,14 @@
 #include "pe_re_shape_re2.h"
 #include "pe_re_shapes.h"
 #include "pe_re_stage.h"
+#include "pe_re_battle_rules.h"
+#include "pe_imp_world.h"
+#include "re_host.h"
+#include "pe_re_session.h"
+#include "pe_re_sound_tables.h"
+#include "pe_re_tint.h"
+#include "common.h"
+#include "pe1/render_packets.h"
 #include "pe_src_re2.h"
 
 void pe_mod_log(const char *mod_id, const char *fmt, ...) {
@@ -514,6 +522,187 @@ static void test_pack(void) {
     assert(!memcmp(was, vertex, sizeof was) && p.bone[1].y == 50);
 }
 
+/* The deaths of the adult G and the fourth form (Em28_die00, Em34_die00), and the last form's blood and colour */
+static struct { int all, part[32]; unsigned kind[32]; } s_spray;
+static void spray(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]) {
+    (void)ctx, (void)ofs;
+    assert(part < 32 && dir >= 0 && dir < 4096);
+    s_spray.all++, s_spray.part[part]++, s_spray.kind[part] |= 1u << (bit >> 16);
+}
+static unsigned chance(void *ctx) { return (unsigned)(*(uint32_t *)ctx = *(uint32_t *)ctx * 1103515245u + 12345u) >> 16 & 0xFF; }
+
+static void test_deaths(void) {
+    for (uint32_t seed = 1; seed < 40; seed++) {
+        uint32_t s0 = seed;
+        const PeReShapeHost h = {&s0, chance, spray, NULL};
+        PeReShape s;
+        PeReShapeMotion m;
+        memset(&s_spray, 0, sizeof s_spray);
+        pe_re2_shape_adult_g(&s, &m);
+        for (int f = 0; f < 90; f++) pe_re2_shape_adult_g_falls(&m, &h, f), pe_re2_shape_adult_g_step(&s, &m, &h, NULL, 0);
+        assert(!s.sized && !s.hidden && !s_spray.all);
+        int swells = 1;
+        while (!pe_re2_shape_adult_g_swells(&s, &m, &h, swells - 1)) {
+            if (swells == 100) assert(s.size[0][0] == 0x1000 - 400 && s.size[0][1] == 0x1000 - 700 && s.size[22][2] == 0x1000 - 400);
+            if (swells == 100) assert(s.rgb[1][0] == 128 - 34 && s.rgb[1][1] == 0x60 && s.rgb[4][2] == 128 - 34);
+            assert(s.sized == 0x7FFFFD && s.level == s.sized && !s.hidden);
+            assert(++swells < 2000);
+        }
+        assert(s.weight[1][1] == 0x1000 && s.size[0][1] == 15 && s.size[0][0] == 0x1000 - 4 * 583);
+        assert(s.hidden == 0x7FFFFD && s.tinted == 0x16 && s.rgb[1][0] == 0x40 && s.rgb[1][1] == 0x60);
+        assert(s_spray.all == (swells + 2) / 3 && s_spray.part[1] == s_spray.all && s_spray.kind[1] == 1u << 9);
+        int rests = 1;
+        do {
+            pe_re2_shape_adult_g_step(&s, &m, &h, NULL, 1);
+            assert(++rests < 200);
+        } while (!pe_re2_shape_adult_g_wobbles(&s, &m, &h));
+        assert(s.slide[0][0] == 10 && !s.slide[0][1]);     /* its eye looks where it is set to, whatever is heard */
+        if (seed == 1) printf("the adult G sinks into itself in %d frames, its eye still after %d\n", swells, rests);
+
+        memset(&s_spray, 0, sizeof s_spray);
+        pe_re2_shape_g4_beast(&s, &m);
+        for (int f = 0; f < 129; f++) {
+            pe_re2_shape_g4_falls(&s, &m, &h, f);
+            assert(f < 60 ? !s.weight[10][4] && s.root_y == 0x1000 : s.weight[10][4] == 4 * (f - 59) && s.root_y == 0x1000 - 4 * (f - 59));
+            assert(!s.wet == (f < 50));
+        }
+        assert(s.sized == 0x2EF && s.wet == 1u << 10 && !s.level);
+        assert(s_spray.part[10] == 2 * 79 + 2 * 10 && s_spray.kind[10] == 3 && s_spray.kind[26] == 3u << 16);
+        assert(s_spray.part[26] == 29 * 2 + 31);
+        int grows = 1;
+        while (!pe_re2_shape_g4_swells(&s, &m, &h)) {
+            assert(s.root_y == 0x1000 && s.weight[10][4] <= 5096 && s.size[0][0] >= 128);
+            assert(++grows < 2000);
+        }
+        assert(s.weight[10][4] > 5096 && s.size[9][1] == (grows < 496 ? 0x1000 - 8 * grows : 128));
+        assert(!pe_re2_shape_g4_still(&m));
+        for (rests = 0; !pe_re2_shape_g4_still(&m); rests++) pe_re2_shape_g4_eyes(&s, &m, &h, rests, 1), assert(rests < 200);
+        assert(s.slide[0][0] == 0 && s.slide[0][1] == 5 && s.slide[1][0] == 5 && s.slide[2][0] == -8 && s.slide[2][1] == 7);
+        if (seed == 1) printf("the fourth form's head swells whole in %d frames, its eyes still after %d\n", grows, rests);
+    }
+    uint32_t s0 = 7;
+    const PeReShapeHost h = {&s0, chance, spray, NULL};
+    PeReShape s;
+    PeReShapeMotion m;
+    memset(&s_spray, 0, sizeof s_spray);
+    pe_re2_shape_g5(&s, &m);
+    for (int f = 0; f < 100; f++) pe_re2_shape_g5_bleeds(&m, &h, f);
+    assert(s_spray.all == 7 + 48 + 40 && s_spray.part[2] == 1 + 48 + 40 && s_spray.kind[2] == 3);
+    for (int f = 0; f < 200; f++) {
+        pe_re2_shape_g5_darkens(&s, &m);
+        if (f == 1) assert(s.tinted == 5 && s.rgb[0][0] == 127 && s.rgb[2][2] == 127);
+    }
+    assert(s.rgb[2][0] == 0x30 && s.rgb[0][1] == 0x30 && s.rgb[2][2] == 0x40);
+}
+
+/* A part with no shapes of its own is sized and hidden too, and put back as it was built; along the room's axes
+ * when it is turned */
+static void test_sized_pack(void) {
+    PeEnemyVertex vertex[4] = {{0, 50, 0, 0, 0}, {0, 0, 0, 0, 0}, {50, 0, 0, 0, 0}, {41, 70, 9, 1, 1}}, was[4];
+    PeEnemyTriangle tri[1] = {{.v = {1, 2, 0}, .u = {10, 20, 30}, .t = {1, 2, 3}}};
+    PeEnemyPack p = {.bones = 2, .bone = {{-1, 0, 0, 0}, {0, 0, 50, 0}}, .vertices = 4, .vertex = vertex, .source_scale = .5,
+                     .triangles = 1, .triangle = tri, .tex_w = 256, .tex_h = 64, .palettes = 3};
+    PeReShape s;
+    memcpy(was, vertex, sizeof was);
+    pe_re_shape_begin(&s);
+    s.sized = 3;
+    for (int c = 0; c < 3; c++) s.size[0][c] = 0x800, s.size[1][c] = c ? 0x1000 : 0x800;
+    for (int again = 0; again < 3; again++) {              /* the same however often */
+        pe_re_shape_pack(&p, &k_made, &s);
+        assert(vertex[2].x == 25 && vertex[0].y == 25 && vertex[3].x == 21 && vertex[3].y == 70 && vertex[3].z == 9);
+    }
+    s.level = 2;                                           /* turned a quarter: its own y lies along the room's x */
+    const double turn[2][3][3] = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}};
+    pe_re_shape_pack_turned(&p, &k_made, &s, turn);
+    assert(vertex[3].x == 41 && vertex[3].y == 60 && vertex[3].z == 9);
+    s.hidden = 2;
+    pe_re_shape_pack(&p, &k_made, &s);
+    assert(!vertex[3].x && vertex[3].y == 50 && !vertex[3].z);
+    pe_re_shape_pack(&p, &k_made, NULL);
+    assert(!memcmp(was, vertex, sizeof was));
+    /* the page and palette the game gives an eye's faces, whatever the disc's face says */
+    PeReShapes made = k_made;
+    made.slides = 1;
+    made.slide[0] = (PeReShapeSlide){.part = 0, .faces = 1, .ordered = 3, .page = 1, .row = 2, .at = {{0, 1, 2, 0xFFFF}}};
+    pe_re_shape_pack(&p, &made, NULL);
+    assert(tri[0].palette == 2 && tri[0].u[0] == 138 && tri[0].u[2] == 158);
+    pe_re_shapes_clear();
+}
+
+/* A dying body's colours, in the draw list where the battle put its triangles */
+static void test_tint(void) {
+    typedef struct { RenderNativeTag tag; u32 color, xy0, uv0, xy1, uv1, xy2, uv2; } Flat;
+    typedef struct { RenderNativeTag tag; u32 c0, xy0, uv0, c1, xy1, uv1, c2, xy2, uv2; } Shaded;
+    enum { ENTRIES = 16 };
+    RenderNativeTag list[ENTRIES];
+    static Flat prims[8], *const prim = prims, *const apart = &prims[6];   /* another of the game's, not next to them */
+    PeEnemyVertex vertex[5] = {{.bone = 0}, {.bone = 1}, {.bone = 1}, {.bone = 1}, {.bone = 1}};
+    /* a triangle on part 0, one not drawn, and a triangle and a quad on part 1 */
+    PeEnemyTriangle tri[5] = {{{0, 0, 0}, {130, 140, 135}, {1, 2, 3}, 0}, {{0, 0, 0}, {1, 2, 3}, {4, 5, 6}, 0},
+                              {{1, 2, 3}, {10, 20, 30}, {7, 8, 9}, 0}, {{1, 2, 3}, {40, 50, 60}, {1, 1, 1}, 0},
+                              {{2, 4, 3}, {50, 70, 60}, {1, 1, 1}, 0}};
+    PeEnemyPack p = {.bones = 2, .vertices = 5, .vertex = vertex, .triangles = 5, .triangle = tri};
+    PeReShapes shapes = {.part[1] = {.tris = 1}};
+    static const int of[4] = {0, 2, 3, 4};
+    for (int i = 0; i < ENTRIES; i++) list[i] = (RenderNativeTag){i ? (uintptr_t)&list[i - 1] : 0, 0};
+    for (int i = 0; i < 4; i++) {
+        const PeEnemyTriangle *t = &tri[of[i]];
+        const unsigned low = t->u[0] / 128 * 128;
+        prim[i] = (Flat){.color = 0x24604020, .xy0 = 100 + i, .uv0 = (t->u[0] - low) | t->t[0] << 8 | 7u << 16,
+                         .uv1 = (t->u[1] - low) | t->t[1] << 8 | 9u << 16, .uv2 = (t->u[2] - low) | t->t[2] << 8};
+        prim[i].tag.length = 7;
+        RenderNativeTag *entry = &list[i == 3 ? 5 : 4 + i];   /* two share an entry */
+        prim[i].tag.address = entry->address, entry->address = (uintptr_t)&prim[i].tag;
+    }
+    *apart = (Flat){.color = 0x24808080, .uv0 = 99};
+    apart->tag.length = 7, apart->tag.address = list[5].address, list[5].address = (uintptr_t)&apart->tag;
+    PeReShape s;
+    pe_re_shape_begin(&s);
+    assert(!pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s) && prim[0].color == 0x24604020);
+    s.tinted = 1, s.rgb[0][0] = 64, s.rgb[0][1] = 128, s.rgb[0][2] = 0x60;
+    assert(pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s) == 1);
+    assert(prim[0].color == 0x24484010 && prim[1].color == 0x24604020 && apart->color == 0x24808080);
+    s.tinted = 0, s.wet = 2;
+    assert(pe_re_tint(list, ENTRIES, 1, &p, &shapes, &s) == 3);
+    int seen = 0, flat = 0, steps = 0;
+    for (const RenderNativeTag *t = &list[ENTRIES - 1]; t->address; t = (const RenderNativeTag *)t->address) {
+        assert(++steps < 100);
+        flat += t == &prim[0].tag || t == &apart->tag;
+        assert(t != &prim[1].tag && t != &prim[2].tag && t != &prim[3].tag);
+        if (t->length != 9) continue;
+        const Shaded *w = (const Shaded *)t;
+        seen++;
+        if (w->xy0 == 101) assert(w->c0 == 0x34604020 && w->c1 == 0x30 && w->c2 == 0x403020 && w->uv1 >> 16 == 9);
+        if (w->xy0 == 102) assert(w->c0 == 0x34604020 && w->c1 == 0x302028 && w->c2 == 0x403020);
+        if (w->xy0 == 103) assert(w->c0 == 0x34302028 && w->c1 == 0x30 && w->c2 == 0x403020);
+    }
+    assert(seen == 3 && flat == 2);
+}
+
+const ReHost *re_host(void) { return NULL; }
+/* Every sound G's scenes in a battle ask for is on the disc */
+static void test_scene_sounds(const char *store) {
+    static const struct { uint8_t kind, n; } k[] = {{0x28, 12}, {0x36, 0}, {0x36, 6}, {0x36, 7}, {0x36, 9},
+                                                    {0x36, 10}, {0x36, 11}, {0x36, 13}, {0x36, 14}};
+    assert(!pe_imp_world_types_register() && !pe_imp_add_reader(&g_re2_enemy_sound_ps1));
+    PeReSession *s = calloc(1, sizeof *s);
+    s->store = store, s->game = pe_re_game_named("re2");
+    int silent = 0;
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
+        char ids[8][48];
+        unsigned first = 0;
+        const int bank = pe_re_battle_rules("re2")->battle_sounds(k[i].kind, &first);
+        const unsigned n = bank < 0 ? 0 : pe_re_session_enemy_sound(s, (unsigned)bank, first + k[i].n, ids);
+        printf("enemy %02x sound %d: %s\n", k[i].kind, k[i].n, n ? ids[0] : "none");
+        silent += !n;
+    }
+    assert(!silent);
+    char none[8][48];                                      /* the fourth form's 13, as it dies, is not there */
+    assert(!pe_re_session_enemy_sound(s, 24, 13, none));
+    pe_re_enemy_sound_clear();
+    free(s);
+}
+
 /* No enemy is too big to be drawn whole in a room */
 static void test_sizes(const char *store) {
     unsigned most = 0, part_most = 0, read = 0;
@@ -538,7 +727,7 @@ static void test_sizes(const char *store) {
 
 static void test_disc(const char *store) {
     assert(!pe_imp_add_reader(&g_re2_emd_ps1));
-    static const struct { unsigned kind, parts; } k_kinds[] = {{0x30, 0x60036}, {0x34, 0x7FFFFFF}, {0x36, 4}};
+    static const struct { unsigned kind, parts; } k_kinds[] = {{0x30, 0x60036}, {0x34, 0x7FFFFFF}, {0x36, 4}, {0x28, 2}};
     for (unsigned k = 0; k < sizeof k_kinds / sizeof *k_kinds; k++) {
         char id[40], why[200] = "";
         PeImpModel model;
@@ -596,11 +785,14 @@ int main(void) {
     test_g1_eye();
     test_g2();
     test_g3();
+    test_deaths();
     test_pack();
+    test_sized_pack();
+    test_tint();
     test_pack_fold();
     test_slide_pack();
     const char *store = getenv("PE_TEST_RE_STORE");
-    if (store && *store) test_disc(store), test_sizes(store);
+    if (store && *store) test_disc(store), test_sizes(store), test_scene_sounds(store);
     printf("shapes: ok\n");
     return 0;
 }

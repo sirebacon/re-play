@@ -232,6 +232,12 @@ typedef struct PeRePlayApi {
     /* Optional. What a loss of `loss` life takes from Aya in the battle, with the player's Assist: the same or less,
      * at least 1 of any loss. */
     int (*battle_player_loss)(int loss);
+    /* Optional. The pad shakes in the battle: its small motor (0) or its large one (1) for `frames` frames after
+     * `delay` more, from strength `from` to `to` (0 to 255; the small one is on or off). */
+    void (*battle_shake)(int large, int frames, int from, int to, int delay);
+    /* Optional. Plays an enemy of `kind`'s own sound `n`, as its game numbers them, in the battle. 0 when it has
+     * that sound, -1 when it hasn't. */
+    int (*battle_sound)(unsigned kind, unsigned n);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

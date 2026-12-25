@@ -16,6 +16,12 @@ void pe_re_shape_place(PeReShape *s, unsigned part) {
     if (part < PE_RE_SHAPE_PARTS) s->placed_by = (uint8_t)(part + 1), s->moved = 0;
 }
 
+void pe_re_shape_darken(PeReShape *s, unsigned part, const uint8_t least[3]) {
+    if (part >= PE_RE_SHAPE_PARTS) return;
+    if (!(s->tinted >> part & 1)) s->tinted |= 1u << part, memset(s->rgb[part], 128, sizeof s->rgb[part]);
+    for (int c = 0; c < 3; c++) if (s->rgb[part][c] > least[c]) s->rgb[part][c]--;
+}
+
 /* One coordinate with a shape blended in, as the PS1's GTE does it (GPF, then GPL, 12 bits): the weights are
  * signed 16-bit and may go past either end, each product is cut and the result held to 16 bits. */
 static int16_t blend(int16_t was, int16_t shape, int16_t weight) {
