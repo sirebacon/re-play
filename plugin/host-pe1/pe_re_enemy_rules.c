@@ -2601,6 +2601,7 @@ static void begin_shape(Foe *f) {
     else if (f->kind == 0x28) pe_re2_shape_adult_g(&f->shape, &f->shaping);
     else if (f->kind == 0x2B) pe_re2_shape_tyrant(&f->shape, &f->shaping);
     else if (f->kind == 0x31) pe_re2_shape_g2(&f->shape, &f->shaping);
+    else if (f->kind == 0x33) pe_re2_shape_g3(&f->shape, &f->shaping);
     else if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
     else if (f->habit == &k_g4_upright) pe_re2_shape_g4_upright(&f->shape, &f->shaping);
     else if (f->kind == 0x34) pe_re2_shape_g4_beast(&f->shape, &f->shaping);
@@ -2644,6 +2645,12 @@ static void step_shape(Foe *f) {
         else if (s_v->hurt) pe_re2_shape_g2_hurt(&f->shaping);
         if (f->move == 7 && f->anim >= 0) pe_re2_shape_g2_roar(&f->shape, &f->shaping, shapes_of(f), (int)f->frame);
         pe_re2_shape_g2_step(&f->shape, &f->shaping, &h);
+    } else if (f->kind == 0x33) {                       /* its heart beats; its eye looks at Aya, blinks when hit */
+        const int holds = (s_re.state == PE_RE_PLAYER_HELD || s_re.state == PE_RE_PLAYER_DIED_HELD) &&
+                          s_re.foe == (int)(f - s_foe);
+        if (s_v->hurt && f->hp > 0) pe_re2_shape_g3_hurt(&f->shaping);
+        pe_re2_shape_g3_twitch(&f->shaping, holds);
+        pe_re2_shape_g3_step(&f->shape, &f->shaping, &h, f->state != ST_ENTER, s_v->aya_bearing);
     } else if (f->kind == 0x2B) {                       /* its heart beats while it lives */
         if (f->hp <= 0) return;
         pe_re2_shape_tyrant_step(&f->shape, &f->shaping);

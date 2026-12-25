@@ -71,6 +71,15 @@ void pe_re2_shape_g2_dies(PeReShapeMotion *m);
 void pe_re2_shape_g2_dead(PeReShapeMotion *m);
 void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
 
+/* G's third form (EM33.C). Its heart (part 2) beats while `beats` (not in its entrance), twenty frames
+ * filling and six emptying. Its eye (part 11) looks up and down and across toward Aya (`aya_side`, which
+ * side of its facing she is); a hit makes it blink (Em33_Mv_core20); twitch on, while it kills her, makes it
+ * jump about (core10). Its eye slides within -17..20 texels. */
+void pe_re2_shape_g3(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g3_hurt(PeReShapeMotion *m);
+void pe_re2_shape_g3_twitch(PeReShapeMotion *m, int on);
+void pe_re2_shape_g3_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int beats, int aya_side);
+
 /* The Super Tyrant (EM2B.C): its heart beats in its chest (part 5) while it lives, a frame at a time. */
 void pe_re2_shape_tyrant(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_tyrant_step(PeReShape *s, PeReShapeMotion *m);

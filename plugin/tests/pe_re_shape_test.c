@@ -325,6 +325,49 @@ static void test_g2(void) {
     assert(!m.mouth && m.mode == 0 && s.weight[1][0] == body && s.weight[4][0] == lid);
 }
 
+/* G's third form (EM33.C): its heart's beat, its eye toward Aya, a hit's blink, a twitch while it holds her */
+static void test_g3(void) {
+    const PeReShapeHost h = {NULL, dice, NULL, NULL};
+    PeReShape s;
+    PeReShapeMotion m;
+    assert(pe_re2_shape_kind(0x33));
+    pe_re2_shape_g3(&s, &m);
+    int filled = 0, lo = 99999, hi = -99999;
+    int16_t beat1[60], beat2[60];
+    for (int f = 0; f < 60; f++) {
+        pe_re2_shape_g3_step(&s, &m, &h, 1, 100);
+        if (s.weight[2][1] == 0x1800 && !filled) filled = f;
+        beat1[f] = s.weight[2][1], beat2[f] = s.weight[2][2];
+        assert(!s.weight[2][1] || !s.weight[2][2]);   /* the beat moves one shape at a time */
+        lo = s.slide[0][0] < lo ? s.slide[0][0] : lo, hi = s.slide[0][0] > hi ? s.slide[0][0] : hi;
+    }
+    assert(filled == 20);   /* full twenty frames in, and back to empty, a beat every 27 frames */
+    for (int f = 1; f + 27 < 60; f++) assert(beat1[f] == beat1[f + 27] && beat2[f] == beat2[f + 27]);
+    assert(beat2[26] == 0x1000 && beat2[27] == 0x1000 && beat2[28] == 0x1000 - 512);
+    assert(hi >= 15 && hi <= 20 && lo >= 0);   /* across, toward Aya's side, aiming 15 (and swinging past it) */
+    for (int f = 0; f < 60; f++) pe_re2_shape_g3_step(&s, &m, &h, 1, -100);
+    assert(s.slide[0][0] == -15);
+    pe_re2_shape_g3_step(&s, &m, &h, 0, -100);
+    const int16_t beat = s.weight[2][1];
+    pe_re2_shape_g3_step(&s, &m, &h, 0, -100);
+    assert(s.weight[2][1] == beat);   /* no beat in its entrance */
+    pe_re2_shape_g3_hurt(&m);
+    int open = 0, frames = 0;
+    for (; m.mode == 2 && frames < 40; frames++) {
+        pe_re2_shape_g3_step(&s, &m, &h, 1, 0);
+        if (s.weight[11][0] == 0x1000 && !open) open = frames + 1;
+    }
+    assert(open == 8 && frames == 17 && !s.weight[11][0]);   /* eight frames open, eight shut */
+    pe_re2_shape_g3_twitch(&m, 1);
+    for (int f = 0; f < 120; f++) {
+        pe_re2_shape_g3_step(&s, &m, &h, 1, 0);
+        assert(s.slide[0][0] >= -17 && s.slide[0][0] <= 20 && s.slide[0][1] >= -17 && s.slide[0][1] <= 20);
+    }
+    assert(m.mode == 1);
+    pe_re2_shape_g3_twitch(&m, 0);
+    assert(m.mode == 0);
+}
+
 /* The Super Tyrant's heart (Breast_move): 40 frames a beat, half at 10 and 30, all of it at 20 */
 static void test_tyrant(void) {
     PeReShape s;
@@ -464,6 +507,7 @@ int main(void) {
     test_adult_g();
     test_tyrant();
     test_g2();
+    test_g3();
     test_pack();
     test_pack_fold();
     test_slide_pack();
