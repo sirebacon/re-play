@@ -10,6 +10,7 @@ typedef struct {
     void *ctx;
     unsigned (*rnd)(void *ctx);
     void (*burst)(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]);
+    void (*cry)(void *ctx, int sound);             /* its own sound n (Snd_se_enem); NULL: none */
 } PeReShapeHost;
 
 typedef struct {
@@ -19,6 +20,10 @@ typedef struct {
     int8_t sign, turned;
     int16_t t0, t1, t3;
     int16_t m0, m1;
+    int16_t t2;
+    int16_t facing;                                /* which way it faces (Cdir_y), for its blood; the caller keeps it */
+    uint8_t looks_still;                           /* its eyes go to the places they were given and stay */
+    PeReDrift look[PE_RE_SHAPE_SLIDES][2];         /* its eyes, down (v) and across (u) */
 } PeReShapeMotion;
 
 /* Whether an enemy's body changes shape in RE-Play: its shapes are worth reading. */
@@ -43,13 +48,34 @@ void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the ja
 /* G's last form (EM36.C): its mouth, which sways (Em37_K_mv00) until it bites (Em37_K_mv01). */
 void pe_re2_shape_g5(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g5_bite(PeReShapeMotion *m);
-enum { PE_RE2_G5_SWAYS, PE_RE2_G5_REARS, PE_RE2_G5_REACHES, PE_RE2_G5_SHAKES, PE_RE2_G5_DRAWS_BACK };
+enum { PE_RE2_G5_SWAYS, PE_RE2_G5_REARS, PE_RE2_G5_REACHES, PE_RE2_G5_SHAKES, PE_RE2_G5_DRAWS_BACK, PE_RE2_G5_IN_SCENE };
+/* Its mouth as its scenes have it (Kuchi_r0): coming in (Em37_K_mv03: a wider sway, then a slow chew, over and
+ * over), chewing what it took (mv04), dying (mv05: it shuts hard, gasps for 300 frames, gapes and falls shut).
+ * PE_RE2_G5_MOUTH_SWAYS puts it back to its sway. */
+enum { PE_RE2_G5_MOUTH_SWAYS, PE_RE2_G5_MOUTH_ENTERS = 3, PE_RE2_G5_MOUTH_CHEWS, PE_RE2_G5_MOUTH_DIES };
+void pe_re2_shape_g5_mouth(PeReShapeMotion *m, int mode);
 /* A frame of it; `near`: the player is within 3000 of the mouth, which then draws back faster. What it does
- * after the frame (PE_RE2_G5_*). It can hurt while it reaches. */
-int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, int near);
+ * after the frame (PE_RE2_G5_*; PE_RE2_G5_IN_SCENE while a scene's mouth has it). It can hurt while it reaches.
+ * `h` gives its chances, its cries and its blood. */
+int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int near);
+/* Its two eyes (Em36_core_me_mv): each looks somewhere new every 16 frames (eye 1 eight frames after eye 0),
+ * unless they are held, and slides its picture up to 15 texels each way; `frame` is its Move_cnt. Holding them
+ * sends them back to where they were drawn. */
+void pe_re2_shape_g5_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, unsigned frame);
+void pe_re2_shape_g5_hold_eyes(PeReShapeMotion *m);
+/* How far its mouth lifts with its body as it comes in (mv02): from how far its root has gone down (+) or up (-)
+ * since its first frame, in its own units */
+int16_t pe_re2_shape_g5_rise(int root_dy);
+/* A frame of its mouth sinking as it dies (die00); 1 once it has sunk all the way. Its mouth keeps its place
+ * while its body goes down by pe_re2_shape_g5_sunk, in its own units, which the caller does. */
+int pe_re2_shape_g5_sink(PeReShape *s);
+int pe_re2_shape_g5_sunk(const PeReShape *s);
 
 /* The key shapes in an enemy's file: section 0 at `at` (SABUN.C), `len` bytes, beside its mesh (MD1) at `mesh`,
  * both in `b`. 0, or -1 when there are none or they don't read; `out` is then empty. */
 int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t len, uint32_t mesh, uint32_t bones,
                         PeReShapes *out);
+/* The faces whose picture slides on a kind's body (its eyes), from its mesh (MD1) at `mesh` in `b`, into `out`:
+ * how many (0: none, or they don't read; then there are none). */
+unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uint32_t mesh, PeReShapes *out);
 #endif

@@ -31,7 +31,9 @@ const PeReShapes *pe_re_shapes_of(const char *store, const char *game, unsigned 
     return s_kept[k].ok ? &s_kept[k].shapes : NULL;
 }
 
+static void slides_forget(const PeEnemyPack *pack);
 void pe_re_shapes_clear(void) {
+    slides_forget(NULL);   /* (the packs it found slides on are gone too) */
     for (int i = 0; i < s_kept_count; i++) pe_re_shapes_free(&s_kept[i].shapes);
     memset(s_kept, 0, sizeof s_kept);
     s_kept_count = 0;
@@ -136,6 +138,83 @@ static int16_t scaled(double v) {                  /* as the pack's builder roun
     return (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
 }
 
+/* The pictures that slide on a pack's faces (an eye that looks about): the triangles each slide covers, found
+ * once by their corners, and their texels as built, so a slide is always from where they began. */
+enum { SLID_PACKS = 4, SLID_TRIS = 2 * PE_RE_SHAPE_SLIDE_FACES };
+static struct {
+    const PeEnemyPack *pack;
+    const PeEnemyTriangle *triangle;   /* as it was found: a pack made since at the same place isn't it */
+    int triangles;
+    unsigned tris[PE_RE_SHAPE_SLIDES];
+    int tri[PE_RE_SHAPE_SLIDES][SLID_TRIS];
+    uint16_t u[PE_RE_SHAPE_SLIDES][SLID_TRIS][3];
+    uint8_t t[PE_RE_SHAPE_SLIDES][SLID_TRIS][3];
+} s_slid[SLID_PACKS];
+static unsigned s_slid_next;
+
+static int corner_of(const PeReShapeSlide *sl, unsigned k, int first, unsigned v) {
+    for (int c = 0; c < 4; c++) if (sl->at[k][c] != 0xFFFF && first + sl->at[k][c] == (int)v) return 1;
+    return 0;
+}
+
+static void slides_forget(const PeEnemyPack *pack) {
+    for (int i = 0; i < SLID_PACKS; i++)
+        if (!pack || s_slid[i].pack == pack) memset(&s_slid[i], 0, sizeof s_slid[i]);
+}
+
+static int slides_found(const PeEnemyPack *pack, const PeReShapes *shapes) {
+    for (int i = 0; i < SLID_PACKS; i++)
+        if (s_slid[i].pack == pack && s_slid[i].triangle == pack->triangle && s_slid[i].triangles == pack->triangles) return i;
+    slides_forget(pack);
+    const int k = (int)(s_slid_next++ % SLID_PACKS);
+    memset(&s_slid[k], 0, sizeof s_slid[k]);
+    s_slid[k].pack = pack, s_slid[k].triangle = pack->triangle, s_slid[k].triangles = pack->triangles;
+    for (unsigned e = 0; e < shapes->slides && e < PE_RE_SHAPE_SLIDES; e++) {
+        const PeReShapeSlide *sl = &shapes->slide[e];
+        int first = -1, count = 0;
+        for (int i = 0; i < pack->vertices; i++)
+            if (pack->vertex[i].bone == sl->part) { if (first < 0) first = i; count++; }
+        if (first < 0 || count != sl->ordered) continue;   /* not built from the faces alone */
+        for (int t = 0; t < pack->triangles && s_slid[k].tris[e] < SLID_TRIS; t++) {
+            const PeEnemyTriangle *tr = &pack->triangle[t];
+            for (unsigned f = 0; f < sl->faces; f++)
+                if (corner_of(sl, f, first, tr->v[0]) && corner_of(sl, f, first, tr->v[1]) && corner_of(sl, f, first, tr->v[2])) {
+                    const unsigned n = s_slid[k].tris[e]++;
+                    s_slid[k].tri[e][n] = t;
+                    memcpy(s_slid[k].u[e][n], tr->u, sizeof tr->u), memcpy(s_slid[k].t[e][n], tr->t, sizeof tr->t);
+                    break;
+                }
+        }
+    }
+    return k;
+}
+
+/* Each slide's texels moved as far as the shape says, but no further than its picture's column (8-bit pages
+ * are 128 texels wide) and the picture itself; NULL puts them back. */
+static void slide_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape) {
+    if (!shapes->slides || !pack->triangle) return;
+    const int k = slides_found(pack, shapes);
+    for (unsigned e = 0; e < shapes->slides && e < PE_RE_SHAPE_SLIDES; e++)
+        for (unsigned n = 0; n < s_slid[k].tris[e]; n++) {
+            PeEnemyTriangle *tr = &pack->triangle[s_slid[k].tri[e][n]];
+            const uint16_t *u = s_slid[k].u[e][n];
+            const uint8_t *t = s_slid[k].t[e][n];
+            int du = shape ? shape->slide[e][0] : 0, dv = shape ? shape->slide[e][1] : 0;
+            int ulo = u[0], uhi = u[0], vlo = t[0], vhi = t[0];
+            for (int c = 1; c < 3; c++) {
+                ulo = u[c] < ulo ? u[c] : ulo, uhi = u[c] > uhi ? u[c] : uhi;
+                vlo = t[c] < vlo ? t[c] : vlo, vhi = t[c] > vhi ? t[c] : vhi;
+            }
+            const int col = ulo / 128 * 128, right = col + 127 < pack->tex_w - 1 ? col + 127 : pack->tex_w - 1;
+            const int bottom = pack->tex_h - 1 < 255 ? pack->tex_h - 1 : 255;
+            if (du < col - ulo) du = col - ulo;
+            if (du > right - uhi) du = right - uhi;
+            if (dv < -vlo) dv = -vlo;
+            if (dv > bottom - vhi) dv = bottom - vhi;
+            for (int c = 0; c < 3; c++) tr->u[c] = (uint16_t)(u[c] + du), tr->t[c] = (uint8_t)(t[c] + dv);
+        }
+}
+
 /* A pack keeps a part's vertices in the order its faces first use them, in the rest pose. A part's own shape is
  * written from the disc's numbers each time, so nothing adds up; what has no shapes only follows its place. */
 void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape) {
@@ -149,6 +228,7 @@ void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReSha
     unsigned seen[PE_ENEMY_MAX_BONES] = {0}, count[PE_ENEMY_MAX_BONES] = {0};
     const double sc = pack->source_scale;
     if (!shapes || sc <= 0 || pack->bones > PE_ENEMY_MAX_BONES) return;
+    slide_pack(pack, shapes, shape);
     for (int i = 0; i < pack->vertices; i++) count[pack->vertex[i].bone]++;
     for (int b = 0; b < pack->bones; b++) {
         const PeEnemyBone *bone = &pack->bone[b];

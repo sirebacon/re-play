@@ -63,7 +63,10 @@ static void blood(void *ctx, uint32_t bit, int dir, unsigned part, const int16_t
     assert(s_blood.count < 256);
     s_blood.part[s_blood.count] = part, s_blood.bit[s_blood.count++] = bit;
 }
-static const PeReShapeHost k_host = {NULL, roll, blood};
+static int s_cries[32];
+static void cry(void *ctx, int n) { (void)ctx, assert(n >= 0 && n < 32), s_cries[n]++; }
+static const PeReShapeHost k_host = {NULL, roll, blood, NULL};
+static const PeReShapeHost k_crying = {NULL, roll, blood, cry};
 
 static void test_g1(void) {
     PeReShape s;
@@ -136,19 +139,108 @@ static void test_g5(void) {
     int low = 0, high = 0;
     pe_re2_shape_g5(&s, &m);
     for (int f = 0; f < 1000; f++) {
-        assert(pe_re2_shape_g5_step(&s, &m, 0) == PE_RE2_G5_SWAYS);
+        assert(pe_re2_shape_g5_step(&s, &m, &k_host, 0) == PE_RE2_G5_SWAYS);
         low = s.weight[2][0] < low ? s.weight[2][0] : low, high = s.weight[2][0] > high ? s.weight[2][0] : high;
     }
     assert(high > 8000 && low < -548);                     /* from one side right over to the other */
     pe_re2_shape_g5(&s, &m), pe_re2_shape_g5_bite(&m);
     int spent[5] = {0}, last = PE_RE2_G5_REARS, did;
-    while ((did = pe_re2_shape_g5_step(&s, &m, 0)) != PE_RE2_G5_SWAYS) {
+    while ((did = pe_re2_shape_g5_step(&s, &m, &k_host, 0)) != PE_RE2_G5_SWAYS) {
         assert(did == last || did == last + 1);            /* rears, reaches, shakes, draws back */
         spent[last = did]++;
         assert(spent[did] < 200);
     }
     assert(last == PE_RE2_G5_DRAWS_BACK && spent[PE_RE2_G5_SHAKES] == 16 && !s.weight[2][3]);
     printf("the last form's bite: %d frames back, %d out, %d shaking, %d home\n", spent[1], spent[2], spent[3], spent[4]);
+}
+
+/* Its scenes' mouths (K_mv03, K_mv04, K_mv05): the entrance chews on, the chew spits and cries, the dying spits
+ * 150 times and ends shut; then the eyes, and the sink that takes its body down and leaves its mouth */
+static void test_g5_scenes(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    pe_re2_shape_g5(&s, &m);
+    pe_re2_shape_g5_mouth(&m, PE_RE2_G5_MOUTH_ENTERS);
+    for (int f = 0; f < 2000; f++) {
+        assert(pe_re2_shape_g5_step(&s, &m, &k_crying, 0) == PE_RE2_G5_IN_SCENE);
+        for (int b = 0; b < 4; b++) assert(abs(s.weight[2][b]) <= 0x3000);
+    }
+    assert(m.step == 7);                                   /* into the chew it loops on */
+
+    memset(&s_blood, 0, sizeof s_blood), memset(s_cries, 0, sizeof s_cries);
+    pe_re2_shape_g5(&s, &m);
+    pe_re2_shape_g5_mouth(&m, PE_RE2_G5_MOUTH_CHEWS);
+    for (int f = 0; f < 600; f++) pe_re2_shape_g5_step(&s, &m, &k_crying, 0);
+    assert(s_blood.count >= 2 && !(s_blood.count & 1) && s_cries[6] + s_cries[14] == s_blood.count / 2);
+    for (int i = 0; i < s_blood.count; i++) assert(s_blood.part[i] == 4 && (s_blood.bit[i] >> 16) == (unsigned)(i & 1));
+    printf("the last form chews: %d spits, %d cries in 600 frames\n", s_blood.count, s_cries[6] + s_cries[14]);
+
+    memset(&s_blood, 0, sizeof s_blood);
+    pe_re2_shape_g5(&s, &m);
+    pe_re2_shape_g5_mouth(&m, PE_RE2_G5_MOUTH_DIES);
+    int f = 0, top = 0;
+    for (; f < 2000 && m.step != 5; f++) {
+        pe_re2_shape_g5_step(&s, &m, &k_host, 0);
+        assert(s.weight[2][0] <= 12100 && s.weight[2][0] >= -6000);
+        top = s.weight[2][0] > top ? s.weight[2][0] : top;
+    }
+    assert(m.step == 5 && s.weight[2][0] < 0 && top > 12000 && s_blood.count == 151);   /* odd counts 1 to 301 */
+    for (int i = 0; i < s_blood.count; i++) {
+        const unsigned kind = s_blood.bit[i] >> 16, size = s_blood.bit[i] & 0xFFFF;
+        assert(s_blood.part[i] == 4 && (kind & ~17u) == 0 && size >= 0xFD0 && size < 0x1FA0 + 0x400);
+    }
+    for (int k = 0; k < 50; k++) pe_re2_shape_g5_step(&s, &m, &k_host, 0);
+    assert(m.step == 5);                                   /* and it stays */
+    printf("the last form dies: %d frames of mouth, %d spits\n", f, s_blood.count);
+
+    /* its eyes look about within 15 texels, the second a little after the first, and come back when held */
+    pe_re2_shape_g5(&s, &m);
+    int moved[2] = {0};
+    for (unsigned t = 0; t < 400; t++) {
+        pe_re2_shape_g5_eyes(&s, &m, &k_host, t);
+        for (int e = 0; e < 2; e++) {
+            assert(abs(s.slide[e][0]) <= 15 && abs(s.slide[e][1]) <= 15);
+            moved[e] |= s.slide[e][0] || s.slide[e][1];
+            if (t < 7) assert(!s.slide[1][0] && !s.slide[1][1]);
+        }
+    }
+    assert(moved[0] && moved[1]);
+    pe_re2_shape_g5_hold_eyes(&m);
+    for (unsigned t = 400; t < 500; t++) pe_re2_shape_g5_eyes(&s, &m, &k_host, t);
+    for (int e = 0; e < 2; e++) assert(!s.slide[e][0] && !s.slide[e][1]);
+
+    /* the sink: 16 a frame and less past each quarter, to 0x1000; its mouth held where it was */
+    pe_re2_shape_g5(&s, &m);
+    int frames = 1;
+    while (!pe_re2_shape_g5_sink(&s)) frames++, assert(frames < 1000);
+    assert(s.weight[2][2] > 0x1000 && s.lift[2] == -pe_re2_shape_g5_sunk(&s) && pe_re2_shape_g5_sunk(&s) >= 2950);
+    assert(frames == 533);                                 /* 16, 12, 8 then 4 a frame */
+    assert(pe_re2_shape_g5_rise(4096) == 8830 && pe_re2_shape_g5_rise(-4096) == -8830);
+    printf("the last form sinks in %d frames\n", frames);
+}
+
+/* A slide moves its faces' picture in a pack, no further than their column of the picture, and back */
+static void test_slide_pack(void) {
+    PeEnemyVertex vertex[4] = {{0, 50, 0, 0, 0}, {0, 0, 0, 0, 0}, {50, 0, 0, 0, 0}, {5, 60, 0, 1, 1}};
+    PeEnemyTriangle tri[2] = {{.v = {1, 2, 0}, .u = {130, 140, 135}, .t = {10, 10, 20}},
+                              {.v = {0, 1, 3}, .u = {10, 20, 30}, .t = {1, 2, 3}}};
+    PeEnemyPack p = {.bones = 2, .bone = {{-1, 0, 0, 0}, {0, 0, 50, 0}}, .vertices = 4, .vertex = vertex,
+                     .triangles = 2, .triangle = tri, .source_scale = .5, .tex_w = 256, .tex_h = 64};
+    PeReShapes made = k_made;
+    made.slides = 1;
+    made.slide[0] = (PeReShapeSlide){.part = 0, .faces = 1, .ordered = 3, .face = {0}, .at = {{0, 1, 2, 0xFFFF}}};
+    PeReShape s;
+    pe_re_shape_begin(&s);
+    s.slide[0][0] = 15, s.slide[0][1] = -15;
+    pe_re_shape_pack(&p, &made, &s);
+    assert(tri[0].u[0] == 145 && tri[0].u[1] == 155 && tri[0].t[0] == 0 && tri[0].t[2] == 10);   /* v stops at 0 */
+    assert(tri[1].u[0] == 10 && tri[1].t[0] == 1);         /* another face (on another bone too) as it was */
+    s.slide[0][0] = -15;
+    pe_re_shape_pack(&p, &made, &s);
+    assert(tri[0].u[0] == 128 && tri[0].u[1] == 138);      /* not into the page before */
+    pe_re_shape_pack(&p, &made, NULL);
+    assert(tri[0].u[0] == 130 && tri[0].u[2] == 135 && tri[0].t[2] == 20);
+    pe_re_shapes_clear();
 }
 
 static void test_pack(void) {
@@ -241,7 +333,9 @@ int main(void) {
     test_g1();
     test_g4();
     test_g5();
+    test_g5_scenes();
     test_pack();
+    test_slide_pack();
     const char *store = getenv("PE_TEST_RE_STORE");
     if (store && *store) test_disc(store), test_sizes(store);
     printf("shapes: ok\n");

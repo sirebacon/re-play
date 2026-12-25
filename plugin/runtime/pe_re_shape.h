@@ -6,7 +6,7 @@
  * how one actor's body stands now, which its game's own code moves (pe_re_shape_re2.h). No game is named here. */
 #include <stdint.h>
 
-enum { PE_RE_SHAPE_PARTS = 32, PE_RE_SHAPE_BLOCKS = 9 };
+enum { PE_RE_SHAPE_PARTS = 32, PE_RE_SHAPE_BLOCKS = 9, PE_RE_SHAPE_SLIDES = 4, PE_RE_SHAPE_SLIDE_FACES = 16 };
 
 typedef struct {
     uint16_t verts, blocks;                        /* blocks: the shapes that blend into the first; 0: it has none */
@@ -18,10 +18,23 @@ typedef struct {
     uint16_t *order, ordered;
 } PeReShapePart;
 
+/* Some of a part's faces whose picture slides over them (an eye that looks about): each face by its number among
+ * the part's triangles or quads, and its corners as the places the part's faces first use (PeReShapePart.order),
+ * which is how a model built from the faces alone numbers its vertices */
+typedef struct {
+    uint8_t part, faces;
+    uint16_t ordered;                              /* the part's places in all */
+    uint8_t quad[PE_RE_SHAPE_SLIDE_FACES];         /* 0: a triangle, 1: a quad */
+    uint16_t face[PE_RE_SHAPE_SLIDE_FACES];
+    uint16_t at[PE_RE_SHAPE_SLIDE_FACES][4];
+} PeReShapeSlide;
+
 typedef struct {
     PeReShapePart part[PE_RE_SHAPE_PARTS];
     uint32_t bones, places;
     int16_t (*place)[3];                           /* places * bones: each part's place on its parent */
+    uint32_t slides;
+    PeReShapeSlide slide[PE_RE_SHAPE_SLIDES];
 } PeReShapes;
 
 typedef struct PeReShape {
@@ -34,7 +47,16 @@ typedef struct PeReShape {
     int16_t size[PE_RE_SHAPE_PARTS][3];            /* 4096ths, on the part's own axes; what hangs on it stays */
     int16_t root_y;                                /* the root's height, 4096ths of its move's */
     int16_t weight[PE_RE_SHAPE_PARTS][PE_RE_SHAPE_BLOCKS];
+    int8_t slide[PE_RE_SHAPE_SLIDES][2];           /* texels each slide's picture has moved: across (u), down (v) */
+    int16_t lift[PE_RE_SHAPE_PARTS];               /* a part moved down (+) or up (-) on its parent, model units */
 } PeReShape;
+
+/* One axis of a slide that wanders to places its game picks (an eye): it pushes a texel a frame faster toward
+ * where it is to go; a push that turns round keeps `keep_num`/`keep_den` of its pace; there with a pace below
+ * `settle` it stops. It stays within lo..hi. */
+typedef struct { int8_t lo, hi, settle, keep_num, keep_den; } PeReDriftRule;
+typedef struct { int8_t at, to, push; int16_t pace; } PeReDrift;
+void pe_re_drift_step(const PeReDriftRule *r, PeReDrift *d);
 
 void pe_re_shape_begin(PeReShape *s);              /* on, with nothing blended */
 void pe_re_shape_move(PeReShape *s, unsigned part);       /* the part takes its weights */

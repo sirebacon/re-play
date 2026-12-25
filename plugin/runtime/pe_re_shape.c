@@ -60,7 +60,19 @@ void pe_re_shape_places(const PeReShapes *data, const PeReShape *s, const int16_
         if (up >= 0 && up < PE_RE_SHAPE_PARTS && (s->moved >> up & 1) && data->part[up].blocks)
             place_by(data, s, (unsigned)up, b, 0, rel[b]);
         else if (s->placed_by) place_by(data, s, s->placed_by - 1u, b, 1, rel[b]);
+        if (b < PE_RE_SHAPE_PARTS) rel[b][1] += s->lift[b];
     }
+}
+
+void pe_re_drift_step(const PeReDriftRule *r, PeReDrift *d) {
+    const int was = d->push;
+    if (d->at > d->to) d->push = -1;
+    if (d->at < d->to) d->push = 1;
+    if (was && d->push == -was && r->keep_den) d->pace = (int16_t)(d->pace * r->keep_num / r->keep_den);
+    if (d->at == d->to && abs(d->pace) < r->settle) d->push = 0, d->pace = 0;
+    d->pace = (int16_t)(d->pace + d->push);
+    const int at = d->at + d->pace;
+    d->at = (int8_t)(at > r->hi ? r->hi : at < r->lo ? r->lo : at);
 }
 
 void pe_re_shapes_free(PeReShapes *data) {

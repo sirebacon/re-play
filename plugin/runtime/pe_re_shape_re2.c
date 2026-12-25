@@ -283,17 +283,125 @@ static void g5_sway(PeReShapeMotion *m, int pace, int most, int over, int next, 
     if (over && (m->t0 = (int16_t)(m->t0 - pace)) < 0) m->step = (uint8_t)next, m->t0 = (int16_t)next_pace, m->turned = 0;
 }
 
-int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, int near) {
-    int16_t *w = s->weight[G5_MOUTH];
-    if (!m->mode) {
-        if (!m->step) m->step = 1, m->t0 = 6, m->turned = 0;
-        if (m->step == 1) {
-            half(&w[3]), add(&w[0], m->t0);
-            g5_sway(m, 6, 162, w[0] > 8000, 2, 8);
-        } else {
-            add(&w[0], -m->t0);
-            g5_sway(m, 8, 192, w[0] < -548, 1, 6);
+void pe_re2_shape_g5_mouth(PeReShapeMotion *m, int mode) { m->mode = (uint8_t)mode, m->step = 0; }
+
+/* Em37_K_mv03_tbl: as it comes in, its mouth chews slowly, open = 8000 - 24 * each in turn */
+static const int16_t k_g5_enter_chew[110] = {
+    -15, -30, -50, -70, -60, -30, 0,   31,  64,  99,  136, 175, 215, 257, 301, 341, 384, 414, 440, 460, 467, 473,
+    478, 482, 478, 490, 483, 497, 488, 503, 492, 506, 493, 508, 493, 509, 494, 511, 496, 512, 497, 511, 497, 511,
+    496, 510, 495, 510, 495, 509, 494, 508, 493, 507, 492, 506, 491, 505, 490, 504, 489, 503, 488, 502, 487, 500,
+    485, 473, 461, 449, 437, 425, 410, 400, 390, 380, 370, 358, 344, 330, 315, 300, 285, 270, 256, 240, 222, 202,
+    183, 168, 150, 135, 110, 95,  80,  65,  50,  38,  20,  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0};
+
+enum { G5_SPIT = 4 };                                  /* the part its blood comes from as it chews and dies */
+
+static void cry(const PeReShapeHost *h, int sound) {
+    if (h && h->cry) h->cry(h->ctx, sound);
+}
+
+/* the sway, up to `top` and down past `bottom`: its idle (mv00) or, wider, as it comes in (mv03) */
+static void g5_swing(int16_t *w, PeReShapeMotion *m, int top, int bottom) {
+    if (!m->step) m->step = 1, m->t0 = 6, m->turned = 0;
+    if (m->step == 1) {
+        half(&w[3]), add(&w[0], m->t0);
+        g5_sway(m, 6, 162, w[0] > top, 2, 8);
+    } else {
+        add(&w[0], -m->t0);
+        g5_sway(m, 8, 192, w[0] < bottom, 1, 6);
+    }
+}
+
+/* mv03: the sway until it closes on its way down, then the chew, round and round */
+static void g5_enters(int16_t *w, PeReShapeMotion *m) {
+    if (m->step == 7) {
+        w[0] = (int16_t)(8000 - k_g5_enter_chew[m->t3] * 24);
+        if (++m->t3 == 110) m->t3 = 0;
+        return;
+    }
+    const int down = m->step == 2;
+    g5_swing(w, m, 8500, -1048);
+    if (down && w[0] > 0 && w[0] < 2048) m->step = 7, m->t3 = 0;
+}
+
+/* mv04: it shuts, opens wide, and shuts on what it took to a place of chance, crying and bleeding */
+static void g5_chews(int16_t *w, PeReShapeMotion *m, const PeReShapeHost *h) {
+    switch (m->step) {
+    case 0:
+        m->step = 1, m->t0 = m->t1 = m->t2 = 0;
+        /* fall through */
+    case 1:
+        if (w[3]) half(&w[3]), m->t0 = 1024;
+        add(&w[0], -m->t0);
+        if (w[0] < -4048) m->step = 2;
+        m->t0 += 32;
+        break;
+    case 2:
+        add(&w[0], m->t0);
+        if (w[0] > 10000) {
+            m->step = 3, m->t1 = (int16_t)((rnd(h) & 0x3F) + 64), m->t0 = 0;
+            const int a = rnd(h), b = rnd(h), c = rnd(h), d = rnd(h), e = rnd(h);
+            m->t2 = (int16_t)(a + (b << 1) + (c << 2) + (d << 3) + (e << 4));
+            cry(h, (rnd(h) & 1) ? 6 : 14);
+            for (int k = 0; k < 2; k++) {
+                const int16_t ofs[3] = {0, (int16_t)(256 - (rnd(h) << 1)), (int16_t)(256 - (rnd(h) << 1))};
+                burst(h, (uint32_t)(k << 16 | ((rnd(h) << 2) + 0x1FA0)), m->facing, G5_SPIT, ofs);
+            }
         }
+        break;
+    default:
+        add(&w[0], -m->t0);
+        if (w[0] < m->t2) m->step = 2, m->t0 = (int16_t)((rnd(h) << 2) + 2048);
+        m->t0 = (int16_t)(m->t0 + m->t1);
+        break;
+    }
+}
+
+/* mv05: shut hard, then 300 frames of gasps (bleeding every other one, less as it goes), a last gape, shut */
+static void g5_dies(int16_t *w, PeReShapeMotion *m, const PeReShapeHost *h) {
+    switch (m->step) {
+    case 0:
+        m->step = 1, m->t0 = m->t1 = m->t2 = 0;
+        /* fall through */
+    case 1:
+        half(&w[3]), add(&w[0], -m->t0);
+        if (w[0] < -4048) m->step = 2;
+        m->t0 += 32;
+        break;
+    case 2: {
+        const int odd = m->t2 & 1, gasp = 32 + (rnd(h) << 2) * (1 - (odd << 1));
+        const int open = w[0] + gasp;
+        w[0] = (int16_t)(open > 8000 ? 8000 : open < -5000 ? -5000 : open);
+        if (++m->t2 > 300) m->step = 3;
+        if (m->t2 & 1) {
+            const int size = m->t2 > 250 ? 0xFD0 : m->t2 > 150 ? 0x17D0 : 0x1FA0;
+            const int16_t ofs[3] = {(int16_t)(128 - rnd(h)), (int16_t)(128 - rnd(h)), (int16_t)(128 - rnd(h))};
+            const int kind = (rnd(h) & 1) + (rnd(h) & 16);
+            burst(h, (uint32_t)(kind << 16 | (size + (rnd(h) << 2))), m->facing, G5_SPIT, ofs);
+        }
+        break;
+    }
+    case 3:
+        add(&w[0], 64);
+        if (w[0] > 12000) m->step = 4;
+        break;
+    case 4:
+        add(&w[0], -128);
+        if (w[0] < 0) m->step = 5;
+        break;
+    }
+}
+
+int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int near) {
+    int16_t *w = s->weight[G5_MOUTH];
+    if (m->mode >= PE_RE2_G5_MOUTH_ENTERS) {
+        if (m->mode == PE_RE2_G5_MOUTH_ENTERS) g5_enters(w, m);
+        else if (m->mode == PE_RE2_G5_MOUTH_CHEWS) g5_chews(w, m, h);
+        else g5_dies(w, m, h);
+        pe_re_shape_move(s, G5_MOUTH);
+        return PE_RE2_G5_IN_SCENE;
+    }
+    if (!m->mode) {
+        g5_swing(w, m, 8000, -548);
         pe_re_shape_move(s, G5_MOUTH);
         return PE_RE2_G5_SWAYS;
     }
@@ -323,6 +431,38 @@ int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, int near) {
     }
     pe_re_shape_move(s, G5_MOUTH);
     return did;
+}
+
+/* MEDAMA: both eyes slide their pictures within 15 texels; a turn keeps two thirds of its pace */
+static const PeReDriftRule k_g5_eye = {-15, 15, 3, 2, 3};
+
+void pe_re2_shape_g5_hold_eyes(PeReShapeMotion *m) {
+    m->looks_still = 1;
+    for (int e = 0; e < 2; e++) m->look[e][0].to = m->look[e][1].to = 0;
+}
+
+void pe_re2_shape_g5_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, unsigned frame) {
+    for (int e = 0; e < 2 && !m->looks_still; e++)
+        if ((frame & 15) == (e ? 7u : 0u)) {
+            const int down = 15 - rnd(h) % 30, across = 15 - rnd(h) % 30;
+            m->look[e][0].to = (int8_t)down, m->look[e][1].to = (int8_t)across;
+        }
+    for (int e = 0; e < 2; e++) {
+        pe_re_drift_step(&k_g5_eye, &m->look[e][0]), pe_re_drift_step(&k_g5_eye, &m->look[e][1]);
+        s->slide[e][0] = m->look[e][1].at, s->slide[e][1] = m->look[e][0].at;
+    }
+}
+
+int16_t pe_re2_shape_g5_rise(int root_dy) { return (int16_t)(((int64_t)root_dy * 8830) >> 12); }
+
+int pe_re2_shape_g5_sunk(const PeReShape *s) { return s->weight[G5_MOUTH][2] * 2950 / 4096; }
+
+int pe_re2_shape_g5_sink(PeReShape *s) {
+    int16_t *w = &s->weight[G5_MOUTH][2];
+    add(w, *w > 0xC00 ? 4 : *w > 0x800 ? 8 : *w > 0x400 ? 12 : 16);
+    s->lift[G5_MOUTH] = (int16_t)-pe_re2_shape_g5_sunk(s);    /* its mouth stays where it was as its body goes down */
+    pe_re_shape_move(s, G5_MOUTH);
+    return *w > 0x1000;
 }
 
 /* ---- the file ---- */
@@ -401,4 +541,56 @@ int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t l
 bad:
     pe_re_shapes_free(out);
     return -1;
+}
+
+/* Em36's MEDAMA: the faces of its two eyes, on its mouth (Texture_Move_GT3 and _GT4 over them). RE-Play's own
+ * table of the face numbers EM36.C names. */
+typedef struct { uint8_t tris, quads; uint16_t tri[9], quad[4]; } SlideFaces;
+static const SlideFaces k_g5_eye_faces[2] = {
+    {9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
+    {8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}},
+};
+
+unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uint32_t mesh, PeReShapes *out) {
+    out->slides = 0;
+    if (kind != 0x36) return 0;
+    const unsigned part = G5_MOUTH;
+    const PeReShapePart *p = &out->part[part];
+    const uint64_t base = (uint64_t)mesh + 12;
+    if (!p->blocks || !p->order || !inside(mesh, 12, size) || part >= pe_le32(b + mesh + 8) / 2 ||
+        !inside(base + 56ull * part, 56, size))
+        return 0;
+    const uint8_t *o = b + base + 56 * part;
+    for (unsigned e = 0; e < 2; e++) {
+        PeReShapeSlide *sl = &out->slide[e];
+        const SlideFaces *want = &k_g5_eye_faces[e];
+        memset(sl, 0, sizeof *sl);
+        sl->part = (uint8_t)part, sl->ordered = p->ordered;
+        for (int quad = 0; quad < 2; quad++) {
+            const uint8_t *q = o + 28 * quad;
+            const uint32_t corners = quad ? 4 : 3, fo = pe_le32(q + 16), fc = pe_le32(q + 20);
+            const unsigned n = quad ? want->quads : want->tris;
+            for (unsigned i = 0; i < n; i++) {
+                const unsigned face = quad ? want->quad[i] : want->tri[i];
+                if (face >= fc || !inside(base + fo + 4ull * corners * face, 4ull * corners, size) ||
+                    sl->faces == PE_RE_SHAPE_SLIDE_FACES)
+                    goto none;
+                const unsigned k = sl->faces++;
+                sl->quad[k] = (uint8_t)quad, sl->face[k] = (uint16_t)face;
+                for (unsigned c = 0; c < 4; c++) sl->at[k][c] = 0xFFFF;
+                for (unsigned c = 0; c < corners; c++) {
+                    const unsigned v = pe_le16(b + base + fo + 4ull * (corners * face + c) + 2);
+                    unsigned at = 0;
+                    if (v >= p->verts) goto none;
+                    while (at < p->ordered && memcmp(p->base[p->order[at]], p->base[v], sizeof *p->base)) at++;
+                    if (at == p->ordered) goto none;
+                    sl->at[k][c] = (uint16_t)at;
+                }
+            }
+        }
+    }
+    return out->slides = 2;
+none:
+    memset(out->slide, 0, sizeof out->slide);
+    return out->slides = 0;
 }
