@@ -8,13 +8,15 @@ permissions:
   contents: read
 jobs:
   # RE-Play's native plugin, built against the game with the kit (plugin/tools/pe_kit_checkout.sh pins which).
-  # Linux builds and runs the tests; Windows is cross-built with zig; macOS builds on Apple's own tools.
+  # Linux builds and runs the tests, on x86-64 and on arm64; Windows is cross-built with zig; macOS builds on
+  # Apple's own tools.
   plugin:
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: linux, os: ubuntu-24.04, file: re_play.so }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, file: re_play.so }
           - { name: windows, os: ubuntu-24.04, file: re_play.dll, cross: x86_64-windows-gnu }
           - { name: macos, os: macos-latest, file: re_play.dylib }
     name: plugin (${{ matrix.name }})

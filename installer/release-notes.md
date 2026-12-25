@@ -8,7 +8,7 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 - **Battles feel more like RE2.** Guns have RE2's reach and stop at walls and heights. Aya slides when she is knocked back and stops at walls. The room keeps closing in during a fight, and Aya recovers from a battle in Parasite Eve's style.
 - **RE2's escape clock, rank, results screen and rewards** are in.
 - **Two easier modes,** Easier and Very easy, sit on top of any combat preset.
-- **Menus:** each game gets its own skin, with RE2's status screen art, and you can choose the game's look or a plain one. Time stops while a menu is open, as in RE2. RE2's guns show their own names, and Parasite Eve's key item pocket is set aside while RE2 keeps its keys in the bag. Room questions show as a list of answers.
+- **Menus:** each game gets its own skin, with RE2's status screen art, and you can choose the game's look or a plain one. Time stops while a menu is open, as in RE2. Parasite Eve's key item pocket is set aside while RE2 keeps its keys in the bag. Room questions show as a list of answers.
 - **HD packs** can replace room pictures, enemies, people, doors, objects and weapons with larger pictures.
 - **Story packs** can add words for each scenario and player, and a picture of their own at the end of each scenario.
 - **An all weapons cheat.**
@@ -16,10 +16,13 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 **Good to know**
 - Nobody has played this version's new parts in the game yet. Please report what you find, with your `pe_mods.log`.
 - **Updating? Scan your discs again:** press F1, open Import and choose Scan again. The new status, results and ending pictures are read from your disc then.
-- Two parts need a change to Parasite Eve PC that isn't in 0.18 yet: HD pictures for enemies, people, objects and weapons (HD room pictures work), and hiding the game's gunfire while the Flamethrower fires. On 0.18 the original pictures show, and the Flamethrower shows the game's gunfire with its flames.
+- Three parts need a change to Parasite Eve PC that isn't in 0.18 yet. RE-Play runs without them:
+  - HD pictures for enemies, people, doors, objects and weapons. On 0.18 the original pictures show. HD room pictures work.
+  - Hiding the game's gunfire while the Flamethrower fires. On 0.18 you see and hear it along with the flames.
+  - RE2's own names for its guns in Aya's equipment list. On 0.18 Parasite Eve's names show there.
 - Saves from v0.3.2 load in this version.
 - The macOS version isn't signed, so macOS may refuse to open it.
-- A Linux version for arm64 isn't available yet.
+- On Linux, take the zip for the same processor as your game: `linux` for x86-64, `linux-arm64` for arm64. The arm64 version is new, and nobody has played it yet.
 
 **Fixed in v0.3.2**
 - **Your RE2 saves load again.** In v0.3 and v0.3.1, loading a save made while playing RE2 turned RE-Play off instead of bringing you back. Memory card saves made with those versions load now.

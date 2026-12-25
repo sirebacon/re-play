@@ -2,6 +2,8 @@ RE-Play: Resident Evil 2 in Parasite Eve PC
 
 You need:
   - Parasite Eve PC, 0.18 or newer, set up and working
+  - on Linux, the RE-Play for the same processor as your game: the zip ending in -linux-arm64 for arm64,
+    or -linux for x86-64
   - your own Resident Evil 2 PlayStation disc image (a .cue file with its .bin beside it)
 
 1. Unpack this whole zip.

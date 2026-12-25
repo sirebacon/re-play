@@ -11,7 +11,8 @@ RE-Play is a mod. It isn't part of Parasite Eve PC, and it isn't made or approve
 You need [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc), **0.18 or newer**, and your own
 Resident Evil 2 PlayStation disc image (a `.cue` with its `.bin`).
 
-1. Download the zip for your system from [Releases](https://github.com/sirebacon/re-play/releases) and unpack it.
+1. Download the zip for your system from [Releases](https://github.com/sirebacon/re-play/releases) and unpack it. On
+   Linux, take the one for the same processor as your game: `linux` for x86-64, `linux-arm64` for arm64.
 2. Close the game and run the installer: `Install RE-Play.cmd` on Windows, `Install RE-Play.command` on macOS, or
    `sh install.sh` on Linux. It asks where the game and your disc image are, and puts everything in place.
 3. Start the game, open **F1 > Import** and wait for the scan to finish.
@@ -19,9 +20,9 @@ Resident Evil 2 PlayStation disc image (a `.cue` with its `.bin`).
 
 If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 
-**State:** RE2's rooms, battles, music, items and saves have been played on Linux. The Windows and macOS versions
-are built and tested automatically, but haven't been played yet. [`plugin/README.md`](plugin/README.md) lists what
-has been seen working and what is still to come.
+**State:** RE2's rooms, battles, music, items and saves have been played on Linux (x86-64). The Linux arm64 and
+macOS versions are built and tested automatically and the Windows one is only built; none of the three has been
+played yet. [`plugin/README.md`](plugin/README.md) lists what has been seen working and what is still to come.
 
 ## What is in it
 
@@ -38,8 +39,9 @@ plays Resident Evil 2 only.
 ## Compatibility
 
 The plugin needs the game's mod kit, which Parasite Eve PC has since 0.18 (khasinski/parasite-eve-pc#426).
-`plugin/tools/pe_kit_checkout.sh` pins the exact commit it is built against. A game without the kit doesn't load
-the plugin, and the installer says so.
+`plugin/tools/pe_kit_checkout.sh` pins the exact commit it is built against: 0.18 and two later changes that 0.18
+players go without ([what works on 0.18](plugin/README.md#what-works-on-parasite-eve-pc-018)). A game without the
+kit doesn't load the plugin, and the installer says so.
 
 ## Installing by hand
 
@@ -48,7 +50,8 @@ the plugin, and the installer says so.
    - Windows: `%APPDATA%\Parasite Eve`
    - macOS: `~/Library/Application Support/Parasite Eve`
    - Linux: `~/.config/parasite-eve`
-2. Put **both** `resident-evil.pemod` and the plugin (`re_play.dll`, `.so` or `.dylib`) in its `mods` folder.
+2. Put **both** `resident-evil.pemod` and the plugin (`re_play.dll`, `.so` or `.dylib`) in its `mods` folder. Both
+   Linux plugins are called `re_play.so`: use the one for your game's processor.
 3. In F1 > Manage mods, turn on **All mods** and **Allow native mods**, and restart the game.
 4. In F1 > Import, choose **Add a folder** and pick your disc image's folder.
 
@@ -102,8 +105,8 @@ cmake --build build-game && ctest --test-dir build-game -R '^mod-addon-'
 
 Set `VERSION`, say what's new for players in `installer/release-notes.md`, commit, then push a tag with the same
 number (`git tag v0.3 && git push origin v0.3`). The `release`
-workflow builds and tests the add-on and the plugin for every system, and publishes a zip for each with its
-installer (`installer/package.py`), and their SHA-256 sums.
+workflow builds the add-on and the plugin for every system, tests them (the Windows plugin is only built), and
+publishes a zip for each with its installer (`installer/package.py`), and their SHA-256 sums.
 
 ## Contributing
 
