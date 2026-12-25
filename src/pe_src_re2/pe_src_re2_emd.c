@@ -5,8 +5,7 @@
  * (EDD, EMR) at 1-2, 3-4, 5-6, and the MD1 mesh at 7. The first set's EMR is the skeleton. The model
  * is read as a PLD's (pe_src_re2_pld.c) with the TIM before it; the sets' moves as RE2's room
  * animations (pe_src_re2_rbj.c), back to back in one Animation at 30 frames a second. Each becomes
- * "enemy/<archive>-<n>" (n in archive order) and its moves, and "<id>/shapes" where it has morph
- * targets or sliding faces (pe_src_re2_shapes.c). Each set is also an Animation of its own,
+ * "enemy/<archive>-<n>" (n in archive order) and its moves. Each set is also an Animation of its own,
  * numbered as the game numbers it: "<id>/own" (EM_SET.C's pKan_t_ptr / pSeq_t_ptr, the bank
  * Spl_Scenario is handed), "<id>/sub0" and "<id>/sub1" (pSub0_ / pSub1_), as a scene's clips need. Which enemy each is: the disc's executable
  * (SLUS_*) holds the archives' tables, 32 bytes per enemy: (sector, size) of two sound entries, the
@@ -184,6 +183,36 @@ static int find_exe(PeImpDisc *d, const char *path) {
     return -1;
 }
 
+/* Where enemy `em`'s model lies in the archive `path` of an open disc: the archive (malloc'd), and in it the
+ * EMD's section 0 (its key shapes, SABUN.C: `len` bytes, few enemies have any), its mesh and how many bones
+ * its skeleton has. 0, or -1. */
+int pe_re2_enemy_shape_data(PeImpDisc *d, const char *path, uint32_t em, uint8_t **file, uint32_t *size,
+                            uint32_t *at, uint32_t *len, uint32_t *mesh, uint32_t *bones) {
+    uint8_t *data = NULL, *exe = NULL;
+    uint32_t n = 0, exe_size = 0, pt[128], pe[128], np = 0, last = 0;
+    char why[160];
+    const int i = pe_imp_disc_find(d, path), x = find_exe(d, path);
+    int seen = 0, found = 0;
+    if (i < 0 || x < 0 || pe_imp_disc_read(d, i, &data, &n, why, sizeof why)) return -1;
+    if (!pe_imp_disc_read(d, x, &exe, &exe_size, why, sizeof why)) {
+        uint32_t sec[9];
+        for (uint32_t o = 0; o + 64 <= n && np < 128; o += 2048) {
+            if (is_tim8(data + o, n - o)) { last = o, seen = 1; continue; }
+            if (seen && emd_at(data, n, o, sec)) pt[np] = last / 2048, pe[np] = o / 2048, np++, seen = 0;
+        }
+        const int64_t table = find_table(exe, exe_size, pt, pe, np);
+        for (uint32_t k = 0; table >= 0 && em >= 0x10 && k < np && !found; k++) {
+            if (!is_record(exe, exe_size, (uint64_t)table + 32 * (uint64_t)(em - 0x10), pt[k], pe[k])) continue;
+            found = emd_at(data, n, pe[k] * 2048, sec);
+            if (found) *at = sec[0], *len = sec[1] - sec[0], *mesh = sec[7], *bones = pe_le16(data + sec[2] + 4);
+        }
+    }
+    free(exe);
+    if (!found) { free(data); return -1; }
+    *file = data, *size = n;
+    return 0;
+}
+
 static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint32_t exe_size, const char *path,
                     PeImpSink *sink, char *why, size_t n) {
     const char *base = strrchr(path, '/');
@@ -244,23 +273,6 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
             snprintf(why, n, "could not catalog %s", alias);
             return -1;
         }
-        PeImpRecord *shapes = re2_enemy_shapes(data, size, sec[0], sec[1], sec[7], sec[8], em);
-        if (shapes) {                                                   /* its mouth's shapes, its eyes' faces */
-            snprintf(mid, sizeof mid, "%s/shapes", id);
-            if (pe_imp_emit(sink, PE_IMP_RECORD, mid, name, shapes)) {
-                if (a) pe_imp_animation_free(a), free(a);
-                snprintf(why, n, "could not catalog %s", mid);
-                return -1;
-            }
-            if (alias[0]) {
-                snprintf(mid, sizeof mid, "%s/shapes", alias);
-                if (pe_imp_emit_alias(sink, mid, name)) {
-                    if (a) pe_imp_animation_free(a), free(a);
-                    snprintf(why, n, "could not catalog %s", mid);
-                    return -1;
-                }
-            }
-        }
         if (!a) continue;
         snprintf(mid, sizeof mid, "%s/moves", id);
         strncat(name, " moves", sizeof name - strlen(name) - 1);
@@ -290,8 +302,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
 const PeImpReader g_re2_emd_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "ems",
-    .version = 8, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION | PE_IMP_RECORD, .match = "PL?/PLD/CDEMD?.EMS",
-    /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: shapes records */
+    .version = 7, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints */
     .tags = "enemy", .read_pair = read_ems, .find_companion = find_exe
 };
 

@@ -309,6 +309,9 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
  * takes it if it's still there to take (PE_RE_SAID says so, or that there's no room), else PE_RE_STAY and
  * nothing changes. An item a script or a zone without a button hands over is never asked about. */
 PeReChange pe_re_session_take_offered(PeReSession *s);
+/* The item of the room's pickup zone `zone` given to her without walking over it, `count` of it whatever the zone
+ * holds: 0, or -1 when there is none left there or it doesn't fit (it then stays). */
+int pe_re_session_hand_over(PeReSession *s, uint8_t zone, uint16_t count);
 void pe_re_session_end(PeReSession *s);
 /* The enemies the room's scripts have placed, in the order they ran, skipping any whose killed
  * flag is set (Sce_em_set: Enemy_flg, or Enemy_flg2 from stage 4 or on the special run). How many

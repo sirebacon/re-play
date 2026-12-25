@@ -102,7 +102,8 @@ typedef struct PeReGamePack {
     int (*ready_boss)(const PeReSession *s);
     /* a boss fought in more than one fight: the one it is ready for now. 0: `slot` isn't one. NULL: none is */
     int (*boss_part)(const PeReSession *s, unsigned slot, PeReBossPart *out);
-    /* it lost a fight that isn't its last and changes instead of dying: 1 when it does */
+    /* it lost a fight and goes on: it changes instead of dying, or the room shows its end (which sets the killed
+     * flag): 1 when it does */
     int (*boss_change)(PeReSession *s, unsigned slot);
     int (*alligator)(const PeReSession *s, unsigned slot);
     int (*final_boss)(const PeReSession *s, unsigned slot);
@@ -127,6 +128,11 @@ typedef struct PeReGamePack {
     int (*tofu_steps)(unsigned player);
     /* the asset of a player's moves: 0, or -1 when it doesn't fit; NULL: the host's own */
     int (*player_moves)(unsigned player, char *out, size_t size);
+    /* the player's moves with weapon `item` (aim, fire, lower); 0, or -1: none */
+    int (*weapon_moves)(unsigned player, unsigned item, char *out, size_t size);
+    /* a player's clip set whose moves don't start from standing (aiming): the set, and as the result its move, whose
+     * first frame is that person standing with empty arms; -1: they start from standing. NULL: all do. */
+    int (*moves_stand)(const char *asset, char *out, size_t size);
     /* the BP a kill of this enemy kind pays where the preset has a BP shop (pe_re_shop.h), 0: none; NULL:
      * kills pay no BP */
     int (*kill_points)(int kind);

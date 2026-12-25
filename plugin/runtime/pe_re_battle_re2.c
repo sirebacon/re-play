@@ -29,7 +29,8 @@ static int boss(const PeReSession *s, PeReBossFight *out) {
         *out = (PeReBossFight){.lead = enemies[i], .effect = PE_RE_BOSS_STANDARD};
         /* Mirror prepare_boss's decisions. The adapter owns presenting the choice. */
         if (pe_re_session_final_tyrant(s, slot)) {
-            out->effect = PE_RE_BOSS_LAUNCHER;
+            /* worn down first; the room then throws the launcher down, and with it she ends it */
+            out->effect = s->run.em_end.worn ? PE_RE_BOSS_LAUNCHER : PE_RE_BOSS_WEARS_DOWN;
         } else if (pe_re_session_alligator(s, slot)) {
             if (pe_re_scd_running(&s->run, 10)) out->effect = PE_RE_BOSS_WAIT;
             else if (pe_re_session_canister_ready(s)) out->effect = PE_RE_BOSS_CANISTER;
@@ -61,6 +62,13 @@ static int approaches(unsigned stage, unsigned room, const PeReEnemyPlacement *f
 /* A zombie (EM10 to EM1F) busy at something in the room (behaviour 10): feeding, at a door */
 static int keeps_room_move(const PeReEnemyPlacement *foe) {
     return foe->kind >= 0x10 && foe->kind < 0x20 && (foe->behaviour & 0x3f) == 10;
+}
+
+/* G's last form (EM36.C): move 5 is its lunge up the tunnel, move 2 how it rears after one and as it backs off */
+static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
+    static const PeReBattleClip k_g5[] = {{"lunge", 5}, {"rear", 2}};
+    *n = kind == 0x36 ? 2 : 0;
+    return *n ? k_g5 : NULL;
 }
 
 /* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
@@ -142,6 +150,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .at_side = at_side,
     .approaches = approaches,
     .keeps_room_move = keeps_room_move,
+    .battle_clips = battle_clips,
     .approach_reach = approach_reach,
     .zone_names = k_zone_names,
     .zone_help = k_zone_help,

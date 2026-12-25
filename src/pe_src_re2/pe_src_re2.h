@@ -10,14 +10,12 @@ int re2_pld_parse(const uint8_t *data, uint32_t size, PeImpModel *m, char *why, 
 /* A room object: the MD1 mesh and 8-bit TIM at those offsets of a room file, as a one-bone model. */
 int re2_skeleton_mesh(const uint8_t *data, uint32_t size, uint32_t emr, uint32_t md1, uint32_t tim, PeImpModel *m,
                       char *why, size_t n);
-/* An enemy's shapes (pe_src_re2_shapes.c): the "enemy.shapes" record for the EMD whose first section
- * is sa..sa_end and mesh md1..md1_end, enemy kind em (0 if unknown); NULL if it has none. */
-PeImpRecord *re2_enemy_shapes(const uint8_t *data, uint32_t size, uint32_t sa, uint32_t sa_end, uint32_t md1,
-                              uint32_t md1_end, uint32_t em);
 /* RE2 moves: an EDD (per move u16 frames, u16 offset; frames u32, low 12 bits the key) at edd..edd_end
  * over the key frames of the EMR at emr (key frames up to kf_end); NULL if they don't read */
 PeImpAnimation *re2_moves(const uint8_t *data, uint32_t size, uint32_t emr, uint32_t edd, uint32_t edd_end, uint32_t kf_end);
 extern const PeImpReader g_re2_emd_ps1, g_re2_player_moves_ps1, g_re2_weapons_ps1, g_re2_effects_ps1, g_re2_core_effects_ps1;
+int pe_re2_enemy_shape_data(PeImpDisc *d, const char *path, uint32_t em, uint8_t **file, uint32_t *size,
+                            uint32_t *at, uint32_t *len, uint32_t *mesh, uint32_t *bones);
 extern const PeImpWeaponSource g_re2_weapon_source;
 extern const PeImpReader g_re2_core_bank_ps1, g_re2_core_palette_ps1;
 int re2_object_parse(const uint8_t *data, uint32_t size, uint32_t md1, uint32_t tim, PeImpModel *m, char *why, size_t n);

@@ -121,6 +121,16 @@ add_test(NAME re-card-saves COMMAND test-re-card-saves)
 add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
 target_link_libraries(test-re-sound-tables PRIVATE re-play-core)
 add_test(NAME re-sound-tables COMMAND test-re-sound-tables)
+# Bodies that change shape
+add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_shapes.c ../host-pe1/pe_re_shapes_re2.c
+    ${reader_sources} ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c)
+target_link_libraries(test-re-shape PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-shape PRIVATE ../host-pe1 ../../src/pe_src_re2)
+add_test(NAME re-shape COMMAND test-re-shape)
+# The Super Tyrant blown apart
+add_executable(test-re-blast pe_re_blast_test.c)
+target_link_libraries(test-re-blast PRIVATE re-play-core)
+add_test(NAME re-blast COMMAND test-re-blast)
 # The next room read ahead on a thread of its own
 add_executable(test-re-ahead pe_re_ahead_test.c ../host-pe1/pe_re_ahead.c ../host-pe1/pe_re_worker.c)
 target_link_libraries(test-re-ahead PRIVATE re-play-core SDL3::SDL3-static)

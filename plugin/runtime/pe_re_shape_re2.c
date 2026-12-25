@@ -1,0 +1,404 @@
+/* See pe_re_shape_re2.h. */
+#include "pe_re_shape_re2.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "pe_bytes.h"
+
+int pe_re2_shape_kind(unsigned kind) { return kind == 0x30 || kind == 0x34 || kind == 0x36; }
+
+/* Em30_iki and Em34_iki: a breath, 64 frames */
+static const int8_t k_breath[64] = {
+    12, 23, 35, 43, 51, 60, 66, 71, 75, 79, 82, 86, 89, 92, 94, 96, 97, 98, 99, 100, 99, 98,
+    97, 96, 94, 92, 89, 87, 85, 83, 80, 78, 75, 72, 68, 65, 62, 58, 54, 49, 44, 39, 34, 29,
+    24, 19, 13, 7, 0, -6, -15, -11, -26, -30, -32, -34, -35, -35, -34, -31, -25, -20, -10, 0};
+
+static int breath(const PeReShapeMotion *m) { return k_breath[m->iki & 63]; }
+static void breathe(PeReShapeMotion *m) { m->iki = (m->iki + 1) & 63; }
+static int rnd(const PeReShapeHost *h) { return h && h->rnd ? (int)(h->rnd(h->ctx) & 0xFF) : 0; }
+static void burst(const PeReShapeHost *h, uint32_t bit, int dir, unsigned part, const int16_t ofs[3]) {
+    static const int16_t middle[3] = {0, 0, 0};
+    if (h && h->burst) h->burst(h->ctx, bit, dir, part, ofs ? ofs : middle);
+}
+static void add(int16_t *w, int by) { *w = (int16_t)(*w + by); }
+static void less(int16_t *w, int by) { *w = (int16_t)(*w - by); if (*w < 0) *w = 0; }
+static void half(int16_t *w) { *w = (int16_t)(*w >> 1); }
+
+/* ---- G's first form ---- */
+
+enum { G1_CHEST = 1, G1_SHOULDERS = 2, G1_ARM = 4, G1_FOREARM = 5, G1_HAND = 6, G1_MANS_HAND = 16, G1_SHAPED = 0x76 };
+
+void pe_re2_shape_g1_before(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s);
+    *m = (PeReShapeMotion){.sign = 1};
+    s->root_y = 0xEB8;
+    for (unsigned p = 0; p < 16; p++) {
+        s->size[p][0] = s->size[p][2] = 0xC28, s->size[p][1] = 0xEB8;
+        if (!(G1_SHAPED >> p & 1)) s->sized |= 1u << p;
+    }
+    s->weight[G1_CHEST][0] = s->weight[G1_SHOULDERS][0] = 0x1000;
+    pe_re_shape_move(s, G1_CHEST), pe_re_shape_move(s, G1_SHOULDERS);
+    s->weight[G1_ARM][0] = 0x1000;
+    pe_re_shape_move(s, G1_ARM), pe_re_shape_place(s, G1_ARM);
+    s->weight[G1_FOREARM][0] = 0x1000;
+    pe_re_shape_move(s, G1_FOREARM);
+    s->mesh[G1_HAND] = G1_MANS_HAND + 1;
+}
+
+static void g1_tremble(PeReShape *s, PeReShapeMotion *m) {
+    add(&s->weight[G1_SHOULDERS][0], m->t1 * m->sign);
+    m->sign = (int8_t)-m->sign;
+}
+
+void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int frame,
+                            int frame_after, int left, int dir) {
+    int16_t *chest = s->weight[G1_CHEST], *shoulders = s->weight[G1_SHOULDERS], *arm = s->weight[G1_ARM];
+    breathe(m);
+    if (step < 4) {
+        chest[0] = shoulders[0] = (int16_t)(0x1000 - breath(m) * 5);
+        pe_re_shape_move(s, G1_CHEST), pe_re_shape_move(s, G1_SHOULDERS);
+    }
+    switch (step) {
+    case 2:
+        m->t1 = 5, m->sign = 1;
+        if (frame_after == 0x76) s->mesh[G1_HAND] = 0;     /* the hand it will fight with */
+        break;
+    case 3:
+        if (left >= 40) break;
+        g1_tremble(s, m), m->t1 += 5;
+        pe_re_shape_move(s, G1_SHOULDERS);
+        break;
+    case 4:
+        s->root_y = 0x1000;
+        for (unsigned p = 0; p < 16; p++) {
+            s->size[p][0] += 30, s->size[p][1] += 10, s->size[p][2] += 30;
+            if (s->size[p][2] > 0x1000) s->sized &= ~(1u << p), s->size[p][2] = 0x1000;
+        }
+        if (frame == 15) {
+            static const struct { uint32_t bit; int16_t ofs[3]; } k_blood[] = {
+                {0x1000, {100, 0, -200}}, {0x11000, {100, -200, -200}}, {0xC18, {100, -400, -200}},
+                {0x830, {100, -600, -200}}, {0x10830, {100, 200, -200}}};
+            for (unsigned i = 0; i < sizeof k_blood / sizeof *k_blood; i++)
+                burst(h, k_blood[i].bit, dir, G1_SHOULDERS, k_blood[i].ofs);
+        }
+        if (frame >= 21) {
+            less(&chest[0], 200), less(&shoulders[0], 200);
+            add(&arm[0], -200), add(&arm[1], 200);
+            if (arm[0] < 0) arm[0] = 0, arm[1] = 0x1000;
+            pe_re_shape_move(s, G1_CHEST), pe_re_shape_move(s, G1_ARM);
+        }
+        g1_tremble(s, m);
+        pe_re_shape_move(s, G1_SHOULDERS);
+        less(&s->weight[G1_FOREARM][0], 100);
+        pe_re_shape_move(s, G1_FOREARM), pe_re_shape_place(s, G1_FOREARM);
+        m->t3 = 10;
+        if (!frame_after) m->iki = 0;                      /* the move is over: the next step starts its breath */
+        break;
+    case 5:
+        chest[0] = shoulders[0] = (int16_t)(-breath(m) * 5);
+        pe_re_shape_move(s, G1_CHEST), pe_re_shape_move(s, G1_SHOULDERS);
+        if (m->t1 > 0) g1_tremble(s, m), m->t1 -= 10;
+        if (left < 70) {
+            less(&arm[1], m->t3 * 10), m->t3++;
+            pe_re_shape_move(s, G1_ARM);
+        }
+        break;
+    case 6: case 7: pe_re_shape_place(s, G1_FOREARM); break;
+    default: break;
+    }
+}
+
+/* ---- G's fourth form ---- */
+
+enum { G4_PARTS = 27, G4_NEW_HEAD = 10, G4_OLD_HEAD = 26, G4_HEAD_GONE = 1u << G4_OLD_HEAD };
+
+void pe_re2_shape_g4_upright(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s);
+    *m = (PeReShapeMotion){.sign = 1, .lead = 2, .other = 3};
+    for (unsigned p = 0; p < G4_PARTS; p++) s->weight[p][0] = 0x1000, pe_re_shape_move(s, p);
+    pe_re_shape_place(s, 0);
+    pe_re_shape_move(s, G4_NEW_HEAD);
+}
+
+void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s);
+    *m = (PeReShapeMotion){.sign = 1, .lead = 2, .other = 3, .mouth = 1};
+    for (unsigned p = 0; p < G4_PARTS; p++) pe_re_shape_move(s, p);
+    pe_re_shape_place(s, 0);
+    s->hidden = G4_HEAD_GONE;
+}
+
+static void g4_blood(const PeReShapeHost *h, unsigned part, int size) {
+    const uint32_t bit = (uint32_t)((rnd(h) & 1) << 16 | ((rnd(h) << 2) + size));
+    burst(h, bit, rnd(h) << 4, part, NULL);
+}
+
+void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int left, int frame_after) {
+    int16_t *head = &s->weight[G4_NEW_HEAD][0], *old = &s->weight[G4_OLD_HEAD][0];
+    const int odd = step < 4 ? left & 1 : m->t0 & 1, sign = odd ? -1 : 1;
+    switch (step) {
+    case 2: m->t1 = 0x1000, left = 150; /* fall through */
+    case 3: {
+        int16_t *last = head;                              /* the game goes on with whichever it used last */
+        *head = (int16_t)(m->t1 + breath(m) * 3);
+        if (left < 80) {
+            add(head, (rnd(h) & 0x3F) * sign);
+            if (!odd) g4_blood(h, 11, 0x830), g4_blood(h, 15, 0x830), last = &s->weight[15][0];
+        }
+        if (left < 30) {
+            if (!odd) g4_blood(h, 11, 0x1000), g4_blood(h, 15, 0x1000), last = &s->weight[15][0];
+            add(last, (rnd(h) & 0x3F) * sign);
+            breathe(m);
+            *old = (int16_t)(m->t1 + breath(m) * 3);
+            pe_re_shape_move(s, G4_OLD_HEAD);
+            m->t1 -= 0x30;
+        }
+        breathe(m);
+        pe_re_shape_move(s, G4_NEW_HEAD);
+        break;
+    }
+    case 4: m->t1 = 0, m->t0 = -1; /* fall through */
+    case 5: {
+        const int turn = m->t0 & 1 ? -1 : 1;
+        for (unsigned p = 0; p < G4_PARTS; p++) {
+            if (p == G4_NEW_HEAD || p == G4_OLD_HEAD) continue;
+            less(&s->weight[p][0], 0x40), pe_re_shape_move(s, p);
+        }
+        if (frame_after && !m->mouth) {
+            add(head, rnd(h) * turn - m->t1);
+            if (*head < 0) *head = 0, s->hidden |= G4_HEAD_GONE, m->mouth = 1, m->mode = 4, m->step = 0;
+            less(old, m->t1);
+        }
+        m->t1 += 2;
+        const int shake = (rnd(h) & 0x3F) * turn;
+        add(head, shake), add(old, shake);
+        pe_re_shape_move(s, G4_NEW_HEAD), pe_re_shape_move(s, G4_OLD_HEAD);
+        m->t0++;
+        if (frame_after == 120) m->mode = 3, m->step = 0;
+        if (frame_after == 140) m->mode = 4, m->step = 0;
+        if ((frame_after & 1) && frame_after < 45)
+            g4_blood(h, 11, 0x1000), g4_blood(h, 15, 0xC18), g4_blood(h, 16, 0x1000);
+        break;
+    }
+    case 6: *head = *old = 0, m->mouth = 1, s->hidden |= G4_HEAD_GONE; break;
+    default: break;
+    }
+}
+
+void pe_re2_shape_g4_rest(PeReShapeMotion *m) { m->mouth = 1, m->mode = 5, m->step = 0; }
+
+/* Em34_kuchi_mv0 and mv3 to mv6 on the new head's three jaw shapes. `lead` is the one of the last two that
+ * opens furthest (Kuchi_no), `other` the other. RE2 has modes 1 and 2 too, but nothing starts them. */
+static void g4_jaws_open(PeReShapeMotion *m, const PeReShapeHost *h) {   /* which way, and how far */
+    static const int16_t k_open[32] = {
+        812, 1900, 63, 900, 1500, 963, 100, 697, 1320, 1597, 32, 530, 1435, 349, 130, 59,
+        456, 1912, 756, 692, 1287, 1592, 896, 1400, 30, 478, 597, 960, 687, 1364, 974, 43};
+    const int first = rnd(h), shift = rnd(h) & 3;
+    m->lead = (uint8_t)(2 + (first >> shift & 1)), m->other = (uint8_t)(5 - m->lead);
+    m->m0 = 0, m->m1 = (int16_t)(k_open[rnd(h) & 31] + 0x800);
+}
+
+static void g4_jaws(int16_t *w, PeReShapeMotion *m, const PeReShapeHost *h) {
+    int16_t *lead = &w[m->lead], *other = &w[m->other];
+    switch (m->mode) {
+    case 0:                                                /* breathing: each shape in turn, a wave long */
+        if (!m->step) m->step = 1, m->iki = 0;
+        if (m->step == 1) half(&w[1]), half(&w[2]), w[3] = (int16_t)(breath(m) * 16);
+        else w[m->step == 2 ? 1 : 2] = (int16_t)(breath(m) * 16);
+        if (m->iki == 63) m->step = m->step == 3 ? 1 : m->step + 1;
+        breathe(m);
+        return;
+    case 3:                                                /* shut, past shut, and back */
+        if (!m->step) m->step = 1, m->m0 = 8;
+        if (m->step == 1) {
+            add(lead, -m->m0), less(other, m->m0);
+            m->m0 = (int16_t)(m->m0 * 2);
+            half(&w[1]);
+            if (*lead < -824) *lead = -824;
+            if (*lead == -824 && !*other) m->step = 2, m->m0 = 0;
+        } else if (m->step == 2) {
+            add(lead, m->m0), m->m0++;
+            if (*lead > 0) *lead = 0, m->step = 3;
+        } else m->mode = m->step = 0;
+        return;
+    case 4:                                                /* open */
+        if (!m->step) {
+            g4_jaws_open(m, h), m->step = 1;
+            lead = &w[m->lead], other = &w[m->other];
+        }
+        add(lead, m->m0), m->m0 += 8, add(other, m->m0 / 3);
+        if (*other > 0x1000 - m->m1) *other = (int16_t)(0x1000 - m->m1);
+        half(&w[1]);
+        if (*lead > m->m1) *lead = m->m1, m->mode = 6, m->step = 0;
+        return;
+    case 5:                                                /* close */
+        if (!m->step) m->step = 1, m->m0 = 0;
+        less(lead, m->m0), less(other, m->m0);
+        m->m0 += 2;
+        half(&w[1]);
+        if (!*lead && !*other) m->mode = m->step = 0;
+        return;
+    case 6: {                                              /* open, working from one side to the other */
+        if (!m->step) m->iki = 0, m->step = 1, m->m0 = 0, m->turned = 0, m->m1 = (int16_t)((rnd(h) >> 1) + 128);
+        const int over = m->step == 1, way = over ? 1 : -1, pace = over ? 4 : 2;
+        if (over) half(&w[1]);
+        add(lead, -way * m->m0), add(other, way * m->m0);
+        if (!m->turned) m->m0 = (int16_t)(m->m0 + pace > 256 ? 256 : m->m0 + pace);
+        else if ((m->m0 = (int16_t)(m->m0 - pace * 2)) < 0) {
+            m->m1 = (int16_t)(*other - way * ((rnd(h) >> 1) + (over ? 312 : 376)));
+            m->step = over ? 2 : 1, m->m0 = 0, m->turned = 0;
+            breathe(m);
+            return;
+        }
+        if (!m->turned && (over ? *other > m->m1 : *other < m->m1)) m->turned = 1;
+        breathe(m);
+        return;
+    }
+    default: m->mode = m->step = 0; return;
+    }
+}
+
+void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
+    if (!m->mouth) return;
+    g4_jaws(s->weight[G4_NEW_HEAD], m, h);
+    pe_re_shape_move(s, G4_NEW_HEAD);
+}
+
+/* ---- G's last form ---- */
+
+enum { G5_MOUTH = 2 };
+
+void pe_re2_shape_g5(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s);
+    *m = (PeReShapeMotion){.mouth = 1};
+    pe_re_shape_move(s, G5_MOUTH);
+}
+
+void pe_re2_shape_g5_bite(PeReShapeMotion *m) { m->mode = 1, m->step = 0; }
+
+/* the sway: it gathers pace by `pace` a frame up to `most`, and past the end `over` says it slows and turns */
+static void g5_sway(PeReShapeMotion *m, int pace, int most, int over, int next, int next_pace) {
+    if (m->t0 < most && !m->turned && (m->t0 = (int16_t)(m->t0 + pace)) >= most) m->turned = 1, m->t0 = (int16_t)most;
+    if (over && (m->t0 = (int16_t)(m->t0 - pace)) < 0) m->step = (uint8_t)next, m->t0 = (int16_t)next_pace, m->turned = 0;
+}
+
+int pe_re2_shape_g5_step(PeReShape *s, PeReShapeMotion *m, int near) {
+    int16_t *w = s->weight[G5_MOUTH];
+    if (!m->mode) {
+        if (!m->step) m->step = 1, m->t0 = 6, m->turned = 0;
+        if (m->step == 1) {
+            half(&w[3]), add(&w[0], m->t0);
+            g5_sway(m, 6, 162, w[0] > 8000, 2, 8);
+        } else {
+            add(&w[0], -m->t0);
+            g5_sway(m, 8, 192, w[0] < -548, 1, 6);
+        }
+        pe_re_shape_move(s, G5_MOUTH);
+        return PE_RE2_G5_SWAYS;
+    }
+    if (!m->step) m->step = 1, m->t0 = 0;
+    const int did = m->step;
+    switch (did) {
+    case PE_RE2_G5_REARS:
+        half(&w[3]), add(&w[0], -m->t0);
+        if (w[0] < -4048) m->step = PE_RE2_G5_REACHES;
+        add(&w[3], m->t0 >> 1), m->t0 += 32;
+        break;
+    case PE_RE2_G5_REACHES:
+        add(&w[0], m->t0);
+        if (w[0] > 0) w[0] = 0;
+        add(&w[3], m->t0);
+        if (w[3] > 5572) m->step = PE_RE2_G5_SHAKES, m->t1 = 15;
+        m->t0 += 0x100;
+        break;
+    case PE_RE2_G5_SHAKES:
+        if (m->t1-- == 0) m->step = PE_RE2_G5_DRAWS_BACK;
+        add(&w[3], 0x40 - ((m->t1 & 1) << 8));
+        break;
+    default:
+        add(&w[3], near ? -96 : -64);
+        if (w[3] < 0) w[3] = 0, m->mode = m->step = 0;
+        break;
+    }
+    pe_re_shape_move(s, G5_MOUTH);
+    return did;
+}
+
+/* ---- the file ---- */
+
+static int inside(uint64_t at, uint64_t len, uint32_t size) { return at <= size && len <= size - at; }
+
+static int16_t (*vectors(const uint8_t *p, uint32_t count, uint32_t stride))[3] {
+    int16_t (*v)[3] = malloc((count ? count : 1) * sizeof *v);
+    for (uint32_t i = 0; v && i < count; i++)
+        for (int c = 0; c < 3; c++) v[i][c] = (int16_t)pe_le16(p + (size_t)i * stride + 2 * c);
+    return v;
+}
+
+/* A mesh part's vertices and the order its faces use them in: per part a triangle and a quad object of 7 words
+ * (vertices, count, normals, count, faces, count, texture), offsets from the first; a corner is its normal and
+ * its vertex. */
+static int parse_mesh_part(const uint8_t *b, uint32_t size, uint32_t mesh, unsigned part, PeReShapePart *p) {
+    const uint64_t base = (uint64_t)mesh + 12;
+    if (!inside(mesh, 12, size) || part >= pe_le32(b + mesh + 8) / 2 || !inside(base + 56ull * part, 56, size)) return -1;
+    const uint8_t *o = b + base + 56 * part;
+    const uint32_t vo = pe_le32(o), vc = pe_le32(o + 4);
+    if (vc != p->verts || !inside(base + vo, 8ull * vc, size)) return -1;
+    if (!(p->base = vectors(b + base + vo, vc, 8)) || !(p->order = malloc((vc ? vc : 1) * sizeof *p->order))) return -1;
+    for (int quad = 0; quad < 2; quad++, o += 28) {
+        const uint32_t corners = quad ? 4 : 3, fo = pe_le32(o + 16), fc = pe_le32(o + 20);
+        if (!fc) continue;
+        if (pe_le32(o) != vo || pe_le32(o + 4) != vc || !inside(base + fo, 4ull * corners * fc, size)) return -1;
+        for (uint64_t k = 0; k < (uint64_t)corners * fc; k++) {
+            const unsigned v = pe_le16(b + base + fo + 4 * k + 2);
+            unsigned i = 0;
+            if (v >= vc) return -1;
+            while (i < p->ordered && memcmp(p->base[p->order[i]], p->base[v], sizeof *p->base)) i++;
+            if (i == p->ordered) p->order[p->ordered++] = (uint16_t)v;
+        }
+    }
+    return 0;
+}
+
+int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t len, uint32_t mesh, uint32_t bones,
+                        PeReShapes *out) {
+    memset(out, 0, sizeof *out);
+    if (!inside(at, len, size) || len < 16 || !bones || bones > PE_RE_SHAPE_PARTS) return -1;
+    /* a word with a bit for each part that has shapes, where the parts' places begin and how far apart their
+     * sets are, then for each such part: where its shapes begin, how far apart they are, how many blend in,
+     * and a word for each of those (its weight, and above it its set of places) */
+    const uint8_t *s = b + at;
+    const uint32_t has = pe_le32(s), places = pe_le32(s + 4), apart = pe_le32(s + 8);
+    uint32_t head = 12, first = len;
+    if (!has || apart < 6 * bones || places >= len) return -1;
+    for (unsigned part = 0; part < PE_RE_SHAPE_PARTS; part++) {
+        if (!(has >> part & 1)) continue;
+        PeReShapePart *p = &out->part[part];
+        if (!inside(head, 12, len)) goto bad;
+        const uint32_t from = pe_le32(s + head), step = pe_le32(s + head + 4), blocks = pe_le32(s + head + 8);
+        if (!blocks || blocks > PE_RE_SHAPE_BLOCKS || !inside(head, 12 + 4ull * blocks, len) ||
+            !inside(from, (uint64_t)step * (blocks + 1), len) || !inside((uint64_t)mesh + 12 + 56ull * part, 8, size)) goto bad;
+        const uint32_t verts = pe_le32(b + mesh + 12 + 56 * part + 4);
+        if (!verts || verts > 4096 || 6 * verts > step) goto bad;
+        p->verts = (uint16_t)verts, p->blocks = (uint16_t)blocks;
+        for (uint32_t k = 0; k < blocks; k++) p->place[k] = (uint16_t)(pe_le32(s + head + 12 + 4 * k) >> 16);
+        if (!(p->frame = malloc((size_t)verts * (blocks + 1) * sizeof *p->frame))) goto bad;
+        for (uint32_t f = 0; f <= blocks; f++)
+            for (uint32_t i = 0; i < verts; i++)
+                for (int c = 0; c < 3; c++) p->frame[f * verts + i][c] = (int16_t)pe_le16(s + from + f * step + 6 * i + 2 * c);
+        if (parse_mesh_part(b, size, mesh, part, p)) goto bad;
+        if (from < first) first = from;
+        head += 12 + 4 * blocks;
+    }
+    if (first <= places) goto bad;
+    out->bones = bones, out->places = (first - places) / apart;
+    if (!out->places || !(out->place = malloc((size_t)out->places * bones * sizeof *out->place))) goto bad;
+    for (uint32_t f = 0; f < out->places; f++)
+        for (uint32_t i = 0; i < bones; i++)
+            for (int c = 0; c < 3; c++) out->place[f * bones + i][c] = (int16_t)pe_le16(s + places + f * apart + 6 * i + 2 * c);
+    return 0;
+bad:
+    pe_re_shapes_free(out);
+    return -1;
+}

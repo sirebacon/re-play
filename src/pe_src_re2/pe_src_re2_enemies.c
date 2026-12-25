@@ -145,10 +145,7 @@ int pe_re2_enemies_register(void) {
         {0x34, {.attack = 0, .hurt = A, .walk = A, .die = A, .more_attacks = {26, 3, 4},
                 .named = {{"leap_start", 6, PE_IMP_CLIP_BLOW, 16, 19}, {"leap", 13, PE_IMP_CLIP_TRAVEL}, {"leap_fall", 14, PE_IMP_CLIP_BLOW, 0, -1},
                            {"leap_land", 15, PE_IMP_CLIP_TRAVEL}, {"bite", 27, PE_IMP_CLIP_BLOW, 0, 0}}}},
-        {0x36, {.attack = N, .hurt = 8, .walk = 1, .die = 10,   /* its entrance, swallow and long death (EM36.C) */
-                .named = {{"enter_rise", 3, PE_IMP_CLIP_TRAVEL}, {"enter_advance", 4, PE_IMP_CLIP_TRAVEL},
-                          {"flail", 2, PE_IMP_CLIP_TRAVEL}, {"finish", 9, PE_IMP_CLIP_AFTER_KILL},
-                          {"dying", 6, PE_IMP_CLIP_DEATH}, {"dying_wait", 7, PE_IMP_CLIP_DEATH}}}},
+        {0x36, {.attack = N, .hurt = 8, .walk = 1, .die = 10}},
         /* G's arm (EM37.C Em37_mv03): two swings, each with its own frames to land on. Its move 2 is one
          * still pose the source stretches and turns by code, so it isn't a clip that can be played. */
         /* They ride on G's last form (EM37.C EM_MAIN): their seats are in the plugin's enemy rules

@@ -44,7 +44,8 @@ typedef struct PeReRoomEvent {
     const PeReEnemyPlacement *enemies;
 } PeReRoomEvent;
 
-enum { PE_RE_BOSS_WAIT = -1, PE_RE_BOSS_STANDARD, PE_RE_BOSS_CANISTER, PE_RE_BOSS_LAUNCHER };
+enum { PE_RE_BOSS_WAIT = -1, PE_RE_BOSS_STANDARD, PE_RE_BOSS_CANISTER, PE_RE_BOSS_LAUNCHER,
+       PE_RE_BOSS_WEARS_DOWN };      /* it isn't beaten by this fight: worn down, its room goes on with it */
 enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SPLASH, PE_RE_WEAPON_SPARK_BEAM,
        PE_RE_WEAPON_PIERCING, PE_RE_WEAPON_ROCKET, PE_RE_WEAPON_FLAMES };
 

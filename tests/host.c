@@ -28,12 +28,6 @@ int host_emit(uint32_t type, const char *id, const char *name, const void *data,
     note(&type, 4), note(id, strlen(id) + 1), note(name, strlen(name) + 1), note(&size, 4), note(data, size), s_items++;
     return 0;
 }
-static int s_records;
-int host_emit_record(const char *id, const char *name, const char *schema, uint32_t version, const void *data, uint32_t size) {
-    note("record", 7), note(id, strlen(id) + 1), note(name, strlen(name) + 1), note(schema, strlen(schema) + 1), note(&version, 4);
-    note(&size, 4), note(data, size), s_records++;
-    return 0;
-}
 int host_emit_alias(const char *id, const char *name) { note("alias", 6), note(id, strlen(id) + 1), note(name, strlen(name) + 1); return 0; }
 static const char *const k_disc[] = {"PL0/PLD/CDEMD0.EMS", "SYSTEM.CNF", "SLUS_004.21"};
 static int s_indexing;
@@ -53,10 +47,6 @@ int host_disc_read(int i, void *out, uint32_t size) {
 }
 
 static int32_t w_emit(wasm_exec_env_t e, uint32_t t, const char *id, const char *name, const void *d, uint32_t n) { (void)e; return host_emit(t, id, name, d, n); }
-static int32_t w_record(wasm_exec_env_t e, const char *id, const char *name, const char *schema, uint32_t version, const void *d, uint32_t n) {
-    (void)e;
-    return host_emit_record(id, name, schema, version, d, n);
-}
 static int32_t w_alias(wasm_exec_env_t e, const char *id, const char *name) { (void)e; return host_emit_alias(id, name); }
 static int32_t w_indexing(wasm_exec_env_t e) { (void)e; return s_indexing; }
 static int32_t w_files(wasm_exec_env_t e) { (void)e; return host_disc_files(); }
@@ -64,7 +54,7 @@ static int32_t w_name(wasm_exec_env_t e, int32_t i, char *o, uint32_t cap) { (vo
 static int32_t w_size(wasm_exec_env_t e, int32_t i) { (void)e; return (int32_t)host_disc_size(i); }
 static int32_t w_read(wasm_exec_env_t e, int32_t i, void *o, uint32_t n) { (void)e; return host_disc_read(i, o, n); }
 static NativeSymbol k_offered[] = {
-    {"emit", w_emit, "(i$$*~)i", NULL}, {"emit_alias", w_alias, "($$)i", NULL}, {"emit_record", w_record, "($$$i*~)i", NULL}, {"indexing", w_indexing, "()i", NULL}, {"disc_files", w_files, "()i", NULL},
+    {"emit", w_emit, "(i$$*~)i", NULL}, {"emit_alias", w_alias, "($$)i", NULL}, {"indexing", w_indexing, "()i", NULL}, {"disc_files", w_files, "()i", NULL},
     {"disc_name", w_name, "(i*~)i", NULL}, {"disc_size", w_size, "(i)i", NULL}, {"disc_read", w_read, "(i*~)i", NULL}};
 
 static wasm_module_inst_t s_inst;
@@ -160,10 +150,9 @@ int main(int argc, char **argv) {
     const char *path = k_disc[0];
     const uint32_t gp = give(path, (uint32_t)strlen(path) + 1);
     CHECK(addon_companion(ems, path) == 2 && call("pe_addon_companion", 2, (uint32_t)ems, gp, 0, 0, 0, 0) == 2);
-    s_items = 0, s_records = 0;
+    s_items = 0;
     CHECK(both(ems, s_ems, s_ems_size, s_exe, s_exe_size, path));
     CHECK(s_items == 2 * 57 * 5);                          /* 57 enemies: model, moves and the three move sets, twice */
-    CHECK(s_records == 2);                                 /* and G's last form's shapes (the only one with any), twice */
     printf("%d readers; made-up archive: %d items, the same both ways\n", readers, s_items / 2);
 
     /* damaged files into every reader: the same answer, and nothing breaks */

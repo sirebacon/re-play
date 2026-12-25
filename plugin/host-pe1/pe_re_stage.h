@@ -67,6 +67,11 @@ int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double
 int pe_re_stage_camera_view(double eye[3], double target[3]);
 /* A door's transition: the picture's brightness (128 full, 0 black), a black curtain in front of
  * everything (Aya too), and no walking while `hold`. */
+/* What a room draws at most of a body (RE2's largest, the lift's beast EM34, has 1913 triangles) and of a part
+ * come off one (the Super Tyrant's chest has 308): pe_re_shape_test.c checks them against the disc. */
+#define PE_RE_STAGE_BODY_TRIANGLES 2048
+#define PE_RE_STAGE_PART_TRIANGLES 512
+void pe_re_stage_hide_player(int hide);
 void pe_re_stage_set_player_clip(const char *asset, unsigned move, unsigned player, unsigned frame, int loop,
                                  int reverse);
 struct PeReMirror;
@@ -98,6 +103,11 @@ void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts);
 #define PE_RE_MARK_CUE 2      /* active enemy triangle */
 #endif
 void pe_re_stage_battle_mark(int id, int kind, double x, double z);
+/* In battle, the parts of room enemy `slot`'s body an effect is on now (bit n: part n), and where such a part
+ * is: its joint and its three axes' ends (`arm` host units out), at host positions. Off: no effect shows on it. */
+uint32_t pe_re_stage_battle_parts(unsigned slot);
+void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3], double axis[3][3], double arm);
+void pe_re_stage_battle_parts_off(unsigned slot);
 /* An electric bolt over the battle between two host-unit floor points, for `frames` frames. */
 void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int frames);
 int pe_re_stage_in_view(double x, double y, double z);                    /* room units per PE unit, for the status line */
@@ -107,6 +117,8 @@ int pe_re_stage_movie_tick(void);
 void pe_re_stage_movie_stop(void);
 /* A 320 x 240 RGB24 picture over the whole field, NULL to take it off: 0, or -1 when it can't show. */
 int pe_re_stage_show_picture(const uint8_t *rgb24);
+struct PeReShape;
+void pe_re_stage_set_actor_shapes(const struct PeReShape *shapes, int count);   /* ReHost.set_actor_shapes */
 /* Title screen RGB24 (320x240) movie keyframe and attract playback. */
 int pe_re_stage_title_movie_frame(const char *asset, unsigned frame_index, uint8_t *rgb24_320x240);
 int pe_re_stage_title_movie_start(const char *asset);
