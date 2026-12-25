@@ -224,6 +224,7 @@ static int s_reaction_live;   /* a battle shows Aya in a clip of her own (api_ba
 /* what a battle does to Aya besides her clip: where her state stands for its clip and its cues, the pad's
  * motors, and where she stands (the battle's host point) for her blood */
 static PeReReactMemo s_react_memo;
+static PeRePlayerClip s_react_clip;      /* the clip shown now, with its slide (battle_player_slide) */
 static PeReCueMemo s_cue_memo;
 static PeReRumble s_battle_rumble;
 static int s_react_state = -1, s_battle_rumbling;
@@ -742,6 +743,7 @@ static int api_battle_player_state(const PeRePlayerState *st) {
     if (!RE_HOST_HAS(host, set_player_clip)) return 0;
     const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
     PeRePlayerClip clip;
+    memset(&s_react_clip, 0, sizeof s_react_clip);
     if (!pe_re_player_reaction_ex(s_session.game->game, st, &foe, player, reaction_length, NULL, &s_react_memo,
                                   &clip)) {
         if (begins) log_reaction(st, foe.kind, NULL, cues);
@@ -751,7 +753,17 @@ static int api_battle_player_state(const PeRePlayerState *st) {
     if (begins) log_reaction(st, foe.kind, &clip, cues);
     host->set_player_clip(clip.asset, clip.move, player, clip.frame, clip.loop, 0);
     s_reaction_live = 1;
+    s_react_clip = clip;
     return 1;
+}
+
+/* How far the clip shown moves her this frame (the game's knocked-back slides), in field units */
+static double api_battle_player_slide(int *by_foe) {
+    const double per = api_units_per_pe_unit();
+    if (by_foe) *by_foe = 0;
+    if (!s_reaction_live || !s_react_clip.slide || per <= 0) return 0;
+    if (by_foe) *by_foe = s_react_clip.slide_by_foe;
+    return s_react_clip.slide / per;
 }
 
 static int api_battle_foe_life_percent(uint8_t slot) {
@@ -881,7 +893,8 @@ static const PeRePlayApi s_api = {
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
-    api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside
+    api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
+    api_battle_player_slide
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

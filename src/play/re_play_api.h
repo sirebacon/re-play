@@ -74,6 +74,7 @@ typedef struct PeRePlayerState {
     unsigned hits;                 /* blows landed on her in this battle so far (bites in a hold too) */
     int life;                      /* her life now, in thousandths of her most */
     unsigned presses;              /* frames since this state began on which she pressed a struggle key */
+    int wall;                      /* 1: a wall stopped her short on her last slide (battle_player_slide) */
 } PeRePlayerState;
 
 typedef struct PeRePlayApi {
@@ -221,6 +222,12 @@ typedef struct PeRePlayApi {
     /* Optional. Whether a round in flight at that host place is inside a wall it bursts in, by the game's
      * own test (widened by `radius` room units). 1 inside, 0 not, -1 unknown. */
     int (*battle_round_inside)(double x, double z, double up, int radius);
+    /* Optional. After battle_player_state answered 1: how far the clip it shows moves her this frame, in
+     * field units, ahead along her own facing (minus: back), or along the facing of the foe in the state
+     * when *by_foe comes back 1 (the game's knocked-back slides). The battle moves her by it, keeps her out
+     * of the walls as it keeps her steps, and says in the next state's `wall` whether one stopped her
+     * short. 0 when she stays where she is. */
+    double (*battle_player_slide)(int *by_foe);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

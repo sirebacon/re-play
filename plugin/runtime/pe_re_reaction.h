@@ -41,6 +41,20 @@ typedef struct PeReReactStep {
  * play one after another, [0] from the front, [1] from behind, and then `end`: the last over and over,
  * its last frame held, or nothing more (the host's own pose comes back). A lying step lasts the game's
  * down time less down_press frames a struggle press. */
+/* How she moves while a rule plays, per side as its steps: a speed in the source game's units a frame,
+ * along her own facing (+ ahead, - back) or, with PE_RE_SLIDE_FOE, along the facing of the foe that
+ * struck her. Each frame she moves by the speed, which then changes by `early` for the first
+ * early_frames frames and by `late` after; a change that would take it past zero leaves it at zero.
+ * She moves only in the rule's first `steps` steps, and with `frames` (not 0) only in its first that
+ * many frames. A side with wall_steps meets a wall the host reports (PeRePlayerState.wall) only during
+ * its first wall_steps steps: from then on it plays its `wall` steps instead, from their start, and
+ * she moves no more. */
+enum { PE_RE_SLIDE_FOE = 1 };
+typedef struct PeReReactSlide {
+    int16_t speed, early, late;
+    uint8_t early_frames, steps, frames, flags;
+} PeReReactSlide;
+
 typedef struct PeReReactRule {
     int state;
     uint8_t lo, hi;
@@ -50,6 +64,9 @@ typedef struct PeReReactRule {
     PeReReactStep step[2][PE_RE_REACT_STEPS];
     uint8_t end;
     uint8_t down_press[2];                  /* per side, as step */
+    PeReReactSlide slide[2];                /* all zero: she stays where she stood */
+    uint8_t wall_steps[2];                  /* per side, as step; 0: no wall changes what she plays */
+    PeReReactStep wall[2][PE_RE_REACT_STEPS];
 } PeReReactRule;
 
 typedef struct PeReReactRules {
@@ -69,6 +86,10 @@ typedef struct PeRePlayerClip {
     char asset[PE_IMP_ID_MAX];
     unsigned move, frame;
     int loop;
+    /* how far she moves this frame, in the source game's units (PeReReactSlide), and whether along the
+     * foe's facing; and whether a wall the host meets now would change what she plays */
+    double slide;
+    int slide_by_foe, wall_counts;
 } PeRePlayerClip;
 
 /* A move's length in frames in an asset (0: not there). */
@@ -92,12 +113,13 @@ typedef struct PeReReactMemo {
     int lie_step;                           /* the lying step reached, -1 none yet */
     unsigned lie_presses;                   /* her presses when she lay down */
     unsigned lie_len;                       /* frames she lay there, once up (0: still down) */
+    unsigned wall_at;                       /* 1 + the state's frame she met a wall on (0: none) */
 } PeReReactMemo;
 
 /* The clip that shows the player in `st` by `foe` (NULL: unknown), the player being the game's player
  * `player`. 1 with *out set, 0 when the game has none (or its clip isn't imported), or once its steps
- * are over. A state's later fields (blow, life, presses) are read only when struct_size has them; with
- * no memo a lying step counts her presses from the state's start. */
+ * are over. A state's later fields (blow, life, presses, wall) are read only when struct_size has them;
+ * with no memo a lying step counts her presses from the state's start and a wall changes nothing. */
 int pe_re_player_reaction_ex(const char *game, const PeRePlayerState *st, const PeReReactFoe *foe, unsigned player,
                              PeReClipLength length, void *ctx, PeReReactMemo *memo, PeRePlayerClip *out);
 int pe_re_player_reaction(const char *game, const PeRePlayerState *st, const PeReReactFoe *foe, unsigned player,

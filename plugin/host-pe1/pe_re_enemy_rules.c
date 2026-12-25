@@ -442,7 +442,10 @@ static struct {
     int strike, strike_blow;         /* a blow she lives through landed this frame: its foe, -1 none */
     int killer, killer_blow;         /* the blow that took the last of her life: its foe, -1 none */
     int last, last_blow;             /* the foe that landed last, and its move */
-    int pin_x, pin_z;                /* where she stood as it struck (16.16): kept while she is knocked about */
+    int pin_x, pin_z;                /* where she stands while she is knocked about (16.16): where she stood
+                                      * as it struck, moved by the game's slide */
+    int slide_x, slide_z;            /* the slide's last step (16.16), 0 0: none */
+    int wall;                        /* a wall stopped that step short */
     int poisoned, poison_frames;     /* RE2's poison on her */
 } s_re;
 
@@ -1376,6 +1379,35 @@ static void tell_free(const Combatant *ayc) {
     s_re.shown = 0;
 }
 
+/* Knocked about, she slides as the game's clip says (battle_player_slide): along her own facing, or the
+ * foe's; the game keeps her out of the walls as it keeps her steps, after this */
+static void slide(const FieldActor *aya, const Foe *f) {
+    const PeRePlayApi *api = re_api();
+    s_re.slide_x = s_re.slide_z = 0;
+    if (!api || api->struct_size < offsetof(PeRePlayApi, battle_player_slide) + sizeof api->battle_player_slide ||
+        !api->battle_player_slide)
+        return;
+    int by_foe = 0;
+    const double v = api->battle_player_slide(&by_foe);
+    if (!v || !isfinite(v)) return;
+    const int facing = by_foe && f ? f->facing : aya->rot_y;
+    const double a = (facing & 0xFFF) * 2 * PE_PI / 4096.0;
+    s_re.slide_x = (int)lround(sin(a) * v * 65536), s_re.slide_z = (int)lround(cos(a) * v * 65536);
+    s_re.pin_x += s_re.slide_x, s_re.pin_z += s_re.slide_z;
+}
+
+/* Where the last slide's step left her, once the game has kept her out of the walls: a wall stopped it
+ * when she came less than half of it (RE2's Sca_info SCA_HIT_SOLID, read the frame after); she stays there */
+static void slide_stopped(const FieldActor *aya) {
+    if (s_re.state != PE_RE_PLAYER_STRUCK || !s_re.shown || (!s_re.slide_x && !s_re.slide_z)) return;
+    const double sx = s_re.slide_x, sz = s_re.slide_z, len2 = sx * sx + sz * sz;
+    const double ox = s_re.pin_x - sx, oz = s_re.pin_z - sz;   /* where she was before it */
+    const double came = ((aya->pos_x - ox) * sx + (aya->pos_z - oz) * sz) / len2;
+    if (came < 0.5) s_re.wall = 1;
+    s_re.pin_x = aya->pos_x, s_re.pin_z = aya->pos_z;
+    s_re.slide_x = s_re.slide_z = 0;
+}
+
 /* Each battle frame: Aya held (by one that holds her up, or ones clinging to her), let go, struck by a
  * blow she lives through, killed while held or killed. One clinging foe taking over from another goes
  * on with the same clip. While the game shows her held up she faces her holder, or away from it when it
@@ -1414,10 +1446,12 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         s_re.foe = foe;
     const Foe *f = foe >= 0 && foe < FOES && s_foe[foe].used ? &s_foe[foe] : NULL;
     const double ax = aya->pos_x / 65536.0, az = aya->pos_z / 65536.0;
+    slide_stopped(aya);
     if (state != s_re.state || foe != s_re.foe || fresh) {
         if ((state == PE_RE_PLAYER_HELD || state == PE_RE_PLAYER_STRUCK) && f)   /* one clinging to her has no side */
             s_re.behind = !f->habit->cling && abs(turn_diff(aya->rot_y & 0xFFF, angle_to(ax, az, f->x, f->z, aya->rot_y))) > 0x400;
         if (state == PE_RE_PLAYER_STRUCK) s_re.pin_x = aya->pos_x, s_re.pin_z = aya->pos_z;
+        s_re.slide_x = s_re.slide_z = s_re.wall = 0;
         if (state != PE_RE_PLAYER_STRUCK && state != PE_RE_PLAYER_DIED) s_re.blow = -1;
         s_re.state = state, s_re.foe = foe, s_re.frames = 0, s_re.presses = 0;
     }
@@ -1427,13 +1461,17 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         return;
     }
     const PeRePlayerState st = {sizeof st, state, f ? f->slot : -1, s_re.behind, (unsigned)s_re.frames,
-                                s_re.blow, s_re.hits, life1000(ayc), s_re.presses};
+                                s_re.blow, s_re.hits, life1000(ayc), s_re.presses, s_re.wall};
     tell(&st);
+    s_re.wall = 0;
     if (!s_re.shown && (state == PE_RE_PLAYER_LET_GO || state == PE_RE_PLAYER_STRUCK)) {
         s_re.state = PE_RE_PLAYER_FREE;   /* its clip is over, or the game shows none: she is free */
         tell_free(ayc);
     }
-    if (s_re.shown && state == PE_RE_PLAYER_STRUCK) aya->pos_x = s_re.pin_x, aya->pos_z = s_re.pin_z;
+    if (s_re.shown && state == PE_RE_PLAYER_STRUCK) {
+        slide(aya, f);
+        aya->pos_x = s_re.pin_x, aya->pos_z = s_re.pin_z;
+    }
     if (s_re.shown && state == PE_RE_PLAYER_HELD && f && !f->habit->cling)
         aya->rot_y = (short)((angle_to(ax, az, f->x, f->z, aya->rot_y) + (s_re.behind ? 0x800 : 0)) & 0xFFF);
     s_re.frames++;

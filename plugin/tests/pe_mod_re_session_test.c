@@ -6108,33 +6108,75 @@ static void test_player_struck(void) {
           !strcmp(c.asset, "re2:player/pl00/moves"));
     st.blow = 99;
     CHECK(!pe_re_player_reaction("re2", &st, &mr_x, 0, struck_length, NULL, &c));
-    st.blow = 8, st.frames = 13 + 1;
+    st.blow = 8, st.frames = 5 + 1;                         /* 5 frames of its 3 at twice the speed */
     CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 4 && c.frame == 2);
     st.blow = 9, st.frames = 0;
     CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 5);
 
-    /* G's knock-down: 2 (12) and 3 (13), then lying in 4 from frame 25 */
-    PeReReactMemo memo = {-1, 0, 0};
-    st.blow = 3, st.frames = 25 + 30;
+    /* G's knock-back from the front: 4 frames of its 2, its 13 frames of 3, and she stands: no fall */
+    PeReReactMemo memo = {-1, 0, 0, 0};
+    st.blow = 3, st.frames = 4 + 12;
+    CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 3 && c.frame == 12);
+    st.frames = 4 + 13;
+    CHECK(!pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c));
+    /* a wall met on frame 2 (in the 2): its 0 (10 frames), then lying in 4 from frame 12 */
+#define G1_WALL() (memset(&memo, 0, sizeof memo), memo.lie_step = -1, st.frames = 2, st.wall = 1, \
+                   pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 0 && \
+                   c.frame == 0 && !c.slide && (st.wall = 0, 1))
+    CHECK(G1_WALL());
+    st.frames = 12 + 30;
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 4 && c.loop);
-    st.frames = 25 + 31;                                    /* her 30 frames are up: getting up */
+    st.frames = 12 + 31;                                    /* her 30 frames are up: getting up */
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 1 && c.frame == 0);
-    st.frames = 25 + 31 + 11 + 4;
+    st.frames = 12 + 31 + 11 + 4;
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) &&
           !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 4);
-    memset(&memo, 0, sizeof memo), memo.lie_step = -1;
-    st.frames = 25, st.presses = 2;                         /* presses before she lay down don't count */
+    st.presses = 2;                                         /* presses before she lay down don't count */
+    CHECK(G1_WALL());
+    st.frames = 12;
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 4);
-    st.frames = 25 + 10, st.presses = 6;                    /* 4 presses lying: 30 - 20 */
+    st.frames = 12 + 10, st.presses = 6;                    /* 4 presses lying: 30 - 20 */
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 4);
-    st.frames = 25 + 11;
+    st.frames = 12 + 11;
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 1 && c.frame == 0);
-    st.frames = 25 + 11 + 5, st.presses = 40;               /* up: more presses change nothing */
+    st.frames = 12 + 11 + 5, st.presses = 40;               /* up: more presses change nothing */
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 1 && c.frame == 5);
-    st.presses = 0, st.life = 100, st.frames = 25 + 160;    /* a tenth of her life: 160 frames down */
-    CHECK(pe_re_player_reaction("re2", &st, &g1, 0, struck_length, NULL, &c) && c.move == 4);
-    st.frames = 25 + 161;
-    CHECK(pe_re_player_reaction("re2", &st, &g1, 0, struck_length, NULL, &c) && c.move == 1);
+    st.presses = 0, st.life = 100;                          /* a tenth of her life: 160 frames down */
+    CHECK(G1_WALL());
+    st.frames = 12 + 160;
+    CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 4);
+    st.frames = 12 + 161;
+    CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 1);
+    /* a wall once she is in its 3 changes nothing; nor one with no memo to keep it */
+    memset(&memo, 0, sizeof memo), memo.lie_step = -1, st.life = 1000, st.frames = 6, st.wall = 1;
+    CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 3 && !memo.wall_at &&
+          !c.wall_counts);
+    st.frames = 2;
+    CHECK(pe_re_player_reaction("re2", &st, &g1, 0, struck_length, NULL, &c) && c.move == 2);
+    st.wall = 0;
+#undef G1_WALL
+    /* how she slides: speed this frame along her facing (minus: back), RE2's Spd_x */
+    st.behind = 0, st.blow = -1;
+#define SLIDE(foe, fr, v) (st.frames = (fr), pe_re_player_reaction_ex("re2", &st, &(foe), 0, struck_length, NULL, &memo, &c) && \
+                           c.slide == (v))
+    memset(&memo, 0, sizeof memo), memo.lie_step = -1;
+    CHECK(SLIDE(dog, 0, -200) && SLIDE(dog, 2, -200) && SLIDE(dog, 3, 0) && !c.slide_by_foe);   /* pushed aside */
+    st.behind = 1;
+    CHECK(SLIDE(dog, 1, 200));
+    st.behind = 0, st.blow = 3;
+    CHECK(SLIDE(g1, 0, -800) && c.wall_counts && SLIDE(g1, 1, -650) && SLIDE(g1, 3, -350) && SLIDE(g1, 4, -200) &&
+          !c.wall_counts && SLIDE(g1, 5, -185) && SLIDE(g1, 16, -20));
+    st.behind = 1;                                          /* knocked forward: 20 less, twice, then 50 */
+    CHECK(SLIDE(g1, 0, 400) && SLIDE(g1, 2, 360) && SLIDE(g1, 3, 310) && SLIDE(g1, 9, 10) && SLIDE(g1, 10, 0) &&
+          !c.wall_counts);
+    st.behind = 0, st.blow = 8;                             /* the Super Tyrant's dash: along its own facing */
+    CHECK(SLIDE(tyrant, 0, 700) && c.slide_by_foe && SLIDE(tyrant, 5, 200) && SLIDE(tyrant, 6, 190));
+    st.blow = 6;
+    CHECK(SLIDE(mr_x, 0, -600) && SLIDE(mr_x, 4, -152) && SLIDE(mr_x, 5, -137));
+    st.blow = -1;
+    CHECK(SLIDE(spider, 0, 0));                             /* a stagger: she stays put */
+#undef SLIDE
+    st.behind = 0, st.wall = 0;
     st.behind = 1, st.life = 1000, st.frames = 15 + 2;      /* knocked forward: 5, then lying in 4 */
     CHECK(pe_re_player_reaction("re2", &st, &g1, 0, struck_length, NULL, &c) && c.move == 4 && c.loop);
 

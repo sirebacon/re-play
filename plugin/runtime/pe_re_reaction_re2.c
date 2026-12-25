@@ -36,6 +36,24 @@
  *   2, 3, lying in 4, 1 getting up, her own 6; from behind knocked forward (pl_dm03): 5, lying in 4, 1,
  *   her own 6. She lies (Timer0) 30 frames, 60 below 150 of her 200, 50 more below 70, 50 more below 30,
  *   100 more at 0; each frame she presses one of Gacha_ch's keys takes 5 off it (3 knocked forward).
+ * How she slides as she is struck (Spd_x, moved by Add_speedXZ along her facing, Add_spdXZ along the
+ * striking enemy's; a wall stops her as any step):
+ * - pushed to the side (pl_dm01): 200 back from the front, 200 ahead from behind, for her first 3 frames.
+ * - G's first form from the front (pl_dm02): 800 back, the speed 150 less each frame while she plays 4
+ *   frames of its 2, then 15 less (to none) through its 3, and she stays on her feet; a wall
+ *   met in those 4 frames (Sca_info SCA_HIT_SOLID) stops her instead: its 0, lying in its 4, 1, her own
+ *   6. From behind (pl_dm03): 400 ahead, 20 less a frame for 2 frames, then 50, through its 5.
+ * - Mr. X from the front (Em2a_pl_dm): 600 back, 112 less a frame for 4 frames, then 15; from behind
+ *   (Em2a_pl_dm_b) 500 ahead, 30 less a frame for 2 frames, then 60, through his 4.
+ * - the Super Tyrant from the front (Em2b_pl_dm_f): 700 along its facing, 100 less a frame for 5 frames
+ *   (its 3 at twice the speed), then 10 through its 4; a wall in those 5 frames: its 1 at twice the speed,
+ *   one frame of its 5 (Timer0 0), its 2, her own 6. From behind (Em2b_pl_dm_b): 300 along its facing,
+ *   15 less a frame for 2 frames, then 25, through its 6.
+ * - the alligator's bite (EM23 Em2a_pl_dm_f and pl_dm_b): from the front 800 back, 150 less a frame for 4
+ *   frames, then 15; from behind 800 ahead, 120 less a frame, through 0x14.
+ * Not followed here: the wall's own sounds (room sounds 0x29 and 0x2A) and pad shake; the adult G's and
+ * G's fourth form's moves (Em28_pldm00, Em34_pldm00), which take their speed from the move's own data
+ * (Spd_get); the facing she keeps (Neck_flg) is the battle's.
  * Killed by a dog's bite from the front, the dog's 0 (Em20's kill), lying still at its end.
  * The bosses' and G's own kills (each enemy's routine that the player runs once it has killed her, its
  * PLDIE or its damage routine with her life gone), the same from either side and lying still at the end:
@@ -62,9 +80,7 @@
  * hold her, her own death (they set her own death routine).
  * Mr. X's punches from the front play his 2 only while RE2 blends into it (4 frames, Hokan_flg 3).
  * Killed any other way, her own death: move 2 of her own moves (PLAYER.C Pl_die), lying still at its
- * end. Not followed: the pauses RE2 puts between the repeats of 14 and 16; the slides RE2 gives a
- * knocked player (Spd_x) and hitting a wall on the way (a sub move of its own), so she falls where she
- * stands; the side of the adult G's strike (RE2 plays 1 when G stands on her other side, which the battle
+ * end. Not followed: the pauses RE2 puts between the repeats of 14 and 16; the side of the adult G's strike (RE2 plays 1 when G stands on her other side, which the battle
  * doesn't tell: 0 from either); G's second form holding her up before it lets go or kills her (it lasts as
  * long as its own move 5 shows her held); the enemies' kills starting their clips in step with the enemy's
  * own frame (G's third form, Move_cnt - 1). A licker's claw strikes her with no clip of her own
@@ -82,14 +98,21 @@
 #define KILL(kind, blow, ...) {PE_RE_PLAYER_DIED, kind, kind, 0, 0, blow, SUB1, {{__VA_ARGS__}, {__VA_ARGS__}}, \
                                PE_RE_REACT_END_HOLD, {0, 0}}
 #define ANY PE_RE_REACT_ANY_BLOW
+/* a slide (PeReReactSlide): its speed, early change for early_frames, late change, the steps it lasts,
+ * and the frames she moves (0: all of them); SLF along the striking foe's facing */
+#define SL(v, a, b, n, steps, frames) {v, a, b, n, steps, frames, 0}
+#define SLF(v, a, b, n, steps) {v, a, b, n, steps, 0, PE_RE_SLIDE_FOE}
 #define SUB1 PE_RE_REACT_FOE_SUB1
 #define OWN PE_RE_REACT_PLAYER_OWN
 #define STAGGER(lo, hi, blow) {PE_RE_PLAYER_STRUCK, lo, hi, 0, 0, blow, OWN, {{S(5), E}, {S(5), E}}, PE_RE_REACT_END_NONE, {0, 0}}
-#define PUSH(lo, hi, blow) {PE_RE_PLAYER_STRUCK, lo, hi, 0, 0, blow, OWN, {{S(3), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}}
+#define PUSH(lo, hi, blow) {PE_RE_PLAYER_STRUCK, lo, hi, 0, 0, blow, OWN, {{S(3), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}, \
+                           {SL(-200, 0, 0, 0, 1, 3), SL(200, 0, 0, 0, 1, 3)}}
 #define MR_X(blow) {PE_RE_PLAYER_STRUCK, 0x2A, 0x2A, 0, 0, blow, SUB1, {{RG(2, 0, 0, 4, 0), F(3), E}, {S(4), F(1), O(6), E}}, \
-                    PE_RE_REACT_END_NONE, {0, 0}}
-#define TYRANT(blow) {PE_RE_PLAYER_STRUCK, 0x2B, 0x2B, 0, 0, blow, SUB1, {{S(3), F(4), E}, {S(6), F(2), O(6), E}}, \
-                      PE_RE_REACT_END_NONE, {0, 0}}
+                    PE_RE_REACT_END_NONE, {0, 0}, {SL(-600, 112, 15, 4, 2, 0), SL(500, -30, -60, 2, 1, 0)}}
+#define TYRANT(blow) {PE_RE_PLAYER_STRUCK, 0x2B, 0x2B, 0, 0, blow, SUB1, {{RG(3, PE_RE_STEP_FAST, 0, 10, 0), F(4), E}, \
+                      {S(6), F(2), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0}, \
+                      {SLF(700, -100, -10, 5, 2), SLF(300, -15, -25, 2, 1)}, {1, 0}, \
+                      {{F(1), RG(5, 0, 0, 1, 0), S(2), O(6), E}, {E}}}
 static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 0, ANY, SUB1, {{S(0), S(1), E}, {S(3), S(4), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(6), S(7), E}, {S(10), S(11), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
@@ -118,7 +141,8 @@ static const PeReReactRule k_re2[] = {
     KILL(0x36, ANY, S(0), E),
     {PE_RE_PLAYER_DIED, 0x00, 0xFF, 0, 0, ANY, OWN, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
     {PE_RE_PLAYER_STRUCK, 0x23, 0x23, 0, 0, ANY, SUB1, {{RG(0x12, PE_RE_STEP_ROOM, 0, 4, 0), RF(0x13), E},
-                                                        {R(0x14), RF(0x11), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0}},
+                                                        {R(0x14), RF(0x11), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0},
+     {SL(-800, 150, 15, 4, 2, 0), SL(800, -120, -120, 0, 1, 0)}},
     {PE_RE_PLAYER_STRUCK, 0x28, 0x28, 0, 0, ANY, SUB1, {{S(0), E}, {S(0), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_STRUCK, 0x34, 0x34, 0, 0, 27, SUB1, {{S(1), S(2), O(6), E}, {S(1), S(2), O(6), E}},
      PE_RE_REACT_END_NONE, {0, 0}},
@@ -129,10 +153,13 @@ static const PeReReactRule k_re2[] = {
     PUSH(0x31, 0x31, ANY), PUSH(0x33, 0x34, ANY), PUSH(0x36, 0x37, ANY),
     STAGGER(0x2A, 0x2A, 12), MR_X(6), MR_X(7), MR_X(3), MR_X(2),
     STAGGER(0x2B, 0x2B, 2), STAGGER(0x2B, 0x2B, 9), TYRANT(4), TYRANT(8),
-    {PE_RE_PLAYER_STRUCK, 0x30, 0x30, 0, 0, ANY, SUB1, {{S(2), S(3), L(4), S(1), O(6), E}, {S(5), L(4), S(1), O(6), E}},
-     PE_RE_REACT_END_NONE, {5, 3}},
+    {PE_RE_PLAYER_STRUCK, 0x30, 0x30, 0, 0, ANY, SUB1, {{RG(2, 0, 0, 4, 0), S(3), E}, {S(5), L(4), S(1), O(6), E}},
+     PE_RE_REACT_END_NONE, {5, 3}, {SL(-800, 150, 15, 4, 2, 0), SL(400, -20, -50, 2, 1, 0)}, {1, 0},
+     {{S(0), L(4), S(1), O(6), E}, {E}}},
 };
 #undef MR_X
+#undef SL
+#undef SLF
 #undef KILL
 #undef RF
 #undef R
