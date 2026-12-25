@@ -20,6 +20,8 @@
 #include <string.h>
 #include "pe_enemy_control.h"
 #include "pe_enemy_blows_re2.h"
+#include "pe_enemy_damage.h"
+#include "pe_enemy_damage_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_mod_api.h"
 #include "pe_game.h"
@@ -431,6 +433,8 @@ struct Foe {
     /* G's arm (step_arm): what it's doing, how far it is out (0x1000: all of it), and its tilt */
     int arm, arm_reach, arm_size, arm_pitch, arm_roll, arm_seat;
     double box[BODIES][3];           /* its bodies' centres after its last think (field x, height, field z) */
+    const PeDamageProfile *dmg_prof; /* fire/acid/spark & limb-loss profile for this kind (NULL for bosses) */
+    PeDamageState dmg;               /* active elemental reaction & severed body parts */
 };
 
 /* Blood from a hit where RE2's own effect can't run: small red flecks thrown from the wound that fall
@@ -849,7 +853,7 @@ static int s_cling_time;             /* EM29.C's Hold_time */
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
-    if (grab_busy(f)) return;
+    if (f->dmg.no_hold || grab_busy(f)) return;
     if (!h->cling && s_ctl->hold(s_cur, f->pack->radius * 1.6)) return;   /* another holds her */
     f->hold = h->hold + (h->hold_spread ? (int)(rnd() * (h->hold_spread + 1)) : 0);
     f->holding = 1, f->hold_frame = 0;
@@ -869,7 +873,19 @@ static void let_go(Foe *f) {
  * the hold's timer falls each frame, and more on a frame she presses a key that counts */
 static void step_hold(Foe *f) {
     const PeHabit *h = f->habit;
-    if (s_v->aya_hp <= 0 || f->hold < 0 || (h->hold_max && f->hold_frame >= h->hold_max)) { let_go(f); return; }
+    if (s_v->aya_hp <= 0 || f->hold < 0 || (h->hold_max && f->hold_frame >= h->hold_max)) {
+        if (s_v->aya_hp > 0 && f->hold < 0 && f->dmg_prof) {
+            uint32_t new_parts = 0;
+            const uint32_t torn = pe_enemy_damage_break_free(f->dmg_prof, &f->dmg, (unsigned)(rnd() * 100), &new_parts);
+            if (torn) {
+                if (new_parts) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, new_parts);
+                if (!blood(f)) bleed(f, f->habit->bleed + 4);
+                pe_mod_log(MOD_ID, "battle: %s lost an arm as Aya broke free", f->pack->name);
+            }
+        }
+        let_go(f);
+        return;
+    }
     if (h->cling) s_cling_time = clinging() >= 3 ? s_cling_time + 1 : 0;
     double bite = h->bite_frame * f->pack->fps / 30.0;
     if (f->attack > 0 && f->attack <= f->pack->attacks) bite = f->pack->attack[f->attack - 1].hit;
@@ -1210,7 +1226,7 @@ static int step_attack(Foe *f) {
     if (bl && bl->test != PE_TEST_CLIP) {
         if (blow_test(f, bl, count)) {
             f->blow_done = 1;
-            if (f->habit->hold && bl->hold) start_hold(f);
+            if (f->habit->hold && bl->hold && !f->dmg.no_hold) start_hold(f);
             else hit_with(f, atk ? atk->power : 1);
             if (f->habit->landed) f->habit->landed(f, bl->move);
         }
@@ -1218,8 +1234,9 @@ static int step_attack(Foe *f) {
         f->blow_done = 1;
         if (s_v->aya_hp > 0 && s_v->aya_dist <= attack_reach(f, f->attack - 1) * 1.15 && abs(s_v->aya_bearing) < 0x300) {
             /* a hold (every blow of a habit without a list, else the blows marked): its bites take the
-             * life, not the grab */
-            if (f->habit->hold && (!f->habit->blows || (bl && bl->hold))) start_hold(f);
+             * life, not the grab; a legless crawling zombie bites her ankle for 5 */
+            if (f->dmg.crawling && f->habit == &k_zombie) land(f, 5, 0, 1);
+            else if (f->habit->hold && !f->dmg.no_hold && (!f->habit->blows || (bl && bl->hold))) start_hold(f);
             else hit_with(f, atk->power);
         }
     }
@@ -1359,11 +1376,14 @@ static void walk(Foe *f) {
     if (s_v->aya_hp > 0 && dist > reach * (moving ? 0.8 : 0.9) && dist - reach * 0.8 >= 1.0 && abs(s_v->aya_bearing) < 0x400) {
         const PeRePlayApi *api = re_api();
         const double own = s_v->slot >= 0 && api && api->enemy_walk_speed ? api->enemy_walk_speed((uint8_t)s_v->slot) / f->per : 0;
-        const double speed = own > 0 ? own : pack->speed;
+        const double scale = f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0;
+        const double speed = (own > 0 ? own : pack->speed) * scale;
         const double left = dist - reach * 0.8;
         if (speed > 0 && walk_clear(f, speed < left ? speed : left, reach * 0.8)) {
             f->state = ST_WALK;
-            play(f, pack->role[PE_ANIM_WALK] >= 0 ? pack->role[PE_ANIM_WALK] : pack->role[PE_ANIM_IDLE], 1);
+            const int crawl = f->dmg.crawling ? pack_anim(pack, "crawl") : -1;
+            const int anim = crawl >= 0 ? crawl : pack->role[PE_ANIM_WALK] >= 0 ? pack->role[PE_ANIM_WALK] : pack->role[PE_ANIM_IDLE];
+            play(f, anim, 1);
             return;
         }
     }
@@ -2099,15 +2119,40 @@ static int foe_in_flame(double x, double z, double up, int dir, int reach) {
     return -1;
 }
 
+static int shot_element(int shot, int flames) {
+    if (shot == PE_RE_SHOT_FLAME || flames) return PE_ELEM_FIRE;
+    if (shot == PE_RE_SHOT_ACID) return PE_ELEM_ACID;
+    if (shot == PE_RE_SHOT_SPARK) return PE_ELEM_SPARK;
+    return PE_ELEM_NONE;
+}
+
+static int shot_heavy(int shot, const ItemDataRecord *gun) {
+    return shot >= 0 || (gun && (gun->kind == 2 || gun->kind == 5 || gun->kind == 6));
+}
+
+static void apply_element_and_limbs(Foe *f, int elem, int heavy, int decap, int hp_after, int hp_max) {
+    if (!f || !f->dmg_prof) return;
+    uint32_t new_parts = 0;
+    const uint32_t lost = pe_enemy_damage_hit(f->dmg_prof, &f->dmg, elem, heavy, decap, hp_after, hp_max,
+                                              (unsigned)(rnd() * 100), &new_parts);
+    if (new_parts) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, new_parts);
+    if (lost) {
+        if (!blood(f)) bleed(f, f->habit->bleed + 4);
+        pe_mod_log(MOD_ID, "battle: %s lost limb mask 0x%x (crawl=%d ground=%d no_hold=%d)",
+                   f->pack->name, lost, f->dmg.crawling, f->dmg.grounded, f->dmg.no_hold);
+    }
+}
+
 static int fire_burns(double x, double z, double up, int dir, int reach) {
     const int i = foe_in_flame(x, z, up, dir, reach);
     if (i < 0) return 0;
-    const Foe *f = &s_foe[i];
+    Foe *f = &s_foe[i];
     EnemyCombatant *core = standing(f);
     const int damage = pe_re_area_damage(PE_RE_SHOT_FLAME, f->kind, PE_RE_AREA_FAR, s_fire_damage, PE_RE_AREA_DIRECT);
     hurt_now(i, HURT_FRAMES);
     pe_mod_log(MOD_ID, "battle: fire burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
     hurt(core, damage);
+    apply_element_and_limbs(f, PE_ELEM_FIRE, 1, 0, core->hpAlive, core->hpAliveCap);
     return 1;
 }
 
@@ -2122,13 +2167,14 @@ static int flames_in_hand(const PeRePlayApi *api, const ItemDataRecord *gun) {
 static int flame_burns(double x, double z, double up, int dir) {
     const int i = foe_in_flame(x, z, up, dir, 0);
     if (i < 0) return 0;
-    const Foe *f = &s_foe[i];
+    Foe *f = &s_foe[i];
     hurt_now(i, pe_re_area_flame_safe(f->kind));
     if (f->actor == s_flames.aimed || !s_flames.damage) return 1;
     EnemyCombatant *core = standing(f);
     const int damage = pe_re_area_flame_damage(f->kind, s_flames.damage);
     pe_mod_log(MOD_ID, "battle: flame burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
     hurt(core, damage);
+    apply_element_and_limbs(f, PE_ELEM_FIRE, 1, 0, core->hpAlive, core->hpAliveCap);
     return 1;
 }
 
@@ -2341,6 +2387,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         hurt(other, damage);
+        apply_element_and_limbs(&s_foe[index[k]], shot_element(shot, 0), 1, 0, other->hpAlive, other->hpAliveCap);
         hurt_now(index[k], HURT_FRAMES), hits++;
         if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
     }
@@ -2370,10 +2417,11 @@ static int on_enemy_damage(void *ctx, void *user) {
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
+    int decap = 0;
     if (aya && hit->ordinary && f->slot >= 0 && api &&
         api->struct_size >= offsetof(PeRePlayApi, battle_headshot) + sizeof api->battle_headshot && api->battle_headshot) {
         const int wclass = headshot_class(api, gun);
-        int hs = 0, decap = 0;
+        int hs = 0;
         const int next = wclass < 0 ? 0 : api->battle_headshot((uint8_t)f->slot, wclass, core->hpAlive, core->hpAliveCap,
                                                                *hit->damage, &hs, &decap);
         if (hs) {
@@ -2383,8 +2431,17 @@ static int on_enemy_damage(void *ctx, void *user) {
             pe_toast(decap ? "Headshot! Decapitated!" : "Headshot!");
         }
     }
-    if (aya && hit->ordinary && flames_in_hand(api, gun)) s_flames.damage = *hit->damage, s_flames.aimed = f->actor;
+    const int flames = aya && hit->ordinary && flames_in_hand(api, gun);
+    if (flames) s_flames.damage = *hit->damage, s_flames.aimed = f->actor;
     area_hit(hit, f, core);
+    if (aya && hit->ordinary) {
+        const int shot = gun && api && api->struct_size >= offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role &&
+                                 api->weapon_role
+                             ? area_shot(api, gun)
+                             : -1;
+        apply_element_and_limbs(f, shot_element(shot, flames), shot_heavy(shot, gun), decap,
+                                core->hpAlive - *hit->damage, core->hpAliveCap);
+    }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); EM36.C: G's last form
          * until its death is over */
@@ -2681,6 +2738,8 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     f->used = 1, f->pack = pack, f->kind = kind, f->habit = pe_habit_of(kind), f->per = units(pack);
     f->anim = -1, f->move = -1, f->travel_at = -1, f->slot = -1, f->parent = -1, f->seat_at = -1;
     f->mount = pe_re_mount_of("re2", (unsigned)kind);
+    pe_enemy_damage_init(&f->dmg);
+    f->dmg_prof = pe_re2_damage_profile(kind);
     fit_size(f);
     seat_clips(f);
     wear_shape(f, NULL);                                       /* as built, whatever a fight before left */
@@ -2783,6 +2842,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         const PeRePlayApi *api = re_api();
         const int kind = api && api->battle_foe_kind ? api->battle_foe_kind((uint8_t)v->slot) : -1;
         if (pe_habit_of(kind)) f->kind = kind, f->habit = pe_habit_of(kind);
+        f->dmg_prof = pe_re2_damage_profile(f->kind);
         const PeReEnemyPlacement *e = kind == 0x34 ? placed_at(v->slot) : NULL;
         if (e && !(e->behaviour & 0x3f)) f->habit = &k_g4_upright;
     }
@@ -2821,6 +2881,23 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int riding = ride(f);
     if (riding < 0) return PE_CONTROL_DONE;   /* it left with its parent */
     step_flecks(foe);
+    if (f->dmg_prof) {
+        int dot = 0, jitter = 0;
+        const int active_elem = pe_enemy_damage_tick(f->dmg_prof, &f->dmg, v->hp_max, &dot, &jitter);
+        if (dot > 0 && f->actor && f->actor->state) {
+            EnemyCombatant *core = (EnemyCombatant *)f->actor->state;
+            if (core->hpAlive > 0) {
+                hurt(core, dot);
+                if (!blood(f)) bleed(f, 4);
+            }
+        }
+        if (f->dmg.grounded && f->lift > 0) s_ctl->set_lift(s_cur, 0);
+        if (active_elem == PE_ELEM_SPARK && jitter != 0) {
+            const double ang = f->facing * 2 * PE_PI / 4096.0;
+            go(cos(ang) * jitter / f->per, -sin(ang) * jitter / f->per);
+            return PE_CONTROL_DONE;
+        }
+    }
     if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
     if (g5_step(f)) return PE_CONTROL_DONE;
     for (int i = 0; i < 4; i++) if (f->wait[i] > 0) f->wait[i]--;
