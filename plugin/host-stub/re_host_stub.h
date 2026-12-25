@@ -99,6 +99,7 @@ typedef struct ReHostStubState {
     uint32_t vblanks;                 /* ReHost.vblanks answers this, a frame on each pump */
     int picture_calls, picture_on, window_on;    /* ReHost.show_picture */
     int player_hidden;                /* ReHost.hide_player */
+    int walk, walk_held;              /* ReHost.walk_asked: how the pad walks her; hold_walk */
     int shapes;                       /* ReHost.set_actor_shapes: how many it was given last */
     int clip_active, clip_calls;
     char clip_asset[64];

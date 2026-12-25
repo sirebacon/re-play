@@ -64,6 +64,15 @@ void pe_re_save_encode(const PeReSession *s, int playing, uint8_t out[PE_RE_SAVE
  * the way in: resumed, the room's scripts run as they did then, its first-visit events too. */
 void pe_re_save_encode_entry(const PeReSession *s, int playing, uint8_t out[PE_RE_SAVE_SIZE]);
 /* 0, or -1 if the bytes don't make sense (an unknown game, a pocket count past its end). */
+/* What Continue goes back to, kept as she plays, a frame at a time. While a scene has her it stays as it was
+ * before the scene: some of them take an item, wait, and only then mark the puzzle solved (RE2's 1-0B, 2-1B,
+ * 6-15), and a run stopped in between would have neither. A room that begins with a scene: as she came in.
+ * 1 when `out` was written (`*entry`: with the progress she came in with). */
+typedef struct { unsigned load; uint8_t any; } PeReSaveKeep;
+int pe_re_save_keep(PeReSaveKeep *k, const PeReSession *s, uint8_t out[PE_RE_SAVE_SIZE], int *entry);
+/* The kept state, as stopped: not playing now */
+void pe_re_save_stopped(uint8_t out[PE_RE_SAVE_SIZE]);
+
 int pe_re_save_decode(const uint8_t in[PE_RE_SAVE_SIZE], PeReSaved *out);
 /* Raw checkpoint files carry no version header. Accept only complete known layouts. */
 int pe_re_save_decode_checkpoint(uint8_t bytes[PE_RE_SAVE_SIZE], size_t size, PeReSaved *out);

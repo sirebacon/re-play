@@ -115,3 +115,25 @@ int pe_re_walls_inside(const PeRe2RoomCollision *room, const int pos[3], int r, 
     }
     return 0;
 }
+
+int pe_re_walls_ground(const PeRe2RoomCollision *room, const int pos[3], int r, unsigned att, int *inside) {
+    int64_t ground = 0;
+    if (inside) *inside = pe_re_walls_inside(room, pos, r, att);
+    if (r < 0) r = 0;
+    for (unsigned i = 0; room && i < room->count; i++) {
+        const PeRe2Collider *c = &room->entries[i];
+        if (!(c->id & att) || c->shape == 10) continue;
+        if (pos[0] < c->x0 - r || pos[0] >= c->x1 + r || pos[2] < c->z0 - r || pos[2] >= c->z1 + r) continue;
+        int64_t low, high;
+        wall_heights(c, &low, &high);
+        if (c->shape >= 11) {                              /* walked on: its surface there */
+            double y;
+            if (!pe_imp_re2_ground(room, pos[0], pos[2], &y)) continue;
+            high = (int64_t)y;
+        } else if (!in_shape(c, pos[0], pos[2], r)) {
+            continue;
+        }
+        if (low >= pos[1] && high >= pos[1] && high < ground) ground = high;
+    }
+    return (int)ground;
+}

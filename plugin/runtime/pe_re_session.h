@@ -212,6 +212,7 @@ typedef struct PeReSession {
     int at_zone;                      /* the zone she set off last frame (her At_sce_no), 255 none */
     int16_t cdir_y;                   /* her facing as the scripts last wrote it (unwrapped: a turn may count past 4095) */
     int16_t player_id;                /* the player's Id as the scripts read it (member 6); set for RE2's HUNK (12) */
+    int walk;                         /* how she is walked this frame (PE_RE_TANK_*, pe_re_tank.h): only a walk forward pushes */
     int uses;                         /* items used on the room */
     int first_visit;                  /* 1 while the room's entry scripts run with Map_flg still clear, 0 after */
 } PeReSession;
@@ -296,6 +297,17 @@ void pe_re_session_place(PeReSession *s, double x, double z, int facing);
 /* The session's facing (the stage's yaw: 0 faces -z, 1024 -x) for an angle in the game's own terms
  * (a door's landing direction: RE2's Rot_vector turns 0 to +x). */
 int pe_re_facing_of(int game_dir);
+/* Pushing (pe_re_solid.h), a frame, before she is moved and pe_re_session_step: 1 while she is at it, turned as
+ * s->facing says and to be moved by (dx, dz); 0: she walks as ever. `asked`: the pad still sends her the way
+ * she pushes. */
+int pe_re_session_push(PeReSession *s, int asked, double *dx, double *dz);
+int pe_re_session_pushing(const PeReSession *s);
+/* The clip that shows it, 1, or 0: none now (she squares up as she walks) */
+int pe_re_session_push_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
+/* A thing to climb onto in front of her, or (`down`) the edge of the one she stands on: 1 with where it takes
+ * her. The room's own ledges are the host's. Then, once she is there, by either: pe_re_session_climbed. */
+int pe_re_session_climb(const PeReSession *s, int down, double *x, double *z, int *floor, int *facing);
+void pe_re_session_climbed(PeReSession *s, double x, double z, int floor);
 /* After the player moved to (x, z) (facing s->facing, on s->floor): switch camera if a zone says
  * so. Pressing `action` examines (pe_re_zone.h): the first zone hit acts by its kind: a door
  * (locked: says why; else loads the next room and places the player as the door says), a pickup

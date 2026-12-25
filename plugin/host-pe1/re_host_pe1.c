@@ -656,6 +656,10 @@ const ReHost *re_host(void) {
         .show_window = pe_re_ui_pe1_show_window,
         .set_actor_shapes = pe_re_stage_set_actor_shapes,
         .hide_player = pe_re_stage_hide_player,
+        .walk_asked = pe_re_stage_walk_asked,
+        .hold_walk = pe_re_stage_hold_walk,
+        .walk_by = pe_re_stage_walk_by,
+        .climb_to = pe_re_stage_climb_to,
     };
     return &host;
 }

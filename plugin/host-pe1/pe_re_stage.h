@@ -58,6 +58,11 @@ void pe_re_stage_set_scene_objects(const struct PeReSceneObject *objects, int co
 void pe_re_stage_door_scene(int on, const struct PeReDoorModelDraw *doors, int count);
 void pe_re_stage_set_room_light(const struct PeReRoomLight *light);
 int pe_re_stage_climb(int pressed, const char *asset, unsigned player);
+/* ReHost.climb_to, walk_asked, hold_walk and walk_by */
+int pe_re_stage_climb_to(const char *asset, unsigned player, int facing, double x, double z, int floor);
+int pe_re_stage_walk_asked(int *heading);
+void pe_re_stage_hold_walk(int hold);
+void pe_re_stage_walk_by(double dx, double dz);
 int pe_re_stage_to_ledge(int *camera);
 void pe_re_stage_set_scene_actors(const struct PeReSceneActor *actors, int count);
 void pe_re_stage_set_hidden_actors(uint32_t slots);

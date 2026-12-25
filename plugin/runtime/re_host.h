@@ -23,7 +23,8 @@ struct PeReFieldPrompt;
 typedef int (*ReHostCallback)(void *event, void *user);
 
 /* Held buttons, active high in RE's byte order. */
-enum { RE_HOST_CROSS = 0x0040, RE_HOST_SQUARE = 0x0080, RE_HOST_START = 0x0800, RE_HOST_SELECT = 0x0100 };
+enum { RE_HOST_CROSS = 0x0040, RE_HOST_SQUARE = 0x0080, RE_HOST_START = 0x0800, RE_HOST_SELECT = 0x0100,
+       RE_HOST_STEER = 0xF000 /* up, right, down, left */ };
 #define RE_HOST_DIALOGUE_CHOICES 80
 
 /* Title screen buttons (active high, host-neutral bitmask). */
@@ -390,6 +391,15 @@ typedef struct ReHost {
     /* Optional. 1: the player isn't drawn in the room, nor what she holds, though her limbs are still placed
      * (part_matrix); 0: drawn again. */
     void (*hide_player)(int hide);
+    /* Optional, the four together: pushing the room's things and climbing on them (pe_re_solid.h).
+     * walk_asked: how the pad walks her (PE_RE_TANK_*, pe_re_tank.h), and the way that takes her; it counts once,
+     * for the frame it was read in. hold_walk: 1, she isn't moved or turned by the pad, which walk_asked still
+     * reads, but by walk_by, a step the room's walls can stop. climb_to: the climb `climb` shows and counts out,
+     * to a place of the game's own, one floor up or some floors down; 1 when it starts. */
+    int (*walk_asked)(int *heading);
+    void (*hold_walk)(int hold);
+    void (*walk_by)(double dx, double dz);
+    int (*climb_to)(const char *asset, unsigned player, int facing, double x, double z, int floor);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */
