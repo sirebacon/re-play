@@ -1039,6 +1039,38 @@ static void test_wall_arm_waits(void) {
     free(room);
 }
 
+/* G's rooted arm in 7-04's opening (kind 0x37, Type 1): whole on its move 13's first frame until Sce_free0 bit 0,
+ * then the move once through, and unseen after it. An arm of Type 0 isn't in the scene. */
+static int rooted_frames(void *ctx, unsigned slot, unsigned bank, unsigned move) {
+    (void)ctx, (void)slot;
+    return bank == PE_RE_CLIP_OWN && move == 13 ? 120 : -1;
+}
+static void test_rooted_arm(void) {
+    const uint8_t code[] = {
+        0x44, 0, 0, 0x37, 0x01, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0x44, 0, 1, 0x37, 0x00, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    };
+    PeImpRoomLogic *room = script_room(code, sizeof code);
+    CHECK(room);
+    if (!room) return;
+    static PeReScdRun run;
+    memset(&run, 0, sizeof run);
+    PeReFlags flags = {0};
+    const PeReScdHost host = {.clip_frames = rooted_frames};
+    pe_re_scd_run(room, &flags, &host, &run);
+    for (int t = 0; t < 20; t++) {
+        pe_re_scd_tick(room, &flags, &host, &run);
+        CHECK(run.scene[0].active && run.scene[0].bank == PE_RE_CLIP_OWN && run.scene[0].move == 13 &&
+              run.scene[0].elapsed == 0 && !(run.em_hidden & 1));
+    }
+    run.works[2][PE_RE_MEMBER_SCE_FREE0] |= 1;
+    int t = 0;
+    for (; t < 200 && !(run.em_hidden & 1); t++) pe_re_scd_tick(room, &flags, &host, &run);
+    CHECK(t >= 120 && t <= 123 && run.em_routine[0].routine == 0xFF);
+    CHECK(!run.em_routine[1].routine);
+    free(room);
+}
+
 /* A zombie climbing in (type 0x0A): held on the room's move 0 at its first frame until Sce_free0 bit 0,
  * then the move with its travel; at its end its type is 6 (0x4000 cleared) and it chases. */
 static void test_zombie_break_in(void) {
@@ -1767,21 +1799,21 @@ static void test_ground_enemy_assets(const char *store) {
 static int g_boss_slot(void) { return 0; }
 
 /* T0-8: RE2's G arms ride on G's last form (EM37.C, runtime/pe_re_mount.h): the scripted fight's
- * trip takes the four seated arms with G though the room keeps them out of fights on their own, and
- * neither a fifth arm nor a rooted one (Type 1) nor arms with no G. */
+ * trip takes the four arms with G though the room keeps them out of fights on their own, the one rooted
+ * in the room's scene (Type 1, 7-04's first) with them, and neither a fifth arm nor arms with no G. */
 static void test_g_arm_trip(void) {
     pe_re2_enemies_register();
     char asset[96];
     CHECK(!pe_imp_enemy_kind_asset("re2", 0x37, asset, sizeof asset));
     CHECK(pe_re_mount_of("re2", 0x37) != NULL && !pe_re_mount_of("re2", 0x36));
     const PeReMount m = *pe_re_mount_of("re2", 0x37);
-    CHECK(m.parent == 0x36 && m.part == 2 && m.seats == 4 && m.unhurt && m.type_mask == 0xFFF && m.type == 0);
+    CHECK(m.parent == 0x36 && m.part == 2 && m.seats == 4 && m.unhurt && m.type_mask == 0xFFE && m.type == 0);
     CHECK(m.seat[0][0] == 965 && m.seat[0][1] == -2243 && m.seat[0][2] == -1933);
     CHECK(m.seat[3][0] == 957 && m.seat[3][1] == -2426 && m.seat[3][2] == 1958);
     PeReEnemyPlacement enemies[7] = {{.slot = 0, .kind = 0x36, .killed_flag = 0x20}};
     for (int i = 1; i < 7; i++)
         enemies[i] = (PeReEnemyPlacement){.slot = (uint8_t)i, .kind = 0x37, .killed_flag = 0xff,
-                                          .behaviour = (uint16_t)(i == 6), .x = -32000, .floor = 3};
+                                          .behaviour = (uint16_t)(i == 1), .x = -32000, .floor = 3};
     PeReRoomEvent room = {sizeof room, "re2", 6, 4, 0, 7, enemies};
     for (int i = 1; i < 7; i++) CHECK(pe_re2_scene_only_enemy(&enemies[i]));
     PeTripResult trip;
@@ -6857,6 +6889,7 @@ int main(int argc, char **argv) {
     test_wall_arm();
     test_wall_arm_waits();
     test_zombie_break_in();
+    test_rooted_arm();
     test_crow_fly_in();
     test_zombie_window_reach();
     test_reach_rules();

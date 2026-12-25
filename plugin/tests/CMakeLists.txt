@@ -136,6 +136,10 @@ add_test(NAME re-shape COMMAND test-re-shape)
 add_executable(test-re-blast pe_re_blast_test.c)
 target_link_libraries(test-re-blast PRIVATE re-play-core)
 add_test(NAME re-blast COMMAND test-re-blast)
+# The arms of G's last form, by RE2's numbers
+add_executable(test-enemy-arm pe_enemy_arm_test.c)
+target_link_libraries(test-enemy-arm PRIVATE re-play-core)
+add_test(NAME enemy-arm COMMAND test-enemy-arm)
 # The next room read ahead on a thread of its own
 add_executable(test-re-ahead pe_re_ahead_test.c ../host-pe1/pe_re_ahead.c ../host-pe1/pe_re_worker.c)
 target_link_libraries(test-re-ahead PRIVATE re-play-core SDL3::SDL3-static)

@@ -37,6 +37,8 @@ typedef struct PeReBattleRules {
     /* ---- what rides on what (pe_re_mount.h): RE2's G arms on G's last form; NULL: nothing does ---- */
     const struct PeReMount *mounts;
     unsigned nmounts;
+    const struct PeReBend *bends;     /* the kinds whose skin bends along their parts */
+    unsigned nbends;
 
     /* ---- the room's own rules, for a host that has the room and no session (pe_trip_result.h) ---- */
     /* a scene's foe: it fights only riding on one that does (pe_re_mount_seat). NULL: none is */
@@ -49,6 +51,9 @@ typedef struct PeReBattleRules {
     /* Optional: moves a kind fights with that its pack doesn't have, by the names the enemy rules play them
      * by, from its own set of moves ("<asset>/own"): `n` of them, or NULL. */
     const PeReBattleClip *(*battle_clips)(unsigned kind, unsigned *n);
+    /* Optional: the bank a kind's own numbered sounds come from (soundtable/enemyNN) in the scenes it plays in a
+     * battle, and in `first` where its numbers start in it; -1: none. An imported pack has only three cues. */
+    int (*battle_sounds)(unsigned kind, unsigned *first);
     /* a foe busy at something in the room when the fight starts (RE2's feeding zombie) that goes on with it
      * in the battle, as the room's move names it. NULL: none does */
     int (*keeps_room_move)(const PeReEnemyPlacement *foe);

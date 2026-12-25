@@ -1678,7 +1678,7 @@ static void em_cut(PeReScdRun *run, int camera) {         /* Cut_change */
 
 /* Clip lengths assumed when the host can't say (headless runs): long enough for each routine's own frame
  * checks (Mr. X's move 14 holds at frame 0x33, the alligator's move 6 cuts at 0x46). */
-enum { EM_GUESS_FRAMES = 60, EM_GUESS_LONG = 0x50 };
+enum { EM_GUESS_FRAMES = 60, EM_GUESS_LONG = 0x50, EM_GUESS_ROOTED = 120 };
 
 /* EM2A.C: Mr. X with Type bit 0x4000 runs the scene routine Em2a_sce_rtn[Type & 0xF] (Em2a_init), on
  * the move set that Em2a_init swaps into his main one (sub 0; Type 7 keeps his own). Each waits on the
@@ -1999,6 +1999,29 @@ int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot) {
     run->em_ready[slot] = 0;
     run->em_routine[slot] = (PeReEnemyRoutine){.routine = 1, .step = G4_CHANGE, .move = 0xFF};
     return 1;
+}
+
+/* EM37.C Em37_mv0f: the arm of G's last form that is rooted in the tunnel (Type 1; 7-04's opening puts it ahead
+ * of the train). It holds its move 13's first frame until the room script's Sce_free0 bit 1, plays it once, and
+ * is in, unseen, from then on: G's battle has it as one of its four (pe_re_mount.h). */
+static void rooted_arm_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    int16_t *w = run->works[2 + slot];
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    if (r->routine == 0xFF || run->em_dead[slot]) return;
+    r->routine = 1;
+    switch (r->step) {
+    case 0:
+        w[PE_RE_MEMBER_CDIR_Y] = 0;
+        em_joint(run, host, slot, PE_RE_CLIP_OWN, 13, EM_GUESS_ROOTED);
+        r->move_cnt = 0;
+        if (w[PE_RE_MEMBER_SCE_FREE0] & 1) r->step = 1;
+        return;
+    case 1:
+        if (em_joint(run, host, slot, PE_RE_CLIP_OWN, 13, EM_GUESS_ROOTED)) r->step = 2;
+        return;
+    }
+    em_routine_end(run, slot);
+    run->em_hidden = (uint16_t)(run->em_hidden | (1u << slot));
 }
 
 /* EM30.C Em30_mv09: G's first form changes in front of the player (Type 0; 3-03 and 3-09's second scenario).
@@ -3286,6 +3309,9 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
                 if (!motion->active) g5_enters(run, host, n);
                 start_enemy_routine(motion, 1, 1);
             }
+            continue;
+        } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x37) {
+            if ((w[PE_RE_MEMBER_TYPE] & 0xFFF) == 1) rooted_arm_standin(run, host, n);
             continue;
         } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x34) {
             if (run->em_dead[n] == 1) {

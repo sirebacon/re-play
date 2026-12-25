@@ -1,5 +1,6 @@
 #include "pe_re_battle_rules.h"
 #include "pe_re_mount.h"
+#include "pe_enemy_arm_re2.h"
 #include "pe_re_game_re2.h"
 #include "re_encounter_rooms.h"
 
@@ -75,6 +76,13 @@ static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
     return *n ? k_g5 : NULL;
 }
 
+/* The banks of G's forms, as the importer reads them (pe_src_re2_enemies.c). The adult G shares set 59 with its
+ * young, whose sounds come first: its own go from 16 on (SND.C Snd_se_enem, Be_flg 0x2000). */
+static int battle_sounds(unsigned kind, unsigned *first) {
+    *first = kind == 0x28 ? 16 : 0;
+    return kind == 0x28 ? 59 : kind == 0x34 ? 24 : kind == 0x36 ? 25 : -1;
+}
+
 /* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
 static int approach_reach(unsigned stage, unsigned room, int path_check, double *lead, double *group) {
     const int street = pe_re2_opening_street(stage, room);
@@ -93,11 +101,13 @@ static unsigned zone(unsigned stage, unsigned room) {
     return pe_re2_opening_street(stage, room) ? 0 : stage == 1 ? 1 : 2;
 }
 
-/* RE2's G arms ride on G's last form (EM37.C EM_MAIN): with its Type's low bits 0, arm n (G.pEnemy[3 + n],
+/* RE2's G arms ride on G's last form (EM37.C EM_MAIN): arm n (G.pEnemy[3 + n],
  * the n + 1st after G's in the room) stands each frame where G's part 2 puts its seat (Em37_pos_xyz);
- * Em37_Init gives it no life and its damage and death routines do nothing. */
+ * Em37_Init gives it no life and its damage and death routines do nothing. Type 0 is seated from the start; Type 1
+ * is the one that hangs from the tunnel's roof in the room's scene (Em37_mv0f), and is an arm like the rest
+ * once that is over. */
 static const PeReMount k_mounts[] = {
-    {0x37, 0x36, 0xFFF, 0, 2, 4, 1, {{965, -2243, -1933}, {1615, -706, -2440}, {1409, -683, 2495}, {957, -2426, 1958}}},
+    {0x37, 0x36, 0xFFE, 0, 2, 4, 1, {{965, -2243, -1933}, {1615, -706, -2440}, {1409, -683, 2495}, {957, -2426, 1958}}},
 };
 
 /* First playtest values. Fast hunters respond sooner. Lickers can
@@ -148,6 +158,8 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .boss = boss,
     .joins_boss = joins_boss,
     .chase_step = chase_step,
+    .bends = &pe_g_arm_bend,
+    .nbends = 1,
     .mounts = k_mounts,
     .nmounts = sizeof k_mounts / sizeof *k_mounts,
     .scene_only = scene_only,
@@ -155,6 +167,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .approaches = approaches,
     .keeps_room_move = keeps_room_move,
     .battle_clips = battle_clips,
+    .battle_sounds = battle_sounds,
     .approach_reach = approach_reach,
     .zone_names = k_zone_names,
     .zone_help = k_zone_help,
