@@ -15,7 +15,7 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 
 **Good to know**
 - Nobody has played this version's new parts in the game yet. Please report what you find, with your `pe_mods.log`.
-- The game reads your disc again the first time you start this version, for the new enemy shapes.
+- **Updating? Scan your discs again:** press F1, open Import and choose Scan again. The new status, results and ending pictures are read from your disc then.
 - Two parts need a change to Parasite Eve PC that isn't in 0.18 yet: HD pictures for enemies, people, objects and weapons (HD room pictures work), and hiding the game's gunfire while the Flamethrower fires. On 0.18 the original pictures show, and the Flamethrower shows the game's gunfire with its flames.
 - Saves from v0.3.2 load in this version.
 - The macOS version isn't signed, so macOS may refuse to open it.
