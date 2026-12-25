@@ -115,7 +115,25 @@ int main(void) {
     pe_hd_host_set_on(1);
     assert(got("a"));
 
-    for (const char *const *f = (const char *const[]){"download/pics/a.png", "download/pics/b.png", "download/pics/c.webp",
+    /* per-pack enable/disable persists across pe_hd_host_open(), plus label/about formatting */
+    char label[128], about[160];
+    pe_hd_host_pack_label(0, label, sizeof label);
+    pe_hd_host_pack_about(0, about, sizeof about);
+    assert(strstr(label, "Mine") && strstr(label, "[re2]"));
+    assert(strstr(about, "5 pictures") && strstr(about, "re2") && strstr(about, "(On)"));
+    assert(pe_hd_host_pack_enabled(0) == 1);
+    assert(pe_hd_host_set_pack_enabled("mine", 0) == 0);
+    assert(pe_hd_host_pack_enabled(0) == 0 && !got("a"));
+    pe_hd_host_open();
+    assert(pe_hd_host_pack_enabled(0) == 0 && !got("a"));      /* still disabled after reload */
+    assert(pe_hd_host_set_pack_enabled("mine", 1) == 0);
+    assert(pe_hd_host_pack_enabled(0) == 1 && got("a"));
+
+    /* saved extra root folder (roots.txt) */
+    assert(pe_hd_host_add_root(HOME "/hd-packs") == 1);
+    assert(pe_hd_host_clear_roots() == 1);
+
+    for (const char *const *f = (const char *const[]){"disabled.txt", "roots.txt", "download/pics/a.png", "download/pics/b.png", "download/pics/c.webp",
              "download/pics/e.webp", "download/pics", "download", "mine/hd-pack.json", "mine/map.tsv", "mine", "", NULL}; *f; f++) {
         char path[256];
         snprintf(path, sizeof path, HOME "/hd-packs/%s", *f);

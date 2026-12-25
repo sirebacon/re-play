@@ -76,8 +76,84 @@ static uint64_t path_hash(const char *path) {
     return h;
 }
 
+static void normalize_slashes(char *s) {
+    for (; *s; s++)
+        if (*s == '\\') *s = '/';
+}
+
+static void trim_trailing_slash(char *s) {
+    size_t n = strlen(s);
+    while (n > 1 && s[n - 1] == '/') s[--n] = 0;
+}
+
+/* Load saved extra root folders from hd-packs/roots.txt into `store`/`roots`. */
+static void load_saved_roots(char store[][PE_HD_PATH_MAX], const char **roots, int *count, int max) {
+    char file[PE_HD_PATH_MAX];
+    if (pe_mod_path(file, sizeof file, "hd-packs/roots.txt") != 0) return;
+    size_t len = 0;
+    char *data = SDL_LoadFile(file, &len);
+    if (!data) return;
+    char *p = data;
+    while (*p && *count < max) {
+        char *end = p;
+        while (*end && *end != '\r' && *end != '\n') end++;
+        const size_t n = (size_t)(end - p);
+        if (n > 0 && n < PE_HD_PATH_MAX) {
+            memcpy(store[*count], p, n);
+            store[*count][n] = 0;
+            normalize_slashes(store[*count]);
+            trim_trailing_slash(store[*count]);
+            int dup = 0;
+            for (int i = 0; i < *count; i++)
+                if (!strcmp(roots[i], store[*count])) { dup = 1; break; }
+            if (!dup) roots[(*count)++] = store[*count];
+        }
+        p = *end ? end + 1 : end;
+    }
+    SDL_free(data);
+}
+
+/* Re-apply per-pack disabled IDs saved in hd-packs/disabled.txt after pe_hd_open(). */
+static void apply_saved_disabled(void) {
+    char file[PE_HD_PATH_MAX];
+    if (pe_mod_path(file, sizeof file, "hd-packs/disabled.txt") != 0) return;
+    size_t len = 0;
+    char *data = SDL_LoadFile(file, &len);
+    if (!data) return;
+    char *p = data;
+    while (*p) {
+        char *end = p;
+        while (*end && *end != '\r' && *end != '\n') end++;
+        const size_t n = (size_t)(end - p);
+        if (n > 0 && n < 64) {
+            char id[64];
+            memcpy(id, p, n);
+            id[n] = 0;
+            pe_hd_set_pack_enabled(id, 0);
+        }
+        p = *end ? end + 1 : end;
+    }
+    SDL_free(data);
+}
+
+static void save_disabled(void) {
+    char dir[PE_HD_PATH_MAX], file[PE_HD_PATH_MAX];
+    if (pe_mod_path(dir, sizeof dir, "hd-packs") != 0 || pe_mod_path(file, sizeof file, "hd-packs/disabled.txt") != 0)
+        return;
+    SDL_CreateDirectory(dir);
+    char buf[PE_HD_PACKS_MAX * 66];
+    size_t used = 0;
+    for (int i = 0; i < pe_hd_pack_count(); i++) {
+        const PeHdPackInfo *p = pe_hd_pack_at(i);
+        if (!p || p->enabled || !p->id[0]) continue;
+        const int n = snprintf(buf + used, sizeof buf - used, "%s\n", p->id);
+        if (n > 0 && used + (size_t)n < sizeof buf) used += (size_t)n;
+    }
+    SDL_SaveFile(file, buf, used);
+}
+
 int pe_hd_host_open(void) {
-    enum { ROOTS = 17 };
+    enum { ROOTS = 32 };
     static char store[ROOTS][PE_HD_PATH_MAX];
     const char *roots[ROOTS];
     int count = 0;
@@ -94,8 +170,8 @@ int pe_hd_host_open(void) {
             if (n && n < PE_HD_PATH_MAX) {
                 memcpy(store[count], p, n);
                 store[count][n] = 0;
-                for (char *c = store[count]; *c; c++)
-                    if (*c == '\\') *c = '/';
+                normalize_slashes(store[count]);
+                trim_trailing_slash(store[count]);
                 roots[count] = store[count];
                 count++;
             }
@@ -103,13 +179,17 @@ int pe_hd_host_open(void) {
             if (*p) p++;
         }
     }
-    if (pe_mod_path(store[count], sizeof store[count], "hd-packs") == 0) {
-        for (char *c = store[count]; *c; c++)
-            if (*c == '\\') *c = '/';
-        roots[count] = store[count];
-        count++;
+    load_saved_roots(store, roots, &count, ROOTS - 1);
+    if (count < ROOTS && pe_mod_path(store[count], sizeof store[count], "hd-packs") == 0) {
+        normalize_slashes(store[count]);
+        trim_trailing_slash(store[count]);
+        int dup = 0;
+        for (int i = 0; i < count; i++)
+            if (!strcmp(roots[i], store[count])) { dup = 1; break; }
+        if (!dup) roots[count++] = store[count];
     }
     int serving = pe_hd_open(&s_fs, roots, count);
+    apply_saved_disabled();
     s_bad_count = 0;
     for (int i = 0; i < pe_hd_pack_count(); i++) {
         const PeHdPackInfo *p = pe_hd_pack_at(i);
@@ -217,4 +297,92 @@ void pe_hd_host_text(char *out, size_t n) {
     else if (first) snprintf(out, n, "%s%s%s: %u pictures", first->name, first->version[0] ? " " : "", first->version, first->entries);
     else if (left_out) snprintf(out, n, "%s: %s", left_out->name[0] ? left_out->name : left_out->id, left_out->problem);
     else snprintf(out, n, "None");
+}
+
+int pe_hd_host_add_root(const char *dir) {
+    if (!dir || !dir[0]) return pe_hd_host_open();
+    char clean[PE_HD_PATH_MAX], folder[PE_HD_PATH_MAX], file[PE_HD_PATH_MAX];
+    snprintf(clean, sizeof clean, "%s", dir);
+    normalize_slashes(clean);
+    trim_trailing_slash(clean);
+    if (pe_mod_path(folder, sizeof folder, "hd-packs") == 0 && pe_mod_path(file, sizeof file, "hd-packs/roots.txt") == 0) {
+        SDL_CreateDirectory(folder);
+        size_t len = 0;
+        char *existing = SDL_LoadFile(file, &len);
+        int dup = 0;
+        if (existing) {
+            char *p = existing;
+            while (*p) {
+                char *end = p;
+                while (*end && *end != '\r' && *end != '\n') end++;
+                if ((size_t)(end - p) == strlen(clean) && !strncmp(p, clean, (size_t)(end - p))) { dup = 1; break; }
+                p = *end ? end + 1 : end;
+            }
+        }
+        if (!dup) {
+            const size_t add = strlen(clean) + 1;
+            char *next = malloc(len + add + 2);
+            if (next) {
+                size_t at = 0;
+                if (existing && len) {
+                    memcpy(next, existing, len);
+                    at = len;
+                    if (next[at - 1] != '\n') next[at++] = '\n';
+                }
+                memcpy(next + at, clean, strlen(clean));
+                at += strlen(clean);
+                next[at++] = '\n';
+                SDL_SaveFile(file, next, at);
+                free(next);
+            }
+        }
+        SDL_free(existing);
+    }
+    return pe_hd_host_open();
+}
+
+int pe_hd_host_clear_roots(void) {
+    char file[PE_HD_PATH_MAX];
+    if (pe_mod_path(file, sizeof file, "hd-packs/roots.txt") == 0) SDL_RemovePath(file);
+    return pe_hd_host_open();
+}
+
+int pe_hd_host_set_pack_enabled(const char *id, int on) {
+    if (pe_hd_set_pack_enabled(id, on)) return -1;
+    save_disabled();
+    return 0;
+}
+
+int pe_hd_host_pack_enabled(int index) {
+    const PeHdPackInfo *p = pe_hd_pack_at(index);
+    return p ? p->enabled : 0;
+}
+
+static void format_games(const PeHdPackInfo *p, char *out, size_t n) {
+    size_t at = 0;
+    out[0] = 0;
+    for (int i = 0; i < p->game_count && at + 2 < n; i++) {
+        const int w = snprintf(out + at, n - at, "%s%s", i ? ", " : "", p->games[i]);
+        if (w > 0) at += (size_t)w < n - at ? (size_t)w : n - at - 1;
+    }
+}
+
+void pe_hd_host_pack_label(int index, char *out, size_t n) {
+    const PeHdPackInfo *p = pe_hd_pack_at(index);
+    if (!p) { snprintf(out, n, "(none)"); return; }
+    char games[96];
+    format_games(p, games, sizeof games);
+    const char *title = p->name[0] ? p->name : p->id;
+    if (games[0]) snprintf(out, n, "%s [%s]", title, games);
+    else snprintf(out, n, "%s", title);
+}
+
+void pe_hd_host_pack_about(int index, char *out, size_t n) {
+    const PeHdPackInfo *p = pe_hd_pack_at(index);
+    if (!p) { snprintf(out, n, "No HD packs installed. Use Add HD pack folder to pick one."); return; }
+    if (p->problem[0]) { snprintf(out, n, "Problem: %s", p->problem); return; }
+    char games[96];
+    format_games(p, games, sizeof games);
+    snprintf(out, n, "%u pictures, priority %d, for %s (%s)", p->entries, p->priority,
+             games[0] ? games : "any", p->enabled ? "On" : "Off");
 }

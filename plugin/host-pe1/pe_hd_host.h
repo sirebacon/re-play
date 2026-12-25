@@ -31,5 +31,17 @@ typedef int (*PeHdDecode)(const uint8_t *data, size_t size, PeImage *out);
 void pe_hd_host_set_webp(PeHdDecode decode);
 /* One line on what was found, for a menu. */
 void pe_hd_host_text(char *out, size_t n);
+/* Add a user-picked HD pack folder (saved in hd-packs/roots.txt) and rescan: returns serving count. */
+int pe_hd_host_add_root(const char *dir);
+/* Clear all saved extra HD pack folders (hd-packs/roots.txt) and rescan: returns serving count. */
+int pe_hd_host_clear_roots(void);
+/* Per-pack enable/disable (persisted in hd-packs/disabled.txt): 0, or -1 if unknown id. */
+int pe_hd_host_set_pack_enabled(const char *id, int on);
+/* 1 if pack `index` is enabled, 0 if disabled or out of range. */
+int pe_hd_host_pack_enabled(int index);
+/* Label for pack `index` in a per-pack menu selector: "<name> [<games>]". */
+void pe_hd_host_pack_label(int index, char *out, size_t n);
+/* Details line for pack `index`: games, file count, priority, or problem. */
+void pe_hd_host_pack_about(int index, char *out, size_t n);
 
 #endif
