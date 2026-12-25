@@ -58,6 +58,11 @@ typedef struct PeReBattleRules {
     const char *const *zone_help;
     unsigned nzones;
     unsigned (*zone)(unsigned stage, unsigned room);
+
+    /* The classes of the room's walls (bits of a collision entry's Id, pe_re_walls.h) that a gun's line
+     * of fire stops at, and that a flying round (a launcher's, a rocket) bursts in. Zero: none. */
+    unsigned shot_walls;
+    unsigned round_walls;
 } PeReBattleRules;
 
 const PeReBattleRules *pe_re_battle_lookup(const PeReBattleRules *const *providers, size_t count, const char *game);

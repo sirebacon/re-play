@@ -83,9 +83,9 @@ static void test_reading(const char *store) {
     CHECK(!pe_re_story_look("re2:enemy/em41"));
     CHECK(!pe_re_story_text(&s, 13, out, sizeof out) && !strcmp(out, "It's = Barry's; really."));
     CHECK(pe_re_story_text(&s, 12, out, sizeof out));
-    CHECK(!pe_re_story_voice("re2:voice/0/1/3", &v) && v.mute && !strcmp(v.subtitle, "Barry: Stay back!"));
-    CHECK(!pe_re_story_voice("re2:voice/1/1/3", &v) && !v.mute && !strcmp(v.subtitle, "Only hers"));   /* the closer one */
-    CHECK(pe_re_story_voice("re2:voice/0/1/4", &v) && pe_re_story_voice("re1:voice/0/1/3", &v) && pe_re_story_voice("", &v));
+    CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && v.mute && !strcmp(v.subtitle, "Barry: Stay back!"));
+    CHECK(!pe_re_story_voice("re2:voice/1/1/3", 0, &v) && !v.mute && !strcmp(v.subtitle, "Only hers"));   /* the closer one */
+    CHECK(pe_re_story_voice("re2:voice/0/1/4", 0, &v) && pe_re_story_voice("re1:voice/0/1/3", 0, &v) && pe_re_story_voice("", 0, &v));
     s.room = 2;
     CHECK(pe_re_story_text(&s, 13, out, sizeof out));
     s.room = 1;
@@ -94,10 +94,50 @@ static void test_reading(const char *store) {
     const unsigned on = pe_re_story_version();
     *pe_re_story_switch() = 0;
     CHECK(pe_re_story_version() != on && !pe_re_story_look("re2:enemy/em48"));
-    CHECK(pe_re_story_text(&s, 13, out, sizeof out) && pe_re_story_voice("re2:voice/0/1/3", &v));
+    CHECK(pe_re_story_text(&s, 13, out, sizeof out) && pe_re_story_voice("re2:voice/0/1/3", 0, &v));
     *pe_re_story_switch() = 1;
     CHECK(pe_re_story_version() == on);
     if (s_problems) printf("%s", s_said);
+}
+
+/* The same line told anew for each player and scenario: the closest one speaks, and one that isn't meant never does. */
+static void test_scenarios(const char *store) {
+    PeReSession s = {.game = pe_re_game_named("re2"), .stage = 0, .room = 1};
+    PeReStoryVoice v;
+    char out[200];
+    fresh();
+    CHECK(add("a", TOP "[voice leon/1/3]\nscenario = a\nsubtitle = Leon A\n[voice leon/1/3]\nscenario = B\nsubtitle = Leon B\n"
+                   "[voice both/1/3]\nsubtitle = Anyone\n[voice both/1/4]\nscenario = b\nsubtitle = B only\n"
+                   "[text 1-01/0]\nplayer = claire\nscenario = b\nsay = Claire B\n[text 1-01/0]\nplayer = claire\nsay = Claire\n"
+                   "[text 1-01/0]\nscenario = b\nsay = B\n[text 1-01/2]\nplayer = leon\nscenario = a\nsay = Leon A\n") == 8);
+    pe_re_story_end(store, say, NULL);
+    CHECK(!s_problems && pe_re_story_rules() == 8);                    /* none of them is taken for another */
+    CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && !strcmp(v.subtitle, "Leon A"));
+    CHECK(!pe_re_story_voice("re2:voice/0/1/3", 1, &v) && !strcmp(v.subtitle, "Leon B"));
+    CHECK(!pe_re_story_voice("re2:voice/0/1/3", -1, &v) && !strcmp(v.subtitle, "Anyone"));   /* the 4th Survivor is neither */
+    CHECK(!pe_re_story_voice("re2:voice/1/1/3", 1, &v) && !strcmp(v.subtitle, "Anyone"));
+    CHECK(pe_re_story_voice("re2:voice/0/1/4", 0, &v) && !pe_re_story_voice("re2:voice/1/1/4", 1, &v));
+    static const char *const want[2][2] = {{NULL, "B"}, {"Claire", "Claire B"}};
+    for (unsigned player = 0; player < 2; player++)
+        for (int b = 0; b < 2; b++) {
+            s.player = player;
+            pe_re_flag_set(&s.progress.flags, PE_RE_FG_STATUS, 1, b);
+            CHECK(pe_re_story_scenario(&s) == b);
+            const int said = !pe_re_story_text(&s, 0, out, sizeof out);
+            CHECK(want[player][b] ? said && !strcmp(out, want[player][b]) : !said);
+            CHECK(!pe_re_story_text(&s, 2, out, sizeof out) == (!player && !b));
+        }
+    s.player = 0;
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STATUS, 1, 0);
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STATUS, 6, 1);          /* STAT_SPECIAL_RUN */
+    CHECK(pe_re_story_scenario(&s) == -1 && pe_re_story_text(&s, 2, out, sizeof out));
+    CHECK(pe_re_story_scenario(NULL) == -1);
+    /* a later pack still wins over the same change, and only that */
+    fresh();
+    add("first", TOP "[text 1-01/0]\nscenario = a\nsay = one\n[text 1-01/0]\nscenario = b\nsay = kept\n");
+    add("second", TOP "[text 1-01/0]\nscenario = a\nsay = two\n");
+    pe_re_story_end(store, say, NULL);
+    CHECK(s_problems == 1 && pe_re_story_rules() == 2 && strstr(s_said, "first:3 pack second changes this too"));
 }
 
 static void wrong(const char *text, int rules, int problems, int line, const char *about, const char *store) {
@@ -129,6 +169,13 @@ static void test_mistakes(const char *store) {
     wrong(TOP "[person kendo]\nlook = re1:jill\n", 0, 1, 3, "no person called jill", store);
     wrong(TOP "[person kendo]\nlook = re3:nemesis\n", 0, 1, 3, "re3 isn't imported", store);
     wrong(TOP "[person kendo]\nlook = re1:barry\n", 0, 1, 3, "isn't imported", NULL);
+    /* told when in a way that can't be read: left out, not shown to everyone */
+    wrong(TOP "[text 1-01/2]\nscenario = c\nsay = x\n", 0, 1, 4, "use a, b or both", store);
+    wrong(TOP "[voice leon/1/3]\nsubtitle = x\nscenario = ab\n", 0, 1, 5, "use a, b or both", store);
+    wrong(TOP "[text 1-01/2]\nplayer = barry\nsay = x\n[text 1-01/1]\nsay = y\n", 1, 1, 4, "barry doesn't play", store);
+    wrong(TOP "[voice leon/1/3]\nplayer = claire\nsubtitle = x\n", 1, 1, 4, "player isn't a setting", store);
+    wrong(TOP "[text 1-01/2]\nscenario = a\n", 0, 1, 3, "changes nothing", store);
+    wrong(TOP "[person kendo]\nscenario = a\nlook = re1:barry\n", 1, 1, 4, "scenario isn't a setting", store);
     memset(big, 'x', sizeof big);
     snprintf(big, sizeof big, TOP "[text 1-01/2]\nsay = %.250s", "");
     memset(big + strlen(big), 'x', 230);
@@ -160,13 +207,13 @@ static void test_recordings(const char *store) {
     wrong(TOP "[voice leon/1/2]\nplay = line.WAV\n", 0, 2, 3, "no such file", store);     /* no folder told yet */
     pe_re_story_folder(STORE "/packs");
     wrong(TOP "[voice leon/1/2]\nplay = line.WAV\n", 1, 0, 0, "", store);
-    CHECK(!pe_re_story_voice("re2:voice/0/1/2", &v) && !v.mute && v.recording && !strcmp(v.recording, STORE "/packs/bad/line.WAV"));
+    CHECK(!pe_re_story_voice("re2:voice/0/1/2", 0, &v) && !v.mute && v.recording && !strcmp(v.recording, STORE "/packs/bad/line.WAV"));
     wrong(TOP "[voice leon/1/2]\nplay = line.WAV\nplay = off\n", 1, 0, 0, "", store);
-    CHECK(!pe_re_story_voice("re2:voice/0/1/2", &v) && v.mute && !v.recording);
+    CHECK(!pe_re_story_voice("re2:voice/0/1/2", 0, &v) && v.mute && !v.recording);
     wrong(TOP "[voice leon/1/2]\nplay = off\nplay = line.WAV\n", 1, 0, 0, "", store);
-    CHECK(!pe_re_story_voice("re2:voice/0/1/2", &v) && !v.mute && v.recording);
+    CHECK(!pe_re_story_voice("re2:voice/0/1/2", 0, &v) && !v.mute && v.recording);
     wrong(TOP "[voice leon/1/2]\nplay = fake.wav\nsubtitle = Kept\n", 1, 1, 4, "isn't a WAV file inside", store);
-    CHECK(!pe_re_story_voice("re2:voice/0/1/2", &v) && !v.mute && !v.recording && !strcmp(v.subtitle, "Kept"));
+    CHECK(!pe_re_story_voice("re2:voice/0/1/2", 0, &v) && !v.mute && !v.recording && !strcmp(v.subtitle, "Kept"));
     wrong(TOP "[voice leon/1/2]\nplay = ../beside.wav\n", 0, 2, 3, "own folder", store);
     wrong(TOP "[voice leon/1/2]\nplay = ..\\beside.wav\n", 0, 2, 3, "own folder", store);
     wrong(TOP "[voice leon/1/2]\nplay = line.mp3\n", 0, 2, 3, "a .wav file", store);
@@ -206,6 +253,7 @@ static void test_check(void) {
     CHECK(checked(TOP "[text 3-15/0]\nsay = x\n", "has no room 3-15") == 1);
     CHECK(checked(TOP "[text 1-01/0]\nsay = Caf\xc3\xa9\n", "plain letters") == 1);
     CHECK(checked(TOP "[voice claire/1/3]\nplay = off\n", "no voice line 1/3 for this player") == 1);
+    CHECK(checked(TOP "[text 1-01/0]\nplayer = claire\nsay = x\n", "has no room 1-01") == 1);   /* only Leon's is there */
     CHECK(checked(TOP "[voice both/9/3]\nplay = off\n", "no voice line 9/3") == 1);
     CHECK(checked(TOP "[person kendo]\nlook = re1:barry\n", "kendo can't look like re1:player/barry") == 1);   /* listed, but not there */
 }
@@ -316,7 +364,7 @@ static void test_example(const char *store) {
     CHECK(pe_re_story_add("barry", "pack.txt", text, size, say, NULL) == 10 && !s_problems);
     pe_re_story_end(store, say, NULL);             /* the made-up import has no notes; mod-re-ui-draw tries it on a disc's */
     CHECK(s_problems == 1 && strstr(s_said, "notes aren't imported") && pe_re_story_rules() == 9 && pe_re_story_look("re2:enemy/em48"));
-    CHECK(!pe_re_story_voice("re2:voice/1/1/6", &v) && v.mute && v.subtitle[0] && pe_re_story_voice("re2:voice/1/1/2", &v));
+    CHECK(!pe_re_story_voice("re2:voice/1/1/6", 0, &v) && v.mute && v.subtitle[0] && pe_re_story_voice("re2:voice/1/1/2", 0, &v));
     if (s_problems != 1) printf("%s", s_said);
     SDL_free(text);
 }
@@ -331,10 +379,10 @@ static void test_guide(void) {
         CHECK(end);
         if (!end) break;
         fresh();
-        CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == 1 && !s_problems);
+        CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == (examples == 4 ? 3 : 1) && !s_problems);
         at = end + 3;
     }
-    CHECK(examples == 5);
+    CHECK(examples == 6);
     SDL_free(text);
 }
 
@@ -408,6 +456,7 @@ int main(void) {
     const char *store = made_up_store();
     if (!store) return printf("can't write the made-up import\n"), 1;
     test_reading(store);
+    test_scenarios(store);
     test_mistakes(store);
     test_recordings(store);
     test_two_packs(store);

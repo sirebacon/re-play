@@ -17,7 +17,7 @@ if(NOT MSVC)
 endif()
 
 # Still in the game's history: the Python audits and the captures of the running game.
-foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu)
+foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu re_walls)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
