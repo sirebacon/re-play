@@ -88,7 +88,11 @@ target_include_directories(test-re-key-pocket PRIVATE ../host-pe1 ../compat)
 add_executable(test-re-recovery pe_re_recovery_test.c ../host-pe1/pe_re_recovery_pe1.c)
 target_link_libraries(test-re-recovery PRIVATE re-play-core)
 target_include_directories(test-re-recovery PRIVATE ../host-pe1)
-foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery)
+# The message that asks for a new scan after an update
+add_executable(test-re-scan-notice pe_re_scan_notice_test.c ../host-pe1/pe_re_scan_notice.c re_host_none.c)
+target_link_libraries(test-re-scan-notice PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-scan-notice PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery re-scan-notice)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()
@@ -103,7 +107,7 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 # made-up data. re-route: a scripted run of a game's story as a player would do it. PE_TEST_RE2_DISC names a
 # Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
-    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
+    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_re_scan_notice.c ../host-pe1/pe_trip_result.c
     ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c
     ../host-pe1/pe_re_hd_models.c ${reader_sources})
 # A scene's move sets, each read once

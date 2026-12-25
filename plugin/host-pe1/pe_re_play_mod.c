@@ -3,6 +3,8 @@
 #include "pe_re_assist.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
+#include "pe_re_scan_notice.h"
+#include "re_host.h"
 #include "pe_re_hd_menu.h"
 #include "pe_re_ammo_types.h"
 #include "pe_re_card_saves.h"
@@ -31,6 +33,13 @@ static void open_title(void)
 static int on_imported(void *event, void *user) {
     (void)event;
     ((const PeRePlayControls *)user)->refresh();
+    pe_re_scan_notice_published();
+    return 0;
+}
+
+static int on_field_frame(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    if (pe_re_scan_notice_needed()) pe_re_scan_notice_frame(re_host()->field_free());
     return 0;
 }
 
@@ -49,6 +58,8 @@ static int init(void)
     if (!battles) pe_mod_log("pe_re_play", "RE2's battles: the game has no enemy_battle service; the room's enemies start none");
     const PeRePlayControls *controls = pe_re_play_controls();
     pe_hook_add(pe_event_id(PE_EVENT_IMPORT_PUBLISHED), on_imported, (void *)controls, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_re_scan_notice_start();
+    pe_hook_add(PE_HOOK_FRAME, on_field_frame, NULL, PE_PRIORITY_LATE, "pe_re_play");
     pe_re_story_files_load();
     pe_re_hd_install();
     pe_menu_begin(PAGE);
@@ -141,6 +152,7 @@ static int init(void)
     pe_menu_register_action("Testing", "Go to that door", "Puts Aya in that doorway (or the next one the scripts set up).", controls->to_that_door);
     pe_menu_register_action(0, "Refresh the list", "Looks for games imported since the game started.", controls->refresh);
     pe_menu_register_info("Testing", "Scene control", "Who controls Aya while a room script plays.", controls->text_scene);
+    pe_menu_register_info(0, "Discs", "Whether your discs were read by this version of RE-Play. After an update, scan them again.", pe_re_scan_notice_text);
     pe_menu_register_info(0, "Status", "Where you are, or the last thing said.", controls->text_status);
     pe_menu_register_info(0, "Pocket", "What you've picked up in this game.", controls->text_pocket);
     pe_menu_register_info(0, "Scripts", "What this room's own scripts ran when you came in.", controls->text_scripts);
