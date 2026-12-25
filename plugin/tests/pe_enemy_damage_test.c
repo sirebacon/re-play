@@ -70,9 +70,9 @@ static void test_moth_spider_ivy_and_bosses(void) {
     PeDamageState is;
     pe_enemy_damage_init(&is);
     assert(pe_enemy_damage_hit(ivy, &is, PE_ELEM_NONE, 1, 0, 90, 200, 10, &parts) == PE_LIMB_ARM_R);
-    assert(!is.no_hold);
+    assert(!is.no_hold && !is.retreating);
     assert(pe_enemy_damage_hit(ivy, &is, PE_ELEM_NONE, 1, 0, 70, 200, 10, &parts) == PE_LIMB_ARM_L);
-    assert(is.no_hold == 1);
+    assert(is.no_hold == 1 && is.retreating == 1);
 
     /* Bosses (Mr. X, Super Tyrant, G forms, Alligator) are immune. */
     assert(pe_re2_damage_profile(0x23) == NULL);

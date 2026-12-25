@@ -66,6 +66,38 @@ static const PePerchProfile k_g4_ledge = {
     .drop_damage = 30
 };
 
+/* EM26.C: small spider climbs walls and ceilings and drops onto Aya for 1 damage. */
+static const PePerchProfile k_small_spider_perch = {
+    .surface = PE_SURFACE_CEILING,
+    .perch_lift = 2200,
+    .climb_speed = 90,
+    .drop_grav = 100,
+    .perch_frames = 120,
+    .rest_frames = 180,
+    .climb_chance_pct = 35,
+    .patrol_speed_pct = 80,
+    .drop_on_hurt = 1,
+    .drop_reach = 1800,
+    .drop_land_reach = 1100,
+    .drop_damage = 1
+};
+
+/* EM2E.C: ivy / poison ivy can drop from the ceiling onto Aya for 10 damage. */
+static const PePerchProfile k_ivy_perch = {
+    .surface = PE_SURFACE_CEILING,
+    .perch_lift = 2800,
+    .climb_speed = 80,
+    .drop_grav = 95,
+    .perch_frames = 150,
+    .rest_frames = 300,
+    .climb_chance_pct = 20,
+    .patrol_speed_pct = 0,
+    .drop_on_hurt = 1,
+    .drop_reach = 2200,
+    .drop_land_reach = 1500,
+    .drop_damage = 10
+};
+
 const PePerchProfile *pe_re2_perch_profile(int kind) {
     switch (kind) {
     case 0x22:
@@ -73,6 +105,11 @@ const PePerchProfile *pe_re2_perch_profile(int kind) {
         return &k_licker_perch;
     case 0x25:
         return &k_spider_perch;
+    case 0x26:
+        return &k_small_spider_perch;
+    case 0x2E:
+    case 0x39:
+        return &k_ivy_perch;
     case 0x3A:
         return &k_moth_perch;
     case 0x34:

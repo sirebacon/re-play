@@ -44,9 +44,9 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 
 | Status | Enemy / System | What's Still Missing or Partial | RE2 Reference |
 |---|---|---|---|
-| [ ] | **Zombies (`0x10`–`0x1F`)** | Separate physics for rolling heads / flying severed arms, and tearing an arm off on break-free to throw into the zombie behind | `EM10.C` |
-| [ ] | **Small spider (`0x26`)** | Climbing walls, dropping from ceilings, and swimming in sewer water (floor leap & stomp-crush are done) | `EM26.C` |
-| [ ] | **Ivy (`0x2E` / `0x39`)** | Dropping from the ceiling and walking backwards after losing arms | `EM2E.C` |
+| [ ] | **Zombies (`0x10`–`0x1F`)** | Separate physics for rolling heads / flying severed arms (break-free arm tear staggering a zombie behind is done) | `EM10.C` |
+| [ ] | **Small spider (`0x26`)** | Swimming in sewer water (wall/ceiling climbing & dropping, floor leap, and stomp-crush are done) | `EM26.C` |
+| [x] | **Ivy (`0x2E` / `0x39`)** | Ceiling drop (`pe_enemy_perch_re2.c`) and walking backwards after losing both arms (`pe_enemy_damage.c`) | `EM2E.C` |
 | [ ] | **Vine (`0x2F`)** | Emerging through wall holes (ceiling drop, strike, gas, and mid-HP cut are done) | `EM2F.C` |
 | [ ] | **Adult G (`0x28`)** | Growing on-screen from its small form during its cutscene (two-sided swipe, back-off, eye/breath morphs, and young at death are done) | `EM28.C` (`Em28_mv08`) |
 | [ ] | **G, first form (`0x30`)** | Walking up with hand sunk in the ground before its catch, and non-battle cutscene mouth/shape changes (600 reach and battle eye morph are done) | `EM30.C` |

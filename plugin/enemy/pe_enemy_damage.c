@@ -25,8 +25,10 @@ static uint32_t sever_limb(const PeDamageProfile *prof, PeDamageState *st, uint3
     if (out_parts) *out_parts |= added;
     if (limb == PE_LIMB_LEGS && prof->legs_crawl) st->crawling = 1;
     if (limb == PE_LIMB_WINGS && prof->wings_ground) st->grounded = 1;
-    if (prof->arms_no_hold && (st->limbs & (PE_LIMB_ARM_R | PE_LIMB_ARM_L)) == (PE_LIMB_ARM_R | PE_LIMB_ARM_L))
-        st->no_hold = 1;
+    if ((st->limbs & (PE_LIMB_ARM_R | PE_LIMB_ARM_L)) == (PE_LIMB_ARM_R | PE_LIMB_ARM_L)) {
+        if (prof->arms_no_hold) st->no_hold = 1;
+        if (prof->arms_retreat) st->retreating = 1;
+    }
     refresh_speed(prof, st);
     return limb;
 }

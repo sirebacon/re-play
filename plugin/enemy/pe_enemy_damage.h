@@ -32,6 +32,7 @@ typedef struct PeDamageProfile {
     uint8_t legs_slow_pct;      /* speed % after losing legs when !legs_crawl (0 = 100%) */
     uint8_t wings_ground;       /* losing wings grounds a flying enemy (lift = 0) */
     uint8_t arms_no_hold;       /* losing both arms disables grabs/holds */
+    uint8_t arms_retreat;       /* losing both arms causes enemy to walk backwards away from player */
     uint8_t break_free_arm_pct; /* % chance breaking free from a hold tears off an arm */
 } PeDamageProfile;
 
@@ -44,6 +45,7 @@ typedef struct PeDamageState {
     uint8_t crawling;           /* 1: legless crawler */
     uint8_t grounded;           /* 1: wingless flyer forced to floor */
     uint8_t no_hold;            /* 1: armless, cannot grab */
+    uint8_t retreating;         /* 1: armless enemy walks backwards away from player */
     uint8_t speed_scale_pct;    /* 100 normal, reduced on limb loss or burn */
 } PeDamageState;
 

@@ -52,6 +52,7 @@ static const PeDamageProfile k_ivy_dmg = {
     .arm_l_mask = (1u << 6) | (1u << 7) | (1u << 8),
     .arm_hp_pct = 55,
     .arms_no_hold = 1,
+    .arms_retreat = 1,
 };
 
 /* EM3A giant moth: burns well, loses wings (parts 3,4) below 55% HP and drops to fight on the ground. */

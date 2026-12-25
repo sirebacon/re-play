@@ -115,11 +115,44 @@ static void test_g4_ledges_hop_and_drop(void) {
     assert(pe_re2_perch_profile(0x10) == NULL);
 }
 
+static void test_small_spider_and_ivy_ceiling(void) {
+    /* Small spider (0x26): climbs ceiling and drops for 1 damage. */
+    const PePerchProfile *sp = pe_re2_perch_profile(0x26);
+    assert(sp && sp->surface == PE_SURFACE_CEILING && sp->drop_damage == 1);
+    PePerchState st;
+    PePerchOut out;
+    pe_enemy_perch_init(&st, sp);
+    st.timer = 0;
+    assert(pe_enemy_perch_step(sp, &st, 1500, 90, 0, 0, 1, 5, &out) == 1);
+    int hit = 0;
+    for (int i = 0; i < 200; i++) {
+        pe_enemy_perch_step(sp, &st, 900, 90, 0, 0, 0, 50, &out);
+        if (out.events & PE_PERCH_EVT_DROP_HIT) { hit = 1; assert(out.damage == 1); }
+        if (out.events & PE_PERCH_EVT_LANDED) break;
+    }
+    assert(hit && st.phase == PE_PERCH_GROUND);
+
+    /* Ivy (0x2E) & Poison Ivy (0x39): ceiling drop for 10 damage. */
+    const PePerchProfile *ivy = pe_re2_perch_profile(0x2E);
+    assert(ivy && ivy == pe_re2_perch_profile(0x39) && ivy->drop_damage == 10);
+    pe_enemy_perch_init(&st, ivy);
+    st.timer = 0;
+    assert(pe_enemy_perch_step(ivy, &st, 1800, 80, 0, 0, 1, 5, &out) == 1);
+    hit = 0;
+    for (int i = 0; i < 250; i++) {
+        pe_enemy_perch_step(ivy, &st, 1200, 80, 0, 0, 0, 50, &out);
+        if (out.events & PE_PERCH_EVT_DROP_HIT) { hit = 1; assert(out.damage == 10); }
+        if (out.events & PE_PERCH_EVT_LANDED) break;
+    }
+    assert(hit && st.phase == PE_PERCH_GROUND);
+}
+
 int main(void) {
     test_licker_sound_and_ceiling();
     test_spider_ceiling_drip_and_hurt_drop();
     test_moth_wall_rest();
     test_g4_ledges_hop_and_drop();
+    test_small_spider_and_ivy_ceiling();
     puts("pe_enemy_perch_test: OK");
     return 0;
 }

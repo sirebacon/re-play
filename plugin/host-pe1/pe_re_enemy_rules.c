@@ -693,6 +693,20 @@ static void step_hold(Foe *f) {
             if (torn) {
                 if (new_parts) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, new_parts);
                 if (!blood(f)) bleed(f, f->habit->bleed + 4);
+                /* EM10.C: tearing an arm off on break-free throws it into a zombie standing behind it. */
+                for (int k = 0; k < FOES; k++) {
+                    Foe *o = &s_foe[k];
+                    if (o == f || !o->used || o->gone || !o->pack) continue;
+                    const double dx = o->x - f->x, dz = o->z - f->z;
+                    const double d2 = dx * dx + dz * dz, reach = 2200.0 / f->per;
+                    if (d2 > 0 && d2 <= reach * reach) {
+                        o->state = ST_STAGGER, o->attack = 0, o->blow_done = 0;
+                        const int hurt = o->pack->role[PE_ANIM_HURT];
+                        if (hurt >= 0) play(o, hurt, 0);
+                        pe_mod_log(MOD_ID, "battle: torn arm from %s staggered %s behind it", f->pack->name, o->pack->name);
+                        break;
+                    }
+                }
                 pe_mod_log(MOD_ID, "battle: %s lost an arm as Aya broke free", f->pack->name);
             }
         }
@@ -1126,6 +1140,15 @@ static void walk(Foe *f, int bearing, int straight) {
     if (f->habit->walk_to) reach = f->habit->walk_to / f->per;
     const int moving = f->state == ST_WALK;   /* it starts a little further out than it stops */
     const double dist = s_v->aya_dist;
+    if (f->dmg.retreating && s_v->aya_hp > 0 && dist < 3500.0 / f->per) {
+        const double scale = f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0;
+        const double back = pack->speed * scale * 0.6;
+        if (back > 0 && walk_clear(f, -back, 0)) {
+            f->state = ST_WALK;
+            play(f, pack->role[PE_ANIM_WALK] >= 0 ? pack->role[PE_ANIM_WALK] : pack->role[PE_ANIM_IDLE], 1);
+            return;
+        }
+    }
     const int far = dist > reach * (moving ? 0.8 : 0.9) && dist - reach * 0.8 >= 1.0;
     if (s_v->aya_hp > 0 && (far || !straight) && abs(bearing) < 0x400) {
         const PeRePlayApi *api = re_api();
