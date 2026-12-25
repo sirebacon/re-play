@@ -330,7 +330,7 @@ class HdTest(unittest.TestCase):
                 f.write(data)
         there = ["enemy/em10/strip-0", "enemy/em10/strip-1", "enemy/em10-cdemd1/strip-0", "player/leon/strip-0",
                  "player/leon/strip-1", "player/leon/strip-2", "weapon/pl00w02/strip-0", "weapon/pl00w00/strip-0",
-                 "weapon/pl00w00/strip-1", "doormodel/0a/strip-0", "object/11c-1/strip-0"]
+                 "weapon/pl00w00/strip-1", "weapon/pl00w00/held/strip-0", "doormodel/0a/strip-0", "object/11c-1/strip-0"]
         for key in there:
             with open(self.path("pc", "o", *(key + ".ppm").split("/")), "w"):
                 pass
@@ -349,7 +349,7 @@ class HdTest(unittest.TestCase):
             got = dict(line.rstrip("\n").split("\t")[1:] for line in f if line[0] != "#")
         want = [code(strip(enemy, 0, body)), code(strip(enemy, 1, body)), code(strip(door, 0, body))]
         want += [code(strip(player, s, body)) for s in range(3)]
-        want += [code(held), code(strip(player, 0, body)), code(held), code(strip(door, 0, loaded)), code(strip(thing, 0, loaded))]
+        want += [code(held), code(strip(player, 0, body)), code(held), code(held), code(strip(door, 0, loaded)), code(strip(thing, 0, loaded))]
         self.assertEqual(got, dict(zip(there, want)))
         for name in ("PL00.PLD", "DOOR0A.DO2", "ROOM11C0.RDT", "EM010.TIM"):
             for i in range(40):                                 # damaged: refused or named, never a crash

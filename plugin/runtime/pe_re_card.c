@@ -49,6 +49,11 @@ static const uint8_t k_msg_space[PROPORTIONAL * 2] = {
     0x03, 0x08, 0x02, 0x0B, 0x02, 0x0B, 0x00, 0x0E, 0x02, 0x0B, 0x02, 0x0B, 0x03, 0x09,
 };
 
+void pe_re_card_space(uint8_t code, int *left, int *advance) {
+    *left = code < PROPORTIONAL ? k_msg_space[2 * code] : 0;
+    *advance = code < PROPORTIONAL ? k_msg_space[2 * code + 1] : GLYPH;
+}
+
 static int glyph_inked(const PeReCardArt *art, unsigned code) {
     const unsigned u = (code % PER_ROW) * GLYPH, v = (code / PER_ROW) * GLYPH + GLYPH_TOP;
     for (unsigned y = 0; y < GLYPH; y++)
@@ -80,10 +85,9 @@ int pe_re_card_art_init(PeReCardArt *art, const uint8_t *bg_rgba, unsigned bg_w,
         return -1;
     }
     for (unsigned code = 0; code < 256; code++) {
-        art->advance[code] = GLYPH;
-        if (code >= PROPORTIONAL) continue;
-        art->left[code] = k_msg_space[2 * code];
-        art->advance[code] = k_msg_space[2 * code + 1];
+        int left, advance;
+        pe_re_card_space((uint8_t)code, &left, &advance);
+        art->left[code] = (uint8_t)left, art->advance[code] = (uint8_t)advance;
     }
     return 0;
 }

@@ -4,8 +4,8 @@ An HD pack replaces an imported game's pictures with larger ones. The game, its 
 are: a pack is looked for when something is shown, so it can be added, changed or taken away at any time, before or
 after importing.
 
-**So far only room pictures are drawn in HD**, on a version of Parasite Eve with the `pe.hd` service, with internal
-resolution at 2x or more (F1 > Graphics). Otherwise the game's own show, and the menu page says why.
+**So far room pictures and models (people, enemies, doors, objects, weapons) are drawn in HD**, on a version of
+Parasite Eve with the `pe.hd` service and HD pictures in `texture_memory`, with internal resolution at 2x or more (F1 > Graphics). Otherwise the game's own show, and the menu page says why.
 
 No pack, and no picture from one, is in this repository.
 
@@ -50,8 +50,9 @@ between two folders that have the same files. Paths can't leave the base. `tools
 | `host-pe1/pe_hd_host.*` | the folders, reading pictures, the switch: `pe_hd_host_picture(game, kind, key, &image)` |
 | `host-pe1/pe_re_hd_menu.*` | the page in the menu |
 | `host-pe1/pe_re_hd.*` | drawing the room picture and its foreground in HD, through the game's `pe.hd` |
+| `host-pe1/pe_re_hd_models.*` | the model textures, offered to whatever draws an imported model (the game's `pe_model_hd.h`): the stage, Enemy import, the Wardrobe |
 
 SDL reads PNG and BMP. WebP is read by the game (`pe.hd`), as the plugin has no reader of its own.
 
-Tests: `hd-pack`, `hd-host` and `re-hd`. With `PE_TEST_HD_PACKS=<folder>` `hd-host` also checks that every file a real map
+Tests: `hd-pack`, `hd-host`, `re-hd` and `re-hd-models`. With `PE_TEST_HD_PACKS=<folder>` `hd-host` also checks that every file a real map
 names is there.

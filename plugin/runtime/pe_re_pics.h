@@ -19,6 +19,8 @@ typedef struct {
 /* Picture `index` of `asset` in the import folder `store` as RGBA, alpha 0 where the game's is see-through.
  * NULL: no such record or picture. Valid until pe_re_pics_clear or another asset is asked for. */
 const uint8_t *pe_re_pics_get(PeRePics *p, const char *store, const char *asset, int index, unsigned *w, unsigned *h);
+/* The same picture as stored: its TIM, for who needs its palettes or see-through colours. */
+const uint8_t *pe_re_pics_tim(PeRePics *p, const char *store, const char *asset, int index, uint32_t *size);
 /* Lets go of every decoded picture but these two (-1: none); the record stays. */
 void pe_re_pics_keep(PeRePics *p, int a, int b);
 void pe_re_pics_clear(PeRePics *p);

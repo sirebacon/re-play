@@ -98,6 +98,11 @@ void pe_re_tuning_enemy_stats(const PeReCombatTuning *t, unsigned stage, int bos
     pe_re_tuning_enemy_stats_at(t, stage, boss, 0, base_hp, base_exp, out_hp, out_exp);
 }
 
+unsigned pe_re_tuning_attack_gap(const PeReCombatTuning *t, unsigned gap, int foes) {
+    if (!t) return gap;
+    return (t->attack_gap_ticks ? t->attack_gap_ticks : gap) + (foes > 1 ? (unsigned)(foes - 1) * t->crowd_gap_ticks : 0);
+}
+
 float pe_re_tuning_hearing_scale(const PeReCombatTuning *t, unsigned stage) {
     const unsigned st = stage < PE_RE_TUNING_STAGES ? stage : PE_RE_TUNING_STAGES - 1;
     const float s = t ? t->hearing_scale[st] : 1.0f;

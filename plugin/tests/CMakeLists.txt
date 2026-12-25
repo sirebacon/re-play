@@ -43,7 +43,7 @@ set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
 add_subdirectory(${PE_SOURCE}/third_party/psyz/external/SDL ${CMAKE_CURRENT_BINARY_DIR}/sdl EXCLUDE_FROM_ALL)
 
 # Battles, crowding against real collision, and Aya's gear.
-foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story)
+foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story re_weapon_names)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -55,6 +55,7 @@ endforeach()
 target_sources(test-re-gear-pe1 PRIVATE ../host-pe1/pe_re_gear.c ../host-pe1/pe_re_gear_re2.c)
 target_sources(test-re-area PRIVATE ../host-pe1/pe_re_area_re2.c)
 target_sources(test-re-story PRIVATE ../host-pe1/pe_re_story_files.c)
+target_sources(test-re-weapon-names PRIVATE ../host-pe1/pe_re_weapon_names.c re_host_none.c)
 target_link_libraries(test-re-story PRIVATE SDL3::SDL3-static)
 target_compile_definitions(test-re-story PRIVATE
     PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt"
@@ -70,7 +71,17 @@ target_include_directories(test-hd-host PRIVATE ../host-pe1)
 add_executable(test-re-hd pe_re_hd_test.c ../host-pe1/pe_re_hd.c)
 target_link_libraries(test-re-hd PRIVATE re-play-core)
 target_include_directories(test-re-hd PRIVATE ../host-pe1)
-foreach(name hd-pack hd-host re-hd)
+add_executable(test-re-hd-models pe_re_hd_models_test.c ../host-pe1/pe_re_hd_models.c)
+target_include_directories(test-re-hd-models PRIVATE $<TARGET_PROPERTY:re-play-core,INTERFACE_INCLUDE_DIRECTORIES> ../host-pe1)
+# PE's key pocket set aside while a game whose keys sit in the bag is played (host-pe1/pe_re_key_pocket.c).
+add_executable(test-re-key-pocket pe_re_key_pocket_test.c ../host-pe1/pe_re_key_pocket.c)
+target_link_libraries(test-re-key-pocket PRIVATE re-play-core)
+target_include_directories(test-re-key-pocket PRIVATE ../host-pe1 ../compat)
+# Battle recovery as PE's own menu, on a made-up fight and font
+add_executable(test-re-recovery pe_re_recovery_test.c ../host-pe1/pe_re_recovery_pe1.c)
+target_link_libraries(test-re-recovery PRIVATE re-play-core)
+target_include_directories(test-re-recovery PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()
@@ -86,7 +97,8 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 # Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
     ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
-    ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c ${reader_sources})
+    ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c
+    ../host-pe1/pe_re_hd_models.c ${reader_sources})
 # A scene's move sets, each read once
 add_executable(test-re-clips pe_re_clips_test.c)
 target_link_libraries(test-re-clips PRIVATE re-play-core)
@@ -122,6 +134,14 @@ endforeach()
 set_tests_properties(re-session PROPERTIES TIMEOUT 600)
 set_tests_properties(re-route PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)   # 77: no disc set
 
+# RE2's status screen art on made-up files: the reader's own sources, handing over to the test
+add_executable(test-re2-status-art pe_re2_status_art_test.c ../../src/pe_src_re2/world/pe_src_re2_files.c
+    ../../sdk/import/world/pe_imp_pictures.c)
+target_link_libraries(test-re2-status-art PRIVATE re-play-core)
+target_include_directories(test-re2-status-art PRIVATE ../../src/pe_src_re2)
+target_compile_definitions(test-re2-status-art PRIVATE pe_imp_emit=test_emit)
+add_test(NAME re2-status-art COMMAND test-re2-status-art)
+
 # RE2's menus drawn into a picture, no window; PE_TEST_RE2_DISC adds the disc's own item icons.
 if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     add_executable(test-re-ui-draw pe_re_ui_draw_test.c ../host-pe1/pe_re_ui_draw.c ../shim/re_ui_image.c
@@ -134,3 +154,34 @@ if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     target_compile_options(test-re-ui-draw PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME re-ui-draw COMMAND test-re-ui-draw)
 endif()
+add_test(NAME menu-names COMMAND ${CMAKE_COMMAND} -DPLUGIN=${CMAKE_CURRENT_SOURCE_DIR}/.. -P ${CMAKE_CURRENT_SOURCE_DIR}/check_menu_names.cmake)
+
+# Code checks (no compiler needed): each check on the tree, then the check itself on a made-up tree, so a
+# check that stops seeing what it refuses fails too. game-names: shared code never asks which game by name.
+set(code_checks_dir ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
+function(re_code_check name check guard_test)
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -P ${code_checks_dir}/${check})
+    add_test(NAME ${name}-guard COMMAND ${CMAKE_COMMAND} -Dguard=${code_checks_dir}/${check}
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/${guard_test})
+    set_tests_properties(${name}-guard PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endfunction()
+re_code_check(re-game-names CheckGameNames.cmake pe_game_names_guard_test.cmake)
+re_code_check(re-raw-reads CheckRawReads.cmake pe_raw_reads_guard_test.cmake)
+re_code_check(re-portability CheckRePortability.cmake pe_re_portability_guard_test.cmake)
+re_code_check(re-host-tail CheckReHostTail.cmake pe_re_host_tail_guard_test.cmake)
+re_code_check(re-vram-writes CheckVramWrites.cmake pe_vram_writes_guard_test.cmake)
+# known crash patterns, by grep: its self-test names the check and a folder of its own
+add_test(NAME re-hazards COMMAND ${CMAKE_COMMAND} -P ${code_checks_dir}/CheckReHazards.cmake)
+add_test(NAME re-hazards-guard COMMAND ${CMAKE_COMMAND} -Dcheck=${code_checks_dir}/CheckReHazards.cmake
+         -Dwork=${CMAKE_CURRENT_BINARY_DIR}/re-hazards-guard -P ${CMAKE_CURRENT_SOURCE_DIR}/pe_re_hazards_guard_test.cmake)
+
+# A second ReHost adapter (host-stub/re_host_stub.c) with no PE1 headers, globals or libraries: the whole
+# runtime runs on it, and its cut-host sweep answers every member of the adapter's table, so a host built
+# before a member was appended still works (the build-time side is the re-host-tail check above).
+add_executable(test-re-host-stub pe_re_host_stub_test.c ../host-stub/re_host_stub.c ../host-pe1/pe_trip_result.c
+    ${PE_SOURCE}/mods/host/pe_mod_core.c ${PE_SOURCE}/mods/host/pe_mod_menu.c)
+target_link_libraries(test-re-host-stub PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-host-stub PRIVATE ../host-stub ../host-pe1 ../../src/pe_src_re2)
+target_compile_definitions(test-re-host-stub PRIVATE PE_RE_STUB_DIR="${CMAKE_CURRENT_BINARY_DIR}/re-host-stub")
+target_compile_options(test-re-host-stub PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-host-stub COMMAND test-re-host-stub)

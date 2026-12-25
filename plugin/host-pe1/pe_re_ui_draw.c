@@ -4,34 +4,26 @@
 #include <string.h>
 
 #include "pe_re_ui_draw.h"
+#include "pe_re_skin.h"
 #include "pe_ui_extra.h"
 #include "pe_re_item_rules.h"
 
-static PeColor cat_color(uint8_t cat) {
-    switch (cat) {
-    case PE_RE_CAT_KEY:        return (PeColor){0.92f, 0.76f, 0.28f, 1.0f};
-    case PE_RE_CAT_WEAPON:     return (PeColor){0.86f, 0.30f, 0.32f, 1.0f};
-    case PE_RE_CAT_AMMO:       return (PeColor){0.90f, 0.56f, 0.24f, 1.0f};
-    case PE_RE_CAT_RECOVERY:   return (PeColor){0.28f, 0.78f, 0.48f, 1.0f};
-    case PE_RE_CAT_UPGRADE:    return (PeColor){0.32f, 0.74f, 0.92f, 1.0f};
-    case PE_RE_CAT_SAVE_TOKEN: return (PeColor){0.72f, 0.48f, 0.90f, 1.0f};
-    case PE_RE_CAT_FILE:       return (PeColor){0.42f, 0.72f, 0.95f, 1.0f};
-    default:                   return (PeColor){0.55f, 0.62f, 0.72f, 1.0f};
-    }
+/* The frame's look (pe_re_skin.h), each part the game's or the plain skin's */
+typedef struct {
+    const PeReSkinColours *c;
+    const PeReSkinWords *words;
+    const PeReSkinPage *page;
+    const PeReSkinScreen *screen;
+} Look;
+
+static Look look_of(const PeReUiFrame *f) {
+    return (Look){pe_re_skin_colours(f->skin), pe_re_skin_words(f->skin), pe_re_skin_page(f->skin), pe_re_skin_screen(f->skin, f->screen)};
 }
 
-static const char *cat_tag(uint8_t cat) {
-    switch (cat) {
-    case PE_RE_CAT_KEY:        return "KEY";
-    case PE_RE_CAT_WEAPON:     return "WEP";
-    case PE_RE_CAT_AMMO:       return "AMO";
-    case PE_RE_CAT_RECOVERY:   return "MED";
-    case PE_RE_CAT_UPGRADE:    return "UPG";
-    case PE_RE_CAT_SAVE_TOKEN: return "SAV";
-    case PE_RE_CAT_FILE:       return "FIL";
-    default:                   return "ITM";
-    }
-}
+PeColor pe_re_ui_colour(PeReColour c) { return (PeColor){c.r, c.g, c.b, c.a}; }
+#define C(name) pe_re_ui_colour(k->c->name)
+
+static unsigned category_of(const PeReUiRow *r) { return r->category < PE_RE_SKIN_CATEGORIES ? r->category : PE_RE_CAT_MISC; }
 
 void pe_re_ui_panel_frame(PeSurface *s, int w, int h, float rad, PeColor bg, PeColor border) {
     pe_ui_fill_round_rect(s, 0.0f, 0.0f, (float)w, (float)h, rad, border);
@@ -64,13 +56,13 @@ static int draw_icon(PeSurface *s, const PeReUiFrame *f, const PeReUiRow *r, con
     return 1;
 }
 
-static void draw_row(PeSurface *s, const PeReUiFrame *f, const PeReUiRow *r, const PeReUiDraw *d, int cells,
+static void draw_row(PeSurface *s, const Look *k, const PeReUiFrame *f, const PeReUiRow *r, const PeReUiDraw *d, int cells,
                      float x, float y, float w, float h, float em, int selected, int pane_active, int show_cat) {
     if (selected) {
-        PeColor hi = pane_active ? (PeColor){0.24f, 0.38f, 0.58f, 0.92f} : (PeColor){0.18f, 0.22f, 0.30f, 0.72f};
+        PeColor hi = pane_active ? C(select) : C(select_idle);
         pe_ui_fill_round_rect(s, x, y, w, h, 4.0f, hi);
         if (pane_active)
-            pe_ui_fill_rect(s, (int)x, (int)(y + 3.0f), 3, (int)(h - 6.0f), pe_ui_accent);
+            pe_ui_fill_rect(s, (int)x, (int)(y + 3.0f), 3, (int)(h - 6.0f), C(accent));
     }
     float tx = x + 10.0f;
     const float base = y + h * 0.5f + em * 0.36f;
@@ -81,40 +73,39 @@ static void draw_row(PeSurface *s, const PeReUiFrame *f, const PeReUiRow *r, con
         const float bw = em * 2.45f;
         const float bh = em * 1.30f;
         const float by = y + (h - bh) * 0.5f;
-        PeColor cc = cat_color(r->category);
+        PeColor cc = C(category[category_of(r)]);
         pe_ui_fill_round_rect(s, tx, by, bw, bh, 3.0f, pe_ui_alpha(cc, 0.22f));
-        pe_ui_draw_text(s, tx + bw * 0.5f, by + bh * 0.76f, em * 0.68f, cat_tag(r->category), cc, PE_ALIGN_CENTRE);
+        pe_ui_draw_text(s, tx + bw * 0.5f, by + bh * 0.76f, em * 0.68f, k->words->category[category_of(r)], cc, PE_ALIGN_CENTRE);
         tx += (cells ? fmaxf(bw, cell_w * (float)cells) : bw) + 8.0f;
     }
-    PeColor tc = !r->enabled ? pe_ui_muted : (selected ? (PeColor){1.0f, 1.0f, 1.0f, 1.0f} : pe_ui_text);
+    PeColor tc = !r->enabled ? C(muted) : (selected ? C(select_text) : C(text));
     pe_ui_draw_text(s, tx, base, em, r->label, tc, PE_ALIGN_LEFT);
 
     if (r->badge == 1) {
-        pe_ui_draw_text(s, x + w - 10.0f, base, em * 0.78f, "[EQUIP]", (PeColor){0.95f, 0.80f, 0.35f, 1.0f}, PE_ALIGN_RIGHT);
+        pe_ui_draw_text(s, x + w - 10.0f, base, em * 0.78f, k->words->equipped, C(equipped), PE_ALIGN_RIGHT);
     } else if (r->badge == 2) {
-        pe_ui_draw_text(s, x + w - 10.0f, base, em * 0.78f, "[MIX]", (PeColor){0.35f, 0.85f, 0.60f, 1.0f}, PE_ALIGN_RIGHT);
+        pe_ui_draw_text(s, x + w - 10.0f, base, em * 0.78f, k->words->mixes, C(mixes), PE_ALIGN_RIGHT);
     }
 }
 
-static void render_item_box(PeSurface *s, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
-    const PeColor bg = {0.06f, 0.08f, 0.11f, 0.95f};
-    const PeColor bdr = {0.26f, 0.34f, 0.46f, 0.95f};
-    const PeColor sub_bg = {0.09f, 0.11f, 0.16f, 0.92f};
+static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
+    const PeColor bg = C(panel), bdr = C(border);
+    const PeColor sub_bg = C(column);
     pe_re_ui_panel_frame(s, pw, ph, 10.0f * sc, bg, bdr);
 
     const float pad = 16.0f * sc;
     const float hdr_h = 38.0f * sc;
     const float ftr_h = 46.0f * sc;
     const float em_title = 17.0f * sc;
-    const float em_body = 13.5f * sc;
+    const float em_body = k->screen->text * sc;
     const float em_small = 11.5f * sc;
 
     /* Header */
-    pe_ui_draw_text(s, pad, pad + em_title * 0.9f, em_title, f->title[0] ? f->title : "ITEM BOX", pe_ui_text, PE_ALIGN_LEFT);
+    pe_ui_draw_text(s, pad, pad + em_title * 0.9f, em_title, f->title[0] ? f->title : k->words->box_title, C(text), PE_ALIGN_LEFT);
     char cap_buf[64];
-    snprintf(cap_buf, sizeof cap_buf, "Pocket %d/%d   |   Box %d/%d",
+    snprintf(cap_buf, sizeof cap_buf, k->words->slots_box,
              f->slots_used, f->slots_max, f->box_used, f->box_max);
-    pe_ui_draw_text(s, (float)pw - pad, pad + em_title * 0.85f, em_small, cap_buf, pe_ui_muted, PE_ALIGN_RIGHT);
+    pe_ui_draw_text(s, (float)pw - pad, pad + em_title * 0.85f, em_small, cap_buf, C(muted), PE_ALIGN_RIGHT);
     pe_ui_fill_rect(s, (int)pad, (int)(pad + hdr_h - 4.0f * sc), (int)(pw - 2.0f * pad), 1, pe_ui_alpha(bdr, 0.6f));
 
     /* Two columns: Left = Carried (pane 0), Right = Item Box (pane 1) */
@@ -126,15 +117,15 @@ static void render_item_box(PeSurface *s, const PeReUiFrame *f, int pw, int ph, 
     for (int pane = 0; pane < 2; pane++) {
         const float cx = pad + (float)pane * (col_w + gap);
         const int active = (f->active_pane == pane);
-        PeColor pbdr = active ? pe_ui_accent : pe_ui_alpha(bdr, 0.5f);
+        PeColor pbdr = active ? C(accent) : pe_ui_alpha(bdr, 0.5f);
         pe_ui_fill_round_rect(s, cx, col_y, col_w, col_h, 6.0f * sc, pbdr);
         pe_ui_fill_round_rect(s, cx + 1.5f, col_y + 1.5f, col_w - 3.0f, col_h - 3.0f, 5.0f * sc, sub_bg);
 
         char hdr[48];
-        if (pane == 0) snprintf(hdr, sizeof hdr, "CARRIED (%d/%d)", f->slots_used, f->slots_max);
-        else snprintf(hdr, sizeof hdr, "ITEM BOX (%d/%d)", f->box_used, f->box_max);
+        if (pane == 0) snprintf(hdr, sizeof hdr, k->words->carried, f->slots_used, f->slots_max);
+        else snprintf(hdr, sizeof hdr, k->words->stored, f->box_used, f->box_max);
         pe_ui_draw_text(s, cx + 10.0f * sc, col_y + 20.0f * sc, em_small, hdr,
-                        active ? pe_ui_accent : pe_ui_muted, PE_ALIGN_LEFT);
+                        active ? C(accent) : C(muted), PE_ALIGN_LEFT);
 
         /* Collect rows belonging to this pane. */
         int rows[PE_RE_MENU_ROWS_MAX];
@@ -148,13 +139,13 @@ static void render_item_box(PeSurface *s, const PeReUiFrame *f, int pw, int ph, 
         const float list_y = col_y + 28.0f * sc;
         const float list_h = col_h - 34.0f * sc;
         const int cells = icon_cells(f, d, pane);
-        const float row_h = (cells ? 34.0f : 26.0f) * sc;
+        const float row_h = (cells ? k->screen->row_icons : k->screen->row) * sc;
         int visible = (int)(list_h / row_h);
         if (visible < 1) visible = 1;
 
         if (count == 0) {
             pe_ui_draw_text(s, cx + col_w * 0.5f, list_y + list_h * 0.45f, em_small,
-                            pane == 0 ? "(Pocket empty)" : "(Item Box empty)", pe_ui_muted, PE_ALIGN_CENTRE);
+                            pane == 0 ? k->words->carried_none : k->words->stored_none, C(muted), PE_ALIGN_CENTRE);
             continue;
         }
         int scroll = 0;
@@ -165,7 +156,7 @@ static void render_item_box(PeSurface *s, const PeReUiFrame *f, int pw, int ph, 
         }
         for (int v = 0; v < visible && scroll + v < count; v++) {
             const int idx = rows[scroll + v];
-            draw_row(s, f, &f->rows[idx], d, cells, cx + 6.0f * sc, list_y + (float)v * row_h,
+            draw_row(s, k, f, &f->rows[idx], d, cells, cx + 6.0f * sc, list_y + (float)v * row_h,
                      col_w - 16.0f * sc, row_h - 2.0f * sc, em_body,
                      idx == f->cursor, active, 1);
         }
@@ -176,67 +167,52 @@ static void render_item_box(PeSurface *s, const PeReUiFrame *f, int pw, int ph, 
             const float thumb_h = fmaxf(16.0f * sc, sb_h * ((float)visible / (float)count));
             const float thumb_y = list_y + (sb_h - thumb_h) * ((float)scroll / (float)(count - visible));
             pe_ui_fill_rect(s, (int)sb_x, (int)list_y, (int)(3.0f * sc + 1.0f), (int)sb_h, pe_ui_alpha(bdr, 0.25f));
-            pe_ui_fill_round_rect(s, sb_x, thumb_y, 3.5f * sc, thumb_h, 2.0f, active ? pe_ui_accent : pe_ui_muted);
+            pe_ui_fill_round_rect(s, sb_x, thumb_y, 3.5f * sc, thumb_h, 2.0f, active ? C(accent) : C(muted));
         }
     }
 
     /* Footer: description + control hint */
     const float fy = (float)ph - ftr_h - pad * 0.5f;
     if (f->description[0])
-        pe_ui_draw_text(s, pad, fy + 16.0f * sc, em_small, f->description, pe_ui_text, PE_ALIGN_LEFT);
+        pe_ui_draw_text(s, pad, fy + 16.0f * sc, em_small, f->description, C(text), PE_ALIGN_LEFT);
     pe_ui_draw_text(s, pad, fy + 36.0f * sc, em_small * 0.92f,
-                    f->hint[0] ? f->hint : "[L/R] Switch Pane   [Up/Down] Move   [X] Store/Take   [O] Close",
-                    pe_ui_muted, PE_ALIGN_LEFT);
+                    f->hint[0] ? f->hint : k->words->hint_box,
+                    C(muted), PE_ALIGN_LEFT);
 }
 
 /* The map as large as fits, in the middle, on black as the game has it, and under it where another floor is. */
-typedef struct { float x, y, w, h; } Box;
+typedef PeReMapBox Box;
 
 /* The keys' names beside their doors, each where it covers no other name and no mark if there is such a place. */
-static void draw_map_keys(PeSurface *s, const PeReUiFrame *f, const PeReMapArt *art, float ox, float oy, float fit, Box in, float sc) {
+static void draw_map_keys(PeSurface *s, const Look *k, const PeReUiFrame *f, const PeReMapArt *art, float ox, float oy, float fit, Box in, float sc) {
     const float em = 9.5f * sc, h = 13.0f * sc, side = 8.0f * fit, gap = 2.0f * sc;
     Box used[2 * PE_IMP_EXE_MAP_LOCKS];
     int n = 0;
     for (int i = 0; i < f->map.count && n < PE_IMP_EXE_MAP_LOCKS; i++)
         if (f->map.piece[i].v == 0xF8)                   /* the marks' line of the sheet */
             used[n++] = (Box){ox + (float)(f->map.piece[i].x - art->x0) * fit, oy + (float)(f->map.piece[i].y - art->y0) * fit, side * 0.75f, side * 0.75f};
-    for (int k = 0; k < f->map_keys; k++) {
-        const float mx = ox + (float)(f->map_key[k].x - art->x0) * fit, my = oy + (float)(f->map_key[k].y - art->y0) * fit;
-        const float w = pe_ui_text_width(f->map_key[k].name, em) + 6.0f * sc, mid = my + (side * 0.75f - h) * 0.5f;
-        const Box at[6] = {{mx + side + gap, mid, w, h}, {mx - w - gap, mid, w, h},
-                           {mx + (side - w) * 0.5f, my + side + gap, w, h}, {mx + (side - w) * 0.5f, my - h - gap, w, h},
-                           {mx + side + gap, my + side + gap, w, h}, {mx - w - gap, my + side + gap, w, h}};
-        int best = -1;
-        for (int c = 0; c < 6; c++) {
-            const Box b = at[c];
-            if (b.x < in.x || b.y < in.y || b.x + b.w > in.x + in.w || b.y + b.h > in.y + in.h) continue;
-            int hit = 0;
-            for (int u = 0; u < n; u++)
-                hit |= b.x < used[u].x + used[u].w && used[u].x < b.x + b.w && b.y < used[u].y + used[u].h && used[u].y < b.y + b.h;
-            if (best < 0 || !hit) best = c;
-            if (!hit) break;
-        }
-        if (best < 0) continue;
-        const Box b = at[best];
-        used[n++] = b;
+    for (int key = 0; key < f->map_keys; key++) {
+        const float mx = ox + (float)(f->map_key[key].x - art->x0) * fit, my = oy + (float)(f->map_key[key].y - art->y0) * fit;
+        Box b = {.w = pe_ui_text_width(f->map_key[key].name, em) + 6.0f * sc, .h = h};
+        if (!pe_re_map_name_place(in, used, &n, mx, my, side, gap, &b)) continue;
         pe_ui_fill_round_rect(s, b.x, b.y, b.w, b.h, 2.0f * sc, (PeColor){0.0f, 0.0f, 0.0f, 0.8f});
-        pe_ui_draw_text(s, b.x + 3.0f * sc, b.y + h * 0.75f, em, f->map_key[k].name, pe_ui_text, PE_ALIGN_LEFT);
+        pe_ui_draw_text(s, b.x + 3.0f * sc, b.y + h * 0.75f, em, f->map_key[key].name, C(text), PE_ALIGN_LEFT);
     }
 }
 
-static void draw_map(PeSurface *s, const PeReUiFrame *f, const PeReMapArt *art, const uint8_t *map, int mw, int mh, float x, float y,
+static void draw_map(PeSurface *s, const Look *k, const PeReUiFrame *f, const PeReMapArt *art, const uint8_t *map, int mw, int mh, float x, float y,
                      float w, float h, float sc) {
-    pe_ui_fill_round_rect(s, x, y, w, h, 5.0f * sc, (PeColor){0.0f, 0.0f, 0.0f, 1.0f});
+    pe_ui_fill_round_rect(s, x, y, w, h, 5.0f * sc, C(backing));
     const float em = 11.5f * sc, whole = h;
     if (f->map.up || f->map.down) h -= 18.0f * sc;       /* a line under the map for the floors */
     const float fit = fminf((w - 16.0f * sc) / (float)mw, (h - 12.0f * sc) / (float)mh);
     const float dw = floorf((float)mw * fit), dh = floorf((float)mh * fit);
     const float ox = floorf(x + (w - dw) * 0.5f), oy = floorf(y + (h - dh) * 0.5f);
     pe_ui_draw_image(s, ox, oy, dw, dh, map, mw, mh);
-    draw_map_keys(s, f, art, ox, oy, fit, (Box){x, y, w, h}, sc);
+    draw_map_keys(s, k, f, art, ox, oy, fit, (Box){x, y, w, h}, sc);
     const float line = y + whole - 7.0f * sc;
-    if (f->map.up) pe_ui_draw_text(s, x + 10.0f * sc, line, em, "Up: the floor above", pe_ui_accent, PE_ALIGN_LEFT);
-    if (f->map.down) pe_ui_draw_text(s, x + w - 10.0f * sc, line, em, "Down: the floor below", pe_ui_accent, PE_ALIGN_RIGHT);
+    if (f->map.up) pe_ui_draw_text(s, x + 10.0f * sc, line, em, k->words->floor_up, C(accent), PE_ALIGN_LEFT);
+    if (f->map.down) pe_ui_draw_text(s, x + w - 10.0f * sc, line, em, k->words->floor_down, C(accent), PE_ALIGN_RIGHT);
 }
 
 /* The next line of `*text` at most `room` wide, into out: up to a \n or the last space that fits, or as much of a
@@ -271,7 +247,7 @@ static float wrap_line(const char **text, char *out, size_t size, float em, floa
 }
 
 /* A page written by a story pack, w x h: as large as a page of the game's own, or smaller until all of it fits. */
-static void draw_words(PeSurface *s, const char *words, float x, float y, float w, float h, float unit) {
+static void draw_words(PeSurface *s, const Look *k, const char *words, float x, float y, float w, float h, float unit) {
     enum { LARGEST = 22, SMALLEST = 8 };                    /* halves of a unit */
     char line[PE_RE_DOC_WORDS];
     float em = 0;
@@ -285,15 +261,14 @@ static void draw_words(PeSurface *s, const char *words, float x, float y, float 
     for (const char *t = words; *t && down < y + h; down += em * 1.35f) {
         wrap_line(&t, line, sizeof line, em, w);
         pe_ui_draw_text(s, x + unit, down + unit, em, line, (PeColor){0.0f, 0.0f, 0.0f, 0.9f}, PE_ALIGN_LEFT);
-        pe_ui_draw_text(s, x, down, em, line, pe_ui_text, PE_ALIGN_LEFT);
+        pe_ui_draw_text(s, x, down, em, line, C(text), PE_ALIGN_LEFT);
     }
 }
 
-/* An open file as RE2 lays it out (ST_SUB04.C St_disp_file, 320 x 240): the page's text at (25, 30), 256 wide, over the
- * cover at (100, 60), which is the part of its picture below the text's height. The text's own shadow keeps it
+/* An open file as the skin's page lays it out: the page's text over the cover, which is the part of its picture below the text's height. The text's own shadow keeps it
  * readable. 0 when its pictures aren't there. */
-static int draw_document(PeSurface *s, const PeReUiFrame *f, const PeReUiDraw *d, float x, float y, float w, float h, float sc) {
-    enum { LEFT = 25, TOP = 30, COVER_X = 100, COVER_Y = 60, WIDE = 256, TALL = 176 };
+static int draw_document(PeSurface *s, const Look *k, const PeReUiFrame *f, const PeReUiDraw *d, float x, float y, float w, float h, float sc) {
+    const float wide = (float)k->page->wide, tall = (float)k->page->tall;
     unsigned tw = 0, th = 0, cw = 0, ch = 0;
     if (!d->docs) return 0;
     /* a written page still measures the first page's picture: the cover starts below that height */
@@ -302,63 +277,61 @@ static int draw_document(PeSurface *s, const PeReUiFrame *f, const PeReUiDraw *d
     const uint8_t *text = pe_re_pics_get(d->docs, d->store, f->doc.asset, first, &tw, &th);
     if (!text && !f->doc.written) return 0;
     const uint8_t *cover = pe_re_pics_get(d->docs, d->store, f->doc.asset, f->doc.cover, &cw, &ch);
-    pe_ui_fill_round_rect(s, x, y, w, h, 5.0f * sc, (PeColor){0.0f, 0.0f, 0.0f, 1.0f});
-    const float fit = fminf((w - 16.0f * sc) / WIDE, (h - 12.0f * sc) / TALL);
-    const float ox = floorf(x + (w - WIDE * fit) * 0.5f), oy = floorf(y + (h - TALL * fit) * 0.5f);
+    pe_ui_fill_round_rect(s, x, y, w, h, 5.0f * sc, C(backing));
+    const float fit = fminf((w - 16.0f * sc) / wide, (h - 12.0f * sc) / tall);
+    const float ox = floorf(x + (w - wide * fit) * 0.5f), oy = floorf(y + (h - tall * fit) * 0.5f);
     if (cover && text && ch > th)
-        pe_ui_draw_image(s, ox + (COVER_X - LEFT) * fit, oy + (COVER_Y - TOP) * fit, (float)cw * fit, (float)(ch - th) * fit,
+        pe_ui_draw_image(s, ox + (float)k->page->cover_x * fit, oy + (float)k->page->cover_y * fit, (float)cw * fit, (float)(ch - th) * fit,
                          cover + 4 * (size_t)cw * th, (int)cw, (int)(ch - th));
     if (f->doc.written) {
-        pe_ui_fill_rect(s, (int)ox, (int)oy, (int)(WIDE * fit), (int)(TALL * fit), (PeColor){0.0f, 0.0f, 0.0f, 0.35f});
-        draw_words(s, f->doc.words, ox + 6.0f * fit, oy + 4.0f * fit, (WIDE - 12) * fit, (TALL - 8) * fit, fit);
+        pe_ui_fill_rect(s, (int)ox, (int)oy, (int)(wide * fit), (int)(tall * fit), (PeColor){0.0f, 0.0f, 0.0f, 0.35f});
+        draw_words(s, k, f->doc.words, ox + 6.0f * fit, oy + 4.0f * fit, (wide - 12) * fit, (tall - 8) * fit, fit);
     } else pe_ui_draw_image(s, ox, oy, (float)tw * fit, (float)th * fit, text, (int)tw, (int)th);
     return 1;
 }
 
-static void render_single_pane(PeSurface *s, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
-    const PeColor bg = {0.06f, 0.08f, 0.11f, 0.95f};
-    const PeColor bdr = {0.26f, 0.34f, 0.46f, 0.95f};
+static void render_single_pane(PeSurface *s, const Look *k, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
+    const PeColor bg = C(panel), bdr = C(border);
     pe_re_ui_panel_frame(s, pw, ph, 10.0f * sc, bg, bdr);
 
     const float pad = 16.0f * sc;
     const float hdr_h = 38.0f * sc;
     const float ftr_h = 46.0f * sc;
     const float em_title = 17.0f * sc;
-    const float em_body = 14.0f * sc;
+    const float em_body = k->screen->text * sc;
     const float em_small = 11.5f * sc;
 
-    pe_ui_draw_text(s, pad, pad + em_title * 0.9f, em_title, f->title[0] ? f->title : "RE-PLAY", pe_ui_text, PE_ALIGN_LEFT);
+    pe_ui_draw_text(s, pad, pad + em_title * 0.9f, em_title, f->title[0] ? f->title : k->words->title, C(text), PE_ALIGN_LEFT);
 
     /* Right header info: pocket slots + life on Status screen */
     char meta[96] = "";
     if (f->screen == PE_RE_SCREEN_STATUS) {
         if (d->life_max > 0)
-            snprintf(meta, sizeof meta, "HP %u/%u   |   Pocket %d/%d",
+            snprintf(meta, sizeof meta, k->words->slots_life,
                      d->life, d->life_max,
                      f->slots_used, f->slots_max);
         else
-            snprintf(meta, sizeof meta, "Pocket %d/%d", f->slots_used, f->slots_max);
+            snprintf(meta, sizeof meta, k->words->slots, f->slots_used, f->slots_max);
     } else if (f->screen == PE_RE_SCREEN_KEY_PICKER) {
-        snprintf(meta, sizeof meta, "Pocket %d/%d", f->slots_used, f->slots_max);
+        snprintf(meta, sizeof meta, k->words->slots, f->slots_used, f->slots_max);
     }
     if (meta[0])
-        pe_ui_draw_text(s, (float)pw - pad, pad + em_title * 0.85f, em_small, meta, pe_ui_muted, PE_ALIGN_RIGHT);
+        pe_ui_draw_text(s, (float)pw - pad, pad + em_title * 0.85f, em_small, meta, C(muted), PE_ALIGN_RIGHT);
 
     pe_ui_fill_rect(s, (int)pad, (int)(pad + hdr_h - 4.0f * sc), (int)(pw - 2.0f * pad), 1, pe_ui_alpha(bdr, 0.6f));
 
     float list_y = pad + hdr_h + 6.0f * sc;
     /* Phase F: Tab bar on Status screen (Inventory | Map | Files | System). */
     if (f->screen == PE_RE_SCREEN_STATUS) {
-        static const char *const k_tabs[4] = {"Inventory", "Map", "Files", "System"};
         const float tab_h = 24.0f * sc;
         const float tab_w = ((float)pw - 2.0f * pad - 12.0f * sc) * 0.25f;
         for (int t = 0; t < 4; t++) {
             const float tx = pad + (float)t * (tab_w + 4.0f * sc);
             const int active = ((f->active_tab & 3) == t);
             pe_ui_fill_round_rect(s, tx, list_y, tab_w, tab_h, 4.0f * sc,
-                                  active ? pe_ui_alpha(pe_ui_accent, 0.30f) : (PeColor){0.10f, 0.13f, 0.18f, 0.80f});
-            pe_ui_draw_text(s, tx + tab_w * 0.5f, list_y + tab_h * 0.70f, em_small, k_tabs[t],
-                            active ? pe_ui_accent : pe_ui_muted, PE_ALIGN_CENTRE);
+                                  active ? pe_ui_alpha(C(accent), 0.30f) : C(tab));
+            pe_ui_draw_text(s, tx + tab_w * 0.5f, list_y + tab_h * 0.70f, em_small, k->words->tab[t],
+                            active ? C(accent) : C(muted), PE_ALIGN_CENTRE);
         }
         list_y += tab_h + 8.0f * sc;
     }
@@ -366,7 +339,7 @@ static void render_single_pane(PeSurface *s, const PeReUiFrame *f, int pw, int p
     const int show_cat = (f->screen == PE_RE_SCREEN_STATUS || f->screen == PE_RE_SCREEN_COMBINE ||
                           f->screen == PE_RE_SCREEN_KEY_PICKER || f->screen == PE_RE_SCREEN_BATTLE_RECOVERY);
     const int cells = show_cat ? icon_cells(f, d, -1) : 0;
-    const float row_h = (cells ? 36.0f : 28.0f) * sc;
+    const float row_h = (cells ? k->screen->row_icons : k->screen->row) * sc;
     int visible = (int)(list_h / row_h);
     if (visible < 1) visible = 1;
 
@@ -378,11 +351,11 @@ static void render_single_pane(PeSurface *s, const PeReUiFrame *f, int pw, int p
     }
     int mw = 0, mh = 0;
     const uint8_t *map = f->map.on && d->map ? pe_re_map_art(d->map, d->store, &f->map, &mw, &mh) : NULL;
-    if (map) draw_map(s, f, d->map, map, mw, mh, pad, list_y, (float)pw - 2.0f * pad, list_h, sc);
-    const int doc = f->doc.on && draw_document(s, f, d, pad, list_y, (float)pw - 2.0f * pad, list_h, sc);
+    if (map) draw_map(s, k, f, d->map, map, mw, mh, pad, list_y, (float)pw - 2.0f * pad, list_h, sc);
+    const int doc = f->doc.on && draw_document(s, k, f, d, pad, list_y, (float)pw - 2.0f * pad, list_h, sc);
     for (int v = 0; !map && !doc && v < visible && scroll + v < f->row_count; v++) {
         const int idx = scroll + v;
-        draw_row(s, f, &f->rows[idx], d, cells, pad, list_y + (float)v * row_h,
+        draw_row(s, k, f, &f->rows[idx], d, cells, pad, list_y + (float)v * row_h,
                  (float)pw - 2.0f * pad - (f->row_count > visible ? 10.0f * sc : 0.0f),
                  row_h - 3.0f * sc, em_body, idx == f->cursor, 1, show_cat);
     }
@@ -392,24 +365,110 @@ static void render_single_pane(PeSurface *s, const PeReUiFrame *f, int pw, int p
         const float thumb_h = fmaxf(16.0f * sc, list_h * ((float)visible / (float)f->row_count));
         const float thumb_y = list_y + (list_h - thumb_h) * ((float)scroll / (float)(f->row_count - visible));
         pe_ui_fill_rect(s, (int)sb_x, (int)list_y, (int)(3.0f * sc + 1.0f), (int)list_h, pe_ui_alpha(bdr, 0.25f));
-        pe_ui_fill_round_rect(s, sb_x, thumb_y, 3.5f * sc, thumb_h, 2.0f, pe_ui_accent);
+        pe_ui_fill_round_rect(s, sb_x, thumb_y, 3.5f * sc, thumb_h, 2.0f, C(accent));
     }
 
     const float fy = (float)ph - ftr_h - pad * 0.5f;
     pe_ui_fill_rect(s, (int)pad, (int)(fy - 4.0f * sc), (int)(pw - 2.0f * pad), 1, pe_ui_alpha(bdr, 0.4f));
     if (f->description[0])
-        pe_ui_draw_text(s, pad, fy + 16.0f * sc, em_small, f->description, pe_ui_text, PE_ALIGN_LEFT);
+        pe_ui_draw_text(s, pad, fy + 16.0f * sc, em_small, f->description, C(text), PE_ALIGN_LEFT);
     pe_ui_draw_text(s, pad, fy + 36.0f * sc, em_small * 0.92f,
-                    f->hint[0] ? f->hint : "[Up/Down] Move   [X] Confirm   [O] Back",
-                    pe_ui_muted, PE_ALIGN_LEFT);
+                    f->hint[0] ? f->hint : k->words->hint,
+                    C(muted), PE_ALIGN_LEFT);
+}
+
+/* A question's sizes, in canvas units */
+enum { ASK_PAD = 18, ASK_TEXT = 16, ASK_LINE = 22, ASK_GAP = 12, ASK_HINT = 30, ASK_LINES = 8 };
+
+static int question_lines(const char *text, float em, float room) {
+    char line[PE_RE_QUESTION_MAX];
+    int n = 0;
+    for (; *text && n < ASK_LINES; n++) wrap_line(&text, line, sizeof line, em, room);
+    return n;
+}
+
+static int answer_lines(const PeReUiFrame *f) {
+    const int across = f->columns > 1 ? f->columns : 1;
+    return (f->row_count + across - 1) / across;
+}
+
+/* The question, all of it, and under it every answer: a list, or a grid when the frame has columns. */
+static void render_choice(PeSurface *s, const Look *k, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
+    pe_re_ui_panel_frame(s, pw, ph, 10.0f * sc, C(panel), C(border));
+    const float pad = ASK_PAD * sc, em = ASK_TEXT * sc, room = (float)pw - 2.0f * pad;
+    char line[PE_RE_QUESTION_MAX];
+    float y = pad;
+    const char *text = f->question;
+    for (int n = 0; *text && n < ASK_LINES; n++, y += ASK_LINE * sc) {
+        wrap_line(&text, line, sizeof line, em, room);
+        pe_ui_draw_text(s, pad, y + em, em, line, C(text), PE_ALIGN_LEFT);
+    }
+    if (f->question[0]) {
+        pe_ui_fill_rect(s, (int)pad, (int)(y + ASK_GAP * 0.4f * sc), (int)room, 1, pe_ui_alpha(C(border), 0.6f));
+        y += ASK_GAP * sc;
+    }
+    const float bottom = (float)ph - ASK_HINT * sc, row_h = k->screen->row * sc, size = k->screen->text * sc;
+    const int across = f->columns > 1 ? f->columns : 1, lines = answer_lines(f);
+    int visible = (int)((bottom - y + 1.0f) / row_h);      /* the panel's height was rounded down to a pixel */
+    if (visible < 1) visible = 1;
+    int first = lines > visible ? f->cursor / across - visible / 2 : 0;
+    if (first > lines - visible) first = lines - visible;
+    if (first < 0) first = 0;
+    const float bar = lines > visible ? 10.0f * sc : 0.0f, cell = (room - bar) / (float)across;
+    for (int i = first * across; i < f->row_count && i < (first + visible) * across; i++) {
+        const float x = pad + (float)(i % across) * cell, top = y + (float)(i / across - first) * row_h;
+        if (across == 1) {
+            draw_row(s, k, f, &f->rows[i], d, 0, x, top, cell, row_h - 3.0f * sc, size, i == f->cursor, 1, 0);
+            continue;
+        }
+        const float w = cell - 3.0f * sc, h = row_h - 3.0f * sc;
+        pe_ui_fill_round_rect(s, x, top, w, h, 4.0f, i == f->cursor ? C(select) : C(tab));
+        pe_ui_draw_text(s, x + w * 0.5f, top + h * 0.5f + size * 0.36f, size, f->rows[i].label,
+                        i == f->cursor ? C(select_text) : C(text), PE_ALIGN_CENTRE);
+    }
+    if (bar > 0) {
+        const float all = (float)visible * row_h, thumb = fmaxf(16.0f * sc, all * (float)visible / (float)lines);
+        const float x = (float)pw - pad - 5.0f * sc;
+        pe_ui_fill_rect(s, (int)x, (int)y, (int)(3.0f * sc + 1.0f), (int)all, pe_ui_alpha(C(border), 0.25f));
+        pe_ui_fill_round_rect(s, x, y + (all - thumb) * (float)first / (float)(lines - visible), 3.5f * sc, thumb, 2.0f, C(accent));
+    }
+    pe_ui_draw_text(s, pad, (float)ph - 12.0f * sc, 10.6f * sc, k->words->hint_choice, C(muted), PE_ALIGN_LEFT);
+}
+
+void pe_re_ui_canvas(const PeReUiFrame *f, float *w, float *h) {
+    const PeReSkinScreen *screen = pe_re_skin_screen(f->skin, f->screen);
+    *w = screen->w, *h = screen->h;
+    if (f->screen != PE_RE_SCREEN_CHOICE) return;
+    const int asked = question_lines(f->question, ASK_TEXT, screen->w - 2 * ASK_PAD - 4);   /* a little less room: rounding */
+    const float tall = (float)(ASK_PAD + asked * ASK_LINE + (asked ? ASK_GAP : 0) + ASK_HINT) + (float)answer_lines(f) * screen->row;
+    if (tall < *h) *h = tall;
+}
+
+static PeReSkinArt art_of(const PeReUiDraw *d) { return (PeReSkinArt){d->store, d->docs, d->map, d->sheets}; }
+
+int pe_re_ui_window(const PeReUiFrame *f, const PeReUiDraw *d) {
+    const PeReSkinArt art = art_of(d);
+    return f->skin && f->skin->window && d->sheets && f->skin->window->takes(f, &art);
+}
+
+unsigned pe_re_ui_look(const PeReUiFrame *f, unsigned beat) {
+    return f->skin && f->skin->window ? f->skin->window->look(f, beat) : 0;
+}
+
+int pe_re_ui_draw_window(PeSurface *s, const PeReUiFrame *f, int w, int h, unsigned look, const PeReUiDraw *d) {
+    const PeReSkinArt art = art_of(d);
+    return f->skin->window->draw(f, &art, look, s->pixels, w, h);
 }
 
 void pe_re_ui_draw(PeSurface *s, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
-    if (f->screen == PE_RE_SCREEN_ITEM_BOX) render_item_box(s, f, pw, ph, sc, d);
-    else render_single_pane(s, f, pw, ph, sc, d);
+    const Look look = look_of(f);
+    if (f->screen == PE_RE_SCREEN_CHOICE) render_choice(s, &look, f, pw, ph, sc, d);
+    else if (f->screen == PE_RE_SCREEN_ITEM_BOX) render_item_box(s, &look, f, pw, ph, sc, d);
+    else render_single_pane(s, &look, f, pw, ph, sc, d);
 }
 
 int pe_re_ui_draw_caption(PeSurface *s, const char *text, int win_w, float sc) {
+    const Look plain = {.c = pe_re_skin_colours(NULL)}, *k = &plain;
     enum { LINES = 3 };
     char line[LINES][200];
     int lines = 0;
@@ -423,9 +482,9 @@ int pe_re_ui_draw_caption(PeSurface *s, const char *text, int win_w, float sc) {
     int w = (int)(widest + 36.0f * sc), h = (int)((float)lines * em * 1.3f + 16.0f * sc);
     if (w > win_w) w = win_w;
     if (!pe_ui_surface_begin(s, w, h)) return 0;
-    pe_ui_fill_round_rect(s, 0, 0, (float)w, (float)h, 6.0f * sc, (PeColor){0.0f, 0.0f, 0.0f, 0.62f});
+    pe_ui_fill_round_rect(s, 0, 0, (float)w, (float)h, 6.0f * sc, C(caption));
     for (int i = 0; i < lines; i++)
-        pe_ui_draw_text(s, (float)w * 0.5f, 8.0f * sc + em * (1.3f * (float)i + 1.0f), em, line[i], pe_ui_text, PE_ALIGN_CENTRE);
+        pe_ui_draw_text(s, (float)w * 0.5f, 8.0f * sc + em * (1.3f * (float)i + 1.0f), em, line[i], C(text), PE_ALIGN_CENTRE);
     pe_ui_surface_finish(s);
     return 1;
 }

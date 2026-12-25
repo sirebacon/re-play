@@ -132,17 +132,21 @@ void pe_re_item_name(const PeImpRoomLogic *items, uint16_t item, char *out, size
     if (!s_renamer || s_renamer(item, out, n)) pe_re_item_own_name(items, item, out, n);
 }
 
-void pe_re_item_own_name(const PeImpRoomLogic *items, uint16_t item, char *out, size_t n) {
+int pe_re_item_find_name(const PeImpRoomLogic *items, uint16_t item, char *out, size_t n) {
     uint32_t count = 0;
-    if (items && pe_imp_logic_section(items, PE_IMP_ITEM_NAME, &count, NULL))
+    if (out && n && items && pe_imp_logic_section(items, PE_IMP_ITEM_NAME, &count, NULL))
         for (uint32_t i = 0; i < count; i++) {
             PeImpItemName name;
             if (!pe_imp_item_name(items, i, &name) && name.item == item && name.name[0]) {
                 snprintf(out, n, "%.*s", (int)sizeof name.name, name.name);
-                return;
+                return 0;
             }
         }
-    snprintf(out, n, "item %u", (unsigned)item);
+    return -1;
+}
+
+void pe_re_item_own_name(const PeImpRoomLogic *items, uint16_t item, char *out, size_t n) {
+    if (pe_re_item_find_name(items, item, out, n)) snprintf(out, n, "item %u", (unsigned)item);
 }
 
 /* Message `index` of the room's text (NUL-separated, in order), or NULL */

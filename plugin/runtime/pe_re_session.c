@@ -609,6 +609,44 @@ void pe_re_session_new_game_mode(PeReSession *s, unsigned mode) {
     if (pack && pack->new_game_kit) pack->new_game_kit(s, mode);   /* the kits are the game's own items */
 }
 
+/* carried, stored, in the pocket or in the box */
+static int has_weapon(const PeReProgress *p, uint16_t item) {
+    for (int i = 0; i < PE_RE_OWNED_WEAPONS; i++) if (p->weapons[i].item == item) return 1;
+    for (int i = 0; i < p->held; i++) if (p->pocket[i].item == item) return 1;
+    for (int i = 0; i < p->boxed; i++) if (p->box[i].item == item) return 1;
+    return 0;
+}
+
+int pe_re_session_all_weapons(PeReSession *s) {
+    const PeReGamePack *pack = s && s->game ? pe_re_session_pack(s) : NULL;
+    if (!pack || !pack->all_weapons) return -1;
+    int added = 0;
+    for (unsigned i = 0; i < pack->all_weapon_count; i++) {
+        const PeReHeld *w = &pack->all_weapons[i];
+        if (has_weapon(&s->progress, w->item) || pe_re_box_total_used(&s->progress) >= PE_RE_BOX_MAX) continue;
+        pe_re_box_add(&s->progress, w->item, w->count);
+        added++;
+    }
+    return added;
+}
+
+int pe_re_session_carry_weapons(PeReSession *s) {
+    const PeReGamePack *pack = s && s->game ? pe_re_session_pack(s) : NULL;
+    PeReProgress *p = s ? &s->progress : NULL;
+    int taken = 0;
+    if (!pack || !pack->all_weapons || !s->pickup_weapon) return 0;
+    for (unsigned i = 0; i < pack->all_weapon_count; i++)
+        for (int k = 0; k < p->boxed; k++) {
+            if (p->box[k].item != pack->all_weapons[i].item) continue;
+            if (s->pickup_weapon(s->game->game, p->box[k].item, p->box[k].count) > 0) {
+                memmove(&p->box[k], &p->box[k + 1], sizeof *p->box * (size_t)(p->boxed - k - 1));
+                p->boxed--, taken++;
+            }
+            break;
+        }
+    return taken;
+}
+
 int pe_re_session_life_percent(const PeReSession *s, unsigned kind) {
     const PeReGamePack *pack = pe_re_session_pack(s);
     if (!pack || !pack->easy_life_percent || !pe_re_flag(&s->progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_EASY_MODE))
@@ -1729,7 +1767,7 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
         *alerted = 1;
         *state = PE_RE_ENEMY_CLOSE;
         const double radius = how.radius;
-        const double speed = pack->walk_speed ? pack->walk_speed(e, how.zombie_mode) : 0;
+        const double speed = pack->walk_speed ? pack->walk_speed(e, how.zombie_mode) * (1 + s->chase_pace / 100.0) : 0;
         const int heading = chase_heading(s, e->slot, collision, floor, radius, speed, e->x, e->z, x, z, target_dir);
         if (heading == target_dir && distance <= how.stop_distance) continue;
         const int steering = ((heading - e->dir + 2048) & 4095) - 2048;

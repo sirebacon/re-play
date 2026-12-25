@@ -592,9 +592,23 @@ static void battle_cues_off(void) {
     memset(&s_react_memo, 0, sizeof s_react_memo);
     s_react_memo.lie_step = -1;
 }
+/* The room's picture is back a moment before the room itself, which is when its beaten enemies count as
+ * beaten: until then it shows without them. */
+static void show_without_beaten(const PeReBattle *b) {
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    int left = 0;
+    for (int i = 0; i < n; i++)
+        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD)
+            enemies[left++] = enemies[i];
+    if (left < n) re_host()->set_placements(enemies, left);
+}
+
 static void api_battle_end(int escaped) {
     battle_cues_off();
-    if (battle_current()) pe_re_battle_end(battle(), &s_session, escaped);
+    if (!battle_current()) return;
+    if (s_battle_paused) show_without_beaten(battle());
+    pe_re_battle_end(battle(), &s_session, escaped);
 }
 static int api_battle_target_order(uint8_t *slots, int max) {
     return battle_current() ? pe_re_battle_target_order(battle(), slots, max) : 0;
@@ -605,6 +619,9 @@ static int api_battle_encounter_allowed_for(uint8_t slot) {
 static void api_battle_settings(double seconds, double distance, int halve) {
     PeReBattle *b = battle();
     b->settings.seconds = seconds, b->settings.distance = distance, b->settings.halve_on_repeat = halve;
+}
+static void api_battle_outside_pace(int percent) {
+    battle()->settings.outside_pace = percent - 100;
 }
 static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
     const ReHost *host = re_host();
@@ -761,8 +778,7 @@ static void api_battle_noise(double x, double z) {
 static unsigned api_attack_gap(void) {
     const PeReBattle *b = battle();
     if (!b->rules || b->boss_fight) return 0;
-    const PeReCombatTuning *t = pe_re_tuning_active(b->rules->game);
-    return t && t->attack_gap_ticks ? t->attack_gap_ticks : b->rules->attack_gap;
+    return pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined);
 }
 
 static int foe_is_boss_kind(const char *game, int kind) {
@@ -856,7 +872,7 @@ static const PeRePlayApi s_api = {
     api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
-    api_battle_clock, api_battle_shot_blocked, api_battle_round_inside
+    api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
@@ -1249,6 +1265,11 @@ static void look_for_map(void) {
     pe_re_session_exe_tables(&s_session);
 }
 
+int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n) {
+    if (!game || !out || !n || item > 0xFFFFu || !s_session.game || strcmp(s_session.game->game, game)) return -1;
+    return pe_re_item_find_name(s_session.items, (uint16_t)item, out, n);
+}
+
 static int renamed_item(uint16_t item, char *out, size_t n) {
     return s_session.game ? pe_re_story_note_title(s_session.game->game, item, out, n) : -1;
 }
@@ -1290,6 +1311,11 @@ static void present_menu(void) {
         return;
     }
     hide_rich_ui();
+    if (pe_re_menu_screen(&s_menu) == PE_RE_SCREEN_BATTLE_RECOVERY) {   /* no fight to stop now: Select does nothing */
+        pe_re_menu_close_all(&s_menu);
+        s_pick = PICK_NONE;
+        return;
+    }
     if (!pe_re_menu_page_build(&s_menu, &s_ui_frame, RE_HOST_DIALOGUE_CHOICES, &s_menu_page)) {
         pe_re_menu_close_all(&s_menu);
         s_pick = PICK_NONE;
@@ -1409,6 +1435,13 @@ static void handle_menu_event(const PeReMenuEvent *ev) {
     }
 }
 
+/* One of RE-Play's menus is open over the room and the game's menus stop it (RE2's status screen,
+ * map, files and item box): no scripts, enemies, partner, zones or fades run under it. */
+static int room_held(void) {
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    return s_pick == PICK_MENU && pack && pe_re_menu_holds_room(&s_menu, pack->menus_hold_room);
+}
+
 static void picked(void) {
     if (s_pick == PICK_MENU && s_ui_rich) {
         const ReHost *h = re_host();
@@ -1437,6 +1470,8 @@ static void picked(void) {
             pe_re_menu_select(&s_menu, &s_inv, &s_session, active_item_rules(), &hinfo, s_ui_frame.cursor, &ev);
         } else if (input == PE_RE_UI_IN_CANCEL) {
             pe_re_menu_cancel(&s_menu, &ev);
+        } else if (input == PE_RE_UI_IN_CLOSE) {
+            pe_re_menu_close(&s_menu, &ev);
         }
         if (pe_re_menu_active(&s_menu)) {
             present_menu();
@@ -1962,6 +1997,9 @@ static void advance_start(void) {
     start_room();
 }
 
+static int s_all_weapons;                       /* the menu's cheat: a new game starts with every weapon */
+static int s_carry_weapons;                     /* take them out of the box once the host's inventory is there */
+
 static unsigned s_new_game_mode;                /* PE_RE_MODE_*: the title's choice, for the next start_game */
 static int s_new_game_extra;                    /* it is the game's extra scenario (RE2's 4th Survivor) */
 
@@ -2001,12 +2039,17 @@ static void start_game(const PeReGame *game, unsigned player, int scenario_b, co
         pe_re_session_start(&s_session, s_store, game, player, why, sizeof why);
     const unsigned mode = s_new_game_mode;
     s_new_game_mode = 0;
+    s_carry_weapons = 0;
     if (error) {
         snprintf(s_status, sizeof s_status, "Couldn't start: %s.", why);
         pe_toast(s_status);
         return;
     }
     give_kit(mode, extra);
+    if (!extra && s_all_weapons && pe_re_session_all_weapons(&s_session) >= 0) {   /* the extra scenario keeps its own kit */
+        s_carry_weapons = 1;
+        pe_mod_log(MOD_ID, "cheat: all weapons");
+    }
     s_start_pending = 1;
     s_opening_movies = opening_movies;
     if (s_session.game) {
@@ -2056,6 +2099,7 @@ static void resume(void) {
         return;
     }
     stop();
+    s_carry_weapons = 0;
     if (pe_re_session_resume(&s_session, s_store, &saved, why, sizeof why)) {
         snprintf(s_status, sizeof s_status, "Couldn't continue: %s.", why);
         return;
@@ -2421,7 +2465,7 @@ static uint8_t *results_picture(const char *name, unsigned palette, unsigned *w,
     char id[64];
     uint8_t *rgba = NULL;
     snprintf(id, sizeof id, "%s:%s", s_session.game->game, name);
-    return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;
+    return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;   /* host: title_picture checked in open_results */
 }
 
 /* The picture behind the page now: black when the import has none (the 1998 discs have no HUNK's). */
@@ -2441,7 +2485,7 @@ static int show_results(void) {
     results_backdrop();
     s_screen->rules->draw(&s_screen->view, &s_screen->art, s_screen->rgb);
     s_screen->drawn = s_screen->view;
-    return re_host()->show_picture(s_screen->rgb);
+    return re_host()->show_picture(s_screen->rgb);   /* host: show_picture checked in open_results */
 }
 
 static void play_results_song(void) {
@@ -2485,7 +2529,7 @@ static int tick_results(void) {
     const ReHost *host = re_host();
     PeReResults *v = &s_screen->view;
     const int skip = (host->held_buttons() & (RE_HOST_START | RE_HOST_CROSS)) != 0;
-    const uint32_t now = host->vblanks(), since = now - s_screen->last;
+    const uint32_t now = host->vblanks(), since = now - s_screen->last;   /* host: vblanks checked in open_results */
     if (RE_HOST_HAS(host, scene_controls)) host->scene_controls(1, 0);      /* the buttons are this screen's */
     s_screen->last = now;
     for (uint32_t i = 0; i < (since > MOST ? MOST : since); i++)
@@ -2615,6 +2659,13 @@ static int on_frame(void *ctx, void *user) {
     }
     if (RE_HOST_HAS(music_host, weapon_loadout) && music_host->field_free())
         music_host->weapon_loadout(s_session.game->game, &s_session.progress);
+    if (s_carry_weapons && s_session.pickup_weapon && RE_HOST_HAS(music_host, weapon_loadout) && music_host->field_free()) {
+        s_carry_weapons = 0;
+        const int carried = pe_re_session_carry_weapons(&s_session);
+        pe_re_inv_touch(&s_inv);
+        pe_mod_log(MOD_ID, "cheat: %d weapons in the bag, %d things in the item box", carried, pe_re_box_total_used(&s_session.progress));
+        pe_toast("All weapons: what the bag can't hold is in the item box.");
+    }
     if (s_typing == TYPE_OPEN && re_host()->room_active() && !re_host()->dialogue_busy() && re_host()->field_free()) {
         /* Sync Aya's exact position/facing at the typewriter before encoding the card save. */
         re_host()->player_pose(&s_session.x, &s_session.z, &s_session.facing);
@@ -2731,6 +2782,12 @@ static int on_frame(void *ctx, void *user) {
     }
     picked();
     if (!s_playing) return 0;                    /* the pause menu ended play (Back to Parasite Eve, the title menu) */
+    if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
+        pe_re_music_update(&s_session);
+        show_clock(0);
+        if (s_enabled) encode_saved(1);
+        return 0;
+    }
     const PeReChange script_change = pe_re_session_tick(&s_session);
     if (script_change == PE_RE_ROOM) {           /* a script opened a door: as one she opens herself */
         s_session.moved = 0;
@@ -2795,7 +2852,7 @@ static int on_frame(void *ctx, void *user) {
                 hinted = 1;
                 pe_mod_log("pe_re_play", "a scene has held the player for 30 s without moving on (room %d-%02X)",
                            s_session.stage + 1, (unsigned)s_session.room);
-                pe_toast("This scene seems stuck. Select > Unstick scene.");
+                pe_toast("This scene seems stuck. Select > Help > Unstick scene.");
             }
         } else {
             still = 0;
@@ -3038,6 +3095,13 @@ static void give_ribbon(void) {
     if (!save_token()) snprintf(s_status, sizeof s_status, "This game's saves take nothing.");
     else if (pe_re_give(&s_session.progress, save_token(), 1)) snprintf(s_status, sizeof s_status, "No room for an %s.", save_token_name());
     else snprintf(s_status, sizeof s_status, "Given an %s.", save_token_name());
+}
+static void give_weapons(void) {
+    if (!s_playing || s_battle_paused) return;
+    const int added = pe_re_session_all_weapons(&s_session);
+    if (added < 0) { snprintf(s_status, sizeof s_status, "This game has no list of weapons."); return; }
+    s_carry_weapons = 1;
+    snprintf(s_status, sizeof s_status, "Given %d weapons.", added);
 }
 static void give_use_here(void) {           /* the item the last place to use one wants */
     char name[48];
@@ -3300,6 +3364,8 @@ const PeRePlayControls *pe_re_play_controls(void)
         .give_use_here = give_use_here,
         .to_typewriter = to_typewriter,
         .give_ribbon = give_ribbon,
+        .all_weapons = &s_all_weapons,
+        .give_weapons = give_weapons,
         .to_item_box = to_item_box,
         .to_event = to_event,
         .jump_stage = &s_jump_stage,

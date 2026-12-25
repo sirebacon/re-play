@@ -1,0 +1,63 @@
+# What's left to build
+
+RE-Play's plan, started fresh on 2026-12-24 from what this repository has and what its readme says is missing. It
+replaces the roadmap and the T0 to T2 task lists on RE-Play's old branch of the game (sirebacon/parasite-eve-pc,
+`feat/re-play`), which are kept there as history: almost all of their tasks were built, and what's left of them is
+here or in [DISC_CHECKS.md](DISC_CHECKS.md).
+
+**What it's like now:** the plugin runs in the game on Linux with both discs: every room of Leon's scenario, the
+street battle, a Game Over, music, every enemy's blows and every special gun ([plugin/README.md](../README.md)). What
+hasn't been seen in the game is in [DISC_CHECKS.md](DISC_CHECKS.md).
+
+## How the work is done
+
+- **Gameplay first, story later.** Fights, enemies, weapons and the inventory come before story changes.
+- **RE2's behaviour comes from RE2.** Numbers and rules follow RE2's own code (bio2-ds). Where something can't be
+  matched yet, the code and [plugin/README.md](../README.md) say so ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+- **Modular, scalable and extendable.** Shared code names no game; what is RE2's lives in RE2's game pack and its
+  `*_re2.c` files, so another game can be added later without editing shared code.
+- **Each fix comes with its check**, for the whole kind of fault, not one room.
+- **A check that needs the disc or the game** goes in [DISC_CHECKS.md](DISC_CHECKS.md), in the same commit.
+
+## To build, in order
+
+Each says whether it can be finished without a disc. "Disc to confirm" means the code and its tests can be done
+here, and a row goes in [DISC_CHECKS.md](DISC_CHECKS.md) for the look in the game.
+
+| # | What | Why now | Disc? |
+| --- | --- | --- | --- |
+| 1 | **Checks that keep the code honest.** *(Built 2026-12-24 on `feat/code-checks`, no pull request yet: `re-game-names`, `re-portability`, `re-raw-reads`, `re-host-tail`, `re-vram-writes`, `re-hazards` and `re-host-stub`, each with a self-test, all in ctest.)* Bring over the old branch's guards, rewritten for this layout: the check that shared code names no game (`mod-re-game-names`), the portability and hazard guards, and the stub host test that answers every member of the adapter's table (`mod-re-host-stub`). Add them to CI | [CONTRIBUTING.md](../../CONTRIBUTING.md) asks for game-neutral shared code, and nothing here checks it yet. Everything after this leans on them | No |
+| 2 | **RE2's gun reach.** *(Built 2026-12-25 on `feat/gun-reach`, no pull request yet: the guns' extra hits pass over foes behind walls or outside RE2's middle height band, rounds burst at walls, every round and burst checks heights; shared wall module `runtime/pe_re_walls`, tests `re-walls` and `re-area`.)* The guns that hit by RE2's boxes (`host-pe1/pe_re_area_re2.c`) don't look at walls in the way, nor at foes' heights but for the Flamethrower's. Follow RE2's own checks for both | A shotgun or grenade hits through a wall today, which RE2's don't | Disc to confirm |
+| 3 | **Knocked-back slides.** RE2 slides a knocked player (`Spd_x`) and stops her at a wall with a move of its own; RE-Play keeps her where she stood (`runtime/pe_re_reaction_re2.c`) | The last fight reaction not matched to RE2 | Disc to confirm |
+| 4 | **The Flamethrower's own shot.** It sits on a PE machine gun, so PE's shot is seen and heard with its flames. Hide and silence the host gun's shot while an RE2 weapon of RE2's kind fires; if the kit can't, a small game PR that names nothing from RE2 | It's the one special gun that doesn't look or sound like itself | Disc to confirm |
+| 5 | **Aya in RE2's light.** She takes the game's two lights and one of RE2's colours, while everyone else takes RE2's per-camera lights | She stands out in every dark room | Disc to confirm |
+| 6 | **The sims and audits.** Bring over the design and balance sims (`re2_design_check.py`, `re2_balance_sim.py`, `re2_preset_check.py`), the animation audit, the audio audit tool and the RE2 trace diff, rewritten for this layout, each with its test. The sims first | The guessed numbers (BP per kill, drop rates, bag caps, the life cut, the custom gun boost) are set by the sims, and the disc rows that will correct them need the sims to rerun | No |
+| 7 | **HD models.** `feat/hd-models` (enemies, people, doors, objects and weapons in HD) is pushed and has no pull request: open one and review it. Then items, the pictures drawn over the game, and a room picture while it scrolls | Built and waiting | Disc to confirm |
+| 8 | **G's arms as RE2 has them.** RE2 has G pick which arm swings, grows the arms from nothing, has rooted arms (type 1) and a lower seat set later in the fight; RE-Play seats all four from the start and lets each swing by itself | Known differences in the last fight | Disc to confirm |
+| 9 | **One import library.** The plugin keeps its own copy of the import library's state and registers RE2's readers and enemy kinds into it itself (`src/pe_src_re2/`), as the add-on does into the game's | Two copies can drift apart; one would need a kit service | No, but may need a game PR |
+
+## Waiting on others
+
+- **The game's mod kit:** khasinski/parasite-eve-pc pull requests #413 to #423 (K1 to K9) and #425 (K10). The plugin
+  builds only against them, and a release says which build of the game it is for. Until they're merged, the
+  integration branch `re-play/kit-integration` on sirebacon/parasite-eve-pc is used.
+- **The first release:** the `release` workflow has never run (no tag yet; `VERSION` is 0.2). It needs no disc,
+  only a tag, once the kit question below is settled.
+
+## Calls for Chris
+
+1. **RE2's knife or Aya's baton.** The "RE2's knife" switch is still there; the inventory gives Aya one baton in its
+   own slot.
+2. **The all-weapons cheat** (`feat/all-weapons`): merge it as a testing switch, off by default, or keep it as a
+   branch.
+3. **A release before the kit is merged**, built against the integration branch, or wait for the merge.
+4. **Frame cost and texture memory logs.** The old branch logged each frame's cost and every write into the
+   game's texture memory. The release of the game has neither, so the plugin's notes go nowhere. Offer them to the
+   game as small game-neutral PRs, or leave them out.
+5. **After you play:** the battle scale, Leon's handgun as a starting gun (it waits in the first box for now), and
+   the guessed numbers above.
+
+## Later: the story
+
+Story changes wait until the gameplay above is done. Story packs ([RE_STORY_PACKS.md](RE_STORY_PACKS.md)) already
+let people, messages and voices change without touching the game.

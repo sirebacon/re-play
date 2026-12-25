@@ -255,15 +255,13 @@ static void plot(uint8_t *o, unsigned colour) {
     o[3] = 255;
 }
 
-static int compose(PeReMapArt *a, const PeReMapView *v) {
+static int pixels(const PeReMapArt *a, const PeReMapView *v,
+                  void (*put)(void *to, const PeReMapPiece *p, int x, int y, unsigned colour), void *to) {
     enum { HEAD = 8 + 44 + 12, STRIDE = 128 };           /* a page's TIM (emit_pages4): 4 bits, 256 x 256 */
     uint32_t size = 0, npal = 0, pal_bytes = 0;
     const uint8_t *tim = pe_imp_picture_tim(a->pages, v->picture, &size);
     const uint8_t *pals = pe_imp_logic_section(a->pages, PE_IMP_PICTURE_PALS, &npal, &pal_bytes);
     if (!tim || size < HEAD + STRIDE * 256 || !pals || pal_bytes < 32 * npal) return -1;
-    uint8_t *full = calloc(PE_RE_MAP_WIDE * PE_RE_MAP_TALL, 4);
-    if (!full) return -1;
-    int x0 = PE_RE_MAP_WIDE, y0 = PE_RE_MAP_TALL, x1 = 0, y1 = 0;
     for (unsigned i = 0; i < v->count && i < PE_RE_MAP_PIECES; i++) {
         const PeReMapPiece *p = &v->piece[i];
         if (p->pal >= npal) continue;
@@ -274,14 +272,31 @@ static int compose(PeReMapArt *a, const PeReMapView *v) {
                 const uint8_t two = tim[HEAD + STRIDE * w + u / 2];
                 unsigned c = pe_le16(pals + 32 * p->pal + 2 * (u & 1 ? two >> 4 : two & 15));
                 if (!c || ox < 0 || oy < 0 || ox >= PE_RE_MAP_WIDE || oy >= PE_RE_MAP_TALL) continue;   /* 0: see-through */
-                if (p->left && !p->now && c & 0x8000) c = LEFT_FILL;   /* a room's floor: its colours' translucent one */
-                plot(full + 4 * (oy * PE_RE_MAP_WIDE + ox), c);
-                if (ox < x0) x0 = ox;
-                if (oy < y0) y0 = oy;
-                if (ox >= x1) x1 = ox + 1;
-                if (oy >= y1) y1 = oy + 1;
+                if (p->left && !p->now && c & 0x8000) c = LEFT_FILL | 0x8000;   /* a room's floor: its colours' translucent one */
+                put(to, p, ox, oy, c);
             }
     }
+    return 0;
+}
+
+typedef struct { uint8_t *full; int x0, y0, x1, y1; } Whole;
+
+static void put_whole(void *to, const PeReMapPiece *p, int x, int y, unsigned colour) {
+    Whole *w = to;
+    (void)p;
+    plot(w->full + 4 * (y * PE_RE_MAP_WIDE + x), colour);
+    if (x < w->x0) w->x0 = x;
+    if (y < w->y0) w->y0 = y;
+    if (x >= w->x1) w->x1 = x + 1;
+    if (y >= w->y1) w->y1 = y + 1;
+}
+
+static int compose(PeReMapArt *a, const PeReMapView *v) {
+    uint8_t *full = calloc(PE_RE_MAP_WIDE * PE_RE_MAP_TALL, 4);
+    if (!full) return -1;
+    Whole whole = {full, PE_RE_MAP_WIDE, PE_RE_MAP_TALL, 0, 0};
+    if (pixels(a, v, put_whole, &whole)) { free(full); return -1; }
+    const int x0 = whole.x0, y0 = whole.y0, x1 = whole.x1, y1 = whole.y1;
     if (v->arrow && a->marks)
         for (int y = 0; y < 12 && y < (int)a->marks_h; y++)
             for (int x = 0; x < 12; x++) {
@@ -299,8 +314,8 @@ static int compose(PeReMapArt *a, const PeReMapView *v) {
     return a->rgba ? 0 : -1;
 }
 
-const uint8_t *pe_re_map_art(PeReMapArt *a, const char *store, const PeReMapView *v, int *w, int *h) {
-    if (!v->on || !store || !store[0]) return NULL;
+static int look_up(PeReMapArt *a, const char *store) {
+    if (!store || !store[0]) return 0;
     if (!a->looked) {
         a->looked = 1;
         PeImpRoomLogic *marks = NULL;
@@ -312,7 +327,36 @@ const uint8_t *pe_re_map_art(PeReMapArt *a, const char *store, const PeReMapView
         }
         free(marks);
     }
-    if (!a->pages) return NULL;
+    return a->pages != NULL;
+}
+
+int pe_re_map_pixels(PeReMapArt *a, const char *store, const PeReMapView *v,
+                     void (*put)(void *to, const PeReMapPiece *p, int x, int y, unsigned colour), void *to) {
+    return v->on && look_up(a, store) && !pixels(a, v, put, to);
+}
+
+int pe_re_map_name_place(PeReMapBox in, PeReMapBox *used, int *n, float x, float y, float side, float gap, PeReMapBox *name) {
+    const float w = name->w, h = name->h, mid = y + (side * 0.75f - h) * 0.5f;
+    const PeReMapBox at[6] = {{x + side + gap, mid, w, h}, {x - w - gap, mid, w, h},
+                              {x + (side - w) * 0.5f, y + side + gap, w, h}, {x + (side - w) * 0.5f, y - h - gap, w, h},
+                              {x + side + gap, y + side + gap, w, h}, {x - w - gap, y + side + gap, w, h}};
+    int best = -1;
+    for (int c = 0; c < 6; c++) {
+        const PeReMapBox b = at[c];
+        if (b.x < in.x || b.y < in.y || b.x + b.w > in.x + in.w || b.y + b.h > in.y + in.h) continue;
+        int hit = 0;
+        for (int u = 0; u < *n; u++)
+            hit |= b.x < used[u].x + used[u].w && used[u].x < b.x + b.w && b.y < used[u].y + used[u].h && used[u].y < b.y + b.h;
+        if (best < 0 || !hit) best = c;
+        if (!hit) break;
+    }
+    if (best < 0) return 0;
+    *name = used[(*n)++] = at[best];
+    return 1;
+}
+
+const uint8_t *pe_re_map_art(PeReMapArt *a, const char *store, const PeReMapView *v, int *w, int *h) {
+    if (!v->on || !look_up(a, store)) return NULL;
     if (!a->rgba || memcmp(&a->view, v, sizeof *v)) {
         free(a->rgba), a->rgba = NULL;
         a->view = *v;

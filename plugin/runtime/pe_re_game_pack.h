@@ -30,6 +30,7 @@ struct PeReCombatTuning;
 struct PeReMusicRules;
 struct PeReMovieList;
 struct ReTitleGameDesc;
+struct PeReSkin;
 struct PeReRunScore;
 struct PeReResultsRules;
 
@@ -51,17 +52,24 @@ typedef struct PeReGamePack {
     const struct PeReMusicRules *music;            /* RE-Play's music player plays its rooms' music */
     const struct PeReMovieList *movies;            /* the movies its scripts, openings and endings play */
     const struct ReTitleGameDesc *title;           /* its entry on the title screen (pe_re_title.h) */
+    const struct PeReSkin *skin;                   /* its menus' look (pe_re_skin.h); NULL: the plain one */
 
     /* ---- what the game has (0 or NULL: it doesn't) ---- */
     int walk_sounds;                               /* floors sound under the player's steps */
     int field_encounters;                          /* the room's enemies meet the player in the field */
     int field_chase;                               /* field enemies walk to the player on the room's floor */
+    int menus_hold_room;                           /* the room stands still under the menus (scripts, enemies,
+                                                    * the partner, zones, fades), as RE2's status screen */
     int door_scenes;                               /* a door plays its own scene file */
     unsigned rdt_moves;                            /* the room file's section of scripted moves, 0: none */
     uint16_t drawer_key;                           /* the key a locked drawer takes, 0: drawers don't lock */
     uint16_t map_key_first;                        /* the keys the map can name beside a locked door */
     uint8_t map_keys;
     uint16_t melee_item;                           /* the melee weapon a script can put in the hand, 0: none */
+    /* key items take the inventory's ordinary slots, with no separate place for them: the host sets its own
+     * key pocket aside while the game is played (host-pe1/pe_re_key_pocket.h) */
+    int keys_in_bag;
+    int weapon_names;                              /* its weapons the host carries keep the game's names in the host's menus */
     const char *player_names[2];                   /* the two players' names ("Leon", "Claire") */
     /* the players' model assets, without the game's "<game>:" prefix (and the extra player's) */
     const char *player_assets[2];
@@ -80,6 +88,9 @@ typedef struct PeReGamePack {
     int (*extra_scenario)(PeReSession *s, const char *store, char *why, size_t n);
     /* the title's Easy and Arrange kits, after the flags are set */
     void (*new_game_kit)(PeReSession *s, unsigned mode);
+    /* every weapon the host can use, with the rounds each comes loaded with (the all weapons cheat) */
+    const PeReHeld *all_weapons;
+    unsigned all_weapon_count;
     /* an enemy's life on Easy, as a percent of Normal's */
     int (*easy_life_percent)(unsigned kind);
     /* how far an enemy walks a tick when it chases on foot (0: it doesn't), by its zombie mode

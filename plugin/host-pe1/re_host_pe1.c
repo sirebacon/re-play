@@ -3,6 +3,8 @@
 #include "pe_re_card_saves.h"
 #include "pe_re_box.h"
 #include "pe_re_director.h"
+#include "pe_re_game_pack.h"
+#include "pe_re_key_pocket.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
 
@@ -106,6 +108,26 @@ static int write_report(const char *text, const void *progress, size_t size, cha
     return 0;
 }
 
+/* Questions: drawn with every answer in view, or in PE's text box when the overlay can't show. */
+static int say(const char *text) {
+    pe_re_ui_pe1_ask_forget();
+    return pe_re_box_say(text);
+}
+static int choose(const char *title, const char *const labels[], int count, int at) {
+    pe_re_box_forget();                          /* first: closing a box also frees the field, which the question holds */
+    if (pe_re_ui_pe1_ask(title, labels, count, at)) return 1;
+    return pe_re_box_choose(title, labels, count, at);
+}
+static int dialogue_choice(void) {
+    const int answer = pe_re_ui_pe1_answer();
+    return answer != -1 ? answer : pe_re_box_choice();
+}
+static int dialogue_busy(void) { return pe_re_ui_pe1_asking() || pe_re_box_busy(); }
+static void forget_dialogue(void) {
+    pe_re_ui_pe1_ask_forget();
+    pe_re_box_forget();
+}
+
 static void init(const char *mod_id, const char *store) {
     pe_re_stage_init(mod_id, store);
     pe_re_box_init(mod_id);
@@ -127,7 +149,7 @@ static void consume_native_interact(void) {
 static void room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
                        const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
     pe_re_stage_room_ahead(game, placements, count, actors, scenes, kinds, others);     /* what is seen first, then what fights */
-    pe_re_director_room_ahead(placements, count);
+    pe_re_director_room_ahead(game, placements, count);
 }
 
 static void open_save_screen(int arrange) {
@@ -473,7 +495,19 @@ static void pe1_player_lose_life(void) {
     g_AyaSaveState.current_hp = aya->curHP;
 }
 
+/* re_host weapon_loadout / weapon_unload, each frame a game is played and once it isn't: Aya's gear for the
+ * game, and PE's key pocket set aside while a game that keeps its keys in the bag is played. */
+static void gear_loadout(const char *game, struct PeReProgress *progress) {
+    pe_re_weapon_loadout(game, progress);
+    pe_re_key_pocket_play(pe_re_game_pack(game));
+}
+static void gear_unload(int inventory_replaced) {
+    pe_re_weapon_unload(inventory_replaced);
+    pe_re_key_pocket_leave();
+}
+
 static void shutdown_host(void) {
+    pe_re_key_pocket_leave();
     pe_re_ui_pe1_shutdown();
     pe_re_stage_shutdown();
 }
@@ -502,8 +536,8 @@ const ReHost *re_host(void) {
         .battle_mark = pe_re_stage_battle_mark,
         .pickup_ammo = pe_re_ammo_pickup,
         .pickup_weapon = pe_re_weapon_pickup,
-        .weapon_loadout = pe_re_weapon_loadout,
-        .weapon_unload = pe_re_weapon_unload,
+        .weapon_loadout = gear_loadout,
+        .weapon_unload = gear_unload,
         .weapon_role = pe_re_weapon_role,
         .round_entries = pe_re_weapon_round_entries,
         .load_round = pe_re_weapon_load_round,
@@ -517,11 +551,11 @@ const ReHost *re_host(void) {
         .battle_bystanders = pe_re_stage_battle_bystanders,
         .set_placements = pe_re_stage_set_placements,
         .room_ahead = room_ahead,
-        .say = pe_re_box_say,
-        .choose = pe_re_box_choose,
-        .dialogue_choice = pe_re_box_choice,
-        .dialogue_busy = pe_re_box_busy,
-        .forget_dialogue = pe_re_box_forget,
+        .say = say,
+        .choose = choose,
+        .dialogue_choice = dialogue_choice,
+        .dialogue_busy = dialogue_busy,
+        .forget_dialogue = forget_dialogue,
         .field_free = pe_free_field,
         .held_buttons = held_buttons,
         .consume_native_interact = consume_native_interact,

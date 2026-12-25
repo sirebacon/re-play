@@ -3,6 +3,8 @@
 #include "re_host.h"
 #include "pe_re_stage.h"
 #include "pe_re_gear.h"
+#include "pe_re_weapon_names.h"
+#include "pe_re_play_runtime.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_melee.h"
 #include "pe_re_tuning.h"
@@ -247,6 +249,7 @@ void pe_re_weapon_unload(int inventory_replaced) {
     if (progress && !inventory_replaced) unmount();
     melee_unload(inventory_replaced);
     memset(mounted, 0, sizeof mounted);
+    pe_re_weapon_names_forget();
     unheld_over = emptied = 0;
     progress = NULL;
     game_id = NULL;
@@ -435,7 +438,9 @@ int pe_re_weapon_pickup(const char *game, uint16_t item, unsigned count) {
     if (!progress || strcmp(game, game_id)) return -1;
     unsigned slot = PE_RE_OWNED_WEAPONS;
     for (unsigned i = 0; i < PE_RE_OWNED_WEAPONS; i++) {
-        if (progress->weapons[i].item == item) return -1;
+        if (progress->weapons[i].item == item)       /* a second one: its rounds are worth having, if they fit */
+            return !endless_item(game, item, count) && rule->ammo_item && count &&
+                   pe_re_ammo_pickup(game, rule->ammo_item, count) == 1 ? 1 : -1;
         if (!progress->weapons[i].item && slot == PE_RE_OWNED_WEAPONS) slot = i;
     }
     if (slot == PE_RE_OWNED_WEAPONS) return -1;
@@ -615,6 +620,20 @@ static int starter_hit_end(void *ctx, void *user) {
 /* The game RE-Play is playing, or NULL: the shop's prices apply only then */
 const char *pe_re_weapon_game(void) { return progress ? game_id : NULL; }
 
+/* PE_HOOK_TEXT_LOOKUP: the record of one of the game's weapons, in Aya's equipment list or the compare
+ * panel, takes the game's name for it (pe_re_weapon_names.h); her own guns, and every other text, stay
+ * the game's. Late, so a translation of PE's names never covers it. */
+static int name_weapon(void *ctx, void *user) {
+    PeHookTextLookup *lookup = ctx;
+    (void)user;
+    if (!lookup || lookup->table != 8 || !lookup->text || !progress) return 0;
+    const int i = mounted_index(pe_re_named_record());
+    if (i < 0) return 0;
+    const unsigned char *text = pe_re_weapon_name_text((unsigned)i, game_id, progress->weapons[i].item, pe_re_play_item_name);
+    if (text) *lookup->text = (void *)text;
+    return 0;
+}
+
 void pe_re_weapon_hooks(void) {
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, refill_endless, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_WEAPON_FIRED, endless_shot, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
@@ -623,6 +642,7 @@ void pe_re_weapon_hooks(void) {
     pe_hook_add(PE_HOOK_ENEMY_HIT_END, starter_hit_end, NULL, PE_PRIORITY_LATE / 2, "pe_re_play");
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, save_inventory, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_EQUIPMENT_GUARD, guard_equipment, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_TEXT_LOOKUP, name_weapon, NULL, PE_PRIORITY_LATE, "pe_re_play");
 }
 
 /* re_host hold_weapon_look: the Wardrobe draws the source game's own weapon model in Aya's hand
