@@ -39,6 +39,12 @@ target_link_libraries(test-enemy-stage PRIVATE re-play-core)
 target_compile_options(test-enemy-stage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-stage COMMAND test-enemy-stage)
 
+# RE2's G in its second and third forms.
+add_executable(test-enemy-g23 pe_enemy_g23_test.c)
+target_link_libraries(test-enemy-g23 PRIVATE re-play-core)
+target_compile_options(test-enemy-g23 PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-g23 COMMAND test-enemy-g23)
+
 # Shared elemental reactions (fire, acid, electricity) and lost body parts.
 add_executable(test-enemy-damage pe_enemy_damage_test.c)
 target_link_libraries(test-enemy-damage PRIVATE re-play-core)

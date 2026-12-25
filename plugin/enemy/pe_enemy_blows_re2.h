@@ -7,6 +7,7 @@
 
 extern const PeBlow pe_re2_g1_blows[];   /* G's first form (EM30) */
 extern const PeBlow pe_re2_g2_blows[];   /* G's second form (EM31) */
+extern const PeBlow pe_re2_g3_blows[];   /* G's third form (EM33) */
 extern const PeBlow pe_re2_g4_blows[];   /* G's fourth form (EM34), changed */
 extern const PeBlow pe_re2_g4_upright_blows[];   /* before that */
 

@@ -25,7 +25,10 @@
  *   (move 12, Em2a_att_w) and the Super Tyrant's single swings (moves 2 and 9, Pl_dm_set).
  * - pushed to the side, her own move 3 from the front, 4 from behind (pl_dm01): dogs (EM20), a licker's
  *   leap (move 32), the spiders (EM25) and moths (EM3A), and G's second to last forms and its arm (EM31,
- *   EM33, EM34, EM36, EM37: dir + 2).
+ *   EM33, EM34, EM36, EM37: dir + 2). G's second form's claws (moves 12 and 13, Em31_mv06) stagger her
+ *   instead, and its lunge (move 11, Em31_mv0b) always pushes her as from the front. Its third form's combo
+ *   (move 9, Em33_pldmg_combo1) plays the same two moves, but carries her; its last blow (0x109 here) knocks
+ *   her down as G's first form does, on its own sub set.
  * - Mr. X's punches and swings (moves 6, 7, 3 and 2, Pl_dm_set: Em2a_pl_dm and pl_dm_b on his sub set):
  *   from the front his 2 then 3 at twice the speed and she is up; from behind 4, then 1 at twice the
  *   speed, then her own 6 (getting up).
@@ -114,6 +117,9 @@
                       {S(6), F(2), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0}, \
                       {SLF(700, -100, -10, 5, 2), SLF(300, -15, -25, 2, 1)}, {1, 0}, \
                       {{F(1), RG(5, 0, 0, 1, 0), S(2), O(6), E}, {E}}}
+#define KNOCKED(kind, blow) {PE_RE_PLAYER_STRUCK, kind, kind, 0, 0, blow, SUB1, {{RG(2, 0, 0, 4, 0), S(3), E}, {S(5), L(4), S(1), O(6), E}}, \
+                             PE_RE_REACT_END_NONE, {5, 3}, {SL(-800, 150, 15, 4, 2, 0), SL(400, -20, -50, 2, 1, 0)}, {1, 0}, \
+                             {{S(0), L(4), S(1), O(6), E}, {E}}}
 static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 0, ANY, SUB1, {{S(0), S(1), E}, {S(3), S(4), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(6), S(7), E}, {S(10), S(11), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
@@ -151,13 +157,17 @@ static const PeReReactRule k_re2[] = {
     STAGGER(0x22, 0x22, 7), STAGGER(0x24, 0x24, 7),
     PUSH(0x22, 0x22, 32), PUSH(0x24, 0x24, 32),
     PUSH(0x20, 0x20, ANY), PUSH(0x25, 0x25, ANY), PUSH(0x3A, 0x3A, ANY),
+    STAGGER(0x31, 0x31, 12), STAGGER(0x31, 0x31, 13),
+    {PE_RE_PLAYER_STRUCK, 0x31, 0x31, 0, 0, 11, OWN, {{S(3), E}, {S(3), E}}, PE_RE_REACT_END_NONE, {0, 0},
+     {SL(-200, 0, 0, 0, 1, 3), SL(-200, 0, 0, 0, 1, 3)}},
+    {PE_RE_PLAYER_STRUCK, 0x33, 0x33, 0, 0, 9, OWN, {{S(3), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}},
+    KNOCKED(0x33, 0x109),
     PUSH(0x31, 0x31, ANY), PUSH(0x33, 0x34, ANY), PUSH(0x36, 0x37, ANY),
     STAGGER(0x2A, 0x2A, 12), MR_X(6), MR_X(7), MR_X(3), MR_X(2),
     STAGGER(0x2B, 0x2B, 2), STAGGER(0x2B, 0x2B, 9), TYRANT(4), TYRANT(8),
-    {PE_RE_PLAYER_STRUCK, 0x30, 0x30, 0, 0, ANY, SUB1, {{RG(2, 0, 0, 4, 0), S(3), E}, {S(5), L(4), S(1), O(6), E}},
-     PE_RE_REACT_END_NONE, {5, 3}, {SL(-800, 150, 15, 4, 2, 0), SL(400, -20, -50, 2, 1, 0)}, {1, 0},
-     {{S(0), L(4), S(1), O(6), E}, {E}}},
+    KNOCKED(0x30, ANY),
 };
+#undef KNOCKED
 #undef MR_X
 #undef SL
 #undef SLF

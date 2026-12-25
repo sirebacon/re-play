@@ -6,6 +6,7 @@
 #include "pe_enemy_jump_re2.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
+#include "pe_enemy_alligator_re2.h"
 #include "pe_re_enemy_internal.h"
 
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
@@ -53,9 +54,30 @@ static const PeLeap k_licker2_leap[] = {{4500, 6500, 0, 0x100, 3, 3, 0}, {4500, 
 static const PeHabit k_licker2 = {"licker", .reach = 2000, .blows = k_licker2_blows, .bleed = 12, .blood = 0x62000,
                                   .flinch = PE_FLINCH_WEAPON, .flinch_by_weapon = k_licker_flinch,
                                   .leap = k_licker2_leap, .jump = &pe_re2_licker_jump};
-/* EM23.C: its bite (move 4) takes 60; Dm_eff_blood(1, id 0, type 6, zoom 0x2800) */
-static const PeBlow k_alligator_blows[] = {{4, 60}, PE_BLOWS_END};
-static const PeHabit k_alligator = {"Alligator", .blows = k_alligator_blows, .bleed = 10, .blood = 0x62800};
+/* EM23.C: its bite takes 60 (pe_enemy_alligator_re2.h; move 4 is the lunge that ends her); Dm_eff_blood(1,
+ * id 0, type 6, zoom 0x2800). RE2's takes 30 once its own 300 is gone (EM23_ATTR_LOW_LIFE), which it outlives by 25000:
+ * here it dies then, so it never bites that weakly. */
+static const PeBlow k_alligator_blows[] = {{4, 60}, {PE_ALLIGATOR_BITES + PE_ALLIGATOR_WALKS, 60, .test = PE_TEST_OWN, .clip = "bite_slow"},
+                                            {PE_ALLIGATOR_BITES + PE_ALLIGATOR_RUNS, 60, .test = PE_TEST_OWN, .clip = "bite"}, PE_BLOWS_END};
+static int alligator_choose(Foe *f, int dist, int bearing, int life) {
+    (void)dist, (void)bearing, (void)life;
+    if (!f->touched || pe_enemy_player_state() != PE_RE_PLAYER_FREE) return -1;
+    return PE_ALLIGATOR_BITES + (f->wait[0] ? PE_ALLIGATOR_WALKS : PE_ALLIGATOR_RUNS);
+}
+static int alligator_during(Foe *f, int move, int count, int dist, int bearing, int life) {
+    (void)dist, (void)bearing;
+    if (move < PE_ALLIGATOR_BITES) return PE_GO_ON;
+    pe_enemy_goes_by(f, (unsigned)(move - PE_ALLIGATOR_BITES), count);
+    if (count >= PE_ALLIGATOR_SHUTS && !f->blow_done && f->touched && life > 0 && pe_enemy_player_state() == PE_RE_PLAYER_FREE) {
+        f->move = 4;   /* what follows if it kills her is its lunge's */
+        f->blow_done = pe_enemy_land(f, 60, 0, 1);
+        f->move = move;
+        if (f->blow_done) f->wait[0] = PE_ALLIGATOR_SLOWS;
+    }
+    return count >= PE_ALLIGATOR_BITE_ENDS ? PE_STOP : PE_GO_ON;
+}
+static const PeHabit k_alligator = {"Alligator", .choose = alligator_choose, .during = alligator_during,
+                                    .blows = k_alligator_blows, .bleed = 10, .blood = 0x62800};
 /* EM25.C: its strike (move 7) takes 20 within 1500; from 1000 to 6000 out it may spit (move 11), which
  * takes no life and poisons (Set_poison 0x88/0x89: ESP_R.C sets the poison when it hits) */
 static const PeBlow k_spider_blows[] = {{7, 20}, {11, 0, 1, 6000, 1000}, PE_BLOWS_END};
@@ -119,13 +141,15 @@ static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .bleed = 
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g1_flinch, .flinch_need = 12,
                              .flinch_decay = 15, .flinch_life = 500, .flinch_low = 200, .flinch_low_force = 1};
 static const unsigned char k_g2_flinch[18] = {1, 4, 4, 3, 10, 20, 6, 10, 8, 20, 8, 3, 2, 20, 1, 0, 20, 2};
-static const PeHabit k_g2 = {"G second form", .blows = pe_re2_g2_blows, .bleed = 14, .blood = 0x117D0,
+/* what G does in its second and third forms is pe_re_enemy_g23_re2.c's */
+static const PeHabit k_g2 = {"G second form", .during = pe_enemy_g2_during, .ended = pe_enemy_g2_ended,
+                             .blows = pe_re2_g2_blows, .bleed = 14, .blood = 0x117D0,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g2_flinch, .flinch_need = 12,
                              .flinch_decay = 15, .flinch_life = 700, .flinch_low = 200, .flinch_low_force = 1};
-static const PeBlow k_g3_blows[] = {{7, 20}, {9, 10}, PE_BLOWS_END};
 static const unsigned char k_g3_flinch[20] = {10, 10, 10, 10, 20, 10, 10, 10, 10, 40, 10, 10, 10, 20, 4, 4, 40, 4, 10, 10};
 static const unsigned char k_g3_flinch_low[20] = {10, 10, 10, 10, 20, 10, 20, 40, 20, 40, 40, 10, 10, 40, 10, 20, 40, 4, 10, 10};
-static const PeHabit k_g3 = {"G third form", .blows = k_g3_blows, .bleed = 14, .blood = 0x11800,
+static const PeHabit k_g3 = {"G third form", .during = pe_enemy_g3_during, .ended = pe_enemy_g3_ended,
+                             .blows = pe_re2_g3_blows, .bleed = 14, .blood = 0x11800,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g3_flinch, .flinch_add_low = k_g3_flinch_low,
                              .flinch_need = 40, .flinch_life = 900, .flinch_low = 600, .flinch_low_alt = 1};
 static const PeLeap k_g4_leap[] = {{3000, 1 << 30, 0, 712, 8, 8, 0}, {0}};

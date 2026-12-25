@@ -99,6 +99,8 @@ double pe_re_stage_scale(void);
 int pe_re_stage_battle_camera(int camera);
 /* In battle: host <-> room positions by the backdrop's mapping. 0, or -1 with no backdrop. */
 int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
+/* The room a battle is fought in, for its walking areas (pe_re_scd_area, pe_re_scd_way); NULL without one */
+const PeImpRoomLogic *pe_re_stage_battle_room(void);
 /* In battle: mark id (0 .. PE_RE_STAGE_MARKS - 1) of kind PE_RE_MARK_* at a host position; 0 clears it. */
 void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts);
 #define PE_RE_STAGE_MARKS 8
