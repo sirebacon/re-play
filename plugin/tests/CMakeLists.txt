@@ -39,6 +39,12 @@ target_link_libraries(test-enemy-stage PRIVATE re-play-core)
 target_compile_options(test-enemy-stage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-stage COMMAND test-enemy-stage)
 
+# Shared elemental reactions (fire, acid, electricity) and lost body parts.
+add_executable(test-enemy-damage pe_enemy_damage_test.c)
+target_link_libraries(test-enemy-damage PRIVATE re-play-core)
+target_compile_options(test-enemy-damage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-damage COMMAND test-enemy-damage)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)
