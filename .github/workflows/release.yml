@@ -25,11 +25,11 @@ jobs:
       - run: ./build.sh
       - run: cmake -S . -B build/test && cmake --build build/test --parallel 4
       - run: ctest --test-dir build/test --output-on-failure --no-tests=error
+      # Each into a folder of its own, build/re-play-<system>: both Linux builds are called re_play.so
       - uses: actions/download-artifact@v4
         with:
           pattern: re-play-*
           path: build
-          merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

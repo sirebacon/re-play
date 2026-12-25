@@ -25,4 +25,9 @@ const uint8_t *pe_re_pics_tim(PeRePics *p, const char *store, const char *asset,
 void pe_re_pics_keep(PeRePics *p, int a, int b);
 void pe_re_pics_clear(PeRePics *p);
 
+/* Optional HD replacement hook for decoded menu pictures (item icons, files, UI sheets).
+ * Given "<game>:<rest>" and `index`, sets *rgba (malloc'd), *w, *h and returns 1 if replaced. */
+typedef int (*PeRePicsHd)(const char *asset, int index, uint8_t **rgba, unsigned *w, unsigned *h);
+void pe_re_pics_set_hd(PeRePicsHd fn);
+
 #endif

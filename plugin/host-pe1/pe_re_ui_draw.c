@@ -280,13 +280,19 @@ static int draw_document(PeSurface *s, const Look *k, const PeReUiFrame *f, cons
     pe_ui_fill_round_rect(s, x, y, w, h, 5.0f * sc, C(backing));
     const float fit = fminf((w - 16.0f * sc) / wide, (h - 12.0f * sc) / tall);
     const float ox = floorf(x + (w - wide * fit) * 0.5f), oy = floorf(y + (h - tall * fit) * 0.5f);
-    if (cover && text && ch > th)
-        pe_ui_draw_image(s, ox + (float)k->page->cover_x * fit, oy + (float)k->page->cover_y * fit, (float)cw * fit, (float)(ch - th) * fit,
-                         cover + 4 * (size_t)cw * th, (int)cw, (int)(ch - th));
+    if (cover && text && ch > th) {
+        const float cscale = cw > 0 && (float)cw > wide ? wide / (float)cw : 1.0f;
+        const float ch_vis = (float)(ch - th) * cscale;
+        pe_ui_draw_image(s, ox + (float)k->page->cover_x * fit, oy + (float)k->page->cover_y * fit,
+                         (float)cw * cscale * fit, ch_vis * fit, cover + 4 * (size_t)cw * th, (int)cw, (int)(ch - th));
+    }
     if (f->doc.written) {
         pe_ui_fill_rect(s, (int)ox, (int)oy, (int)(wide * fit), (int)(tall * fit), (PeColor){0.0f, 0.0f, 0.0f, 0.35f});
         draw_words(s, k, f->doc.words, ox + 6.0f * fit, oy + 4.0f * fit, (wide - 12) * fit, (tall - 8) * fit, fit);
-    } else pe_ui_draw_image(s, ox, oy, (float)tw * fit, (float)th * fit, text, (int)tw, (int)th);
+    } else {
+        const float tscale = tw > 0 && (float)tw > wide ? wide / (float)tw : 1.0f;
+        pe_ui_draw_image(s, ox, oy, (float)tw * tscale * fit, (float)th * tscale * fit, text, (int)tw, (int)th);
+    }
     return 1;
 }
 

@@ -33,9 +33,18 @@ PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e,
     const int enhanced_licker = e->kind == 0x24;
     const int spider = e->kind == 0x25;
     const int ivy = pe_re2_ivy(e->kind);
+    const int mr_x = e->kind == 0x2A;
     const int zombie = e->kind >= 0x10 && e->kind < 0x20;
     const unsigned type = e->behaviour & 0x3f;
     const PeReZombieMode mode = pe_re_zombie_mode(type, work[PE_RE_MEMBER_ROUTINE0]);
+    if (mr_x) {
+        if (e->behaviour & 0x4000) return PE_RE_ENEMY_FAMILY;   /* still in an entrance scene */
+        *out = (PeRePursuer){
+            .mobile = 1, .held = 0xe000, .awareness = 12000, .radius = 350, .stop_distance = 1300,
+            .gradual = 1, .turn_near = 24, .turn_far = 16,
+        };
+        return PE_RE_ENEMY_SCRIPTED;
+    }
     if (!pe_re2_ground_pursuit_kind(e->kind)) return PE_RE_ENEMY_FAMILY;
     if (zombie) {
         if (mode == PE_RE_ZOMBIE_UNSUPPORTED ||

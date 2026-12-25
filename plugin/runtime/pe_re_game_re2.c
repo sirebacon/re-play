@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "pe_re_game_re2.h"
+#include "pe_re_solid.h"
 #include "pe_re_drops.h"
 #include "pe_re_battle_rules.h"
 #include "pe_re_computer.h"
@@ -135,6 +136,7 @@ static int re2_easy_life_percent(unsigned kind) {
 }
 
 static double re2_walk_speed(const PeReEnemyPlacement *e, int zombie_mode) {
+    if (e->kind == 0x2A && !(e->behaviour & 0x4000)) return 32;   /* EM2A: Mr. X walks to her in the room */
     if (!pe_re2_ground_pursuit_kind(e->kind)) return 0;
     return e->kind == 0x20 ? 62 : e->kind == 0x22 || e->kind == 0x24 ? 44 : e->kind == 0x25 ? 54 :
            pe_re2_ivy(e->kind) ? 26 : zombie_mode == PE_RE_ZOMBIE_CRAWL ? 12 : 22;
@@ -226,6 +228,22 @@ static int re2_weapon_look(unsigned player, uint16_t item, uint16_t ammo_item, c
 }
 
 /* The moves in the weapon's own file (PLxxWyy.PLW), as the importer files them */
+/* Player_set's boxes (PLAYER.C), pl_mv0a's moves 7 and 8 and sounds, OMA.C's climbing reaches. `step`: how far
+ * Foot_set_pl takes a player on each frame of move 8 marked for it: how far foot 0 slides in the player's own
+ * frame, worked out from the disc's model and moves (re-session checks it against a store). Leon's body and
+ * Claire's; the others share them. */
+static const PeRePushRule *re2_push_rule(unsigned player) {
+    static const uint8_t leon[15] = {25, 28, 28, 30, 36, 40, 46, 50, 54, 49, 49, 43, 35, 23, 11};
+    static const uint8_t claire[15] = {46, 30, 22, 22, 25, 33, 32, 34, 39, 41, 63, 69, 49, 24, 6};
+#define RE2_PUSH .lean_move = 7, .push_move = 8, .lean_frames = 10, .push_frames = 25, .steps = 15, \
+                 .push_sound = 0x2040001, .let_go_sound = 0x2000001, \
+                 .climb_reach = 800, .climb_step = 1000, .down_reach = 1000, .down_step = 1000
+    static const PeRePushRule him = {.half = 450, .half_high = 1530, .step = leon, RE2_PUSH};
+    static const PeRePushRule her = {.half = 350, .half_high = 1350, .step = claire, RE2_PUSH};
+#undef RE2_PUSH
+    return player == 14 || (player < 10 && (player & 1)) ? &her : &him;
+}
+
 static int re2_weapon_moves(unsigned player, unsigned item, char *out, size_t n) {
     if (!item || item > 0x12) return -1;
     snprintf(out, n, "re2:weapon/pl%02xw%02x/moves", player < 11 ? player & 1u : player, item);
@@ -334,6 +352,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .renumber_old_save = pe_re2_renumber_old_save,
     .tofu_steps = re2_tofu_steps,
     .player_moves = pe_re2_player_moves,
+    .push_rule = re2_push_rule,
     .weapon_moves = re2_weapon_moves,
     .moves_stand = re2_moves_stand,
     .kill_points = re2_kill_points,
@@ -344,4 +363,5 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .is_extra_run = re2_is_extra_run,
     .pursuer = pe_re2_pursuer,
     .list_enemy = pe_re2_list_enemy,
+    .menu_title = "Resident Evil 2",
 };

@@ -21,6 +21,18 @@
  * Parasite Eve loads a room of its own (an event, a warp) the imported room comes back over it once
  * the field is free. */
 #include <ctype.h>
+#include "pe_re_play_persist.h"
+#include "pe_re_play_report.h"
+#include "pe_re_play_debug.h"
+#include "pe_re_play_internal.h"
+#define battle pe_re_play_battle_state
+#define battle_current pe_re_play_battle_is_current
+#define battle_owned pe_re_play_battle_mark_owned
+#define session_begins pe_re_play_battle_session_begins
+#define end_reaction pe_re_play_battle_end_reaction
+#define battle_cues_off pe_re_play_battle_cues_off
+#define clock_takes pe_re_play_battle_clock_takes
+#define report_effects pe_re_play_report_effects
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -31,6 +43,7 @@
 #include "pe_re_assist.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_door.h"
+#include "pe_re_pad.h"
 #include "pe_re_tank.h"
 #include "pe_re_music.h"
 #include "pe_re_movie.h"
@@ -72,66 +85,22 @@ static void encode_saved(int playing) {
     pe_re_save_encode(&s_session, playing, s_saved);
     pe_re_run_encode(&s_session.progress, s_saved_run);
 }
+/* Each frame's: not in the middle of a scene (pe_re_save_keep) */
+static PeReSaveKeep s_keep;
+static void keep_saved(void) {
+    int entry;
+    if (pe_re_save_keep(&s_keep, &s_session, s_saved, &entry))
+        pe_re_run_encode(entry ? &s_session.entry : &s_session.progress, s_saved_run);
+}
 static uint32_t vblanks(void) { return RE_HOST_HAS(re_host(), vblanks) ? re_host()->vblanks() : 0; }
 /* Room checkpoints, for testers: the progress as it was when she came into the room, kept beside the
  * import store (one file, overwritten each room), for the title and pause menus' "last room". */
-static void checkpoint_path(char *out, size_t n) { snprintf(out, n, "%s/../re_play_checkpoint.bin", s_store[0] ? s_store : "."); }
-/* The option screen's settings (pe_re_config.c), kept beside the checkpoint between runs. RE2 kept its
- * volume, stereo and control type in each save (MEM_CARD.C); RE-Play keeps one set for every game. */
+static void checkpoint_path(char *out, size_t n) { pe_re_play_checkpoint_path(s_store, out, n); }
 static PeReConfigSettings s_settings;
-static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../re_play_config.bin", s_store[0] ? s_store : "."); }
-static void load_settings(void) {
-    char path[1200];
-    uint8_t bytes[PE_RE_CONFIG_BYTES + 1];
-    pe_re_config_defaults(&s_settings);
-    settings_path(path, sizeof path);
-    FILE *f = fopen(path, "rb");
-    if (f) {
-        const size_t got = fread(bytes, 1, sizeof bytes, f);
-        fclose(f);
-        if (got != PE_RE_CONFIG_BYTES || pe_re_config_decode(bytes, (unsigned)got, &s_settings)) {
-            pe_mod_log("pe_re_play", "option settings: %s isn't one, using RE2's", path);
-            pe_re_config_defaults(&s_settings);
-        }
-    }
-    pe_re_music_set_volumes(s_settings.bgm, s_settings.se);
-}
-static void save_settings(void) {
-    char path[1200];
-    uint8_t bytes[PE_RE_CONFIG_BYTES];
-    pe_re_config_encode(&s_settings, bytes);
-    settings_path(path, sizeof path);
-    FILE *f = fopen(path, "wb");
-    if (!f) { pe_mod_log("pe_re_play", "option settings: can't write %s", path); return; }
-    const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
-    if (fclose(f) || !ok) pe_mod_log("pe_re_play", "option settings: write failed");
-}
-/* What the runs of a game have won (pe_re_rewards.h), in a file of the game's own beside them. */
-static void rewards_path(const char *game, char *out, size_t n) {
-    snprintf(out, n, "%s/../re_play_rewards_%s.bin", s_store[0] ? s_store : ".", game);
-}
-static PeReRewards load_rewards(const char *game) {
-    char path[1200];
-    uint8_t bytes[PE_RE_REWARDS_BYTES + 1];
-    PeReRewards kept = {0};
-    rewards_path(game, path, sizeof path);
-    FILE *f = fopen(path, "rb");
-    if (!f) return kept;
-    const size_t got = fread(bytes, 1, sizeof bytes, f);
-    fclose(f);
-    if (pe_re_rewards_decode(bytes, (unsigned)got, &kept)) pe_mod_log("pe_re_play", "rewards: %s isn't theirs", path);
-    return kept;
-}
-static void save_rewards(const char *game, const PeReRewards *kept) {
-    char path[1200];
-    uint8_t bytes[PE_RE_REWARDS_BYTES];
-    pe_re_rewards_encode(kept, bytes);
-    rewards_path(game, path, sizeof path);
-    FILE *f = fopen(path, "wb");
-    if (!f) { pe_mod_log("pe_re_play", "rewards: can't write %s", path); return; }
-    const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
-    if (fclose(f) || !ok) pe_mod_log("pe_re_play", "rewards: write failed");
-}
+static void load_settings(void) { pe_re_play_load_settings(s_store, &s_settings); }
+static void save_settings(void) { pe_re_play_save_settings(s_store, &s_settings); }
+static PeReRewards load_rewards(const char *game) { return pe_re_play_load_rewards(s_store, game); }
+static void save_rewards(const char *game, const PeReRewards *kept) { pe_re_play_save_rewards(s_store, game, kept); }
 static const ReHostProgress s_run_progress = {PE_RE_RUN_KEY, PE_RE_RUN_VERSION, PE_RE_RUN_READER,
                                               sizeof s_saved_run, s_saved_run, NULL, NULL};
 static const ReHostProgress s_progress = {PE_RE_SAVE_KEY, PE_RE_SAVE_VERSION, PE_RE_SAVE_READER,
@@ -141,11 +110,8 @@ static int s_playing, s_cross_held, s_square_held, s_reshown, s_start_pending;
 static int s_start_held, s_select_held;          /* Start: the status screen; Select: the pause menu */
 static const unsigned *s_opening_movies;
 static int s_climbing;
-/* The buttons that closed a box (or were down while it was up): they reach the field only once let go,
- * so the Cross that picks something in a box doesn't also examine the spot she's on (a typewriter or
- * a socket would open its box again). */
-static uint16_t s_box_buttons;
-static int s_box_was_up;
+static PeRePadGate s_pad_gate;                   /* whose a held button is (pe_re_pad.h) */
+static uint16_t s_room_buttons;                  /* the ones the room has this frame */
 enum { TITLE_CLOSED, TITLE_WAIT_FIELD, TITLE_CHOOSING, TITLE_STARTING };
 static int s_title, s_title_choice, s_title_wait;
 static PeReTitle s_title_ui;
@@ -221,16 +187,6 @@ static int encounter_position(double *x, double *z, int *floor);
 static int encounter_reachable(double x, double z, double target_x, double target_z);
 static void advance_enemies(double x, double z, int floor);
 
-static int s_reaction_live;   /* a battle shows Aya in a clip of her own (api_battle_player_state) */
-/* what a battle does to Aya besides her clip: where her state stands for its clip and its cues, the pad's
- * motors, and where she stands (the battle's host point) for her blood */
-static PeReReactMemo s_react_memo;
-static PeRePlayerClip s_react_clip;      /* the clip shown now, with its slide (battle_player_slide) */
-static PeReCueMemo s_cue_memo;
-static PeReRumble s_battle_rumble;
-static int s_react_state = -1, s_battle_rumbling;
-static unsigned s_react_frames;
-static double s_aya_x, s_aya_z;
 
 /* ---- one battle's life (T0-3) ----
  * A battle belongs to the session it began in. Each session that starts (a new game, Continue, the
@@ -240,12 +196,17 @@ static double s_aya_x, s_aya_z;
  * until its resume_after_battle, whichever session it began in: no session starts while one is
  * (it would show a room while the encounter side is still putting the player back). Every way a
  * battle or a session ends takes the battle's feedback off the host the same way (battle_leave). */
-static unsigned s_session_serial, s_battle_serial;
+static unsigned s_session_serial;
 static int s_trip_out;
 static unsigned s_trip_out_frames;
 #define TRIP_OUT_FRAMES_MAX 3600u   /* an encounter side that never ends its trip doesn't hold a start forever */
-static int battle_current(void) { return s_playing && s_battle_serial && s_battle_serial == s_session_serial; }
-static void battle_owned(void) { s_battle_serial = s_session_serial; }
+/* She stops pushing at once: something else has her. */
+static void let_go(void) {
+    const ReHost *host = re_host();
+    s_session.run.push.step = 0;
+    if (RE_HOST_HAS(host, hold_walk)) host->hold_walk(0);
+}
+
 
 static int scene_locked(void) { return s_ending || s_time_up || s_movie_playing || s_session.run.movie_request || pe_re_session_controls_locked(&s_session); }
 
@@ -267,7 +228,7 @@ static void sync_scene_controls(void) {
         host->scene_controls(scene_locked(), scene_move_mode());
     if (RE_HOST_HAS(host, hide_player)) host->hide_player(s_session.run.player_hidden);
     hand_empty();
-    if (RE_HOST_HAS(host, set_player_clip) && !s_reaction_live) {
+    if (RE_HOST_HAS(host, set_player_clip) && !pe_re_play_battle_reaction_live()) {
         const PeReScdRun *r = &s_session.run;
         const PeReSceneMotion *m = &r->pl_motion[0];
         if (!r->actor_stopped[0] && !r->player_dest.moving && m->active && m->direct) {
@@ -287,650 +248,19 @@ static void sync_scene_controls(void) {
                 return;
             }
         }
+        char asset[PE_IMP_ID_MAX] = "";
+        unsigned move, frame;
+        int reverse;
+        if (pe_re_session_push_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse)) {
+            host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player,
+                                  frame, 0, reverse);
+            return;
+        }
         host->set_player_clip(NULL, 0, 0, 0, 0, 0);
     }
 }
 static int encounter_boss(void) { return s_playing ? pe_re_session_ready_boss(&s_session) : -1; }
 static int prepare_boss(uint8_t slot);
-static int api_canister_defeat(uint8_t slot) {
-    if (!s_playing || !s_room_reported || s_battle_paused || !re_host()->room_active() || pe_re_door_busy()) return -1;
-    for (int i = 0; i < s_nenemies; i++) {
-        if (s_enemies[i].slot == slot)
-            return pe_re_session_canister_win(&s_session, slot, s_enemies[i].killed_flag);
-    }
-    return -1;
-}
-static const char *api_enemy_archive(void) {
-    const PeReGamePack *pack = s_playing ? pe_re_session_pack(&s_session) : NULL;
-    /* the game's own archive by player (RE2: Leon and HUNK, or Claire); Sce_em_set's Model_type
-     * controls animation handling */
-    return pack && pack->enemy_archive ? pack->enemy_archive(s_session.player) : NULL;
-}
-static int api_enemy_room_move(unsigned slot, char *asset, size_t size) {
-    return s_playing ? pe_re_session_enemy_room_move(&s_session, slot, asset, size) : -1;
-}
-static int api_battle_result(const PeReBattleResult *result)
-{
-    if (!result || !result->game || !result->defeated_slots) return -1;
-    PeReRoomEvent room;
-    if (api_room(&room)) return 0;
-    if (strcmp(result->game, room.game) || result->stage != room.stage || result->room != room.room) return -1;
-    int applied = 0;
-    for (unsigned slot = 0; slot < PE_RE_ENEMIES_MAX; ++slot) {
-        const unsigned bit = 1u << slot;
-        if (!(result->defeated_slots & bit)) continue;
-        if ((result->canister_slots & bit) && !api_canister_defeat((uint8_t)slot)) {
-            ++applied;
-            continue;
-        }
-        applied += !api_defeated_slot((uint8_t)slot);
-    }
-    return applied ? applied : -1;
-}
-
-static double api_units_per_pe_unit(void) {
-    const ReHost *host = re_host();
-    return s_playing && host->player_scale ? host->player_scale() : 0;
-}
-
-static int api_in_view(const PeReEnemyPlacement *e) {
-    const ReHost *host = re_host();
-    if (!s_playing || host->struct_size < offsetof(ReHost, in_view) + sizeof host->in_view || !host->in_view) return -1;
-    return host->in_view(e->x, e->y, e->z);
-}
-
-static int api_room_extent(double *x0, double *z0, double *x1, double *z1) {
-    const ReHost *host = re_host();
-    const PeRe2RoomCollision *c = s_playing && RE_HOST_HAS(host, room_collision) ? host->room_collision() : NULL;
-    if (!c || !c->count) return -1;
-    *x0 = *z0 = 1e9, *x1 = *z1 = -1e9;
-    for (unsigned i = 0; i < c->count; i++) {
-        const PeRe2Collider *e = &c->entries[i];
-        const double a = e->x0 < e->x1 ? e->x0 : e->x1, b = e->x0 < e->x1 ? e->x1 : e->x0;
-        const double p = e->z0 < e->z1 ? e->z0 : e->z1, q = e->z0 < e->z1 ? e->z1 : e->z0;
-        if (a < *x0) *x0 = a;
-        if (b > *x1) *x1 = b;
-        if (p < *z0) *z0 = p;
-        if (q > *z1) *z1 = q;
-    }
-    return 0;
-}
-
-static int api_vram_reserved(int *out, int max) {
-    const ReHost *host = re_host();
-    if (!s_playing || host->struct_size < offsetof(ReHost, vram_reserved) + sizeof host->vram_reserved ||
-        !host->vram_reserved) return 0;
-    return host->vram_reserved(out, max);
-}
-
-/* The battle director (docs/RE_PLAY_BATTLES.md, layer 2): one battle at a time, with the room's
- * grace periods after it. The PE adapter drives it through the API below; RE play steps its grace
- * on field frames. */
-static PeReBattle s_battle;
-static int s_battle_ready;
-
-static PeReBattle *battle(void) {
-    if (!s_battle_ready) pe_re_battle_init(&s_battle), s_battle_ready = 1;
-    return &s_battle;
-}
-
-/* A session begins: its own serial, no battle yet, and a director with nothing of the last one's
- * (rooms, grace, joined foes; the F1 settings stay). */
-static void session_begins(void) {
-    if (!++s_session_serial) ++s_session_serial;
-    s_battle_serial = 0;
-    s_nenemies = 0;
-    pe_re_run_restart(&s_run_timer);
-    s_held_room = 0;
-    pe_re_battle_reset(battle());
-}
-
-static int battle_in_view(const PeReEnemyPlacement *e) {
-    const ReHost *host = re_host();
-    if (host->struct_size < offsetof(ReHost, in_view) + sizeof host->in_view || !host->in_view) return -1;
-    return host->in_view(e->x, e->y, e->z);
-}
-
-static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *enemies, int n) {
-    const ReHost *host = re_host();
-    if (!RE_HOST_HAS(host, battle_bystanders)) return;
-    uint32_t mask = 0, alerts = 0;
-    for (int i = 0; i < n; ++i) {
-        const PeReEnemyPlacement *e = &enemies[i];
-        if (e->slot >= PE_RE_ENEMIES_MAX || e->slot >= 32) continue;
-        const PeReBattleFoeState state = b->foe[e->slot].state;
-        if (((b->pending_actors & (1u << e->slot)) || state == PE_RE_BATTLE_FOE_NONE ||
-             state == PE_RE_BATTLE_FOE_QUEUED || state == PE_RE_BATTLE_FOE_LEFT) &&
-            b->rules->combatant(&s_session, e)) {
-            mask |= 1u << e->slot;
-            if (state == PE_RE_BATTLE_FOE_QUEUED || b->alert[e->slot] || b->investigating[e->slot])
-                alerts |= 1u << e->slot;
-        }
-    }
-    if (mask) host->set_placements(enemies, n);
-    host->battle_bystanders(mask, alerts);
-}
-
-static void battle_cues_off(void);
-static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
-    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
-    if (!s_playing || !s_session.game) return -1;
-    const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
-    const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
-    for (int i = 0; i < n; i++)
-        if (enemies[i].slot == lead_slot) {
-            PeReBattle *b = battle();
-            b->reachable = encounter_reachable;
-            if (pe_re_battle_begin(b, &s_session, rules, &enemies[i], battle_in_view)) return -1;
-            battle_owned();
-            battle_cues_off();
-            report_bystanders(b, enemies, n);
-            int count = 0;
-            for (int k = 0; k < b->initial_count && count < max; k++) slots[count++] = b->initial_slots[k];
-            return count;
-        }
-    return -1;
-}
-
-static void report_effects(void);
-
-/* One frame of the pad's motors for what the battle does to Aya; off with the option screen's
- * VIBRATION OFF */
-static void battle_rumble(void) {
-    const ReHost *host = re_host();
-    int small = 0, large = 0;
-    const int running = pe_re_rumble_step(&s_battle_rumble, &small, &large);
-    if (s_settings.vibration_off) small = large = 0;
-    if (RE_HOST_HAS(host, rumble) && (running || s_battle_rumbling)) host->rumble(small, large);
-    s_battle_rumbling = running;
-}
-
-static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyPlacement *joins, int max) {
-    PeReBattleEvent ev[PE_RE_ENEMIES_MAX];
-    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
-    if (!battle_current()) return 0;
-    s_aya_x = aya_x, s_aya_z = aya_z;
-    battle_rumble();
-    if (s_battle_paused && time_runs) {   /* the room's effects (an enemy's blood) run with the battle's clock */
-        pe_re_session_effects_step(&s_session);
-        report_effects();
-        const ReHost *host = re_host();
-        const int lit = pe_re_scd_glowing(&s_session.run);
-        PeReRoomLight light;
-        if (lit >= 0 && RE_HOST_HAS(host, set_room_light) &&
-            pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light)) {
-            /* it moves about in the battle, and its light with it */
-            light.light[2].pos[0] = (int16_t)lround(battle()->foe[lit].x), light.light[2].pos[2] = (int16_t)lround(battle()->foe[lit].z);
-            host->set_room_light(&light);
-        }
-        pe_re_music_battle_effects(&s_session);
-    }
-    const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
-                                    max < PE_RE_ENEMIES_MAX ? max : PE_RE_ENEMIES_MAX);
-    const int placed = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
-    report_bystanders(battle(), enemies, placed);
-    int count = 0;
-    for (int i = 0; i < n; i++) {
-        if (ev[i].kind != PE_RE_BATTLE_EV_JOIN || count >= max) continue;
-        for (int k = 0; k < placed; k++)
-            if (enemies[k].slot == ev[i].slot) { joins[count++] = enemies[k]; break; }
-    }
-    return count;
-}
-
-static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
-
-/* The room's effects as they stand, to the host to draw. TRANS.C draws none whose place is outside the
- * area of the camera in use (Hit_ck_point4 on Cccut), as hide_outside_camera does the enemies; a battle
- * draws its enemies wherever they are, so their effects too. */
-static void report_effects(void) {
-    const ReHost *host = re_host();
-    if (host->struct_size < offsetof(ReHost, set_effects) + sizeof host->set_effects || !host->set_effects) return;
-    PeReEffect effects[PE_RE_EFFECT_MAX];
-    const int count = pe_re_scd_effects(&s_session.run, effects);
-    const int camera = pe_re_session_picture_camera(&s_session);
-    for (int i = 0; i < count && !battle_current(); i++) {
-        double x = effects[i].x, z = effects[i].z;
-        if ((effects[i].attachment & 0xe0) == 0xc0) {       /* x, y, z are in the enemy part's space */
-            const int16_t *work = s_session.run.works[2 + effects[i].target];
-            x = work[PE_RE_MEMBER_POS_X], z = work[PE_RE_MEMBER_POS_Z];
-        }
-        effects[i].hidden = !pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z);
-    }
-    host->set_effects(s_session.logic, effects, count);
-}
-
-/* PeRePlayApi.battle_effect: an enemy's effect (its blood) started in the held room's pool, at the
- * battle's host point taken to the room, `up` above the player's floor (y grows downward) */
-static int effect_place(double x, double z, double up, int16_t pos[3]) {
-    double rx, rz;
-    if (!battle_current() || !s_battle_paused || api_battle_point(1, x, z, &rx, &rz)) return -1;
-    const double y = s_session.run.works[0][PE_RE_MEMBER_POS_Y] - up;
-    const double at[3] = {rx, y, rz};
-    for (int k = 0; k < 3; k++) pos[k] = (int16_t)fmax(-32768, fmin(32767, lround(at[k])));
-    return 0;
-}
-static int api_battle_effect(double x, double z, double up, uint32_t bit, int dir) {
-    int16_t pos[3];
-    if (effect_place(x, z, up, pos)) return -1;
-    return pe_re_session_effect_start(&s_session, bit, (uint32_t)dir & 4095u, pos);
-}
-
-/* The held room's walls in a battle, and the classes the game's rules name for shots and rounds. */
-static const PeRe2RoomCollision *battle_walls(unsigned *shot, unsigned *round) {
-    const ReHost *host = re_host();
-    const PeReBattleRules *rules = s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;
-    if (!rules || !RE_HOST_HAS(host, room_collision)) return NULL;
-    if (shot) *shot = rules->shot_walls;
-    if (round) *round = rules->round_walls;
-    return host->room_collision();
-}
-static int api_battle_shot_blocked(double x0, double z0, double up0, double x1, double z1, double up1) {
-    int16_t a[3], b[3];
-    unsigned att = 0;
-    const PeRe2RoomCollision *walls = battle_walls(&att, NULL);
-    if (!walls || effect_place(x0, z0, up0, a) || effect_place(x1, z1, up1, b)) return -1;
-    const int pa[3] = {a[0], a[1], a[2]}, pb[3] = {b[0], b[1], b[2]};
-    return att && pe_re_walls_between(walls, pa, pb, att, 1);
-}
-static int api_battle_round_inside(double x, double z, double up, int radius) {
-    int16_t at[3];
-    unsigned att = 0;
-    const PeRe2RoomCollision *walls = battle_walls(NULL, &att);
-    if (!walls || effect_place(x, z, up, at)) return -1;
-    const int p[3] = {at[0], at[1], at[2]};
-    return att && pe_re_walls_inside(walls, p, radius, att);
-}
-
-static int (*s_burns)(double x, double z, double up, int dir, int reach);
-static int flame_burns(const int32_t pos[3], int dir, int reach) {
-    double x, z;
-    if (!s_burns || !battle_current() || api_battle_point(0, pos[0], pos[2], &x, &z)) return 0;
-    return s_burns(x, z, s_session.run.works[0][PE_RE_MEMBER_POS_Y] - pos[1], dir, reach);
-}
-static int api_battle_fire(double x, double z, double up, int dir,
-                           int (*burns)(double x, double z, double up, int dir, int reach)) {
-    int16_t pos[3];
-    if (effect_place(x, z, up, pos)) return -1;
-    s_burns = burns;
-    pe_re_esp_on_fire(flame_burns);
-    return pe_re_session_flame_burst(&s_session, pos, dir & 4095);
-}
-
-static int (*s_flame_burns)(double x, double z, double up, int dir);
-static int thrown_burns(const int32_t pos[3], int dir) {
-    double x, z;
-    if (!s_flame_burns || !battle_current() || api_battle_point(0, pos[0], pos[2], &x, &z)) return 0;
-    return s_flame_burns(x, z, s_session.run.works[0][PE_RE_MEMBER_POS_Y] - pos[1], dir);
-}
-static int api_battle_flames(int frame, double x, double z, double up, int dir, int rise,
-                             int (*burns)(double x, double z, double up, int dir)) {
-    int16_t pos[3];
-    if (effect_place(x, z, up, pos)) return -1;
-    s_flame_burns = burns;
-    pe_re_esp_on_flame(thrown_burns);
-    return pe_re_session_flamethrower(&s_session, frame, pos, dir & 4095, rise);
-}
-
-static void api_battle_foe_moved(uint8_t slot, double x, double z) {
-    if (battle_current()) pe_re_battle_foe_moved(battle(), slot, x, z);
-}
-static int api_battle_foe_kind(uint8_t slot);
-/* A foe's kill counts once: it pays the preset's BP for its kind (pe_re_shop.h) */
-/* The rare drop's generator: seeded once, moved on by every kill and by each session's number, so a
- * reload doesn't replay the same luck */
-static uint32_t s_drop_rng;
-static int drop_carried(uint16_t item, void *user) {
-    const ReHost *host = user;
-    return RE_HOST_HAS(host, ammo_carried) && host->ammo_carried(item) > 0;
-}
-static void api_battle_foe_died(uint8_t slot) {
-    if (!battle_current() || !pe_re_battle_foe_died(battle(), slot) || !s_session.game) return;
-    const ReHost *host = re_host();
-    const char *game = s_session.game->game;
-    PeReBossPart part;
-    if (pe_re_session_boss_part(&s_session, slot, &part) && !part.last) return;   /* not dead: it changes */
-    const int points = pe_re_kill_points(game, api_battle_foe_kind(slot));
-    if (points > 0 && RE_HOST_HAS(host, add_points)) host->add_points((unsigned)points);
-    PeReDrop drop;
-    if (!RE_HOST_HAS(host, ammo_carried) || !RE_HOST_HAS(host, give_drop)) return;
-    s_drop_rng ^= s_session_serial * 0x9E3779B9u;
-    if (!pe_re_drop_roll_game(game, &s_drop_rng, drop_carried, (void *)host, &drop)) return;
-    const int given = host->give_drop(drop.item, drop.rounds);
-    pe_mod_log("pe_re_play", "drop: kill in slot %u dropped %u of item 0x%02X%s", (unsigned)slot,
-               (unsigned)drop.rounds, (unsigned)drop.item, given > 0 ? "" : " (refused: full or no gun for it)");
-}
-/* The pad's motors off and the memo of Aya's state and its cues cleared: a battle's start and end */
-static void battle_cues_off(void) {
-    const ReHost *host = re_host();
-    if (s_battle_rumbling && RE_HOST_HAS(host, rumble)) host->rumble(0, 0);
-    pe_re_rumble_clear(&s_battle_rumble);
-    s_battle_rumbling = 0, s_react_state = -1, s_react_frames = 0;
-    memset(&s_cue_memo, 0, sizeof s_cue_memo);
-    memset(&s_react_memo, 0, sizeof s_react_memo);
-    s_react_memo.lie_step = -1;
-}
-/* The room's picture is back a moment before the room itself, which is when its beaten enemies count as
- * beaten: until then it shows without them. */
-static void show_without_beaten(const PeReBattle *b) {
-    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
-    const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
-    int left = 0;
-    for (int i = 0; i < n; i++)
-        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD)
-            enemies[left++] = enemies[i];
-    if (left < n) re_host()->set_placements(enemies, left);
-}
-
-static void api_battle_end(int escaped) {
-    battle_cues_off();
-    if (!battle_current()) return;
-    if (s_battle_paused) show_without_beaten(battle());
-    pe_re_battle_end(battle(), &s_session, escaped);
-}
-static int api_battle_target_order(uint8_t *slots, int max) {
-    return battle_current() ? pe_re_battle_target_order(battle(), slots, max) : 0;
-}
-static int api_battle_encounter_allowed_for(uint8_t slot) {
-    return s_playing ? pe_re_battle_encounter_allowed_for(battle(), &s_session, slot) : 1;
-}
-static void api_battle_settings(double seconds, double distance, int halve) {
-    PeReBattle *b = battle();
-    b->settings.seconds = seconds, b->settings.distance = distance, b->settings.halve_on_repeat = halve;
-}
-static void api_battle_outside_pace(int percent) {
-    battle()->settings.outside_pace = percent - 100;
-}
-static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
-    const ReHost *host = re_host();
-    if (host->struct_size < offsetof(ReHost, battle_point) + sizeof host->battle_point || !host->battle_point) return -1;
-    return host->battle_point(to_room, x, z, out_x, out_z);
-}
-
-static void api_battle_mark(int id, int kind, double x, double z) {
-    const ReHost *host = re_host();
-    if (host->struct_size >= offsetof(ReHost, battle_mark) + sizeof host->battle_mark && host->battle_mark)
-        host->battle_mark(id, kind, x, z);
-}
-
-static double api_enemy_walk_speed(uint8_t slot) {
-    if (!s_playing) return 0;
-    for (int i = 0; i < s_nenemies; i++)
-        if (s_enemies[i].slot == slot) return pe_re_session_walk_speed(&s_session, &s_enemies[i]);
-    return 0;
-}
-
-static unsigned s_games_started;
-static unsigned api_games_started(void) { return s_games_started; }
-static const char *api_playing_game(void) { return s_playing && s_session.game ? s_session.game->game : NULL; }
-static int api_weapon_role(const void *weapon) {
-    const ReHost *host = re_host();
-    return s_playing && RE_HOST_HAS(host, weapon_role) ? host->weapon_role(weapon) : PE_RE_WEAPON_DEFAULT;
-}
-static int api_weapon_item(const void *weapon) {
-    const ReHost *host = re_host();
-    return s_playing && RE_HOST_HAS(host, weapon_item) ? host->weapon_item(weapon) : 0;
-}
-static void api_battle_bolt(double x0, double z0, double x1, double z1, int frames) {
-    const ReHost *host = re_host();
-    if (s_playing && RE_HOST_HAS(host, battle_bolt) && host->battle_bolt) host->battle_bolt(x0, z0, x1, z1, frames);
-}
-static int api_battle_foe_kind(uint8_t slot) {
-    for (int i = 0; s_playing && i < s_nenemies; i++)
-        if (s_enemies[i].slot == slot) return s_enemies[i].kind;
-    return -1;
-}
-
-static int reaction_length(void *ctx, const char *asset, unsigned move) {
-    (void)ctx;
-    return pe_re_session_asset_frames(&s_session, asset, move);
-}
-static void end_reaction(void) {
-    if (!s_reaction_live) return;
-    s_reaction_live = 0;
-    const ReHost *host = re_host();
-    if (RE_HOST_HAS(host, set_player_clip)) host->set_player_clip(NULL, 0, 0, 0, 0, 0);
-}
-/* The sounds, shakes and blood the game starts for Aya's state now (pe_re_feedback.c) */
-typedef struct { int sounds, silent, shakes, blood; } CueCount;
-static CueCount battle_cues(const PeRePlayerState *st, int kind) {
-    const PeReCue *due[32];                 /* RE2's longest kill starts 16 at once */
-    CueCount count = {0};
-    const int n = pe_re_cues_due(s_session.game->game, st, kind, &s_cue_memo, due, 32);
-    for (int i = 0; i < n; i++) {
-        const PeReCue *c = due[i];
-        if (c->what == PE_RE_CUE_SOUND) {
-            char ids[8][48];
-            const unsigned waves = pe_re_session_enemy_sound(&s_session, (unsigned)c->bank, (unsigned)c->a, ids);
-            for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
-            ++*(waves ? &count.sounds : &count.silent);
-        } else if (c->what == PE_RE_CUE_SHAKE) {
-            pe_re_rumble_start(&s_battle_rumble, c->a, c->b, c->c, c->d, c->e);
-            ++count.shakes;
-        } else if (c->what == PE_RE_CUE_BLOOD) {
-            api_battle_effect(s_aya_x, s_aya_z, c->b, (uint32_t)c->a, 0);
-            ++count.blood;
-        }
-    }
-    return count;
-}
-
-/* One line each time an enemy takes hold of Aya, strikes her or kills her: what she plays and what goes
- * with it, so a missing clip or sound shows in the log (tests/re2_aya_hits.py reads these). */
-static void log_reaction(const PeRePlayerState *st, int kind, const PeRePlayerClip *clip, CueCount c) {
-    static const char *const names[] = {"free", "held", "let go", "killed while held", "killed", "struck"};
-    char shown[PE_IMP_ID_MAX + 16] = "no clip";
-    if (clip) snprintf(shown, sizeof shown, "%s move %u", clip->asset, clip->move);
-    pe_mod_log(MOD_ID, "player %s by 0x%02X (move %d, %s): %s; sounds %d, silent %d, shakes %d, blood %d",
-               st->state >= 0 && st->state < (int)(sizeof names / sizeof *names) ? names[st->state] : "?",
-               kind < 0 ? 0u : (unsigned)kind,
-               st->struct_size >= offsetof(PeRePlayerState, blow) + sizeof st->blow ? st->blow : -1,
-               st->behind ? "behind" : "front", shown, c.sounds, c.silent, c.shakes, c.blood);
-}
-
-/* The battle tells how Aya stands (held, let go, struck, killed); the game's own rules pick her clip
- * (pe_re_reaction.c), which the host plays on her, and the sounds, shakes and blood that go with it
- * (pe_re_feedback.c). 1 while a clip shows. */
-static int api_battle_player_state(const PeRePlayerState *st) {
-    const ReHost *host = re_host();
-    if (!st || !battle_current() || !s_session.game ||
-        st->struct_size < offsetof(PeRePlayerState, frames) + sizeof st->frames) {
-        end_reaction();
-        return 0;
-    }
-    PeReReactFoe foe = {-1, 0, 0, NULL};
-    char room_moves[PE_IMP_ID_MAX];         /* the room's own moves for the player, where it has them */
-    if (!pe_re_session_player_room_move(&s_session, room_moves, sizeof room_moves)) foe.room_moves = room_moves;
-    for (int i = 0; st->foe_slot >= 0 && i < s_nenemies; i++)
-        if (s_enemies[i].slot == st->foe_slot) {
-            foe.kind = s_enemies[i].kind, foe.type = s_enemies[i].behaviour;
-            if (s_enemies[i].slot < 16 && s_session.run.works[2 + s_enemies[i].slot][PE_RE_MEMBER_ID])
-                foe.model = pe_re_scd_clip_model(&s_session.run, s_enemies[i].slot, PE_RE_CLIP_SUB1);
-            break;
-        }
-    if (st->state != s_react_state || st->frames < s_react_frames) {   /* a state begins */
-        memset(&s_react_memo, 0, sizeof s_react_memo);
-        s_react_memo.lie_step = -1;
-    }
-    const int begins = st->state != PE_RE_PLAYER_FREE && st->frames == 0;
-    s_react_state = st->state, s_react_frames = st->frames;
-    const CueCount cues = battle_cues(st, foe.kind);
-    if (!RE_HOST_HAS(host, set_player_clip)) return 0;
-    const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
-    PeRePlayerClip clip;
-    memset(&s_react_clip, 0, sizeof s_react_clip);
-    if (!pe_re_player_reaction_ex(s_session.game->game, st, &foe, player, reaction_length, NULL, &s_react_memo,
-                                  &clip)) {
-        if (begins) log_reaction(st, foe.kind, NULL, cues);
-        end_reaction();
-        return 0;
-    }
-    if (begins) log_reaction(st, foe.kind, &clip, cues);
-    host->set_player_clip(clip.asset, clip.move, player, clip.frame, clip.loop, 0);
-    s_reaction_live = 1;
-    s_react_clip = clip;
-    return 1;
-}
-
-/* How far the clip shown moves her this frame (the game's knocked-back slides), in field units */
-static double api_battle_player_slide(int *by_foe) {
-    const double per = api_units_per_pe_unit();
-    if (by_foe) *by_foe = 0;
-    if (!s_reaction_live || !s_react_clip.slide || per <= 0) return 0;
-    if (by_foe) *by_foe = s_react_clip.slide_by_foe;
-    return s_react_clip.slide / per;
-}
-
-static int api_battle_foe_life_percent(uint8_t slot) {
-    const int kind = api_battle_foe_kind(slot);
-    PeReBossPart part;
-    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return pe_re_assist_foe_life(100);   /* its tuning has it */
-    return pe_re_assist_foe_life(kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind));
-}
-
-static void refresh_battle_actors(void) {
-    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
-    const int count = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
-    report_bystanders(battle(), enemies, count);
-}
-
-static void api_battle_reject(uint8_t slot) {
-    if (battle_current() && pe_re_battle_reject(battle(), slot)) refresh_battle_actors();
-}
-
-static void api_battle_handoff(uint8_t slot, int ready) {
-    if (battle_current() && pe_re_battle_handoff(battle(), slot, ready)) refresh_battle_actors();
-}
-
-static void api_battle_noise(double x, double z) {
-    if (battle_current() && s_battle_paused) pe_re_battle_noise(battle(), x, z);
-}
-
-static unsigned api_attack_gap(void) {
-    const PeReBattle *b = battle();
-    if (!b->rules || b->boss_fight) return 0;
-    return pe_re_assist_gap(pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined));
-}
-
-static void api_battle_shake(int large, int frames, int from, int to, int delay) {
-    if (battle_current()) pe_re_rumble_start(&s_battle_rumble, large ? PE_RE_MOTOR_LARGE : PE_RE_MOTOR_SMALL, frames, from, to, delay);
-}
-static int api_battle_sound(unsigned kind, unsigned n) {
-    const PeReBattleRules *rules = battle_current() && s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;
-    unsigned first = 0;
-    const int bank = rules && rules->battle_sounds ? rules->battle_sounds(kind, &first) : -1;
-    char ids[8][48];
-    const unsigned waves = bank < 0 ? 0 : pe_re_session_enemy_sound(&s_session, (unsigned)bank, first + n, ids);
-    for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
-    return waves ? 0 : -1;
-}
-static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
-
-/* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
-static int clock_takes(int half_frames, int fight) {
-    return pe_re_flag(&s_session.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_TIMER) ? half_frames
-                                                                                 : pe_re_assist_clock(half_frames, fight);
-}
-
-static int foe_is_boss_kind(const char *game, int kind) {
-    const PeReGamePack *pack = pe_re_game_pack(game);
-    return kind >= 0 && pack && pack->boss_kind && pack->boss_kind(kind);
-}
-
-static int foe_is_decap_kind(const char *game, int kind) {
-    const PeReGamePack *pack = pe_re_game_pack(game);
-    return kind >= 0 && pack && pack->decap_kind && pack->decap_kind(kind);
-}
-
-static void api_battle_foe_tuning(uint8_t slot, int base_hp, int base_exp, int *out_hp, int *out_exp) {
-    if (!s_playing || !s_session.game) {
-        if (out_hp) *out_hp = base_hp;
-        if (out_exp) *out_exp = base_exp;
-        return;
-    }
-    const char *game = s_session.game->game;
-    const int kind = api_battle_foe_kind(slot);
-    const int boss = battle()->boss_fight || foe_is_boss_kind(game, kind);
-    PeReBossPart part;
-    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) {   /* this fight's share of the boss */
-        base_hp = (int)((long long)base_hp * part.life / part.listed);
-        base_exp = (int)((long long)base_exp * part.life / part.all);
-    }
-    const PeReCombatTuning *t = pe_re_tuning_active(game);
-    const ReHost *host = re_host();
-    const int level = RE_HOST_HAS(host, player_level) ? host->player_level() : 0;
-    pe_re_tuning_enemy_stats_at(t, s_session.stage, boss, level, base_hp, base_exp, out_hp, out_exp);
-    const float band = pe_re_tuning_band_scale(t, s_session.stage, level);
-    if (band < 1.0f)   /* the disc rows for the level band read this */
-        pe_mod_log("pe_re_play", "band: level %d in stage %u, under the band: enemy HP x%.2f", level,
-                   s_session.stage + 1, (double)band);
-}
-
-static uint32_t s_hs_rng = 0x5EED1234u;
-static unsigned hs_next_100(void) {
-    uint32_t x = s_hs_rng ? s_hs_rng : 0x5EED1234u;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    s_hs_rng = x;
-    return x % 100u;
-}
-
-static int api_battle_headshot(uint8_t slot, int weapon_class, int cur_hp, int max_hp,
-                               int base_damage, int *out_headshot, int *out_decap) {
-    if (!s_playing || !s_session.game || base_damage <= 0) {
-        if (out_headshot) *out_headshot = 0;
-        if (out_decap) *out_decap = 0;
-        return base_damage;
-    }
-    const char *game = s_session.game->game;
-    const int kind = api_battle_foe_kind(slot);
-    const int boss = battle()->boss_fight || foe_is_boss_kind(game, kind);
-    const int decap_ok = foe_is_decap_kind(game, kind);
-    const PeReCombatTuning *t = pe_re_tuning_active(game);
-    return pe_re_tuning_eval_headshot(t, weapon_class, boss, decap_ok, cur_hp, max_hp,
-                                      hs_next_100(), hs_next_100(), base_damage, out_headshot, out_decap);
-}
-
-static unsigned tuning_preset_count(void) { return (unsigned)pe_re_tuning_preset_count(); }
-static const char *tuning_preset_name(unsigned i) { return pe_re_tuning_preset_name((int)i); }
-
-/* The escape clock on the picture as it stands, or off it. The host keeps it off its own menus. */
-static void show_clock(int on) {
-    const ReHost *h = re_host();
-    char text[16];
-    int colour = 0;
-    if (!RE_HOST_HAS(h, show_clock)) return;
-    if (on && s_playing && pe_re_clock_text(&s_clock, &s_session.progress.flags, text, &colour)) h->show_clock(text, colour);
-    else h->show_clock(NULL, 0);
-}
-
-static void api_battle_clock(int half_frames) {
-    if (!battle_current() || !s_battle_paused) return;
-    pe_re_run_add(&s_session.progress, (unsigned)half_frames);
-    pe_re_clock_step(&s_clock, &s_session.progress.flags, clock_takes(half_frames, 1), 1);
-    show_clock(1);
-}
-
-static unsigned api_session_id(void) { return s_playing ? s_session_serial : 0; }
-
-static uint32_t api_field_ready(void) {
-    return s_playing && s_room_reported && !s_battle_paused ? battle()->field_ready : 0;
-}
-
-static const PeRePlayApi s_api = {
-    sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
-    api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
-    NULL, /* field movement is driven by the room, independently of encounter selection */
-    api_battle_result, api_units_per_pe_unit, api_in_view, api_room_extent, api_vram_reserved,
-    api_battle_begin, api_battle_step, api_battle_foe_moved, api_battle_foe_died, api_battle_end,
-    api_battle_target_order, api_battle_encounter_allowed_for, api_battle_settings, api_battle_point,
-    api_battle_mark, api_enemy_walk_speed, api_games_started, api_playing_game, api_weapon_role, api_battle_foe_kind,
-    api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
-    api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
-    api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound
-};
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
  * from one move set of its model, numbered as the game numbers it ("<enemy>/own", "/sub0", "/sub1",
@@ -1168,6 +498,7 @@ static int pause_for_battle(void) {
     log_clock("a battle starts");
     log_run("a battle starts");
     s_battle_paused = 1;
+    let_go();
     show_caption(0);
     battle_owned();
     s_trip_out = 1, s_trip_out_frames = 0;
@@ -1767,7 +1098,7 @@ static void show_room(int place) {
         re_host()->hide_room();
         if (RE_HOST_HAS(re_host(), weapon_unload)) re_host()->weapon_unload(0);
         pe_re_session_end(&s_session);
-        s_playing = 0, s_reaction_live = 0;
+        s_playing = 0, pe_re_play_battle_clear_reaction();
         pe_re_music_stop();
         return;
     }
@@ -1951,7 +1282,7 @@ static void stop(void) {
     close_results();
     show_caption(0);
     show_fades(1);
-    show_clock(0);
+    pe_re_play_battle_show_clock(0);
     s_clock = (PeReClock){0}, s_time_up = 0;
     s_ending = ENDING_NONE;
     stop_movie();
@@ -1962,6 +1293,7 @@ static void stop(void) {
     s_opening_movies = NULL;
     s_title = TITLE_CLOSED;
     s_climbing = 0;
+    let_go();
     pe_re_door_cancel();
     re_host()->forget_dialogue();
     s_pick = PICK_NONE;
@@ -1974,14 +1306,18 @@ static void stop(void) {
     pe_re_objects_reset();
     pe_re_inv_reset(&s_inv);
     if (RE_HOST_HAS(re_host(), weapon_unload)) re_host()->weapon_unload(0);
-    if (s_session.game && (!s_registered || keep_progress())) encode_saved(0);   /* for Continue */
+    if (s_session.game && (!s_registered || keep_progress())) {                  /* for Continue */
+        if (s_playing) keep_saved(), pe_re_save_stopped(s_saved);
+        else encode_saved(0);
+    }
     battle_leave();                    /* a battle still out keeps nothing of this session's on the host */
     if (RE_HOST_HAS(re_host(), set_player_clip)) re_host()->set_player_clip(NULL, 0, 0, 0, 0, 0);
     if (RE_HOST_HAS(re_host(), hide_player)) re_host()->hide_player(0);
     if (s_playing) re_host()->hide_room();
     pe_re_session_end(&s_session);
-    s_playing = 0, s_reaction_live = 0;
-    s_battle_serial = 0;
+    s_keep = (PeReSaveKeep){0};
+    s_playing = 0, pe_re_play_battle_clear_reaction();
+    pe_re_play_battle_clear_serial();
     s_room_reported = 0, s_nenemies = 0;
     re_host()->set_placements(NULL, 0);
     if (re_host()->release_backdrop) re_host()->release_backdrop();
@@ -2033,7 +1369,7 @@ static int load_checkpoint(void) {
 }
 
 static void start_room(void) {
-    s_games_started++;
+    pe_re_play_battle_note_game_started();
     s_start_pending = 0;
     s_opening_movies = NULL;
     s_black_room = 0;
@@ -2373,7 +1709,7 @@ static int on_save_read(void *ctx, void *user) {
     pe_re_door_cancel();
     pe_re_music_stop();
     battle_leave();
-    s_battle_serial = 0;
+    pe_re_play_battle_clear_serial();
     if (re_host()->release_backdrop) re_host()->release_backdrop();
     s_typing = TYPE_NONE;
     re_host()->set_placements(NULL, 0);
@@ -2381,7 +1717,7 @@ static int on_save_read(void *ctx, void *user) {
         re_host()->forget_dialogue();
         re_host()->hide_room();
         pe_re_session_end(&s_session);
-        s_playing = 0, s_reaction_live = 0;
+        s_playing = 0, pe_re_play_battle_clear_reaction();
     }
     if (s_start_pending) {
         pe_re_session_end(&s_session);
@@ -2444,7 +1780,7 @@ static void tick_time_up(void) {
     if (position < 0x7FFF || s_time_up < 32) return;        /* black for a second */
     if (s_time_up == 32) {
         static const char *const choices[] = {"Return to title"};
-        show_clock(0);
+        pe_re_play_battle_show_clock(0);
         if (host->choose("Time ran out.", choices, 1, 0)) return;
     } else if (host->dialogue_choice() == -1 && host->dialogue_busy()) {
         return;
@@ -2748,8 +2084,66 @@ static void tick_run(void) {
     if (s_typing == TYPE_SCREEN && s_enabled) pe_re_run_encode(&s_session.progress, s_saved_run);   /* as it's written */
 }
 
+/* Climbing, a frame: onto a thing of the room's or a ledge, or down off either. 1 while she's at it, 2 the
+ * frame she is there, 0 none. */
+static int climb_frame(const ReHost *host, int pressed) {
+    if (!RE_HOST_HAS(host, climb)) return 0;
+    char asset[PE_IMP_ID_MAX] = "";
+    const unsigned player = s_session.player_id == 12 ? 12 : s_session.player;
+    const int may = pressed && !s_climbing && host->field_free(), things = may && RE_HOST_HAS(host, climb_to);
+    double x, z;
+    int floor, facing;
+    if (may) pe_re_session_player_room_move(&s_session, asset, sizeof asset);
+    if (things) {
+        host->player_pose(&s_session.x, &s_session.z, &s_session.facing), s_session.floor = host->player_floor();
+        if (pe_re_session_climb(&s_session, 0, &x, &z, &floor, &facing) &&
+            host->climb_to(asset, player, facing, x, z, floor)) return 1;
+    }
+    const int climb = host->climb(pressed, asset, player);
+    if (!climb && things && pe_re_session_climb(&s_session, 1, &x, &z, &floor, &facing) &&
+        host->climb_to(asset, player, facing, x, z, floor)) return 1;
+    return climb;
+}
+
+/* The pad's say over pushing, a frame: how it walks her, for pe_re_session_step; and while she pushes, the game
+ * moves her (pe_re_session_push), not the pad. */
+static void push_frame(const ReHost *host, int locked, double *x, double *z) {
+    int heading = s_session.facing;
+    if (!RE_HOST_HAS(host, climb_to)) {                     /* a host that can't say: a step is a walk forward */
+        const int moved = fabs(*x - s_session.x) > 0.5 || fabs(*z - s_session.z) > 0.5;
+        s_session.walk = moved && !(RE_HOST_HAS(host, player_running) && host->player_running()) ? PE_RE_TANK_WALK : PE_RE_TANK_STAND;
+        return;
+    }
+    /* climb_to is the last of the four: host: walk_asked checked
+     * host: hold_walk checked, host: walk_by checked */
+    s_session.walk = host->walk_asked(&heading);
+    if (!locked && (!host->field_free() || host->dialogue_busy())) return;   /* a box: she stays as she is */
+    const int off = (heading - s_session.facing + 2048) & 4095;              /* 2048: the same way */
+    const int asked = (s_session.walk == PE_RE_TANK_WALK || s_session.walk == PE_RE_TANK_RUN) && abs(off - 2048) <= 512;
+    double dx, dz;
+    const double was_x = s_session.x, was_z = s_session.z;
+    s_session.x = *x, s_session.z = *z;
+    const int pushes = pe_re_session_push(&s_session, asked, &dx, &dz);
+    s_session.x = was_x, s_session.z = was_z;
+    host->hold_walk(pushes);
+    if (!pushes) return;
+    host->face_player(s_session.facing);
+    if (dx || dz) {
+        int facing;
+        host->walk_by(dx, dz);
+        host->player_pose(x, z, &facing);
+    }
+    sync_scene_controls();
+}
+
+/* The field's frame; one in which the room doesn't ask for the pad leaves its held buttons to whoever had it. */
+static int room_frame(void);
 static int on_frame(void *ctx, void *user) {
     (void)ctx, (void)user;
+    pe_re_pad_frame(&s_pad_gate);
+    return room_frame();
+}
+static int room_frame(void) {
     tick_run();
     if (!s_playing && s_trip_out && ++s_trip_out_frames > TRIP_OUT_FRAMES_MAX) {
         pe_mod_log(MOD_ID, "a battle trip never ended; starting anyway");
@@ -2877,7 +2271,7 @@ static int on_frame(void *ctx, void *user) {
             if (s_playing && s_session.said[0]) say(s_session.said);
         }
         if (s_playing && door_step == PE_RE_DOOR_IDLE) report_enemies();
-        if (s_playing && s_enabled) encode_saved(1);
+        if (s_playing && s_enabled) keep_saved();
         return 0;
     }
     if (s_ending) {
@@ -2915,10 +2309,7 @@ static int on_frame(void *ctx, void *user) {
     {   /* the scripts' key checks: the pad in the game's key bits (none while a box or rich menu has it) */
         const int up = re_host()->dialogue_busy() || s_ui_rich;
         const uint16_t held = re_host()->held_buttons();
-        if (up || s_box_was_up) s_box_buttons = held;
-        else s_box_buttons &= held;
-        s_box_was_up = up;
-        const uint16_t pad = up ? 0 : held & (uint16_t)~s_box_buttons;
+        const uint16_t pad = s_room_buttons = pe_re_pad_ours(&s_pad_gate, held, up, RE_HOST_STEER);
         const uint32_t key = pe_re_scd_keys(pad) & (scene_locked() ? 0x3C00u : 0xFFFFu);
         s_session.key_trg = key & ~s_session.key;
         s_session.key = key;
@@ -2927,8 +2318,8 @@ static int on_frame(void *ctx, void *user) {
     if (!s_playing) return 0;                    /* the pause menu ended play (Back to Parasite Eve, the title menu) */
     if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
         pe_re_music_update(&s_session);
-        show_clock(0);
-        if (s_enabled) encode_saved(1);
+        pe_re_play_battle_show_clock(0);
+        if (s_enabled) keep_saved();
         return 0;
     }
     /* MAIN.C Vloop: a scene in slow motion holds each frame for more than the usual 2 of the screen's */
@@ -2960,7 +2351,7 @@ static int on_frame(void *ctx, void *user) {
         if (s_clock.was_on != was_on)
             pe_mod_log(MOD_ID, "clock: %s, %d s left", was_on ? "off" : "on",
                        s_session.progress.flags.work[PE_RE_WORK_COUNT_DOWN]);
-        show_clock(!s_ui_rich && !s_movie_playing);   /* RE2's own menus don't show it either */
+        pe_re_play_battle_show_clock(!s_ui_rich && !s_movie_playing);   /* RE2's own menus don't show it either */
     }
     switch (script_change) {
     case PE_RE_SAID: say_or_ask(); break;
@@ -3009,36 +2400,36 @@ static int on_frame(void *ctx, void *user) {
         }
     }
     {   /* Square: the pocket, to use something here; Start: the status screen; Select: the pause menu */
-        const uint16_t held = re_host()->held_buttons();
-        const int square = (held & RE_HOST_SQUARE) != 0, start = (held & RE_HOST_START) != 0,
-                  select = (held & RE_HOST_SELECT) != 0;
+        const int square = (s_room_buttons & RE_HOST_SQUARE) != 0, start = (s_room_buttons & RE_HOST_START) != 0,
+                  select = (s_room_buttons & RE_HOST_SELECT) != 0;
         const int free = !locked && !s_climbing && !re_host()->dialogue_busy() && s_pick == PICK_NONE;
         /* Select works while a scene holds her too (Unstick scene), but not over a box or a movie */
         const int pausable = !s_climbing && !re_host()->dialogue_busy() && s_pick == PICK_NONE && !s_movie_playing &&
                              !s_session.run.movie_request;
-        if (square && !s_square_held && free && !(s_box_buttons & RE_HOST_SQUARE)) open_pocket();
+        if (square && !s_square_held && free) open_pocket();
         else if (start && !s_start_held && free) open_status(0);
         else if (select && !s_select_held && pausable) open_pause();
         s_square_held = square, s_start_held = start, s_select_held = select;
     }
-    const int cross = (re_host()->held_buttons() & RE_HOST_CROSS) != 0;
-    int pressed = cross && !s_cross_held && !locked && !re_host()->dialogue_busy() &&
-                        !(s_box_buttons & RE_HOST_CROSS);   /* a box's Cross is the box's */
+    const int cross = (s_room_buttons & RE_HOST_CROSS) != 0;
+    int pressed = cross && !s_cross_held && !locked && !re_host()->dialogue_busy() && !pe_re_session_pushing(&s_session);
     s_cross_held = cross;
     const ReHost *host = re_host();
-    if (host->struct_size >= offsetof(ReHost, climb) + sizeof host->climb && host->climb) {
-        char asset[PE_IMP_ID_MAX] = "";
-        if (pressed && !s_climbing && host->field_free()) pe_re_session_player_room_move(&s_session, asset, sizeof asset);
-        const int climb = host->climb(pressed, asset, s_session.player_id == 12 ? 12 : s_session.player);
-        s_climbing = climb == 1;
-        if (s_climbing) return 0;
-        if (climb == 2) pressed = 0;                        /* consume Cross on finish frame, still refresh camera */
-    }
+    const int climb = climb_frame(host, pressed);
+    s_climbing = climb == 1;
+    if (s_climbing) return 0;
+    if (climb == 2) pressed = 0;                            /* consume Cross on finish frame, still refresh camera */
     double x, z;
     int facing;
     char why[200] = "";
     re_host()->player_pose(&x, &z, &facing);
     s_session.facing = facing, s_session.floor = re_host()->player_floor();
+    if (climb == 2) {                                       /* on a crate, perhaps: well onto it */
+        pe_re_session_climbed(&s_session, x, z, s_session.floor);
+        if (s_session.moved) host->place_player(x = s_session.x, z = s_session.z);
+        s_session.moved = 0;
+    }
+    push_frame(host, locked, &x, &z);
     if (RE_HOST_HAS(host, prompt_show)) {
         const int show_prompt = !locked && !s_climbing && !s_ui_rich && s_pick == PICK_NONE &&
                                 !host->dialogue_busy() && !s_movie_playing && !s_battle_paused &&
@@ -3092,7 +2483,7 @@ static int on_frame(void *ctx, void *user) {
             } else {
                 const double moved = hypot(x - foot_x, z - foot_z);
                 foot_x = x; foot_z = z;
-                if (moved > 1.0 && moved < 2000.0) {
+                if (moved > 1.0 && moved < 2000.0 && !pe_re_session_pushing(&s_session)) {
                     foot_dist += moved;
                     if (foot_dist >= 900.0) {
                         foot_dist -= 900.0;
@@ -3105,121 +2496,28 @@ static int on_frame(void *ctx, void *user) {
         }
     }
     /* the survivors' grace after an escape runs in the field (D18) */
-    if (s_playing && s_battle_ready && s_battle.phase == PE_RE_BATTLE_GRACE)
-        pe_re_battle_step(&s_battle, &s_session, x, z, 1, NULL, NULL, 0);
-    if (s_playing && s_enabled) encode_saved(1);
+    if (s_playing && pe_re_play_battle_is_ready() && pe_re_play_battle_state()->phase == PE_RE_BATTLE_GRACE)
+        pe_re_battle_step(pe_re_play_battle_state(), &s_session, x, z, 1, NULL, NULL, 0);
+    if (s_playing && s_enabled) keep_saved();
     return 0;
 }
 
 /* Testing: stand in the middle of the room's next doorway, pickup or message zone (those its scripts
  * set up), one after another each time (the camera stays as it is). */
-static int s_door_pick, s_door_start = -1;            /* testing: Go to that door */
-static void to_zone(uint32_t tag, int kind, const char *what) {
-    static uint32_t s_next[10];
-    static const PeImpRoomLogic *s_room;
-    uint32_t n = 0, *next = &s_next[tag == PE_IMP_LOGIC_PICK ? 1 : tag != PE_IMP_LOGIC_TRIG ? 0 : 2 + (kind & 7)];
-    int front = 0, zone_floor = -1;
-    double bx = 0, bz = 0;
-    int found = 0;
-    if (s_battle_paused) return;
-    if (!s_playing) {
-        snprintf(s_status, sizeof s_status, "This room has no %ss.", what);
-        return;
-    }
-    pe_imp_logic_section(s_session.logic, tag, &n, NULL);
-    const uint32_t stored_zones = n;
-    if (tag == PE_IMP_LOGIC_TRIG && kind == PE_RE_ZONE_EVENT) {
-        uint32_t doors = 0;
-        pe_imp_logic_section(s_session.logic, PE_IMP_LOGIC_DOOR, &doors, NULL);
-        n += doors;
-    }
-    if (!n) {
-        snprintf(s_status, sizeof s_status, "This room has no %ss.", what);
-        return;
-    }
-    if (s_climbing || scene_locked()) {                                  /* a scene is moving her: it would undo the move */
-        snprintf(s_status, sizeof s_status, "A scene is playing: wait for it to end.");
-        s_door_start = -1;
-        return;
-    }
-    if (s_room != s_session.logic) s_room = s_session.logic, memset(s_next, 0, sizeof s_next);
-    const int picked = tag == PE_IMP_LOGIC_DOOR && s_door_start >= 0;  /* that door only, not the next one */
-    if (picked) {
-        if ((uint32_t)s_door_start >= n) {
-            snprintf(s_status, sizeof s_status, "This room has %u doors (0 to %u).", (unsigned)n, (unsigned)n - 1);
-            s_door_start = -1;
-            return;
-        }
-        *next = (uint32_t)s_door_start, s_door_start = -1;
-    }
-    for (uint32_t k = 0; k < (picked ? 1u : n) && !found; k++) {
-        const uint32_t i = (*next + k) % n;
-        PeImpDoor d;
-        PeImpPickup pk;
-        PeImpTrigger t;
-        const PeImpZone *zone = &d.zone;
-        if (tag == PE_IMP_LOGIC_PICK) {
-            if (pe_imp_logic_pickup(s_session.logic, i, &pk) || !pe_re_scd_live(&s_session.run, pk.at) ||
-                pe_re_pickup_gone(s_session.logic, &s_session.run, &s_session.progress, &pk))
-                continue;
-            zone = &pk.zone;
-        } else if (tag == PE_IMP_LOGIC_TRIG && i >= stored_zones) {
-            PeReZoneHit hit;
-            /* Aot_reset can turn a door into a temporary scripted event. */
-            if (pe_imp_logic_door(s_session.logic, i - stored_zones, &d) ||
-                !pe_re_scd_live(&s_session.run, d.at) ||
-                pe_re_zone_by_id(s_session.logic, &s_session.run, &s_session.progress, d.zone.id, &hit) ||
-                hit.sce != PE_RE_ZONE_EVENT)
-                continue;
-            front = (hit.sat & (PE_RE_SAT_UNDER | PE_RE_SAT_FRONT)) == PE_RE_SAT_FRONT;
-        } else if (tag == PE_IMP_LOGIC_TRIG) {
-            if (pe_imp_logic_trigger(s_session.logic, i, &t) || !pe_re_scd_live(&s_session.run, t.at) ||
-                pe_re_zone_kind(&s_session.run, t.zone.id, t.zone.sce, t.data) != kind)
-                continue;
-            if (kind == PE_RE_ZONE_FLAG && ((t.data[0] | t.data[1] << 8) != PE_RE_FG_USE || !t.data[4])) continue;
-            if (kind == PE_RE_ZONE_FLAG) s_use_here = (uint16_t)(t.data[2] | t.data[3] << 8);
-            zone = &t.zone;
-            front = (t.zone.sat & (PE_RE_SAT_UNDER | PE_RE_SAT_FRONT)) == PE_RE_SAT_FRONT;
-        } else if (pe_imp_logic_door(s_session.logic, i, &d) || !pe_re_scd_live(&s_session.run, d.at) ||
-                   pe_re_zone_kind(&s_session.run, d.zone.id, d.zone.sce, NULL) != d.zone.sce) {
-            continue;
-        } else {                                          /* a door checked in front of her: face it too */
-            front = (d.zone.sat & (PE_RE_SAT_UNDER | PE_RE_SAT_FRONT)) == PE_RE_SAT_FRONT;
-        }
-        for (int c = 0; c < 4; c++) bx += zone->x[c] / 4.0, bz += zone->z[c] / 4.0;
-        zone_floor = zone->floor & 0x80 ? -1 : zone->floor;
-        found = 1, *next = i + 1;
-    }
-    if (!found && picked) {
-        snprintf(s_status, sizeof s_status, "Door %u isn't set up by the room's scripts (yet).", (unsigned)*next);
-        return;
-    }
-    if (!found) { snprintf(s_status, sizeof s_status, "This room has no %ss.", what); return; }
-    int face = 0;
-    if (front) {                                          /* checked in front of her: stand back, facing it */
-        double sx, sz;
-        for (int k = 0; k < 16; k++) {                    /* the first free spot round it */
-            pe_re_front(bx, bz, k * 256 + 2048, &sx, &sz);
-            if (!re_host()->position_blocked(sx, sz) || k == 15) { face = k * 256; break; }
-        }
-        pe_re_front(bx, bz, face + 2048, &bx, &bz);
-    }
-    if (zone_floor >= 0 && zone_floor != s_session.floor) {   /* the zone is on another floor: put her on it */
-        s_session.x = bx, s_session.z = bz, s_session.floor = zone_floor;
-        if (front) s_session.facing = face;
-        show_room(1);
-        if (!s_playing) return;
-    } else {
-        re_host()->place_player(bx, bz);
-        if (front) re_host()->face_player(face), s_session.facing = face;
-    }
-    s_session.x = bx, s_session.z = bz;
-    snprintf(s_status, sizeof s_status, "At a %s in room %x-%02X: press Cross.", what, (unsigned)s_session.stage + 1,
-             (unsigned)s_session.room);
+static int s_door_pick;
+static PeRePlayDebugCtx debug_ctx(void) {
+    PeRePlayDebugCtx c = {&s_session, s_store, &s_playing, s_battle_paused, s_movie_playing, s_climbing,
+                          scene_locked(), &s_room_reported, &s_carry_weapons, &s_use_here, s_jump_stage,
+                          s_jump_room, s_door_pick, s_status, sizeof s_status, show_room, room_shown,
+                          save_token, save_token_name};
+    return c;
 }
-static void to_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door"); }
-static void to_that_door(void) { s_door_start = s_door_pick; to_zone(PE_IMP_LOGIC_DOOR, 0, "door"); }
-/* Testing: the next kind of rounds after the loaded one that has any, through the host's load_round. */
+static void to_zone(uint32_t tag, int kind, const char *what, int pick_door) {
+    const PeRePlayDebugCtx c = debug_ctx();
+    pe_re_play_debug_to_zone(&c, tag, kind, what, pick_door);
+}
+static void to_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door", -1); }
+static void to_that_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door", s_door_pick); }
 static void next_round(void) {
     PeReMenuRound rounds[8];
     const int n = menu_rounds(rounds, 8);
@@ -3234,214 +2532,39 @@ static void next_round(void) {
         if (host->load_round(s_session.game->game, e->item, text, sizeof text)) return;
     }
 }
-static void to_pickup(void) { to_zone(PE_IMP_LOGIC_PICK, 0, "pickup"); }
-static void to_message(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_SCE_MESSAGE, "message"); }
-static void to_event(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_EVENT, "event zone"); }
-static void to_item_spot(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_FLAG, "place to use an item"); }
-static void to_item_box(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_ITEMBOX, "item box"); }
-static void to_typewriter(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_SAVE, "typewriter"); }
-static void give_ribbon(void) {
-    if (!s_playing) return;
-    if (!save_token()) snprintf(s_status, sizeof s_status, "This game's saves take nothing.");
-    else if (pe_re_give(&s_session.progress, save_token(), 1)) snprintf(s_status, sizeof s_status, "No room for an %s.", save_token_name());
-    else snprintf(s_status, sizeof s_status, "Given an %s.", save_token_name());
-}
-static void give_weapons(void) {
-    if (!s_playing || s_battle_paused) return;
-    const int added = pe_re_session_all_weapons(&s_session);
-    if (added < 0) { snprintf(s_status, sizeof s_status, "This game has no list of weapons."); return; }
-    s_carry_weapons = 1;
-    snprintf(s_status, sizeof s_status, "Given %d weapons.", added);
-}
-static void give_use_here(void) {           /* the item the last place to use one wants */
-    char name[48];
-    if (!s_playing || !s_use_here) { snprintf(s_status, sizeof s_status, "Go to a place to use an item first."); return; }
-    pe_re_item_name(s_session.items, s_use_here, name, sizeof name);
-    if (pe_re_give(&s_session.progress, s_use_here, 1)) snprintf(s_status, sizeof s_status, "No room for the %s.", name);
-    else snprintf(s_status, sizeof s_status, "Given the %s: press Square to use it.", name);
-}
-static void to_ledge(void) {
-    const ReHost *host = re_host();
-    if (!s_playing || s_battle_paused || s_climbing || scene_locked() || host->struct_size < offsetof(ReHost, place_at_ledge) + sizeof host->place_at_ledge ||
-        !host->place_at_ledge) return;
-    char asset[PE_IMP_ID_MAX];
-    int camera;
-    if (pe_re_session_player_room_move(&s_session, asset, sizeof asset) || !host->place_at_ledge(&camera)) {
-        snprintf(s_status, sizeof s_status, "No reachable one-level ledge on this floor.");
-        return;
-    }
-    double x, z;
-    int facing;
-    host->player_pose(&x, &z, &facing);
-    pe_re_session_place(&s_session, x, z, facing);
-    if (s_session.camera != camera) {
-        s_session.camera = camera;
-        show_room(1);
-        if (!s_playing) return;
-    }
-    snprintf(s_status, sizeof s_status, "Facing a climbable ledge: press Cross.");
-}
-
-static void to_ramp(void) {
-    if (!s_playing || s_battle_paused) return;
-    if (!re_host()->place_at_ramp || !re_host()->place_at_ramp()) { snprintf(s_status, sizeof s_status, "This room has no slopes or stairs."); return; }
-    re_host()->player_pose(&s_session.x, &s_session.z, &s_session.facing);
-    s_session.floor = re_host()->player_floor();
-    snprintf(s_status, sizeof s_status, "At the foot of a slope or stairs: walk onto it.");
-}
-static void to_room(void) {
-    char why[200] = "";
-    if (s_battle_paused || s_movie_playing) return;
-    if (!s_playing) { snprintf(s_status, sizeof s_status, "Start a game first."); return; }
-    /* As the door from another room brings her in: its spot, floor and camera. A view alone doesn't say
-     * which floor it shows (4-01's camera 0 films the upper one). */
-    PeImpDoor in;
-    const int entrance = !pe_re_session_entrance(&s_session, s_store, (uint32_t)(s_jump_stage - 1), (uint32_t)s_jump_room, &in);
-    if (!entrance) memset(&in, 0, sizeof in);
-    if (pe_re_session_enter(&s_session, s_store, (uint32_t)(s_jump_stage - 1), (uint32_t)s_jump_room, in.camera, in.next_x,
-                            in.next_z, entrance ? pe_re_facing_of(in.next_dir) : 0, why, sizeof why)) {
-        snprintf(s_status, sizeof s_status, "Can't go there: %s.", why);
-        return;
-    }
-    s_session.floor = pe_re_floor_of(in.next_y);
-    pe_re_door_cancel();
-    s_room_reported = 0;
-    re_host()->set_placements(NULL, 0);
-    /* No door leads here: camera 0 first, the player where its view meets the floor. Some rooms' camera 0 shows no floor she can
-     * stand on (5-06's looks down from high above): then she stands in a doorway the scripts have set
-     * up, in the camera that covers it, as a door would bring her in. */
-    char room[PE_IMP_ID_MAX], why2[200] = "";
-    pe_re_room_id(s_session.game->game, s_session.stage, s_session.room, room, sizeof room);
-    if (!re_host()->show_room(room, s_session.logic, pe_re_session_picture_camera(&s_session), s_session.floor, entrance,
-                              s_session.x, s_session.z, s_session.facing, why2, sizeof why2)) {
-        room_shown();
-        return;
-    }
-    uint32_t doors = 0;
-    pe_imp_logic_section(s_session.logic, PE_IMP_LOGIC_DOOR, &doors, NULL);
-    for (uint32_t i = 0; i < doors; i++) {
-        PeImpDoor d;
-        if (pe_imp_logic_door(s_session.logic, i, &d) || !pe_re_scd_live(&s_session.run, d.at) ||
-            pe_re_zone_kind(&s_session.run, d.zone.id, d.zone.sce, NULL) != d.zone.sce) continue;
-        double x = 0, z = 0;
-        for (int c = 0; c < 4; c++) x += d.zone.x[c] / 4.0, z += d.zone.z[c] / 4.0;
-        if (!(d.zone.floor & 0x80)) s_session.floor = d.zone.floor;
-        s_session.x = x, s_session.z = z;
-        s_session.camera = pe_re_camera_at_run(s_session.logic, &s_session.run, s_session.camera, s_session.floor, x, z);
-        pe_mod_log(MOD_ID, "go to room %x-%02X: %s; at door %u, camera %d", (unsigned)s_session.stage + 1,
-                   (unsigned)s_session.room, why2, (unsigned)i, s_session.camera);
-        show_room(1);
-        return;
-    }
-    show_room(0);   /* no doorway either: says why it stopped */
-}
+static void to_pickup(void) { to_zone(PE_IMP_LOGIC_PICK, 0, "pickup", -1); }
+static void to_message(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_SCE_MESSAGE, "message", -1); }
+static void to_event(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_EVENT, "event zone", -1); }
+static void to_item_spot(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_FLAG, "place to use an item", -1); }
+static void to_item_box(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_ITEMBOX, "item box", -1); }
+static void to_typewriter(void) { to_zone(PE_IMP_LOGIC_TRIG, PE_RE_ZONE_SAVE, "typewriter", -1); }
+static void give_ribbon(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_give_ribbon(&c); }
+static void give_weapons(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_give_weapons(&c); }
+static void give_use_here(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_give_use_here(&c); }
+static void to_ledge(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_to_ledge(&c); }
+static void to_ramp(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_to_ramp(&c); }
+static void to_room(void) { const PeRePlayDebugCtx c = debug_ctx(); pe_re_play_debug_to_room(&c); }
 
 static void refresh(void) { s_listed = 0, s_title_ui_synced = 0; list_games(); }
-static void text_scripts(char *out, unsigned size) {
-    const PeReScdRun *r = &s_session.run;
-    if (!s_playing || !r->ran) { snprintf(out, size, s_playing ? "Not run (every zone counts)." : "-"); return; }
-    snprintf(out, size, "%d tasks running; %d instructions, %d skipped (first 0x%02X), %d never yielded (at 0x%X), longest run %u; %d zones, %d changed; %d events; F/U zone %d/%d.",
-             r->waiting, r->executed, r->skipped, r->skipped ? r->first_skipped : 0, r->stopped, r->stopped ? r->hung_at : 0,
-             r->guard.longest, r->nlive, r->nreset,
-             s_session.events, s_session.progress.flags.work[PE_RE_WORK_F_ATARI], s_session.progress.flags.work[PE_RE_WORK_U_ATARI]);
-}
+static void text_scripts(char *out, unsigned size) { pe_re_play_text_scripts(&s_session, s_playing, out, size); }
+static void text_pocket(char *out, unsigned size) { pe_re_play_text_pocket(&s_session, s_playing, out, size); }
+static void text_scene(char *out, unsigned size) { pe_re_play_text_scene(&s_session, s_playing, scene_locked(), out, size); }
+static void text_status(char *out, unsigned size) { pe_re_play_text_status(&s_session, s_playing, s_status, out, size); }
 
-static void text_pocket(char *out, unsigned size) {
-    size_t w = 0;
-    out[0] = 0;
-    if (!s_playing || !s_session.progress.held) { snprintf(out, size, "Empty."); return; }
-    for (int i = 0; i < s_session.progress.held && w + 1 < size; i++) {
-        char name[48];
-        const PeReHeld *h = &s_session.progress.pocket[i];
-        pe_re_item_name(s_session.items, h->item, name, sizeof name);
-        int k = h->count > 1 ? snprintf(out + w, size - w, "%s%s x%u", i ? ", " : "", name, (unsigned)h->count)
-                             : snprintf(out + w, size - w, "%s%s", i ? ", " : "", name);
-        if (k < 0) break;
-        w += (size_t)k;
-    }
+static const char *scenario_name(void) { return pe_re_play_scenario_name(&s_session); }
+static PeRePlayReportView report_view(void) {
+    PeRePlayReportView v = {&s_session, s_playing, scene_locked(), s_movie_playing, s_status,
+                            s_saved, sizeof s_saved, text_enemies};
+    return v;
 }
-static void text_scene(char *out, unsigned size) {
-    snprintf(out, size, "%s", !s_playing ? "-" : s_session.run.player_dest.moving ? "Scripted movement" :
-                              scene_locked() ? "Input locked" : "Player control");
-}
-static void text_status(char *out, unsigned size) {
-    if (s_playing) snprintf(out, size, "%s x %.0f, z %.0f, floor %d, doors %d, scale %.1f.", s_status, s_session.x,
-                            s_session.z, s_session.floor, s_session.doors_taken, re_host()->player_scale());
-    else snprintf(out, size, "%s", s_status);
-}
-
-/* ---- for testers: the crash note and the bug report ---- */
-static const char *scenario_name(void) {
-    static char name[40];
-    const PeReGamePack *pack = pe_re_session_pack(&s_session);
-    if (pack && pack->extra_player_name && pack->extra_player && s_session.player_id == pack->extra_player)
-        return pack->extra_player_name;
-    const int b = pe_re_flag(&s_session.progress.flags, PE_RE_FG_STATUS, 1);
-    snprintf(name, sizeof name, "%s %c", pe_re_player_name(pack, s_session.player), b ? 'B' : 'A');
-    return name;
-}
-/* What crash reports print under RE play (pe_mod_crash_note), kept current twice a second while playing. */
 static void update_crash_note(int force) {
-    static unsigned ticks;
-    char scene[400], note[512];
-    if (!force && ++ticks % 30) return;
-    if (!s_playing || !s_session.game) { pe_mod_crash_note("pe_re_play", s_status); return; }
-    pe_re_session_describe_scene(&s_session, scene, sizeof scene);
-    snprintf(note, sizeof note, "%s %s at %.0f,%.0f floor %d%s%s; %s", s_session.game->game, scenario_name(),
-             s_session.x, s_session.z, s_session.floor, scene_locked() ? ", held by a scene" : "",
-             s_movie_playing ? ", movie playing" : "", scene);
-    pe_mod_crash_note("pe_re_play", note);
+    const PeRePlayReportView v = report_view();
+    pe_re_play_update_crash_note(&v, force);
 }
-
 static void bug_report(void) {
-    static char text[16384];
-    static uint8_t progress[PE_RE_SAVE_SIZE];
-    char where[1200] = "", line[1024];
-    size_t n = 0;
-    const ReHost *host = re_host();
-#define REPORT(...) do { const int w_ = snprintf(text + n, sizeof text - n, __VA_ARGS__); \
-                         if (w_ > 0) n = n + (size_t)w_ < sizeof text ? n + (size_t)w_ : sizeof text - 1; } while (0)
-    if (!RE_HOST_HAS(host, write_report)) { pe_toast("This build can't write bug reports."); return; }
-    REPORT("RE play bug report\n\nWhat happened (write it here before sending):\n\n\n");
-    if (s_playing && s_session.game) {
-        REPORT("Game: %s, %s (player %d, id %d)\n", s_session.game->title, scenario_name(), s_session.player,
-               s_session.player_id);
-        REPORT("Room: %d-%02X, camera %d%s, at x %.0f z %.0f floor %d facing %d\n", s_session.stage + 1,
-               (unsigned)s_session.room, s_session.camera, s_session.run.camera_lock ? " (held by the scripts)" : "",
-               s_session.x, s_session.z, s_session.floor, s_session.facing);
-        pe_re_session_describe_scene(&s_session, line, sizeof line);
-        REPORT("Scene: %s\n", line);
-        text_scene(line, sizeof line);
-        REPORT("Control: %s%s%s%s\n", line, s_movie_playing ? ", movie playing" : "",
-               pe_re_door_busy() ? ", door busy" : "", host->dialogue_busy() ? ", a box is up" : "");
-        text_status(line, sizeof line);
-        REPORT("Status: %s\n", line);
-        if (s_session.said[0]) REPORT("Last message: %s\n", s_session.said);
-        text_pocket(line, sizeof line);
-        REPORT("Pocket: %s\nItem box: %d items\n", line, s_session.progress.boxed);
-        text_scripts(line, sizeof line);
-        REPORT("Scripts: %s\n", line);
-        text_enemies(line, sizeof line);
-        REPORT("Enemies: %s\n", line);
-        REPORT("Doors taken: %d\n", s_session.doors_taken);
-        static const struct { unsigned group; const char *name; } groups[] = {
-            {1, "Status"}, {3, "Scenario"}, {4, "Common"}, {5, "Room"}, {31, "Key"}};
-        for (size_t g = 0; g < sizeof groups / sizeof *groups; g++) {
-            REPORT("%s flags:", groups[g].name);
-            for (int b = 0; b < 32; b++) REPORT(" %02X", s_session.progress.flags.bits[groups[g].group][b]);
-            REPORT("\n");
-        }
-        pe_re_save_encode(&s_session, 1, progress);
-    } else {
-        REPORT("Not playing an imported game. Status: %s\n", s_status);
-        memcpy(progress, s_saved, sizeof progress);
-    }
-#undef REPORT
-    if (host->write_report(text, progress, sizeof progress, where, sizeof where)) {
-        pe_toast("Couldn't write the bug report (see pe_mods.log).");
-        return;
-    }
-    pe_mod_log("pe_re_play", "bug report written: %s", where);
+    char where[1200] = "";
+    const PeRePlayReportView v = report_view();
+    if (pe_re_play_write_bug_report(&v, where, sizeof where)) return;
     snprintf(s_status, sizeof s_status, "Bug report written: %s", where);
     say("Bug report saved. Add what happened to report.txt in its folder (F1 > Play imported games shows where).");
 }
@@ -3478,7 +2601,7 @@ int pe_re_play_init(const char *store) {
     s_registered = host->open_save_screen && RE_HOST_HAS(host, register_progress) &&
                    RE_HOST_HAS(host, enable_progress) && !host->register_progress(&s_progress, on_committed);
     s_room_event = pe_event_id(RE_PLAY_EVENT_ROOM), s_enemies_event = pe_event_id(RE_PLAY_EVENT_ENEMIES);
-    pe_service_publish(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION, &s_api, MOD_ID);
+    pe_service_publish(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION, pe_re_play_battle_api(), MOD_ID);
     if (!s_registered) pe_mod_log(MOD_ID, "progress section not registered: imported games won't be saved");
     return 0;
 }
@@ -3488,6 +2611,9 @@ void pe_re_play_shutdown(void) {
     stop();
     re_host()->shutdown();
 }
+
+static unsigned tuning_preset_count(void) { return (unsigned)pe_re_tuning_preset_count(); }
+static const char *tuning_preset_name(unsigned i) { return pe_re_tuning_preset_name((int)i); }
 
 const PeRePlayControls *pe_re_play_controls(void)
 {
@@ -3549,3 +2675,25 @@ const PeRePlayControls *pe_re_play_controls(void)
     controls.story = pe_re_story_switch();
     return &controls;
 }
+
+/* Accessors exported to pe_re_play_battle.c (pe_re_play_internal.h) */
+PeReSession *pe_re_play_session_ptr(void) { return &s_session; }
+int pe_re_play_is_playing(void) { return s_playing; }
+int pe_re_play_is_room_reported(void) { return s_room_reported; }
+int pe_re_play_is_battle_paused(void) { return s_battle_paused; }
+PeReEnemyPlacement *pe_re_play_enemies_ptr(void) { return s_enemies; }
+int *pe_re_play_nenemies_ptr(void) { return &s_nenemies; }
+unsigned *pe_re_play_session_serial_ptr(void) { return &s_session_serial; }
+PeReClock *pe_re_play_clock_ptr(void) { return &s_clock; }
+PeReRunTimer *pe_re_play_run_timer_ptr(void) { return &s_run_timer; }
+const PeReConfigSettings *pe_re_play_settings_ptr(void) { return &s_settings; }
+unsigned *pe_re_play_held_room_ptr(void) { return &s_held_room; }
+int pe_re_play_api_room(PeReRoomEvent *out) { return api_room(out); }
+int pe_re_play_api_defeated(uint8_t killed_flag) { return api_defeated(killed_flag); }
+int pe_re_play_api_defeated_slot(uint8_t slot) { return api_defeated_slot(slot); }
+int pe_re_play_pause_for_battle(void) { return pause_for_battle(); }
+void pe_re_play_resume_after_battle(void) { resume_after_battle(); }
+int pe_re_play_encounter_position(double *x, double *z, int *floor) { return encounter_position(x, z, floor); }
+int pe_re_play_encounter_reachable(double x, double z, double target_x, double target_z) { return encounter_reachable(x, z, target_x, target_z); }
+int pe_re_play_encounter_boss(void) { return encounter_boss(); }
+int pe_re_play_prepare_boss(uint8_t slot) { return prepare_boss(slot); }

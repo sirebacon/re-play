@@ -261,7 +261,9 @@ int pe_menu_register_choice(const char *sub, const char *label, const char *desc
 }
 int pe_menu_register_dynamic_choice(const char *sub, const char *label, const char *desc, int *value,
                                     unsigned max, PeMenuChoiceCount count, PeMenuChoiceName name) {
-    (void)sub; (void)label; (void)desc; (void)value; (void)max; (void)count; (void)name; return 0;
+    (void)sub; (void)desc; (void)max; (void)count; (void)name;
+    if (!strcmp(label, "Scenario")) s.scenario = value;
+    return 0;
 }
 int pe_menu_register_live_choice(const char *sub, const char *label, const char *desc, const char *const *names,
                                  unsigned count, PeMenuGet get, PeMenuSet set) {
@@ -522,6 +524,7 @@ static int play(unsigned scenario) {
     frames(2, 0);
     EXPECT(s.busy && strstr(s.text, "Ink Ribbon") && s.text[strlen(s.text) - 1] == '.');
     s.busy = 0;
+    frames(1, 0);                                             /* what is down as a box closes is still the box's */
     /* Select: the pause menu; Resume leaves her playing */
     frames(1, RE_HOST_SELECT);
     EXPECT(s.busy && !strcmp(s.text, "Paused"));

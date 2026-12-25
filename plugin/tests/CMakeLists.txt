@@ -17,7 +17,7 @@ if(NOT MSVC)
 endif()
 
 # Still in the game's history: the captures of the running game. The sims and audits are at the end.
-foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu re_walls)
+foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu re_walls re_solid)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -30,6 +30,7 @@ target_sources(test-re-clock PRIVATE re_host_none.c)
 target_sources(test-re-run PRIVATE re_host_none.c)
 target_sources(test-re-results PRIVATE re_host_none.c)
 target_sources(test-re-rewards PRIVATE re_host_none.c)
+target_sources(test-re-solid PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
 # An enemy's scenes (a game-neutral list of stages), RE2's G last form's on them.
@@ -37,6 +38,30 @@ add_executable(test-enemy-stage pe_enemy_stage_test.c)
 target_link_libraries(test-enemy-stage PRIVATE re-play-core)
 target_compile_options(test-enemy-stage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-stage COMMAND test-enemy-stage)
+
+# Shared elemental reactions (fire, acid, electricity) and lost body parts.
+add_executable(test-enemy-damage pe_enemy_damage_test.c)
+target_link_libraries(test-enemy-damage PRIVATE re-play-core)
+target_compile_options(test-enemy-damage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-damage COMMAND test-enemy-damage)
+
+# Shared wall, ceiling, and ledge combat plus sound-hunting.
+add_executable(test-enemy-perch pe_enemy_perch_test.c)
+target_link_libraries(test-enemy-perch PRIVATE re-play-core)
+target_compile_options(test-enemy-perch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-perch COMMAND test-enemy-perch)
+
+# Shared import library dispatch (pe.import service + local fallback).
+add_executable(test-re-import-kit pe_re_import_test.c)
+target_link_libraries(test-re-import-kit PRIVATE re-play-core)
+target_compile_options(test-re-import-kit PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-import-kit COMMAND test-re-import-kit)
+
+# Game pack enumeration and per-game menu options.
+add_executable(test-re-game-options pe_re_game_options_test.c re_host_none.c)
+target_link_libraries(test-re-game-options PRIVATE re-play-core)
+target_compile_options(test-re-game-options PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-game-options COMMAND test-re-game-options)
 
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
@@ -88,7 +113,11 @@ target_include_directories(test-re-key-pocket PRIVATE ../host-pe1 ../compat)
 add_executable(test-re-recovery pe_re_recovery_test.c ../host-pe1/pe_re_recovery_pe1.c)
 target_link_libraries(test-re-recovery PRIVATE re-play-core)
 target_include_directories(test-re-recovery PRIVATE ../host-pe1)
-foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery)
+# The message that asks for a new scan after an update
+add_executable(test-re-scan-notice pe_re_scan_notice_test.c ../host-pe1/pe_re_scan_notice.c re_host_none.c)
+target_link_libraries(test-re-scan-notice PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-scan-notice PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery re-scan-notice)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()
@@ -103,7 +132,7 @@ add_test(NAME re2-decomp COMMAND test-re2-decomp "${CMAKE_CURRENT_SOURCE_DIR}/..
 # made-up data. re-route: a scripted run of a game's story as a player would do it. PE_TEST_RE2_DISC names a
 # Resident Evil 2 disc image: re-session then checks its rooms too, and without one re-route is skipped.
 set(headless_sources pe_re_headless_host.c re_adapter_none.c ../host-pe1/pe_re_play_mod.c
-    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_trip_result.c
+    ../host-pe1/pe_re_story_files.c ../host-pe1/pe_re_scan_notice.c ../host-pe1/pe_trip_result.c
     ../host-pe1/pe_hd_host.c ../host-pe1/pe_re_hd_menu.c ../host-pe1/pe_re_hd.c
     ../host-pe1/pe_re_hd_models.c ${reader_sources})
 # A scene's move sets, each read once
@@ -143,9 +172,11 @@ add_test(NAME re-ahead COMMAND test-re-ahead)
 set_tests_properties(re-ahead PROPERTIES TIMEOUT 120)
 
 add_executable(test-re-session pe_mod_re_session_test.c ${headless_sources})
+add_executable(test-re-session-ext pe_mod_re_session_ext_test.c ${headless_sources})
+add_executable(test-re-session-scripts pe_mod_re_session_scripts_test.c ${headless_sources})
 add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
     pe_re_route_trace.c pe_frame_cost.c ${headless_sources})
-foreach(name re-session re-route)
+foreach(name re-session re-session-ext re-session-scripts re-route)
     target_link_libraries(test-${name} PRIVATE re-play-core SDL3::SDL3-static)
     target_include_directories(test-${name} PRIVATE ../host-pe1 ../../src/pe_src_re2)
     target_compile_definitions(test-${name} PRIVATE PE_INTERFACE_TEXT_FALLBACK=1)

@@ -4,11 +4,10 @@
 
 /* EM30.C: move 2 20, move 8 30. Its catch (move 6, the named clip "catch"): while Aya reels within 3300
  * of it and 0x100 of its facing it lunges, and on the frames its clip marks its hand (the part chain
- * ending at part 6) catches her within reach and kills her (PE_BLOW_KILLS). RE2 tests two points
- * along the hand within 600; RE-Play tests the hand within 1300. Not followed: its walk up first and its
- * hand missing in the ground. */
+ * ending at part 6) catches her within 600 and kills her (PE_BLOW_KILLS). Not followed: its walk up
+ * first and its hand missing in the ground. */
 const PeBlow pe_re2_g1_blows[] = {{2, 20}, {8, 30},
-                                  {6, PE_BLOW_KILLS, .reach = 3300, .test = PE_TEST_NEAR, .part = 6, .near = 1300,
+                                  {6, PE_BLOW_KILLS, .reach = 3300, .test = PE_TEST_NEAR, .part = 6, .near = 600,
                                    .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
                                   PE_BLOWS_END};
 /* EM31.C: move 7 20. Its grab (move 5, the named clip "grab"): within 2500 and 0x4C8 of its facing,

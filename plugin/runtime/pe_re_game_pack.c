@@ -27,6 +27,26 @@ const PeReGamePack *pe_re_session_pack(const PeReSession *s) {
 
 const PeReGamePack *pe_re_game_pack_first(void) { return k_compiled[0]; }
 
+int pe_re_game_pack_count(void) {
+    int n = (int)(sizeof k_compiled / sizeof *k_compiled);
+    for (int i = 0; i < MAX_ADDED; i++)
+        if (s_added[i]) n++;
+    return n;
+}
+
+const PeReGamePack *pe_re_game_pack_at(int index) {
+    if (index < 0) return NULL;
+    const int compiled = (int)(sizeof k_compiled / sizeof *k_compiled);
+    if (index < compiled) return k_compiled[index];
+    int at = compiled;
+    for (int i = 0; i < MAX_ADDED; i++) {
+        if (!s_added[i]) continue;
+        if (at == index) return s_added[i];
+        at++;
+    }
+    return NULL;
+}
+
 int pe_re_game_pack_register(const PeReGamePack *pack) {
     if (!pack || !pack->game || !pack->game[0] || pe_re_game_pack(pack->game)) return -1;
     for (int i = 0; i < MAX_ADDED; i++)

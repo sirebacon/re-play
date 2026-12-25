@@ -18,6 +18,7 @@
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
+#include "pe_re_stage_internal.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
 #include "pe_re_story.h"
@@ -167,12 +168,7 @@ static void restore_room_light(void) {
         s_room_light_saved = 0;
     }
 }
-typedef struct {
-    RenderNativeTag tag;
-    u8 r, g, b, code;
-    s16 x0, y0;
-    s16 w, h;
-} BlackoutTile;
+typedef StageFlatTile BlackoutTile;
 static BlackoutTile s_blackout_tile[2];
 
 void pe_re_stage_set_blackout(int on) { s_host_blackout = on != 0; }
@@ -192,17 +188,6 @@ static void picture_give_back(RECT *r, void *pixels) {
     LoadImage(r, pixels);   /* vram: give back. PE's own pixels, then the hold ends */
     pe_vram_unhold(&s_picture_hold);
 }
-static struct {
-    PeImpMovieStream *stream;
-    PeImpMovieStreamInfo info;
-    uint8_t *rgb;
-    uint16_t *pixels, *native_picture;
-    uint32_t start_vblank, frame, hz, sector;
-    SDL_AudioStream *audio;
-    unsigned audio_rate, audio_channels;
-    uint64_t audio_bytes;
-    int audio_flushed;
-} s_movie;
 static uint16_t *s_picture;                            /* the room's picture as uploaded, kept for battles */
 /* The room behind a battle: the trip's fight takes place in a PE room, but its picture is
  * swapped for the imported room's and PE's own view matrix for the room's camera, anchored so
@@ -221,13 +206,6 @@ static struct {
     u8 shade, light_up, light_down;                    /* Aya's lighting in the room, given to every actor */
     s16 saved_sound_near, saved_sound_far;             /* G4: Akao_Calc3DPan depth bounds during off-map battle */
 } s_backdrop;
-static struct { int kind; double x, z; } s_marks[PE_RE_STAGE_MARKS];   /* draw_marks */
-static RenderColorTrianglePacket s_mark_packets[2][PE_RE_STAGE_MARKS];
-/* Electric bolts over the battle (the Sparkshot): host-unit ends, frames left, a jitter seed. */
-enum { BOLTS = 4, BOLT_SEGMENTS = 10 };
-static struct { double x0, z0, x1, z1; int left; unsigned seed; } s_bolts[BOLTS];
-static RenderColorTrianglePacket s_bolt_packets[2][BOLTS][BOLT_SEGMENTS][4];
-static unsigned s_bolt_frame;
 static RoomMaskPacket *s_masks;
 static size_t s_mask_count;
 static uint8_t s_mask_groups[16];
@@ -348,7 +326,6 @@ static PeReTexSlots s_texture_slots;
 PE1_STATIC_ASSERT(FIELD_TEXTURE_SLOTS <= PE_RE_TEX_SLOTS_MAX, field_texture_slots_fit);
 static uint16_t s_field_words[FIELD_TEX_WORDS * FIELD_TEX_HEIGHT];
 /* Room effects are 4-bit pictures in texture memory too, small ones sharing a page. */
-enum { EFFECT_BANK_SIZE = 24, EFFECT_PACKET_MAX = 256 };
 static PeReTexRef s_texture_by_kind[FIELD_MESH_KINDS];
 static uint8_t s_texture_failed[FIELD_MESH_KINDS];
 
@@ -526,6 +503,33 @@ static void walk_step(double dx, double dz) {
     }
 }
 
+/* How the pad walks her, for the game's own rules (ReHost.walk_asked), and whether the game moves her now */
+static struct { int move, heading, last_move, last_heading, hold; } s_asked;
+/* The run button, before Always run (a later handler) puts the directions in its place for this poll */
+static int s_run_button;
+static int on_pad_map(void *ctx, void *user) {
+    const PeHookPadMap *pad = ctx;
+    (void)user;
+    s_run_button = (pad->buttons & (unsigned)*pad->run_mask) != 0;
+    return 0;
+}
+/* A run for these rules is one asked for with the run button: with Always run on, plain directions are what a
+ * walk is in the source game, and go by its rules. */
+static void ask_walk(int move, int heading) {
+    if (move == PE_RE_TANK_RUN && !s_run_button) move = PE_RE_TANK_WALK;
+    s_asked.move = s_asked.last_move = move, s_asked.heading = s_asked.last_heading = heading & 4095;
+}
+int pe_re_stage_walk_asked(int *heading) {
+    const int move = s_asked.move;
+    if (heading) *heading = s_asked.heading;
+    s_asked.move = PE_RE_TANK_STAND;
+    return move;
+}
+void pe_re_stage_hold_walk(int hold) { s_asked.hold = hold != 0; }
+void pe_re_stage_walk_by(double dx, double dz) {
+    if (s_show && s_walk.active) walk_step(dx, dz);
+}
+
 /* The menu's tank controls: the playing game's numbers (pe_re_tank.h), NULL walks by the screen. */
 static const PeReTankRule *s_tank_rule;
 void pe_re_stage_set_tank_walk(const PeReTankRule *rule) {
@@ -544,7 +548,8 @@ static void tank_move(const FieldActor *aya, unsigned buttons, int analog_x, int
     const double native = hypot(nx, nz);
     const Combatant *core = pe_aya_core();
     PeReTankInput in = {
-        .up = (buttons & FIELD_PAD_UP) != 0, .down = (buttons & FIELD_PAD_DOWN) != 0,
+        /* named by PE's map: "south", +z, is the pad's Up (Boot_StoreTableEntry(8, 0x10)) */
+        .up = (buttons & FIELD_PAD_DOWN) != 0, .down = (buttons & FIELD_PAD_UP) != 0,
         .left = (buttons & FIELD_PAD_LEFT) != 0, .right = (buttons & FIELD_PAD_RIGHT) != 0,
         .stick_x = analog_x, .stick_y = analog_y,
         .running = native > RUN_STEP_MIN * RE_UNITS_PER_PE_UNIT,
@@ -553,6 +558,8 @@ static void tank_move(const FieldActor *aya, unsigned buttons, int analog_x, int
         .poisoned = core && (core->stateFlags & AYA_POISON_MASK) == AYA_POISON,
     };
     const PeReTankStep step = pe_re_tank_step(s_tank_rule, &in);
+    ask_walk(step.move, s_walk.yaw + step.turn);
+    if (s_asked.hold) return;
     s_walk.yaw = (s_walk.yaw + step.turn) & 4095;
     double length = 0;
     if (step.move == PE_RE_TANK_WALK || step.move == PE_RE_TANK_RUN) length = native;
@@ -570,7 +577,7 @@ static int on_move(void *ctx, void *user) {
     (void)user;
     const FieldActor *aya = ctx;
     if (aya != g_PlayerEntity) return 0;
-    if (s_movie.stream && !s_show) return 1;
+    if (pe_re_stage_movie_active() && !s_show) return 1;
     if (!s_show || !s_walk.active) return 0;
     const int free_field = pe_free_field();
     if (!free_field || s_backdrop.armed || pe_re_box_busy() || s_hold || s_scene_locked || s_climb.row.b) {
@@ -601,8 +608,13 @@ static int on_move(void *ctx, void *user) {
          * PE's own step stands in for Spd_x, so the third comes off the step. */
         if (s_player_water < (int)lround(s_walk.y) - 500) dx -= dx / 3, dz -= dz / 3;
         if (dx || dz) {
-            s_walk.yaw = (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0)));
+            const int yaw = (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0)));
+            ask_walk(s_player_running ? PE_RE_TANK_RUN : PE_RE_TANK_WALK, yaw);
+            if (s_asked.hold) return 1;
+            s_walk.yaw = yaw;
             walk_step(dx, dz);
+        } else if (s_asked.hold && s_asked.last_move != PE_RE_TANK_STAND) {
+            s_asked.move = s_asked.last_move;              /* the pad is held, PE took no step this frame */
         }
     }
     return 1;
@@ -620,37 +632,6 @@ static void clear_player_clip(void) {
     memset(&s_player_clip, 0, sizeof s_player_clip);
 }
 
-static void climb_source_tree(const PeImpModel *model, int bone, int8_t *commands, int *count) {
-    commands[(*count)++] = -1;
-    commands[(*count)++] = (int8_t)bone;
-    for (unsigned child = (unsigned)bone + 1; child < model->bones; child++)
-        if (model->parent[child] == bone) climb_source_tree(model, (int)child, commands, count);
-    commands[(*count)++] = -2;
-}
-
-static void re2_rotation(const int16_t angle[3], PeM3 out) {
-    const double sx = sin(angle[0] * FIELD_TURN_RADIANS), cx = cos(angle[0] * FIELD_TURN_RADIANS);
-    const double sy = sin(angle[1] * FIELD_TURN_RADIANS), cy = cos(angle[1] * FIELD_TURN_RADIANS);
-    const double sz = sin(angle[2] * FIELD_TURN_RADIANS), cz = cos(angle[2] * FIELD_TURN_RADIANS);
-    const double rotation[3][3] = {
-        {cy * cz, -cy * sz, sy},
-        {sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy},
-        {sx * sz - cx * sy * cz, cx * sy * sz + sx * cz, cx * cy}
-    };
-    memcpy(out, rotation, sizeof rotation);
-}
-
-static void climb_source_angles(const int16_t *sample, unsigned bones, int angles[][3]) {
-    /* Convert RE2's XYZ Euler order and align RE2 +X with PE -Z. */
-    const PeM3 basis = {{0, 0, 1}, {0, 1, 0}, {-1, 0, 0}};
-    for (unsigned i = 0; i < bones; i++) {
-        PeM3 rotation;
-        re2_rotation(sample + 3 + 3 * i, rotation);
-        if (i == 0) pe_imp_mm(basis, rotation, rotation);
-        pe_imp_to_yxz(rotation, angles[i]);
-    }
-}
-
 /* The game of the room shown: its id is the part of the room's id before ':' ("" before any room). */
 static const char *room_game(char *out, size_t size) {
     const char *colon = strchr(s_walk.room_id, ':');
@@ -666,132 +647,9 @@ const char *pe_re_stage_game(void) {
 
 static int retarget_re2_row(const char *asset, unsigned move_index, unsigned player,
                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames) {
-    if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;
-    const RenderObjectEntity *aya = &g_PlayerEntity->render_object;
-    RenderAnimationDataHeader *pose = g_PlayerEntity->action_data;
-    if (!aya->header || !aya->matrix_commands || !aya->parts ||
-        aya->header->part_count > PE_IMP_PARTS_MAX || pose->last_bone_index >= aya->header->part_count) return 0;
-    const int parts = aya->header->part_count;
-    /* Live room Aya can use a different mesh and skeleton than the model viewer. */
-    const unsigned channels = 3 + 3 * (pose->last_bone_index + 1u);
-    const PeImpBuf idle_row = {(uint8_t *)pose, sizeof *pose + channels * 4 * ((pose->frame_count >> 1) + 1u)};
-    PeImpFrame idle;
-    if (pe_imp_anim_frame(&idle_row, 0, (s16)g_PlayerEntity->anim.parts.integer, &idle)) return 0;
-
-    char game[16], model_id[PE_IMP_ID_MAX];
-    const PeReGamePack *pack = pe_re_game_pack(room_game(game, sizeof game));
-    const char *player_asset = !pack ? NULL : pack->extra_player_asset && player == pack->extra_player ?
-                               pack->extra_player_asset : pack->player_assets[player ? 1 : 0];
-    if (!player_asset) return 0;
-    snprintf(model_id, sizeof model_id, "%s:%s", game, player_asset);
-    char why[160];
-    PeImpModel model = {0};
-    const PeImpAnimation *animation = NULL;
-    int (*packed)[3] = NULL;
-    double (*root)[3] = NULL;
-    int ok = 0;
-    if (pe_imp_catalog_model(s_store, model_id, &model, why, sizeof why) ||
-        !(animation = pe_re_clips(s_store, asset, why, sizeof why))) {
-        pe_mod_log("pe_re_play", "player clip asset %s: %s", asset, why);
-        goto done;
-    }
-    static const int16_t parent[] = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 0, 9, 10, 0, 12, 13};
-    if (model.bones != sizeof parent / sizeof *parent || memcmp(model.parent, parent, sizeof parent) ||
-        animation->bones != model.bones || move_index >= animation->moves) goto done;
-    const PeImpMove *move = &animation->move[move_index];
-    if (!move->frames || (expected_frames && move->frames != expected_frames)) goto done;
-    const unsigned nframes = move->frames;
-    int8_t commands[3 * PE_IMP_PARTS_MAX];
-    PeImpMd from = {.parts = model.bones, .cmds = commands};
-    PeImpMd to = {.parts = parts, .ncmds = aya->header->matrix_command_bytes, .cmds = aya->matrix_commands};
-    for (unsigned i = 0; i < model.bones; i++) {
-        if (model.parent[i] >= (int)i) goto done;
-        if (model.parent[i] == -1) climb_source_tree(&model, i, commands, &from.ncmds);
-        if (i < model.parts) from.ptab[i].vc = model.part[i].tris + model.part[i].quads;
-    }
-    for (int i = 0; i < parts; i++) to.ptab[i].vc = aya->parts[i].vertex_count;
-    /* RE2 has no separate pelvis bone and its head branches from the root.
-     * Use the shared PE chain decoder for Aya and the verified RE2 layout. */
-    PeImpChain chains[CH_COUNT];
-    PeImpMap map;
-    if (pe_imp_chains(&to, chains)) {
-        pe_mod_log("pe_re_play", "retarget target does not have the expected Aya bone chains");
-        goto done;
-    }
-    for (int i = 0; i < PE_IMP_PARTS_MAX; i++) map.map[i] = -1;
-    map.map[chains[CH_ROOT].p[0]] = 0;
-    map.map[chains[CH_CHEST].p[0]] = 0;
-    map.map[chains[CH_PELVIS].p[0]] = 1;
-    map.map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
-    static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
-    /* In RE2's human skeleton, legs (2..4, 5..7) branch from pelvis (1),
-     * and arms (9..11, 12..14) branch from chest/root (0). */
-    static const int first[] = {9, 12, 2, 5};
-    for (unsigned i = 0; i < 4; i++) {
-        const PeImpChain *chain = &chains[limbs[i]];
-        const int skip = i < 2 && chain->n > 3;
-        const int expected_root = i < 2 ? 0 : 1; /* arms branch from chest (0), legs from pelvis (1) */
-        for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
-            const int src = first[i] + bone;
-            if (bone == 0 && model.parent[src] != expected_root) {
-                pe_mod_log("pe_re_play", "retarget bone %d parent %d != expected %d",
-                           src, model.parent[src], expected_root);
-                goto done;
-            }
-            map.map[chain->p[bone + skip]] = src;
-        }
-    }
-    packed = calloc((size_t)nframes * (size_t)parts, sizeof *packed);
-    root = calloc(nframes, sizeof *root);
-    if (!packed || !root) goto done;
-    int input[PE_IMP_PARTS_MAX][3];
-    PeM3 source_rest[PE_IMP_PARTS_MAX], target_rest[PE_IMP_PARTS_MAX];
-    uint8_t source_has[PE_IMP_PARTS_MAX], target_has[PE_IMP_PARTS_MAX];
-    PeImpCorr correction = {0};
-    /* Use the opening pose to calibrate each joint against the live PE
-     * skeleton. RE2 and PE meshes use different axes for the same bones. */
-    char stand_id[PE_IMP_ID_MAX];
-    const int stand = pack->moves_stand ? pack->moves_stand(asset, stand_id, sizeof stand_id) : -1;
-    if (stand >= 0) {                              /* it opens in a pose of its own: standing is in another set */
-        PeImpAnimation still = {0};
-        const int read = !pe_re_ahead_moves(s_store, stand_id, &still, why, sizeof why);
-        const int usable = read && still.bones == model.bones && (unsigned)stand < still.moves && still.move[stand].frames;
-        if (usable) climb_source_angles(still.move[stand].data, model.bones, input);
-        else pe_mod_log("pe_re_play", "player clip asset %s: no standing pose in %s", asset, stand_id);
-        if (read) pe_imp_animation_free(&still);
-        if (!usable) goto done;
-    } else {
-        climb_source_angles(move->data, model.bones, input);
-    }
-    pe_imp_world_rotations(&from, input, model.bones, source_rest, source_has);
-    pe_imp_world_rotations(&to, idle.ang, idle.n, target_rest, target_has);
-    for (int i = 0; i < parts; i++) {
-        int source = map.map[i];
-        if (source < 0 || !source_has[source] || !target_has[i]) continue;
-        PeM3 inverse;
-        pe_imp_transpose(source_rest[source], inverse);
-        pe_imp_mm(inverse, target_rest[i], correction.m[i]);
-        correction.has[i] = 1;
-    }
-    for (unsigned f = 0; f < nframes; f++) {
-        const int16_t *sample = move->data + f * (3 + 3 * model.bones);
-        climb_source_angles(sample, model.bones, input);
-        pe_imp_retarget_world(&from, input, model.bones, &to, &map, idle.ang, idle.n,
-                              &correction, NULL, packed + f * parts);
-        for (int k = 0; k < 3; k++) root[f][k] = idle.tr[k];
-        /* RE2 faces local +X and Aya faces local -Z. */
-        root[f][0] += (sample[2] - move->data[2]) / s_scale;
-        root[f][1] += (sample[1] - move->data[1]) / s_scale;
-        root[f][2] -= (sample[0] - move->data[0]) / s_scale;
-    }
-    const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};
-    ok = !pe_imp_encode_row(nframes, root, packed, parts, hit, out_row);
-    if (ok && out_frames) *out_frames = nframes;
-done:
-    free(packed);
-    free(root);
-    pe_imp_model_free(&model);
-    return ok;
+    char game[16];
+    return pe_re_stage_retarget_row(s_store, room_game(game, sizeof game), s_scale,
+                                    asset, move_index, player, expected_frames, out_row, out_frames);
 }
 
 static int climb_row(const char *asset, unsigned player, unsigned *out_frames) {
@@ -865,6 +723,74 @@ static int climb_off_box(const PeRe2Collider *c, double x, double z, int dir, un
     return 0;
 }
 
+static int can_climb(void) {
+    return s_show && s_walk.active && !s_hold && s_walk.floor >= 0 && s_walk.floor < 31;
+}
+
+/* She climbs up a floor, to (x, z) */
+static int climb_up_to(const char *asset, unsigned player, int dir, double x, double z) {
+    unsigned nframes = 0;
+    if (!climb_row(asset, player, &nframes) || !nframes) {
+        clear_climb();                         /* a row made with no frames would read as climbing */
+        pe_mod_log("pe_re_play", "cannot retarget climb %s move 6 for player %u", asset, player);
+        return 0;
+    }
+    s_walk.yaw = pe_re_facing_of(dir);
+    s_climb.x = x, s_climb.z = z, s_climb.floor = s_walk.floor + 1;
+    s_climb.frames = nframes * 2u;
+    s_climb.land_frame = (nframes == 50u ? 29u : (nframes * 29u / 50u)) * 2u;
+    s_climb.reverse = 0;
+    s_climb.down = 0;
+    walk_forget();
+    pe_mod_log("pe_re_play", "climb %s move 6 (%u frames): floor %d to %d", asset, nframes, s_walk.floor, s_climb.floor);
+    return 1;
+}
+
+/* She steps off and drops to `floor`, at (x, z) */
+static int climb_down_to(const char *asset, unsigned player, int dir, double x, double z, int floor) {
+    unsigned jump_frames = 0, fall_frames_anim = 0, land_frames = 0;
+    if (retarget_re2_row(asset, 7, player, 0, &s_climb.row, &jump_frames) && jump_frames >= 2) {
+        retarget_re2_row(asset, 8, player, 0, &s_climb.fall_row, &fall_frames_anim);
+        retarget_re2_row(asset, 9, player, 0, &s_climb.land_row, &land_frames);
+        /* Move 7 frames 0..N-2 step off the ledge; at N-1 RE2 snaps to floor - 1 mid-air,
+         * falls smoothly to floor - 1, then plays move 9 (landing crouch -> stand). */
+        const unsigned step_off = (jump_frames - 1u) * 2u;
+        const unsigned drop_ticks = 12u;
+        const unsigned land_ticks = land_frames ? land_frames * 2u : 0u;
+        s_walk.yaw = pe_re_facing_of(dir);
+        s_climb.x = x, s_climb.z = z, s_climb.floor = floor;
+        s_climb.down = 1;
+        s_climb.reverse = 0;
+        s_climb.fall_start = step_off;
+        s_climb.fall_frames = drop_ticks;
+        s_climb.land_start = step_off + drop_ticks;
+        s_climb.frames = s_climb.land_start + land_ticks;
+        s_climb.fall_y0 = -(double)s_walk.floor * PE_RE2_FLOOR_HEIGHT + 476.0;
+        s_climb.fall_y1 = -(double)s_climb.floor * PE_RE2_FLOOR_HEIGHT;
+        walk_forget();
+        pe_mod_log("pe_re_play", "climb down %s move 7+%s9: floor %d to %d",
+                   asset, s_climb.fall_row.b ? "8+" : "", s_walk.floor, s_climb.floor);
+        return 1;
+    }
+    clear_climb();                         /* move 7 may have been made, too short to use */
+    unsigned nframes = 0;
+    if (!climb_row(asset, player, &nframes) || !nframes) {
+        clear_climb();
+        pe_mod_log("pe_re_play", "cannot retarget climb down %s for player %u", asset, player);
+        return 0;
+    }
+    /* Reversing move 6 steps backwards off the ledge, so face toward the ledge. */
+    s_walk.yaw = pe_re_facing_of((dir + 2048) & 4095);
+    s_climb.x = x, s_climb.z = z, s_climb.floor = floor;
+    s_climb.frames = nframes * 2u;
+    s_climb.land_frame = (nframes == 50u ? 21u : (nframes * 21u / 50u)) * 2u;
+    s_climb.reverse = 1;
+    s_climb.down = 1;
+    walk_forget();
+    pe_mod_log("pe_re_play", "climb down %s move 6 (rev): floor %d to %d", asset, s_walk.floor, s_climb.floor);
+    return 1;
+}
+
 int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
     if (s_climb.row.b) {
         ++s_climb.frame;
@@ -888,7 +814,7 @@ int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
         clear_climb();
         return 2;
     }
-    if (!pressed || !*asset || !s_show || !s_walk.active || s_hold || s_walk.floor < 0 || s_walk.floor >= 31) return 0;
+    if (!pressed || !*asset || !can_climb()) return 0;
     const int dir = (s_walk.yaw + 1024 + 512) & 0xc00;
     double landing_x = 0.0, landing_z = 0.0;
     /* 1. Climb UP onto an adjacent elevated platform (floor -> floor + 1). */
@@ -896,21 +822,7 @@ int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
         const PeRe2Collider *c = &s_walk.collision.entries[i];
         if (!climb_surface(c, s_walk.floor)) continue;
         if (!climb_into_box(c, s_walk.x, s_walk.z, dir, (unsigned)s_walk.floor + 1, 0, &landing_x, &landing_z)) continue;
-        unsigned nframes = 0;
-        if (!climb_row(asset, player, &nframes) || !nframes) {
-            clear_climb();                         /* a row made with no frames would read as climbing */
-            pe_mod_log("pe_re_play", "cannot retarget climb %s move 6 for player %u", asset, player);
-            return 0;
-        }
-        s_walk.yaw = pe_re_facing_of(dir);
-        s_climb.x = landing_x, s_climb.z = landing_z, s_climb.floor = s_walk.floor + 1;
-        s_climb.frames = nframes * 2u;
-        s_climb.land_frame = (nframes == 50u ? 29u : (nframes * 29u / 50u)) * 2u;
-        s_climb.reverse = 0;
-        s_climb.down = 0;
-        walk_forget();
-        pe_mod_log("pe_re_play", "climb %s move 6 (%u frames): floor %d to %d", asset, nframes, s_walk.floor, s_climb.floor);
-        return 1;
+        return climb_up_to(asset, player, dir, landing_x, landing_z);
     }
     /* 2. Climb DOWN off an elevated platform (floor -> floor - 1). */
     if (s_walk.floor > 0) {
@@ -927,51 +839,15 @@ int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
                 climb_off_box(c, s_walk.x, s_walk.z, dir, (unsigned)(s_walk.floor - 1), &landing_x, &landing_z))
                 found = 1;
         }
-        if (found) {
-            unsigned jump_frames = 0, fall_frames_anim = 0, land_frames = 0;
-            if (retarget_re2_row(asset, 7, player, 0, &s_climb.row, &jump_frames) && jump_frames >= 2) {
-                retarget_re2_row(asset, 8, player, 0, &s_climb.fall_row, &fall_frames_anim);
-                retarget_re2_row(asset, 9, player, 0, &s_climb.land_row, &land_frames);
-                /* Move 7 frames 0..N-2 step off the ledge; at N-1 RE2 snaps to floor - 1 mid-air,
-                 * falls smoothly to floor - 1, then plays move 9 (landing crouch -> stand). */
-                const unsigned step_off = (jump_frames - 1u) * 2u;
-                const unsigned drop_ticks = 12u;
-                const unsigned land_ticks = land_frames ? land_frames * 2u : 0u;
-                s_walk.yaw = pe_re_facing_of(dir);
-                s_climb.x = landing_x, s_climb.z = landing_z, s_climb.floor = s_walk.floor - 1;
-                s_climb.down = 1;
-                s_climb.reverse = 0;
-                s_climb.fall_start = step_off;
-                s_climb.fall_frames = drop_ticks;
-                s_climb.land_start = step_off + drop_ticks;
-                s_climb.frames = s_climb.land_start + land_ticks;
-                s_climb.fall_y0 = -(double)s_walk.floor * PE_RE2_FLOOR_HEIGHT + 476.0;
-                s_climb.fall_y1 = -(double)s_climb.floor * PE_RE2_FLOOR_HEIGHT;
-                walk_forget();
-                pe_mod_log("pe_re_play", "climb down %s move 7+%s9: floor %d to %d",
-                           asset, s_climb.fall_row.b ? "8+" : "", s_walk.floor, s_climb.floor);
-                return 1;
-            }
-            clear_climb();                         /* move 7 may have been made, too short to use */
-            unsigned nframes = 0;
-            if (!climb_row(asset, player, &nframes) || !nframes) {
-                clear_climb();
-                pe_mod_log("pe_re_play", "cannot retarget climb down %s for player %u", asset, player);
-                return 0;
-            }
-            /* Reversing move 6 steps backwards off the ledge, so face toward the ledge. */
-            s_walk.yaw = pe_re_facing_of((dir + 2048) & 4095);
-            s_climb.x = landing_x, s_climb.z = landing_z, s_climb.floor = s_walk.floor - 1;
-            s_climb.frames = nframes * 2u;
-            s_climb.land_frame = (nframes == 50u ? 21u : (nframes * 21u / 50u)) * 2u;
-            s_climb.reverse = 1;
-            s_climb.down = 1;
-            walk_forget();
-            pe_mod_log("pe_re_play", "climb down %s move 6 (rev): floor %d to %d", asset, s_walk.floor, s_climb.floor);
-            return 1;
-        }
+        if (found) return climb_down_to(asset, player, dir, landing_x, landing_z, s_walk.floor - 1);
     }
     return 0;
+}
+
+int pe_re_stage_climb_to(const char *asset, unsigned player, int facing, double x, double z, int floor) {
+    if (s_climb.row.b || !asset || !*asset || !can_climb() || floor < 0 || floor == s_walk.floor || floor > s_walk.floor + 1) return 0;
+    const int dir = (facing + 1024 + 512) & 0xc00;
+    return floor > s_walk.floor ? climb_up_to(asset, player, dir, x, z) : climb_down_to(asset, player, dir, x, z, floor);
 }
 
 /* PE's room scripts draw her at a size of their own (FieldActor.move_speed, 0x1000 whole: the Carnegie
@@ -1211,7 +1087,7 @@ static void backdrop_off(int restore) {
     s_backdrop.on = 0;
     pe_re_scale();
     s_bystanders = s_investigating = 0;
-    memset(s_marks, 0, sizeof s_marks);
+    pe_re_stage_overlays_clear_marks();
 }
 
 static void backdrop_on(const FieldActor *aya) {
@@ -1454,7 +1330,6 @@ static void pe_re_scale(void) {
     s_scale = pe_re_battle_room_scale(RE_PERSON_HEIGHT, aya_height(), s_size, s_backdrop.on);
 }
 
-static void clear_effects(void);
 
 
 /* The decoded picture into VRAM, kept for a battle backdrop, with its foreground masks. Takes `pix`. */
@@ -1486,7 +1361,7 @@ int pe_re_stage_show(const char *room_id, const PeImpRoomLogic *logic, int camer
                      double z, int facing, char *why, size_t n) {
     s_logic = logic;
     if (strcmp(room_id, s_walk.room_id)) {
-        clear_effects();
+        pe_re_stage_effects_clear();
         clear_field_texture();
         pe_cost_place(room_id);                      /* each room's frame cost reported on its own */
     }
@@ -1586,668 +1461,6 @@ int pe_re_stage_battle_camera(int camera) {
     return rc;
 }
 
-static void upload_movie_picture(uint16_t *pixels) {
-    RECT rect = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
-    DrawSync(0);
-    picture_upload(&rect, pixels);
-    DrawSync(0);
-}
-
-/* The STR header describes the visible rectangle. MDEC decodes complete blocks. */
-static unsigned movie_stride(unsigned size) { return (size + 15) & ~15u; }
-
-enum { MOVIE_LOOKAHEAD_SECTORS = 75u };
-
-static void pump_movie_audio(PeImpMovieStream *stream, SDL_AudioStream *audio, unsigned channels,
-                             uint64_t *bytes_pushed, int *flushed) {
-    if (!stream || !audio || !channels || *flushed) return;
-    int16_t buf[4096];
-    const uint32_t max_frames = (uint32_t)(sizeof buf / (channels * sizeof buf[0]));
-    int eof = 0;
-    for (;;) {
-        uint32_t got = pe_imp_movie_stream_read_audio(stream, buf, max_frames, &eof);
-        if (got) {
-            const int bytes = (int)(got * channels * sizeof(int16_t));
-            if (SDL_PutAudioStreamData(audio, buf, bytes)) *bytes_pushed += (uint64_t)bytes;
-        }
-        if (eof) {
-            SDL_FlushAudioStream(audio);
-            *flushed = 1;
-            break;
-        }
-        if (got < max_frames) break;
-    }
-}
-
-static int draw_movie_frame(const uint8_t *data, uint32_t size, uint32_t frame) {
-    const unsigned mw = s_movie.info.width, mh = s_movie.info.height;
-    char why[160] = "";
-    if (pe_imp_mdec_decode(data, size, movie_stride(mw), movie_stride(mh), s_movie.rgb, why, sizeof why)) {
-        pe_mod_log(NULL, "RE2 movie frame %u: %s", (unsigned)frame, why);
-        return 0;
-    }
-    /* Fit the source in the PE field viewport, with opaque black bars. */
-    const unsigned width = mw * FIELD_H > mh * PIC_W ? PIC_W : mw * FIELD_H / mh;
-    const unsigned height = mw * FIELD_H > mh * PIC_W ? mh * PIC_W / mw : FIELD_H;
-    const unsigned left = (PIC_W - width) / 2, top = (PIC_H - height) / 2;
-    for (unsigned i = 0; i < PIC_W * PIC_H; i++) s_movie.pixels[i] = 0x8000;
-    for (unsigned y = 0; y < height; y++) {
-        for (unsigned x = 0; x < width; x++) {
-            const uint8_t *rgb = s_movie.rgb + 3 * ((y * mh / height) * movie_stride(mw) + x * mw / width);
-            uint16_t pixel = (uint16_t)((rgb[0] >> 3) | (rgb[1] >> 3) << 5 | (rgb[2] >> 3) << 10);
-            s_movie.pixels[(top + y) * PIC_W + left + x] = pixel ? pixel : 0x8000;
-        }
-    }
-    upload_movie_picture(s_movie.pixels);
-    s_movie.frame = frame;
-    return 1;
-}
-
-static void clear_movie(void) {
-    if (s_movie.audio) SDL_DestroyAudioStream(s_movie.audio);
-    pe_imp_movie_stream_close(s_movie.stream);
-    free(s_movie.rgb);
-    free(s_movie.pixels);
-    free(s_movie.native_picture);
-    memset(&s_movie, 0, sizeof s_movie);
-}
-
-static void start_movie_audio(void) {
-    const char *clock = SDL_getenv("PSYZ_AUDIO_CLOCK");
-    if (clock && !strcmp(clock, "video")) return;    /* deterministic headless playback */
-    if (!s_movie.info.audio_rate || !s_movie.info.audio_channels) return;
-    s_movie.audio_rate = s_movie.info.audio_rate;
-    s_movie.audio_channels = s_movie.info.audio_channels;
-    SDL_AudioSpec spec = {SDL_AUDIO_S16, (int)s_movie.audio_channels, (int)s_movie.audio_rate};
-    SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-    if (stream && SDL_SetAudioStreamGain(stream, (float)Psyz_AudioGetOutputVolume() / 100.0f) &&
-        SDL_ResumeAudioStreamDevice(stream)) {
-        s_movie.audio = stream;
-        s_movie.audio_bytes = 0;
-        s_movie.audio_flushed = 0;
-        pump_movie_audio(s_movie.stream, s_movie.audio, s_movie.audio_channels,
-                         &s_movie.audio_bytes, &s_movie.audio_flushed);
-    } else if (stream) {
-        SDL_DestroyAudioStream(stream);
-    }
-}
-
-int pe_re_stage_movie_start(const char *asset, unsigned start_sector, unsigned last_frame, int silent) {
-    char why[160] = "";
-    if (s_movie.stream || s_backdrop.on || (!s_show && !pe_free_field())) return 0;
-    /* RE2's movie player sets its CD-XA filter to file 1, channel 1. */
-    const unsigned xa_file = silent ? 0u : 1u;
-    const unsigned xa_chan = silent ? 0u : 1u;
-    if (pe_imp_catalog_movie_open(s_store, asset, start_sector, last_frame, xa_file, xa_chan,
-                                  &s_movie.stream, why, sizeof why)) {
-        pe_mod_log(NULL, "%s: %s", asset, why);
-        return 0;
-    }
-    pe_imp_movie_stream_info(s_movie.stream, &s_movie.info);
-    s_movie.rgb = malloc((size_t)movie_stride(s_movie.info.width) * movie_stride(s_movie.info.height) * 3);
-    s_movie.pixels = malloc(PIC_W * PIC_H * sizeof *s_movie.pixels);
-    if (!s_show) s_movie.native_picture = malloc(PIC_W * PIC_H * sizeof *s_movie.native_picture);
-    if (!s_movie.rgb || !s_movie.pixels || (!s_show && !s_movie.native_picture)) {
-        clear_movie();
-        return 0;
-    }
-    if (s_movie.native_picture) {
-        /* A scenario opening owns only the field texture until it finishes. */
-        RECT rect = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
-        DrawSync(0);
-        StoreImage(&rect, s_movie.native_picture);
-        DrawSync(0);
-    }
-    const uint8_t *fdata = NULL;
-    uint32_t fsize = 0, fidx = 0;
-    int got_first = s_movie.info.has_sector_timing
-        ? pe_imp_movie_stream_frame_at(s_movie.stream,
-                                       s_movie.info.first_frame_sector - s_movie.info.start_sector,
-                                       &fdata, &fsize, &fidx)
-        : pe_imp_movie_stream_next_frame(s_movie.stream, &fdata, &fsize, &fidx);
-    if (!got_first || !draw_movie_frame(fdata, fsize, fidx)) {
-        clear_movie();
-        return 0;
-    }
-    if (s_movie.info.has_sector_timing && s_movie.info.first_frame_sector > s_movie.info.start_sector) {
-        for (unsigned i = 0; i < PIC_W * PIC_H; i++) s_movie.pixels[i] = 0x8000;
-        upload_movie_picture(s_movie.pixels);
-        s_movie.frame = UINT32_MAX;
-    }
-    if (!silent) start_movie_audio();
-    s_movie.hz = GetVideoMode() == PE_RE_PAL ? 50 : 60;
-    s_movie.start_vblank = (uint32_t)Psyz_VideoVSync(-1);
-    return 1;
-}
-
-int pe_re_stage_movie_tick(void) {
-    if (!s_movie.stream) return 0;
-    const uint32_t now = (uint32_t)Psyz_VideoVSync(-1);
-    const uint32_t elapsed = now - s_movie.start_vblank;
-    if (!s_movie.info.has_sector_timing) {
-        /* Older MOV1 imports have frame order only. */
-        const uint64_t target = (uint64_t)elapsed * 15 / s_movie.hz;
-        if (target == s_movie.frame) return 1;
-        const uint8_t *fdata = NULL;
-        uint32_t fsize = 0, fidx = s_movie.frame;
-        while (fidx < target) {
-            if (!pe_imp_movie_stream_next_frame(s_movie.stream, &fdata, &fsize, &fidx)) return 0;
-        }
-        return fdata ? draw_movie_frame(fdata, fsize, fidx) : 1;
-    }
-
-    uint32_t sector = (uint32_t)((uint64_t)elapsed * PE_IMP_MOVIE_SECTOR_HZ / s_movie.hz);
-    if (s_movie.audio) {
-        const int queued = SDL_GetAudioStreamQueued(s_movie.audio);
-        if (queued >= 0 && (uint64_t)queued <= s_movie.audio_bytes) {
-            /* The stream reports queued source bytes, before device resampling. */
-            const uint64_t frames = (s_movie.audio_bytes - (uint64_t)queued) /
-                                    (s_movie.audio_channels * sizeof(int16_t));
-            sector = (uint32_t)(frames / (s_movie.audio_rate / PE_IMP_MOVIE_SECTOR_HZ));
-        } else {
-            SDL_DestroyAudioStream(s_movie.audio);
-            s_movie.audio = NULL;
-            s_movie.start_vblank = now - s_movie.sector * s_movie.hz / PE_IMP_MOVIE_SECTOR_HZ;
-            sector = s_movie.sector;
-        }
-    }
-    if (sector < s_movie.sector) sector = s_movie.sector;
-    s_movie.sector = sector;
-    if (!pe_imp_movie_stream_pump(s_movie.stream, sector, MOVIE_LOOKAHEAD_SECTORS)) return 0;
-    pump_movie_audio(s_movie.stream, s_movie.audio, s_movie.audio_channels,
-                     &s_movie.audio_bytes, &s_movie.audio_flushed);
-    const uint8_t *fdata = NULL;
-    uint32_t fsize = 0, fidx = 0;
-    if (!pe_imp_movie_stream_frame_at(s_movie.stream, sector, &fdata, &fsize, &fidx)) return 1;
-    return fidx == s_movie.frame || draw_movie_frame(fdata, fsize, fidx);
-}
-
-void pe_re_stage_movie_stop(void) {
-    if (!s_movie.stream) return;
-    if (s_movie.native_picture) upload_movie_picture(s_movie.native_picture);
-    else if (s_show && s_picture) upload_movie_picture(s_picture);
-    forget_scroll();
-    clear_movie();
-}
-
-/* ---- Title screen RGB24 (320x240) movie keyframe & attract playback ---- */
-typedef struct {
-    PeImpMovieStream *stream;
-    PeImpMovieStreamInfo info;
-    uint8_t *rgb;
-    SDL_AudioStream *audio;
-    uint64_t audio_bytes;
-    int audio_flushed;
-    unsigned audio_rate, audio_channels;
-    uint32_t frame, sector;
-    unsigned elapsed_ms;
-} TitleMovieState;
-
-static TitleMovieState s_title_movie;
-
-static void fit_mdec_to_rgb24(unsigned mw, unsigned mh, const uint8_t *src_rgb, uint8_t *dst_320x240) {
-    const unsigned stride = movie_stride(mw);
-    const unsigned out_w = 320, out_h = 240;
-    const unsigned width = mw * out_h > mh * out_w ? out_w : mw * out_h / mh;
-    const unsigned height = mw * out_h > mh * out_w ? mh * out_w / mw : out_h;
-    const unsigned left = (out_w - width) / 2, top = (out_h - height) / 2;
-    memset(dst_320x240, 0, out_w * out_h * 3);
-    for (unsigned y = 0; y < height; ++y) {
-        const unsigned sy = y * mh / height;
-        uint8_t *dst_row = dst_320x240 + ((top + y) * out_w + left) * 3;
-        const uint8_t *src_row = src_rgb + sy * stride * 3;
-        for (unsigned x = 0; x < width; ++x) {
-            const uint8_t *sp = src_row + (x * mw / width) * 3;
-            dst_row[x * 3 + 0] = sp[0];
-            dst_row[x * 3 + 1] = sp[1];
-            dst_row[x * 3 + 2] = sp[2];
-        }
-    }
-}
-
-int pe_re_stage_title_movie_frame(const char *asset, unsigned frame_index, uint8_t *rgb24_320x240) {
-    if (!asset || !rgb24_320x240 || !s_store[0]) return 0;
-    PeImpMovieStream *stream = NULL;
-    char why[160] = "";
-    if (pe_imp_catalog_movie_open(s_store, asset, 0, 0, 0, 0, &stream, why, sizeof why) || !stream) {
-        pe_imp_movie_stream_close(stream);
-        return 0;
-    }
-    PeImpMovieStreamInfo info;
-    pe_imp_movie_stream_info(stream, &info);
-    const uint8_t *fdata = NULL, *last_data = NULL;
-    uint32_t fsize = 0, last_size = 0, fidx = 0;
-    while (pe_imp_movie_stream_next_frame(stream, &fdata, &fsize, &fidx)) {
-        last_data = fdata;
-        last_size = fsize;
-        if (fidx >= frame_index) break;
-    }
-    int ok = 0;
-    if (last_data && last_size) {
-        const unsigned sw = movie_stride(info.width), sh = movie_stride(info.height);
-        uint8_t *tmp = malloc((size_t)sw * sh * 3);
-        if (tmp && !pe_imp_mdec_decode(last_data, last_size, sw, sh, tmp, why, sizeof why)) {
-            fit_mdec_to_rgb24(info.width, info.height, tmp, rgb24_320x240);
-            ok = 1;
-        }
-        free(tmp);
-    }
-    pe_imp_movie_stream_close(stream);
-    return ok;
-}
-
-void pe_re_stage_title_movie_stop(void) {
-    if (s_title_movie.audio) SDL_DestroyAudioStream(s_title_movie.audio);
-    pe_imp_movie_stream_close(s_title_movie.stream);
-    free(s_title_movie.rgb);
-    memset(&s_title_movie, 0, sizeof s_title_movie);
-}
-
-int pe_re_stage_title_movie_start(const char *asset) {
-    pe_re_stage_title_movie_stop();
-    if (!asset || !s_store[0]) return 0;
-    char why[160] = "";
-    if (pe_imp_catalog_movie_open(s_store, asset, 0, 0, 1, 1, &s_title_movie.stream, why, sizeof why) ||
-        !s_title_movie.stream) {
-        pe_re_stage_title_movie_stop();
-        return 0;
-    }
-    pe_imp_movie_stream_info(s_title_movie.stream, &s_title_movie.info);
-    s_title_movie.rgb = malloc((size_t)movie_stride(s_title_movie.info.width) *
-                               movie_stride(s_title_movie.info.height) * 3);
-    if (!s_title_movie.rgb) {
-        pe_re_stage_title_movie_stop();
-        return 0;
-    }
-    s_title_movie.frame = UINT32_MAX;
-    s_title_movie.sector = 0;
-    s_title_movie.elapsed_ms = 0;
-
-    const char *clock = SDL_getenv("PSYZ_AUDIO_CLOCK");
-    if ((!clock || strcmp(clock, "video") != 0) &&
-        s_title_movie.info.audio_rate && s_title_movie.info.audio_channels) {
-        s_title_movie.audio_rate = s_title_movie.info.audio_rate;
-        s_title_movie.audio_channels = s_title_movie.info.audio_channels;
-        SDL_AudioSpec spec = {SDL_AUDIO_S16, (int)s_title_movie.audio_channels, (int)s_title_movie.audio_rate};
-        SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-        if (stream && SDL_SetAudioStreamGain(stream, (float)Psyz_AudioGetOutputVolume() / 100.0f) &&
-            SDL_ResumeAudioStreamDevice(stream)) {
-            s_title_movie.audio = stream;
-            pump_movie_audio(s_title_movie.stream, s_title_movie.audio, s_title_movie.audio_channels,
-                             &s_title_movie.audio_bytes, &s_title_movie.audio_flushed);
-        } else if (stream) {
-            SDL_DestroyAudioStream(stream);
-        }
-    }
-    return 1;
-}
-
-int pe_re_stage_title_movie_tick(uint8_t *rgb24_320x240, unsigned dt_ms) {
-    if (!s_title_movie.stream || !rgb24_320x240) return 0;
-    s_title_movie.elapsed_ms += dt_ms;
-
-    if (!s_title_movie.info.has_sector_timing) {
-        uint32_t target = (uint32_t)((uint64_t)s_title_movie.elapsed_ms * 15u / 1000u);
-        if (target == s_title_movie.frame) return 1;
-        const uint8_t *fdata = NULL;
-        uint32_t fsize = 0, fidx = s_title_movie.frame == UINT32_MAX ? 0 : s_title_movie.frame;
-        while (s_title_movie.frame == UINT32_MAX || fidx < target) {
-            if (!pe_imp_movie_stream_next_frame(s_title_movie.stream, &fdata, &fsize, &fidx)) return 0;
-            if (s_title_movie.frame == UINT32_MAX && fidx == target) break;
-        }
-        if (fdata) {
-            char why[160] = "";
-            if (pe_imp_mdec_decode(fdata, fsize, movie_stride(s_title_movie.info.width),
-                                   movie_stride(s_title_movie.info.height), s_title_movie.rgb, why, sizeof why))
-                return 0;
-            fit_mdec_to_rgb24(s_title_movie.info.width, s_title_movie.info.height,
-                              s_title_movie.rgb, rgb24_320x240);
-            s_title_movie.frame = fidx;
-        }
-        return 1;
-    }
-
-    uint32_t sector = (uint32_t)((uint64_t)s_title_movie.elapsed_ms * PE_IMP_MOVIE_SECTOR_HZ / 1000u);
-    if (s_title_movie.audio && s_title_movie.audio_rate > 0) {
-        const int queued = SDL_GetAudioStreamQueued(s_title_movie.audio);
-        if (queued >= 0 && (uint64_t)queued <= s_title_movie.audio_bytes) {
-            const uint64_t played_frames = (s_title_movie.audio_bytes - (uint64_t)queued) /
-                                           (s_title_movie.audio_channels * sizeof(int16_t));
-            sector = (uint32_t)(played_frames / (s_title_movie.audio_rate / PE_IMP_MOVIE_SECTOR_HZ));
-        }
-    }
-    if (sector < s_title_movie.sector) sector = s_title_movie.sector;
-    s_title_movie.sector = sector;
-    if (!pe_imp_movie_stream_pump(s_title_movie.stream, sector, MOVIE_LOOKAHEAD_SECTORS)) return 0;
-    pump_movie_audio(s_title_movie.stream, s_title_movie.audio, s_title_movie.audio_channels,
-                     &s_title_movie.audio_bytes, &s_title_movie.audio_flushed);
-    const uint8_t *fdata = NULL;
-    uint32_t fsize = 0, fidx = 0;
-    if (pe_imp_movie_stream_frame_at(s_title_movie.stream, sector, &fdata, &fsize, &fidx) &&
-        fidx != s_title_movie.frame) {
-        char why[160] = "";
-        if (pe_imp_mdec_decode(fdata, fsize, movie_stride(s_title_movie.info.width),
-                               movie_stride(s_title_movie.info.height), s_title_movie.rgb, why, sizeof why))
-            return 0;
-        fit_mdec_to_rgb24(s_title_movie.info.width, s_title_movie.info.height,
-                          s_title_movie.rgb, rgb24_320x240);
-        s_title_movie.frame = fidx;
-    }
-    return 1;
-}
-
-static uint16_t tim_u16(const uint8_t *p) { return (uint16_t)(p[0] | (unsigned)p[1] << 8); }
-static uint32_t tim_u32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-
-/* `palette_row` counts the TIM's CLUT rows; with `vram_y` >= 0 the row is the one the TIM puts at VRAM
- * (256, `vram_y`), where a sprite's CLUT word 0x10 | y << 6 reads it (0 when the TIM has no such row). */
-static int decode_picture(const char *asset, unsigned palette_row, int vram_y, uint8_t **out_rgba,
-                          unsigned *out_w, unsigned *out_h) {
-    if (!asset || !out_rgba || !out_w || !out_h || !s_store[0]) return 0;
-    *out_rgba = NULL;
-    *out_w = *out_h = 0;
-    PeImpRoomLogic *pics = NULL;
-    char why[160] = "";
-    if (pe_imp_catalog_pictures(s_store, asset, &pics, why, sizeof why) || !pics) return 0;
-    uint32_t tim_sz = 0;
-    const uint8_t *tim = pe_imp_picture_tim(pics, 0, &tim_sz);
-    if (!tim || tim_sz < 20 || tim_u32(tim) != 0x10u) {
-        free(pics);
-        return 0;
-    }
-    const uint32_t flags = tim_u32(tim + 4);
-    const unsigned bpp = flags & 3u;
-    uint32_t off = 8;
-    const uint8_t *clut = NULL;
-    unsigned cw = 0, ch = 0;
-    if (flags & 8u) {
-        if (off + 12 > tim_sz) { free(pics); return 0; }
-        const uint32_t cbnum = tim_u32(tim + off);
-        cw = tim_u16(tim + off + 8);
-        ch = tim_u16(tim + off + 10);
-        if (off + cbnum > tim_sz || cbnum < 12 + cw * ch * 2u) { free(pics); return 0; }
-        if (vram_y >= 0) {
-            const int row = vram_y - (int)tim_u16(tim + off + 6);
-            if (tim_u16(tim + off + 4) != 256 || row < 0 || row >= (int)ch) { free(pics); return 0; }
-            palette_row = (unsigned)row;
-        }
-        clut = tim + off + 12;
-        off += cbnum;
-    }
-    if (off + 12 > tim_sz) { free(pics); return 0; }
-    const uint32_t pbnum = tim_u32(tim + off);
-    const unsigned pw = tim_u16(tim + off + 8);
-    const unsigned ph = tim_u16(tim + off + 10);
-    if (off + pbnum > tim_sz || !pw || !ph) { free(pics); return 0; }
-    const unsigned real_w = pw * (bpp == 0 ? 4u : bpp == 1 ? 2u : 1u);
-    const uint8_t *pix = tim + off + 12;
-    uint8_t *rgba = malloc((size_t)real_w * ph * 4u);
-    if (!rgba) { free(pics); return 0; }
-
-    if (bpp == 2) {
-        for (unsigned i = 0; i < real_w * ph; ++i) {
-            const uint16_t c = tim_u16(pix + i * 2u);
-            rgba[i * 4 + 0] = (uint8_t)(((c & 31u) * 255u) / 31u);
-            rgba[i * 4 + 1] = (uint8_t)((((c >> 5) & 31u) * 255u) / 31u);
-            rgba[i * 4 + 2] = (uint8_t)((((c >> 10) & 31u) * 255u) / 31u);
-            rgba[i * 4 + 3] = 255;
-        }
-    } else if (clut && cw > 0 && ch > 0 && (bpp == 0 || bpp == 1)) {
-        const unsigned row = palette_row < ch ? palette_row : 0;
-        const uint8_t *pal = clut + (size_t)row * cw * 2u;
-        for (unsigned y = 0; y < ph; ++y) {
-            for (unsigned x = 0; x < real_w; ++x) {
-                unsigned idx = 0;
-                if (bpp == 1) {
-                    idx = pix[y * real_w + x];
-                } else {
-                    const uint8_t b = pix[y * (real_w / 2u) + (x / 2u)];
-                    idx = (x & 1u) ? (b >> 4) : (b & 15u);
-                }
-                const uint16_t c = idx < cw ? tim_u16(pal + idx * 2u) : 0;
-                uint8_t *dst = rgba + ((size_t)y * real_w + x) * 4u;
-                dst[0] = (uint8_t)(((c & 31u) * 255u) / 31u);
-                dst[1] = (uint8_t)((((c >> 5) & 31u) * 255u) / 31u);
-                dst[2] = (uint8_t)((((c >> 10) & 31u) * 255u) / 31u);
-                dst[3] = (c == 0) ? 0 : (c & 0x8000u) ? 128 : 255;   /* 128: the STP bit, see-through when blended */
-            }
-        }
-    } else {
-        free(rgba);
-        free(pics);
-        return 0;
-    }
-    free(pics);
-    *out_rgba = rgba;
-    *out_w = real_w;
-    *out_h = ph;
-    return 1;
-}
-
-int pe_re_stage_title_picture(const char *asset, unsigned palette_row, uint8_t **out_rgba,
-                              unsigned *out_w, unsigned *out_h) {
-    return decode_picture(asset, palette_row, -1, out_rgba, out_w, out_h);
-}
-
-/* RE2's typewriter save screen (pe_re_card.h) in place of PE's card dialog: PE's dialog still runs
- * (cards, files, writing, errors and the RE2 save safeguards) with its own boxes hidden
- * (Menu_SetRe2CardArt), and the screen is drawn as one picture in the room picture's VRAM, over the
- * field. Without the imported background or font, PE's dialog shows as before. */
-static struct {
-    int on;
-    PeReCardArt art;
-    uint16_t frame[PE_RE_CARD_W * PE_RE_CARD_H];
-    uint16_t saved[PIC_W * PIC_H];             /* the room picture under it */
-    PeReCardView last;
-    int drawn;
-    unsigned tick;
-    int title;                                 /* on the title screen (pe_re_stage_title_card) */
-    int mark;                                  /* Ident_sel: -1 none (loading), 0 Original, 1 Arrange */
-    int mark_pulse, mark_step;                 /* Card_blink_head */
-    int blink_cnt, cursor_prev;                /* Card_access: Blink_phase = blink_cnt >> 4 */
-    int panel;                                 /* Bg_kido */
-    RenderTexturedQuad quads[2][2];
-} *s_card;
-
-static void link_quad(RenderNativeTag *entry, RenderTexturedQuad *quad);
-
-static void card_close(void) {
-    if (!s_card) return;
-    if (s_card->on) {
-        RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
-        DrawSync(0);
-        if (s_original_picture || s_backdrop.on) picture_upload(&r, s_card->saved);
-        else picture_give_back(&r, s_card->saved);
-        DrawSync(0);
-    }
-    pe_re_card_set_art(0);
-    pe_re_card_art_free(&s_card->art);
-    free(s_card);
-    s_card = NULL;
-}
-
-/* RE2's message font in colour `col`: the left 256 columns of COMMON/DATA/TEX.TIM, where MOJIDISP.C's
- * moji_trans reads the letters (VRAM page 28). TEX.TIM carries the common effects too, so it's imported
- * as "effects/core-palette". ST<n>_FONT.TIM isn't it: that is the kanji page beside it. */
-/* RE2's save screen is shown only for RE2's rooms (pe_re_stage_card_open), so its pictures are RE2's. */
-static const char *card_id(char *out, size_t size, const char *asset) {
-    snprintf(out, size, "re2:%s", asset);
-    return out;
-}
-
-static int card_font(int col, uint8_t **out_rgba, unsigned *out_w, unsigned *out_h) {
-    enum { FONT_W = 256 };
-    char id[PE_IMP_ID_MAX];
-    uint8_t *p = NULL;
-    unsigned w = 0, h = 0;
-    if (!decode_picture(card_id(id, sizeof id, "effects/core-palette"), 0, 0x1E0 + 2 * col, &p, &w, &h)) return 0;
-    if (w < FONT_W) {
-        free(p);
-        return 0;
-    }
-    for (unsigned y = 1; y < h; y++) memmove(p + (size_t)y * FONT_W * 4, p + (size_t)y * w * 4, FONT_W * 4);
-    uint8_t *cut = realloc(p, (size_t)FONT_W * h * 4);
-    *out_rgba = cut ? cut : p, *out_w = FONT_W, *out_h = h;
-    return 1;
-}
-
-/* The pictures and the screen's state; `title`: shown on the title (no room picture to keep); `mark`:
- * Card_blink_head's "Original" (0) or "Arrange" (1), -1 for none. */
-static int card_art_open(int title, int mark) {
-    card_close();
-    uint8_t *bg = NULL, *font = NULL;
-    unsigned bw = 0, bh = 0, fw = 0, fh = 0;
-    char id[PE_IMP_ID_MAX];
-    if (!pe_re_stage_title_picture(card_id(id, sizeof id, "card/bg"), 0, &bg, &bw, &bh) ||
-        !card_font(0, &font, &fw, &fh) ||
-        !(s_card = calloc(1, sizeof *s_card)) ||
-        pe_re_card_art_init(&s_card->art, bg, bw, bh, font, fw, fh)) {
-        if (s_card) pe_mod_log(NULL, "re play: the RE2 save screen's pictures aren't the ones RE2 uses");
-        free(bg);
-        free(font);
-        free(s_card);
-        s_card = NULL;
-        return 0;                                                   /* PE's card screen */
-    }
-    free(bg);
-    /* Mess_print's colours: CLUT word ((Attr & 0xF0) << 3) | 0x7810, VRAM row 0x1E0 + 2 x colour. */
-    for (int col = 1; col < PE_RE_CARD_COLOURS; col++) {
-        uint8_t *rgba = NULL;
-        unsigned w = 0, h = 0;
-        if (card_font(col, &rgba, &w, &h) && pe_re_card_art_colour(&s_card->art, col, rgba, w, h))
-            free(rgba);
-    }
-    s_card->title = title;
-    s_card->mark = mark, s_card->mark_step = 1, s_card->cursor_prev = -1;   /* Cardaccess_init */
-    if (!title) {
-        RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
-        DrawSync(0);
-        StoreImage(&r, s_card->saved);
-        DrawSync(0);
-        s_card->on = 1;
-    }
-    pe_re_card_set_art(1);
-    return 1;
-}
-
-int pe_re_stage_card_open(int arrange) {
-    card_close();
-    if (strncmp(s_walk.room_id, "re2:", 4)) return 0;            /* RE2's screen for RE2's rooms */
-    return card_art_open(0, arrange ? 1 : 0);
-}
-
-/* One frame of MEM_CARD.C's counters: the cursor's blink (blink_cnt, back to 0 when the cursor moves),
- * the mark's bob (Mark_pulse, turning at 0 and 15) and the file panel's brightness (Bg_kido, 3 a frame
- * to 0x1E while the files show, else 0). */
-static void card_step(const PeCardDialogView *native) {
-    const int cursor = native->port * 16 + native->cursor;
-    if (cursor != s_card->cursor_prev) s_card->blink_cnt = 0;
-    s_card->blink_cnt = (s_card->blink_cnt + 1) & 0x1F;
-    s_card->cursor_prev = cursor;
-    if (native->port >= 0) {
-        s_card->mark_pulse += s_card->mark_step;
-        if (s_card->mark_pulse == 0x0F || s_card->mark_pulse == 0) s_card->mark_step = -s_card->mark_step;
-        s_card->panel = s_card->panel + 3 > 0x1E ? 0x1E : s_card->panel + 3;
-    } else {
-        s_card->panel = 0;
-    }
-}
-
-static void card_view(const PeCardDialogView *native, PeReCardView *v) {
-    memset(v, 0, sizeof *v);
-    v->port = native->port, v->cursor = native->cursor, v->top = native->top, v->busy = native->busy;
-    v->load = native->load;
-    v->blink = (int)(s_card->tick >> 4 & 1);
-    v->cursor_blink = s_card->blink_cnt >> 4;
-    v->panel = s_card->panel;
-    v->mark = native->load ? -1 : s_card->mark;
-    v->mark_pulse = s_card->mark_pulse;
-    v->full = native->port >= 0;
-    for (int i = 0; native->port >= 0 && i < PE_RE_CARD_FILES; i++) {
-        PeReCardFile *f = &v->files[i];
-        const MemCardSaveSlot *slot = MemCard_GetSlot((unsigned)native->port, i);
-        const PeImportedSave *save = pe_re_card_save((unsigned)native->port, i);
-        const char *where = save ? save->location : NULL;
-        if (!slot || slot->state == MEMCARD_SLOT_EMPTY) {
-            v->full = 0;                                            /* a free block */
-            continue;
-        }
-        if (slot->state != MEMCARD_SLOT_OCCUPIED) { f->state = PE_RE_CARD_UNUSABLE; continue; }
-        if (!where) { f->state = PE_RE_CARD_OTHER; continue; }
-        f->state = PE_RE_CARD_REPLAY;
-        f->player = save->fields[RE_CARD_PLAYER] == 1;
-        if (!strncmp(where, "RE2 ", 4)) where += 4;
-        snprintf(f->place, sizeof f->place, "%s", where);
-        if (save->fields[RE_CARD_KNOWN])
-            f->known = 1, f->scenario_b = (uint8_t)save->fields[RE_CARD_SCENARIO_B],
-            f->area = (uint8_t)save->fields[RE_CARD_AREA], f->count = (unsigned short)save->fields[RE_CARD_COUNT];
-        f->easy = (uint8_t)(save->fields[RE_CARD_EASY] == 1);
-    }
-}
-
-/* The card screen this frame: 1 while it's up (the room isn't drawn), 0 once PE's dialog has closed. */
-static int card_frame(PeHookFieldBackground *b) {
-    PeCardDialogView native;
-    if (!pe_re_card_dialog(&native)) {
-        card_close();
-        return 0;
-    }
-    if (b->stage == 0) return 1;
-    if (b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
-    PeReCardView v;
-    s_card->tick++;
-    card_step(&native);
-    card_view(&native, &v);
-    if (!s_card->drawn || memcmp(&v, &s_card->last, sizeof v)) {
-        pe_re_card_draw(&s_card->art, &v, s_card->frame);
-        RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
-        DrawSync(0);
-        picture_upload(&r, s_card->frame);
-        DrawSync(0);
-        s_card->last = v, s_card->drawn = 1;
-    }
-    RenderTexturedQuad *q = s_card->quads[b->slot];
-    picture_quad(&q[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
-    picture_quad(&q[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
-    link_quad(&((RenderNativeTag *)b->ordering)[0], &q[0]);        /* in front of the whole field */
-    link_quad(&((RenderNativeTag *)b->ordering)[0], &q[1]);
-    return 1;
-}
-
-/* RE2's load screen on the title. The title's card dialog runs over a still picture that PE's menu
- * code uploads every frame (Draw_SetPresentImage: 320 x 204 at screen line 11); RE-Play's picture takes
- * its place. The card picture sits as it does over a room (its line 8 at the top of the screen), so
- * its lines 19 to 222 show, and the screen's top 11 and bottom 9 lines stay black. */
-#define TITLE_PIC_LINES 0xCC
-#define TITLE_PIC_FIRST (PIC_TOP + 11)
-static uint16_t s_title_pic[PIC_W * TITLE_PIC_LINES];
-
-int pe_re_stage_title_card(void) {
-    PeCardDialogView native;
-    if (!pe_re_card_dialog(&native) || !native.load) {
-        if (s_card && s_card->title) card_close();
-        return 0;
-    }
-    if (!s_card) {
-        if (!card_art_open(1, -1)) return -1;
-    } else if (!s_card->title) {
-        return 0;
-    }
-    PeReCardView v;
-    s_card->tick++;
-    card_step(&native);
-    card_view(&native, &v);
-    if (!s_card->drawn || memcmp(&v, &s_card->last, sizeof v)) {
-        pe_re_card_draw(&s_card->art, &v, s_card->frame);
-        memcpy(s_title_pic, &s_card->frame[TITLE_PIC_FIRST * PIC_W], sizeof s_title_pic);
-        s_card->last = v, s_card->drawn = 1;
-    }
-    Draw_SetPresentImage(s_title_pic);
-    return 1;
-}
-
 /* Move a quad's screen corners (the screen shake); its texture stays as it was. */
 static void shift_quad(RenderTexturedQuad *q, int dx, int dy) {
     if (!dx && !dy) return;
@@ -2321,6 +1534,32 @@ static void link_quad(RenderNativeTag *entry, RenderTexturedQuad *quad) {
     quad->tag.address = entry->address;
     entry->address = (uintptr_t)quad;
 }
+
+/* Accessors exported to stage submodules (pe_re_stage_internal.h) */
+const char *pe_re_stage_store_path(void) { return s_store; }
+const char *pe_re_stage_room_id(void) { return s_walk.room_id; }
+int pe_re_stage_is_shown(void) { return s_show; }
+int pe_re_stage_is_backdrop_on(void) { return s_backdrop.on; }
+double pe_re_stage_backdrop_room_y(void) { return s_backdrop.room[1]; }
+double pe_re_stage_camera_distance(void) { return s_camera.distance; }
+void pe_re_stage_camera_view_point(const double point[3], double view[3]) {
+    for (int row = 0; row < 3; row++) {
+        view[row] = 0;
+        for (int col = 0; col < 3; col++)
+            view[row] += s_camera.view.m[row][col] * (point[col] - s_camera.eye[col]) / 4096.0;
+    }
+}
+uint16_t *pe_re_stage_room_picture(void) { return s_picture; }
+uint16_t *pe_re_stage_orig_picture(void) { return s_original_picture; }
+void pe_re_stage_forget_scroll(void) { forget_scroll(); }
+void pe_re_stage_picture_upload(RECT *r, void *pixels) { picture_upload(r, pixels); }
+void pe_re_stage_picture_give_back(RECT *r, void *pixels) { picture_give_back(r, pixels); }
+void pe_re_stage_picture_quad(RenderTexturedQuad *q, int x0, int y0, int x1, int y1) { picture_quad(q, x0, y0, x1, y1); }
+void pe_re_stage_link_quad(RenderNativeTag *entry, RenderTexturedQuad *quad) { link_quad(entry, quad); }
+static int project_field_point(double x, double y, double z, double screen[3]);
+static void link_field_triangle(RenderNativeTag *entry, RenderColorTrianglePacket *packet);
+int pe_re_stage_project_point(double x, double y, double z, double screen[3]) { return project_field_point(x, y, z, screen); }
+void pe_re_stage_link_field_tri(RenderNativeTag *entry, RenderColorTrianglePacket *packet) { link_field_triangle(entry, packet); }
 
 /* A script's fade `i` as a blended full-screen tile, put first in `entry`'s list (drawn before what
  * the entry already holds). */
@@ -2816,12 +2055,12 @@ static void field_pose(const PeImpModel *model, const int16_t *frame, const int1
         for (int k = 0; edit && k < 3; k++)
             if (edit->rot_set & (1u << k)) angle[k] = edit->rot[k];
         PeM3 rotation;
-        re2_rotation(angle, rotation);
+        pe_re_stage_source_rotation(angle, rotation);
         if (edits && human && b == HUMAN_RIG_HEAD && (edits->neck_yaw || edits->neck_pitch)) {
             /* Plc_neck: the head turned on its own frame (yaw about its up, pitch about its side) */
             const int16_t neck[3] = {0, edits->neck_yaw, edits->neck_pitch};
             PeM3 turn, turned;
-            re2_rotation(neck, turn);
+            pe_re_stage_source_rotation(neck, turn);
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 3; c++)
                     turned[r][c] = rotation[r][0] * turn[0][c] + rotation[r][1] * turn[1][c] +
@@ -3111,7 +2350,7 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
         const FieldTexture *texture = model_slot_texture(&s_door_mesh[i], "door model", i);
         const int16_t angle[3] = {door->dir_x, door->dir_y, door->dir_z};
         PeM3 rm;
-        re2_rotation(angle, rm);
+        pe_re_stage_source_rotation(angle, rm);
         PeReModelLight light;
         pe_re_light_model(&s_room_light, door->x, door->y - 900.0, door->z, &light);
         const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
@@ -3446,7 +2685,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
         const FieldTexture *texture = model_slot_texture(&s_door_mesh[i], "door model", i);
         const int16_t angle[3] = {door->dir_x, door->dir_y, door->dir_z};
         PeM3 rm;
-        re2_rotation(angle, rm);
+        pe_re_stage_source_rotation(angle, rm);
         const double ambient = (door->attr2 & 0x1000 ? 0x88 : 0x44) * 16.0;
         const unsigned layer = door->attr2 & 0xC0;
         const uint32_t rank = layer == 0x40 ? 0 : layer == 0x80 ? 1 : 2;
@@ -4124,151 +3363,6 @@ static void draw_placement_markers(RenderNativeTag *ordering, int slot, unsigned
     }
 }
 
-static const PeImpRoomLogic *s_effect_room;
-static PeReEffect s_effects[PE_RE_EFFECT_MAX];
-static int s_effect_count;
-typedef struct {
-    PeImpRe2RoomEffect asset;
-    const uint8_t *common_palette;
-    unsigned u_origin, v_origin;
-    uint8_t *frame_data;
-    const uint16_t *pixels, *colours;          /* kept, to hold them again after the host took them back */
-    unsigned width, height, words, palette_count;   /* width in texels, 0: not drawn */
-    PeTexHold hold;
-    uint8_t id;
-} EffectTexture;
-static EffectTexture s_effect_textures[EFFECT_BANK_SIZE];
-static unsigned s_effect_texture_count;
-static RenderTexturedQuad s_effect_packets[2][EFFECT_PACKET_MAX];
-
-static void clear_effects(void) {
-    for (unsigned i = 0; i < s_effect_texture_count; i++) {
-        pe_tex_drop(&s_effect_textures[i].hold);
-        free(s_effect_textures[i].frame_data);
-    }
-    s_effect_texture_count = 0;
-    s_effect_room = NULL;
-    s_effect_count = 0;
-}
-
-static unsigned effect_word(const uint8_t *p) {
-    return p[0] | (unsigned)p[1] << 8;
-}
-
-/* Hold an effect's picture in texture memory: 1, or 0 (logged) when there's no room. */
-static int effect_texture_hold(EffectTexture *texture) {
-    const PeTexRequest request = {
-        .struct_size = sizeof request, .owner = "pe_re_play", .tag = "room effect", .scope = PE_TEX_SCOPE_ROOM,
-        .flags = PE_TEX_FLAG_ALLOW_SUBPAGE, .bpp = PE_TEX_4BPP, .tex_w = (int)texture->words,
-        .tex_h = (int)texture->height, .pixels = texture->pixels, .clut_count = (int)texture->palette_count,
-        .cluts = texture->colours,
-    };
-    if (!pe_tex_hold(&texture->hold, &request)) {
-        pe_mod_log("pe_re_play", "No texture memory for room effect 0x%02x: %s", texture->id, pe_tex_why_not());
-        return 0;
-    }
-    if (s_trace_scene)
-        pe_mod_log("pe_re_play", "Effect %02x in texture memory: %ux%u, page word 0x%04x at %u,%u, palette word 0x%04x",
-                   texture->id, texture->words, texture->height, texture->hold.at.tpage, texture->hold.at.u_offset,
-                   texture->hold.at.v_offset, texture->hold.at.clut_base);
-    return 1;
-}
-
-static void load_effect_texture(EffectTexture *texture, const PeImpRoomLogic *logic, const PeReEffect *effect) {
-    static uint16_t cropped[64 * PE_TEX_PAGE_H];
-    const uint8_t *colours_bytes, *pixel_bytes;
-    unsigned w, h, palettes;
-    if (effect->common.page) {
-        texture->asset = effect->common.sequence;
-        unsigned left = 256, top = 256, right = 0, bottom = 0;
-        for (unsigned i = 0; i < texture->asset.frame_count; i++) {
-            PeImpRe2EffectFrame frame;
-            if (pe_imp_re2_effect_frame(&texture->asset, i, &frame) || !frame.time || frame.time == 0xff) break;
-            for (unsigned j = 0; j < frame.sprite_count; j++) {
-                PeImpRe2EffectSprite sprite;
-                if (pe_imp_re2_effect_sprite(&texture->asset, frame.first_sprite + j, &sprite)) continue;
-                if (sprite.u < left) left = sprite.u;
-                if (sprite.v < top) top = sprite.v;
-                if (sprite.u + frame.size > right) right = sprite.u + frame.size;
-                if (sprite.v + frame.size > bottom) bottom = sprite.v + frame.size;
-            }
-        }
-        if (top >= bottom || left >= right) return;
-        left &= ~3u;
-        right = right >= 256 ? 256 : (right + 4) & ~3u;
-        bottom = bottom >= 256 ? 256 : bottom + 1;
-        w = (right - left) / 4;
-        h = bottom - top;
-        if (h > PE_TEX_PAGE_H) return;
-        for (unsigned row = 0; row < h; row++) {
-            const uint8_t *source = effect->common.page + (top + row) * 256 + left / 2;
-            for (unsigned col = 0; col < w; col++) cropped[row * w + col] = effect_word(source + col * 2);
-        }
-        texture->u_origin = left;
-        texture->v_origin = top;
-        palettes = 1;
-        pixel_bytes = (const uint8_t *)cropped;
-        colours_bytes = effect->common.palette;
-    } else {
-        uint32_t size = 0;
-        const uint8_t *rdt = pe_imp_logic_section(logic, PE_IMP_LOGIC_RDT0, NULL, &size);
-        if (pe_imp_re2_room_effect(rdt, size, texture->id, &texture->asset)) return;
-        const uint8_t *tim = texture->asset.tim;
-        const unsigned clut_size = effect_word(tim + 8);
-        if (tim[4] != 8 || clut_size < 44 || clut_size > texture->asset.tim_size - 20) return;
-        const uint8_t *image = tim + 8 + clut_size;
-        w = effect_word(image + 8), h = effect_word(image + 10);
-        palettes = (clut_size - 12) / 32;
-        pixel_bytes = image + 12;
-        colours_bytes = tim + 20;
-    }
-    if (!w || w > 64 || !h || h > PE_TEX_PAGE_H || !palettes || palettes > PE_TEX_PALETTES_MAX) return;
-    const size_t frames = texture->asset.frame_count * 8, sprites = texture->asset.sprite_count * 4;
-    const size_t pixel_bytes_count = (size_t)w * h * sizeof(uint16_t);
-    texture->frame_data = malloc(frames + sprites + pixel_bytes_count + palettes * 16 * sizeof(uint16_t));
-    if (!texture->frame_data) return;
-    memcpy(texture->frame_data, texture->asset.frames, frames);
-    memcpy(texture->frame_data + frames, texture->asset.sprites, sprites);
-    texture->asset.frames = texture->frame_data;
-    texture->asset.sprites = texture->frame_data + frames;
-    texture->asset.tim = NULL;
-    uint16_t *saved_pixels = (uint16_t *)(texture->frame_data + frames + sprites);
-    uint16_t *colours = saved_pixels + w * h;
-    memcpy(saved_pixels, pixel_bytes, pixel_bytes_count);
-    for (unsigned c = 0; c < palettes * 16; c++) {
-        const unsigned rgb = effect_word(colours_bytes + c * 2);
-        colours[c] = effect->common.page ? rgb : rgb ? rgb | 0x8000 : 0;
-    }
-    texture->pixels = saved_pixels;
-    texture->colours = colours;
-    texture->words = w;
-    texture->height = h;
-    texture->palette_count = palettes;
-    if (effect_texture_hold(texture)) texture->width = w * 4;
-}
-
-static EffectTexture *effect_texture(const PeReEffect *effect) {
-    for (unsigned i = 0; i < s_effect_texture_count; i++)
-        if (s_effect_textures[i].id == effect->id && s_effect_textures[i].common_palette == effect->common.palette)
-            return &s_effect_textures[i];
-    return NULL;
-}
-
-void pe_re_stage_set_effects(const PeImpRoomLogic *logic, const PeReEffect *effects, int count) {
-    if (logic != s_effect_room) {
-        clear_effects();
-        s_effect_room = logic;
-    }
-    for (int i = 0; i < count; i++) {
-        if (effect_texture(&effects[i]) || s_effect_texture_count == EFFECT_BANK_SIZE) continue;
-        EffectTexture *texture = &s_effect_textures[s_effect_texture_count++];
-        *texture = (EffectTexture){.id = effects[i].id, .common_palette = effects[i].common.palette};
-        load_effect_texture(texture, logic, &effects[i]);
-        if (!texture->width) pe_mod_log("pe_re_play", "Cannot upload room effect 0x%02x", texture->id);
-    }
-    memcpy(s_effects, effects, (size_t)count * sizeof *effects);
-    s_effect_count = count;
-}
 
 /* Where Aya's bone for `joint` (PE_JOINT_*, her part by g_pe1_skeleton) is in the RE room, from her
  * last drawn pose: her part matrices are in PE's world, and the room is drawn as if her origin stood
@@ -4319,12 +3413,25 @@ static void turn_by_part(double v[3], const FieldBonePose *joint, double cs, dou
     v[0] = cs * local[0] + sn * local[2], v[1] = local[1], v[2] = -sn * local[0] + cs * local[2];
 }
 
-uint32_t pe_re_stage_battle_parts(unsigned slot) {
-    uint32_t parts = 0;
-    for (int i = 0; s_backdrop.on && i < s_effect_count; i++)
-        if ((s_effects[i].attachment & 0xe0) == 0xc0 && s_effects[i].target == slot) parts |= 1u << (s_effects[i].attachment & 31);
-    return parts;
+double pe_re_stage_units_scale(void) { return s_scale; }
+int pe_re_stage_trace_scene(void) { return s_trace_scene; }
+int pe_re_stage_aya_joint_room(int joint, double out[3]) { return aya_joint_room(joint, out); }
+int pe_re_stage_pose_transform(unsigned actor, int is_partner, unsigned part,
+                               double *x, double *y, double *z, double axis[2][3]) {
+    const unsigned idx = is_partner ? PARTNER_POSE : actor;
+    if ((!is_partner && actor >= PE_RE_ENEMIES_MAX) || part >= s_effect_pose[idx].bones) return 0;
+    const FieldBonePose *joint = &s_effect_pose[idx].pose[part];
+    double local[3];
+    for (int row = 0; row < 3; row++)
+        local[row] = joint->t[row] + joint->r[row][0] * *x + joint->r[row][1] * *y + joint->r[row][2] * *z;
+    const double cs = s_effect_pose[idx].cs, sn = s_effect_pose[idx].sn;
+    *x = s_effect_pose[idx].x + cs * local[0] + sn * local[2];
+    *y = s_effect_pose[idx].y + local[1];
+    *z = s_effect_pose[idx].z - sn * local[0] + cs * local[2];
+    for (int k = 0; k < 2; k++) turn_by_part(axis[k], joint, cs, sn);
+    return 1;
 }
+
 void pe_re_stage_battle_parts_off(unsigned slot) {
     if (slot < PE_RE_ENEMIES_MAX) s_effect_pose[slot].bones = 0;
 }
@@ -4345,299 +3452,10 @@ void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3]
 }
 
 static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned shade);
-static void draw_effects(RenderNativeTag *ordering, int slot, unsigned shade) {
-    unsigned emitted = 0;
-    for (int i = 0; i < s_effect_count; i++) {
-        const PeReEffect *e = &s_effects[i];
-        if (e->hidden) continue;
-        EffectTexture *texture = effect_texture(e);
-        if (!texture || !texture->width) continue;
-        if (!pe_tex_held(&texture->hold) && !effect_texture_hold(texture)) {
-            texture->width = 0;                      /* the host took it back and has no room now */
-            continue;
-        }
-        const PeTexPlacement *at = &texture->hold.at;
-        double screen[3];
-        double x = e->x, y = e->y, z = e->z;
-        double axis[2][3] = {{e->ax[0], e->ax[1], e->ax[2]}, {e->ay[0], e->ay[1], e->ay[2]}};   /* flat ones' x and y */
-        if ((e->attachment & 0xe0) == 0xc0) {
-            const unsigned actor = e->target, part = e->attachment & 31;
-            if (actor >= PE_RE_ENEMIES_MAX || part >= s_effect_pose[actor].bones) continue;
-            const FieldBonePose *joint = &s_effect_pose[actor].pose[part];
-            double local[3];
-            for (int row = 0; row < 3; row++)
-                local[row] = joint->t[row] + joint->r[row][0] * x + joint->r[row][1] * y + joint->r[row][2] * z;
-            const double cs = s_effect_pose[actor].cs, sn = s_effect_pose[actor].sn;
-            x = s_effect_pose[actor].x + cs * local[0] + sn * local[2];
-            y = s_effect_pose[actor].y + local[1];
-            z = s_effect_pose[actor].z - sn * local[0] + cs * local[2];
-            for (int k = 0; k < 2; k++) turn_by_part(axis[k], joint, cs, sn);
-        } else if ((e->attachment & 0xe0) == 0xa0 && (e->attachment & 31) < s_effect_pose[PARTNER_POSE].bones) {
-            /* on the partner's body: its own RE2 part, as drawn this frame */
-            const FieldBonePose *joint = &s_effect_pose[PARTNER_POSE].pose[e->attachment & 31];
-            const double ox = e->body_off[0], oy = e->body_off[1], oz = e->body_off[2];
-            double local[3];
-            for (int row = 0; row < 3; row++)
-                local[row] = joint->t[row] + joint->r[row][0] * ox + joint->r[row][1] * oy + joint->r[row][2] * oz;
-            const double cs = s_effect_pose[PARTNER_POSE].cs, sn = s_effect_pose[PARTNER_POSE].sn;
-            x = s_effect_pose[PARTNER_POSE].x + cs * local[0] + sn * local[2];
-            y = s_effect_pose[PARTNER_POSE].y + local[1];
-            z = s_effect_pose[PARTNER_POSE].z - sn * local[0] + cs * local[2];
-            for (int k = 0; k < 2; k++) turn_by_part(axis[k], joint, cs, sn);
-        } else if (e->body_joint && (e->attachment & 0xe0) == 0x80) {
-            /* on the player's body: Aya's own bone for that joint (else her origin, as sent) */
-            double bone[3];
-            if (aya_joint_room(e->body_joint - 1, bone))
-                x = bone[0] + e->body_off[0], y = bone[1] + e->body_off[1], z = bone[2] + e->body_off[2];
-        }
-        const int projected = project_field_point(x, y, z, screen);
-        if (s_trace_scene && e->frame == 0 && slot == 0)
-            pe_mod_log("pe_re_play", "effect 0x%02x type 0x%02x %s%s, attachment 0x%02x target %u at %.0f,%.0f,%.0f: %s %.0f,%.0f",
-                       e->id, e->type, e->common.page ? "common" : "room", e->flat ? " flat" : "", e->attachment, e->target, x, y, z,
-                       projected ? "screen" : "not projected", projected ? screen[0] : 0.0, projected ? screen[1] : 0.0);
-        if (!projected) continue;
-        /* TRANS.C: the frame the effect's routines left in Anm_cnt */
-        PeImpRe2EffectFrame frame;
-        if (pe_imp_re2_effect_frame(&texture->asset, e->frame, &frame) || !frame.sprite_count) continue;
-        /* TRANS.C: Esp_trans_main (facing the camera) Mag * Transx * H / (16 * SZ) over 0x10000 pixels a
-         * texel; Esp_trans_3d (flat in the scene) Mag * (H >> 4) * Transx >> 24 room units a texel, along
-         * axis, each corner then seen for itself. H is the cut's projection distance, SZ the depth.
-         * Neither draws one nearer than 512. */
-        const double sz = screen[2] * 4 * RE_UNITS_PER_PE_UNIT, proj = s_camera.distance;
-        if (sz < 512) continue;
-        const double size = e->flat ? ((int)proj >> 4) / 16777216.0 : proj / (16.0 * 65536.0 * sz);
-        const double scale_x = size * e->mag * e->transx, scale_y = size * e->mag * e->transy;
-        const unsigned palette = e->type >> 3;
-        for (unsigned n = 0; n < frame.sprite_count && emitted < EFFECT_PACKET_MAX; n++) {
-            PeImpRe2EffectSprite sprite;
-            if (pe_imp_re2_effect_sprite(&texture->asset, frame.first_sprite + n, &sprite)) continue;
-            if (sprite.u < texture->u_origin || sprite.v < texture->v_origin) continue;
-            sprite.u -= texture->u_origin;
-            sprite.v -= texture->v_origin;
-            if (sprite.u >= texture->width || sprite.v >= texture->height) continue;
-            /* the texels across: one fewer when flat or over twice the size, so the next picture's edge
-             * doesn't show; the sprite itself keeps its full size. No RE2 routine reads the frame's
-             * Hotx and Hoty (they're 0 in every room). */
-            unsigned w = frame.size, h = frame.size;
-            if (e->flat || scale_x >= 2) w--;
-            if (e->flat || scale_y >= 2) h--;
-            if (sprite.u + w >= texture->width) w = texture->width - 1 - sprite.u;
-            if (sprite.v + h >= texture->height) h = texture->height - 1 - sprite.v;
-            if (!frame.size || !w || !h) continue;
-            int px[4], py[4];                             /* top left, top right, bottom left, bottom right */
-            double near_depth = screen[2];
-            int seen = 1;
-            for (int k = 0; k < 4 && seen; k++) {
-                const double dx = (sprite.x + (k & 1 ? frame.size : 0)) * scale_x;
-                const double dy = (sprite.y + (k & 2 ? frame.size : 0)) * scale_y;
-                double corner[3] = {screen[0] + dx, screen[1] + dy, screen[2]};
-                if (e->flat)
-                    seen = project_field_point(x + (axis[0][0] * dx + axis[1][0] * dy) / 4096,
-                                               y + (axis[0][1] * dx + axis[1][1] * dy) / 4096,
-                                               z + (axis[0][2] * dx + axis[1][2] * dy) / 4096, corner);
-                if (!k) near_depth = corner[2];             /* sorted by its first corner */
-                px[k] = (int)lround(corner[0]), py[k] = (int)lround(corner[1]);
-            }
-            if (!seen) continue;
-            int left = px[0], right = px[0], top = py[0], bottom = py[0];
-            for (int k = 1; k < 4; k++) {
-                if (px[k] < left) left = px[k];
-                if (px[k] > right) right = px[k];
-                if (py[k] < top) top = py[k];
-                if (py[k] > bottom) bottom = py[k];
-            }
-            if (right <= 0 || bottom <= 0 || left >= PIC_W || top >= FIELD_H || right == left || bottom == top) continue;
-            RenderTexturedQuad *q = &s_effect_packets[slot][emitted++];
-            *q = (RenderTexturedQuad){0};
-            q->tag.length = 9;
-            q->color.bytes.r = q->color.bytes.g = q->color.bytes.b = shade;
-            /* TRANS.C: semi-transparent (0x2E) with its Tpage's blend when Be_flg has 0x1000, else
-             * opaque (0x2C, its colour 0 still clear) */
-            q->color.bytes.code = e->half ? 0x2e : 0x2c;
-            q->tpage = pe_tex_face_page(at, (unsigned)e->abr << 5, 0);
-            q->clut = pe_tex_face_clut(at, palette < texture->palette_count ? (int)palette : 0, 0);
-            q->x0 = px[0], q->x1 = px[1], q->x2 = px[2], q->x3 = px[3];
-            q->y0 = py[0], q->y1 = py[1], q->y2 = py[2], q->y3 = py[3];
-            q->u0 = q->u2 = at->u_offset + sprite.u;
-            q->u1 = q->u3 = at->u_offset + sprite.u + w;
-            q->v0 = q->v1 = at->v_offset + sprite.v;
-            q->v2 = q->v3 = at->v_offset + sprite.v + h;
-            const int depth = (int)near_depth;
-            link_quad(&ordering[depth > FIELD_UI_OT_LAST ? depth : FIELD_UI_OT_LAST + 1], q);
-        }
-    }
-}
 /* Battle marks (docs/RE_PLAY_BATTLES.md): the chosen target, drawn only while it is off the picture, as
  * an arrow at the picture's edge toward it (D10); and a joining enemy's cue, over it, or at the edge
  * while it is out of the picture (D19). Positions are PE's (host units), taken into the room. */
 
-static void draw_marks(RenderNativeTag *ordering, int slot) {
-    const double k = RE_UNITS_PER_PE_UNIT, cx = PIC_W / 2.0, cy = FIELD_H / 2.0;
-    /* Keep the off-screen target arrow above PE's bottom battle HUD (~32 px high). */
-    const double hud_top = 10.0, hud_bottom = FIELD_H - 42.0;
-    const double hud_cy = (hud_top + hud_bottom) * 0.5, hud_hy = (hud_bottom - hud_top) * 0.5;
-    if (!s_camera.distance) return;
-    for (int i = 0; i < PE_RE_STAGE_MARKS; i++) {
-        if (!s_marks[i].kind) continue;
-        const int danger = s_marks[i].kind == PE_RE_MARK_WINDUP;
-        const int cue = danger || s_marks[i].kind == PE_RE_MARK_CUE;
-        const double x = s_backdrop.room[0] + (s_marks[i].x - s_backdrop.anchor[0]) * k;
-        const double y = s_backdrop.room[1];
-        const double z = s_backdrop.room[2] + (s_marks[i].z - s_backdrop.anchor[2]) * k;
-        if (!cue && pe_re_stage_in_view(x, y, z)) continue;
-        /* Use head height for the arrow's bearing, above the battle HUD. */
-        const double point[3] = {x, y - (cue ? 1800.0 : 3000.0), z};
-        double view[3] = {0};
-        for (int row = 0; row < 3; row++)
-            for (int col = 0; col < 3; col++)
-                view[row] += s_camera.view.m[row][col] * (point[col] - s_camera.eye[col]) / 4096.0;
-        double dx = view[0], dy = view[1];
-        if (view[2] > 1) dx = s_camera.distance * view[0] / view[2], dy = s_camera.distance * view[1] / view[2];
-        const int on = view[2] > 1 && fabs(dx) < cx - 4 && fabs(dy) < cy - 4;
-        double ex, ey, ux, uy;                          /* where, and which way the arrow points */
-        if (cue && on) {
-            ex = cx + dx, ey = fmin(hud_bottom, cy + dy - 8), ux = 0, uy = 1;
-        } else {
-            const double len = sqrt(dx * dx + dy * dy);
-            if (len < 1e-6) continue;
-            ux = dx / len, uy = dy / len;
-            const double tx = fabs(ux) > 1e-6 ? (cx - 10) / fabs(ux) : 1e9;
-            const double ty = fabs(uy) > 1e-6 ? hud_hy / fabs(uy) : 1e9;
-            const double t = tx < ty ? tx : ty;
-            ex = cx + ux * t, ey = hud_cy + uy * t;
-        }
-        /* A larger, longer point remains distinguishable without colour. */
-        const double tip = danger ? 10 : 6, wing = danger ? 7 : 5;
-        RenderColorTrianglePacket *p = &s_mark_packets[slot][i];
-        *p = (RenderColorTrianglePacket){
-            .color.bytes = {cue ? 255 : 250, danger ? 85 : cue ? 210 : 60, cue ? 40 : 60, 0x20},
-            .x0 = (u16)lround(ex + ux * tip), .y0 = (u16)lround(ey + uy * tip),
-            .x1 = (u16)lround(ex - ux * 4 - uy * wing), .y1 = (u16)lround(ey - uy * 4 + ux * wing),
-            .x2 = (u16)lround(ex - ux * 4 + uy * wing), .y2 = (u16)lround(ey - uy * 4 - ux * wing),
-        };
-        link_field_triangle(&ordering[FIELD_UI_OT_LAST + 1], p);
-    }
-}
-
-/* A jagged arc from Aya to a foe, chest high: a white core over a blue glow, its kinks re-rolled every
- * two frames and largest mid-way, as RE2's Sparkshot crackles. Drawn over the battle like the marks. */
-static void draw_bolts(RenderNativeTag *ordering, int slot) {
-    const double k = RE_UNITS_PER_PE_UNIT;
-    s_bolt_frame++;
-    for (int b = 0; b < BOLTS; b++) {
-        if (s_bolts[b].left <= 0) continue;
-        s_bolts[b].left--;
-        double end[2][3];
-        const double hx[2] = {s_bolts[b].x0, s_bolts[b].x1}, hz[2] = {s_bolts[b].z0, s_bolts[b].z1};
-        int ok = 1;
-        for (int e = 0; e < 2 && ok; e++)
-            ok = project_field_point(s_backdrop.room[0] + (hx[e] - s_backdrop.anchor[0]) * k, s_backdrop.room[1] - 1500.0,
-                                     s_backdrop.room[2] + (hz[e] - s_backdrop.anchor[2]) * k, end[e]);
-        if (!ok) continue;
-        const double dx = end[1][0] - end[0][0], dy = end[1][1] - end[0][1];
-        const double len = sqrt(dx * dx + dy * dy);
-        if (len < 2) continue;
-        const double px = -dy / len, py = dx / len;            /* across the bolt, on screen */
-        unsigned rng = s_bolts[b].seed * 2654435761u + (s_bolt_frame / 2) * 40503u;
-        double pts[BOLT_SEGMENTS + 1][2];
-        for (int s = 0; s <= BOLT_SEGMENTS; s++) {
-            const double t = (double)s / BOLT_SEGMENTS;
-            rng = rng * 1664525u + 1013904223u;
-            const double jitter = (s == 0 || s == BOLT_SEGMENTS) ? 0 : ((rng >> 8) % 1000 / 500.0 - 1.0) * 9.0 * sin(t * 3.14159265);
-            pts[s][0] = end[0][0] + dx * t + px * jitter;
-            pts[s][1] = end[0][1] + dy * t + py * jitter;
-        }
-        for (int s = 0; s < BOLT_SEGMENTS; s++) {
-            for (int layer = 0; layer < 2; layer++) {             /* 0 the core, 1 the glow */
-                const double w = layer ? 3.5 : 1.2;
-                RenderColorTrianglePacket *q = s_bolt_packets[slot][b][s] + layer * 2;
-                const double ax = pts[s][0], ay = pts[s][1], bx = pts[s + 1][0], by = pts[s + 1][1];
-                for (int h = 0; h < 2; h++) {
-                    q[h] = (RenderColorTrianglePacket){0};
-                    q[h].color.bytes.r = layer ? 90 : 230;
-                    q[h].color.bytes.g = layer ? 150 : 240;
-                    q[h].color.bytes.b = 255;
-                    q[h].color.bytes.code = layer ? 0x22 : 0x20;   /* the glow semi-transparent */
-                }
-                q[0].x0 = (u16)lround(ax + px * w), q[0].y0 = (u16)lround(ay + py * w);
-                q[0].x1 = (u16)lround(ax - px * w), q[0].y1 = (u16)lround(ay - py * w);
-                q[0].x2 = (u16)lround(bx + px * w), q[0].y2 = (u16)lround(by + py * w);
-                q[1].x0 = (u16)lround(ax - px * w), q[1].y0 = (u16)lround(ay - py * w);
-                q[1].x1 = (u16)lround(bx + px * w), q[1].y1 = (u16)lround(by + py * w);
-                q[1].x2 = (u16)lround(bx - px * w), q[1].y2 = (u16)lround(by - py * w);
-            }
-            /* linked core first: the list draws from its head, so the glow lands under the core */
-            for (int h = 0; h < 2; h++) link_field_triangle(&ordering[FIELD_UI_OT_LAST + 1], &s_bolt_packets[slot][b][s][h]);
-            for (int h = 2; h < 4; h++) link_field_triangle(&ordering[FIELD_UI_OT_LAST + 1], &s_bolt_packets[slot][b][s][h]);
-        }
-    }
-}
-
-void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int frames) {
-    static unsigned seed;
-    if (!s_backdrop.on) return;
-    int at = 0;
-    for (int b = 1; b < BOLTS; b++)
-        if (s_bolts[b].left < s_bolts[at].left) at = b;          /* a free one, or the oldest */
-    s_bolts[at].x0 = x0, s_bolts[at].z0 = z0, s_bolts[at].x1 = x1, s_bolts[at].z1 = z1;
-    s_bolts[at].left = frames > 0 ? frames : 1;
-    s_bolts[at].seed = ++seed;
-}
-
-/* RE2's escape clock (pe_re_clock.h) as GAME.C prints it: Print14 at 0x68, 0x20 in the message font, 14
- * dots a character. The font is read from the disc the first time and drawn as runs of one colour, so it
- * needs no room in texture memory. */
-enum { CLOCK_X = 0x68, CLOCK_Y = 0x20 - PIC_TOP, CLOCK_CELL = 14, CLOCK_CHARS = 8, CLOCK_COLOURS = 3 };
-static struct { char text[16]; int colour; } s_clock;
-static struct { uint8_t *rgba; unsigned h; int tried; } s_clock_font[CLOCK_COLOURS];
-static BlackoutTile s_clock_tiles[2][CLOCK_CHARS * CLOCK_CELL * CLOCK_CELL];
-
-void pe_re_stage_show_clock(const char *text, int colour) {
-    snprintf(s_clock.text, sizeof s_clock.text, "%s", text ? text : "");
-    s_clock.colour = colour >= 0 && colour < CLOCK_COLOURS ? colour : 0;
-    for (int i = 0; text && i < CLOCK_COLOURS; i++) {      /* all of them now: none is read mid-escape */
-        unsigned w = 0;
-        if (s_clock_font[i].tried) continue;
-        s_clock_font[i].tried = 1;
-        if (!card_font(i, &s_clock_font[i].rgba, &w, &s_clock_font[i].h))
-            pe_mod_log(NULL, "re play: the escape clock's font (colour %d) isn't in the import", i);
-    }
-}
-
-/* Aya's menu, in a room or a fight, has its title bar where the clock is: no clock while it's printed. The bar is
- * printed after the picture is drawn, so what one frame hears holds for the next. */
-static int s_menu_bar;
-static int on_menu_bar(void *ctx, void *user) {
-    (void)ctx, (void)user;
-    s_menu_bar = 2;
-    return 0;
-}
-
-static void draw_clock(RenderNativeTag *ordering, int slot) {
-    const uint8_t *font = s_clock_font[s_clock.colour].rgba;
-    if (s_menu_bar > 0) { s_menu_bar--; return; }
-    if (!s_clock.text[0] || !font) return;
-    int used = 0;
-    for (int i = 0; i < CLOCK_CHARS && s_clock.text[i]; i++) {
-        const unsigned code = pe_re_card_code(s_clock.text[i]);
-        const unsigned u = code % 18 * CLOCK_CELL, v = code / 18 * CLOCK_CELL + 0x1C;
-        if (!code || v + CLOCK_CELL > s_clock_font[s_clock.colour].h) continue;
-        for (int y = 0; y < CLOCK_CELL; y++) {
-            const uint8_t *row = font + 4 * ((size_t)(v + y) * 256 + u);
-            for (int x = 0, end; x < CLOCK_CELL; x = end) {
-                for (end = x + 1; end < CLOCK_CELL && !memcmp(row + 4 * x, row + 4 * end, 4);) end++;
-                if (!row[4 * x + 3]) continue;
-                BlackoutTile *t = &s_clock_tiles[slot][used++];
-                t->tag.length = 3;
-                t->r = row[4 * x], t->g = row[4 * x + 1], t->b = row[4 * x + 2], t->code = 0x60;
-                t->x0 = (s16)(CLOCK_X + i * CLOCK_CELL + x), t->y0 = (s16)(CLOCK_Y + y);
-                t->w = (s16)(end - x), t->h = 1;
-                t->tag.address = ordering[FIELD_UI_OT_LAST + 1].address;
-                ordering[FIELD_UI_OT_LAST + 1].address = (uintptr_t)t;
-            }
-        }
-    }
-}
 
 /* A picture over the whole field (ReHost show_picture), in the room picture's place in texture memory. */
 static struct {
@@ -4649,6 +3467,7 @@ int pe_re_stage_show_picture(const uint8_t *rgb24) {
     RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
     if (!rgb24) {
         if (!s_full) return 0;
+        pe_re_hd_overlay_clear();
         DrawSync(0);
         if (s_original_picture || s_backdrop.on) picture_upload(&r, s_full->saved);
         else picture_give_back(&r, s_full->saved);
@@ -4657,15 +3476,23 @@ int pe_re_stage_show_picture(const uint8_t *rgb24) {
         s_full = NULL;
         return 0;
     }
-    if (s_movie.stream || s_backdrop.on || s_card || !s_show) return -1;
+    if (pe_re_stage_movie_active() || s_backdrop.on || pe_re_stage_card_active() || !s_show) return -1;
     if (!s_full) {
         if (!(s_full = calloc(1, sizeof *s_full))) return -1;
         DrawSync(0);
         StoreImage(&r, s_full->saved);
     }
-    for (int i = 0; i < PIC_W * PIC_H; i++, rgb24 += 3)       /* bit 15 keeps black from being see-through */
-        s_full->pixels[i] = (uint16_t)(0x8000 | rgb24[0] >> 3 | (rgb24[1] >> 3) << 5 | (rgb24[2] >> 3) << 10);
-    upload_movie_picture(s_full->pixels);
+    uint64_t h = 14695981039346656037u;
+    for (int i = 0; i < PIC_W * PIC_H; i++, rgb24 += 3) {     /* bit 15 keeps black from being see-through */
+        const uint16_t px = (uint16_t)(0x8000 | rgb24[0] >> 3 | (rgb24[1] >> 3) << 5 | (rgb24[2] >> 3) << 10);
+        s_full->pixels[i] = px;
+        h = (h ^ (px & 0xFFu)) * 1099511628211u;
+        h = (h ^ (px >> 8)) * 1099511628211u;
+    }
+    pe_re_stage_upload_picture(s_full->pixels);
+    char key[40];
+    snprintf(key, sizeof key, "picture/%016llx", (unsigned long long)h);
+    pe_re_hd_overlay(pe_re_stage_game(), key, s_full->pixels, PIC_W, PIC_H, VRAM_X, VRAM_Y);
     return 0;
 }
 
@@ -4677,11 +3504,12 @@ static int on_background(void *ctx, void *user) {
         RenderTexturedQuad *q = s_full->quads[b->slot];
         picture_quad(&q[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
         picture_quad(&q[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
-        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[0]);      /* in front of the whole field */
-        link_quad(&((RenderNativeTag *)b->ordering)[0], &q[1]);
+        pe_re_hd_begin(b->slot, 1);
+        pe_re_hd_link(&((RenderNativeTag *)b->ordering)[0], b->slot, &q[0]);      /* in front of the whole field */
+        pe_re_hd_link(&((RenderNativeTag *)b->ordering)[0], b->slot, &q[1]);
         return 1;
     }
-    if (s_card && !s_card->title && card_frame(b)) return 1;            /* RE2's save screen in place of PE's */
+    if (pe_re_stage_card_is_field() && pe_re_stage_card_frame(b)) return 1;            /* RE2's save screen in place of PE's */
     if (s_door_scene) {                                /* a door's scene in place of the room */
         if (b->stage == 0) return 1;
         if (b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
@@ -4719,7 +3547,7 @@ static int on_background(void *ctx, void *user) {
         }
         /* D8: the room's effects and its foreground in front of the battle, as in the field (the
          * effects and the enemy packs are both in texture memory, so neither overwrites the other) */
-        draw_effects((RenderNativeTag *)b->ordering, b->slot, 128);
+        pe_re_stage_effects_draw((RenderNativeTag *)b->ordering, b->slot, 128);
         if (s_foreground) shift_masks(b->slot, 0, 0, 0, 0);   /* a battle's picture doesn't shake or scroll */
         if (s_foreground)
             for (size_t i = 0; i < s_mask_count; i++) {
@@ -4728,12 +3556,12 @@ static int on_background(void *ctx, void *user) {
                 m->color.bytes.r = m->color.bytes.g = m->color.bytes.b = 128;
                 pe_re_hd_link(&((RenderNativeTag *)b->ordering)[s_masks[i].depth], b->slot, m);
             }
-        draw_clock((RenderNativeTag *)b->ordering, b->slot);
-        draw_marks((RenderNativeTag *)b->ordering, b->slot);
-        draw_bolts((RenderNativeTag *)b->ordering, b->slot);
+        pe_re_stage_overlays_draw_clock((RenderNativeTag *)b->ordering, b->slot);
+        pe_re_stage_overlays_draw_marks((RenderNativeTag *)b->ordering, b->slot);
+        pe_re_stage_overlays_draw_bolts((RenderNativeTag *)b->ordering, b->slot);
         return 1;
     }
-    if (!s_show && !s_movie.stream) {
+    if (!s_show && !pe_re_stage_movie_active()) {
         if (!s_host_blackout) return 0;
         if (b->stage == 0) return 1;                   /* skip host room tiles (e.g. Central Park) */
         if (b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
@@ -4754,7 +3582,7 @@ static int on_background(void *ctx, void *user) {
     if (b->slot < 0 || b->slot > 1 || !b->ordering) return 0;
     RenderNativeTag *ordering = b->ordering;
     RenderTexturedQuad *quads = s_quads[b->slot];
-    if (s_movie.stream) {
+    if (pe_re_stage_movie_active()) {
         picture_quad(&quads[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
         picture_quad(&quads[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
         link_quad(&ordering[0], &quads[0]);
@@ -4769,8 +3597,9 @@ static int on_background(void *ctx, void *user) {
     /* System_trans puts fades 0 and 1 in the background's ordering (pOt2): over the picture, under the
      * actors and masks. Linked ahead of the picture, they draw after it; 0 last, as AddPrim stacks them. */
     for (int i = 0; i < 2; i++) link_fade(&ordering[ROOM_BACKGROUND_OT], b->slot, i);
-    /* HD pieces only for the picture as installed: line moves and scrolling draw other texels there */
-    pe_re_hd_begin(b->slot, !s_lines_on && !s_scroll_rows);
+    /* HD pieces for the picture (including while scrolling; line moves still draw native) */
+    pe_re_hd_set_scroll(s_scroll_rows);
+    pe_re_hd_begin(b->slot, !s_lines_on);
     if (s_lines_on) {
         link_line_strips(ordering, b->slot, shade);
     } else {
@@ -4787,7 +3616,7 @@ static int on_background(void *ctx, void *user) {
         if (s_mirror.on) draw_mirror_actors(ordering, b->slot, shade);
     }
     if (s_part_fx_count > 0 && !s_hold) draw_part_fx(ordering, b->slot, shade);
-    if (!s_hold) draw_effects(ordering, b->slot, shade);
+    if (!s_hold) pe_re_stage_effects_draw(ordering, b->slot, shade);
     if ((s_placement_markers || s_placement_meshes) && !s_hold) draw_placement_markers(ordering, b->slot, shade);
     if (s_foreground) {
         shift_masks(b->slot, s_shake[0], s_shake[1], 1, s_scroll_rows);
@@ -4798,7 +3627,7 @@ static int on_background(void *ctx, void *user) {
             pe_re_hd_link(&ordering[s_masks[i].depth], b->slot, m);
         }
     }
-    draw_clock(ordering, b->slot);                      /* linked first: drawn last */
+    pe_re_stage_overlays_draw_clock(ordering, b->slot);                      /* linked first: drawn last */
     for (int i = 2; i < 4; i++) link_fade(&ordering[FIELD_UI_OT_LAST + 1], b->slot, i);   /* over everything */
     if (s_curtain) {                                   /* the picture's texels at colour 0: black, Aya too */
         RenderTexturedQuad *c = s_curtain_quads[b->slot];
@@ -4815,9 +3644,9 @@ static int on_background(void *ctx, void *user) {
 /* PE loaded another room of its own: its pages are already in VRAM, so just stop. */
 static int on_scene(void *ctx, void *user) {
     (void)ctx, (void)user;
-    card_close();
+    pe_re_stage_card_close();
     s_door_scene = 0, s_scene_door_count = 0;
-    clear_movie();
+    pe_re_stage_movie_clear();
     backdrop_off(0);                                   /* a new room's pages and camera are coming */
     s_room_light.active = 0;
     s_room_light_saved = 0;                            /* PE's new room sets its own lightTint */
@@ -4825,7 +3654,7 @@ static int on_scene(void *ctx, void *user) {
     s_shadow_count = 0;
     free_door_meshes();
     clear_player_clip();
-    clear_effects();
+    pe_re_stage_effects_clear();
     clear_field_texture();
     if (s_masks) DrawSync(0);
     free_masks();
@@ -4855,7 +3684,7 @@ void pe_re_stage_hide(void) {
     restore_room_light();
     clear_climb();
     clear_player_clip();
-    clear_effects();
+    pe_re_stage_effects_clear();
     clear_field_texture();
     if (s_original_picture) {
         RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
@@ -5149,7 +3978,7 @@ void pe_re_stage_scene_controls(int locked, int move_mode) {
     s_scene_locked = locked;
     s_scene_pose = pose;
     s_scene_reverse = reverse;
-    if (locked && (s_full || (s_movie.stream && !s_show))) g_FieldPadPressed = 0;   /* START would pause the field */
+    if (locked && (s_full || (pe_re_stage_movie_active() && !s_show))) g_FieldPadPressed = 0;   /* START would pause the field */
     else if (locked) g_FieldPadPressed &= ~0x80u;  /* the native Aya inventory shortcut */
 }
 void pe_re_stage_fade(int shade, int curtain, int hold) { s_shade = shade, s_curtain = curtain, s_hold = hold; }
@@ -5161,7 +3990,7 @@ void pe_re_stage_screen_shake(int dx, int dy) { s_shake[0] = dx, s_shake[1] = dy
 void pe_re_stage_screen_scroll(int rows, const uint8_t *above) {
     rows = rows < 0 ? 0 : rows > PIC_H ? PIC_H : rows;
     if (!rows) above = NULL;
-    if (!s_show || !s_picture || s_backdrop.on || s_movie.stream) return;
+    if (!s_show || !s_picture || s_backdrop.on || pe_re_stage_movie_active()) return;
     if (rows == s_scroll_rows && above == s_scroll_above) return;
     RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
     if (rows && !s_scroll_pixels && !(s_scroll_pixels = malloc(PIC_W * PIC_H * sizeof *s_scroll_pixels))) return;
@@ -5221,9 +4050,10 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
     pe_re_story_files_check_with(field_texture_fits);
     memset(s_mask_groups, 0xff, sizeof s_mask_groups);
     pe_imp_mdec_set_table(MdecDiag_ExpandDecoderTable);
-    pe_hook_add(PE_HOOK_HELP_TEXT, on_menu_bar, NULL, PE_PRIORITY_LATE, mod_id);
+    pe_hook_add(PE_HOOK_HELP_TEXT, pe_re_stage_overlays_on_menu_bar, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_BACKGROUND, on_background, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_CAMERA, on_camera, NULL, PE_PRIORITY_LATE, mod_id);
+    pe_hook_add(PE_HOOK_PAD_MAP, on_pad_map, NULL, PE_PRIORITY_EARLY, mod_id);
     pe_hook_add(PE_HOOK_FIELD_MOVE, on_move, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_player_scene_render, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_SCENE_START, on_scene, NULL, PE_PRIORITY_LATE, mod_id);
@@ -5241,7 +4071,7 @@ void pe_re_stage_shutdown(void) {
     s_shadow_count = 0;
     free_door_meshes();
     clear_player_clip();
-    clear_effects();
+    pe_re_stage_effects_clear();
     clear_field_texture();
     for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
         if (s_field_mesh[kind].tried) free_field_mesh(kind);
@@ -5255,17 +4085,11 @@ void pe_re_stage_shutdown(void) {
     pe_re_hd_clear();
     free(s_picture);
     s_picture = NULL;
-    for (int i = 0; i < CLOCK_COLOURS; i++) free(s_clock_font[i].rgba);
-    memset(s_clock_font, 0, sizeof s_clock_font);
-    s_clock.text[0] = 0;
+    pe_re_stage_overlays_shutdown();
 }
 
 /* The backdrop's mapping: room = room_at_start + (host - anchor) * k, with the anchor where Aya
  * settled for the battle (backdrop_camera uses the same). */
-void pe_re_stage_battle_mark(int id, int kind, double x, double z) {
-    if (id < 0 || id >= PE_RE_STAGE_MARKS) return;
-    s_marks[id].kind = s_backdrop.on ? kind : 0, s_marks[id].x = x, s_marks[id].z = z;
-}
 
 int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
     const double k = RE_UNITS_PER_PE_UNIT;

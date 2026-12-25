@@ -25,8 +25,15 @@ void pe_re_hd_picture(const char *room_id, int camera, const uint16_t *pix, int 
 void pe_re_hd_again(void);
 /* The picture went away (another picture, a movie, the room hidden). */
 void pe_re_hd_clear(void);
+/* Vertical scroll offset (VRAM rows shifted down) for the room picture; 0 when not scrolling. */
+void pe_re_hd_set_scroll(int rows);
+/* Full-screen overlay picture drawn over the game at (vram_x, vram_y), w x h 15-bit texels.
+ * Looked up as PE_HD_PICTURE under `game` / `key`; kept separately from the room picture. */
+void pe_re_hd_overlay(const char *game, const char *key, const uint16_t *pix, int w, int h, int vram_x, int vram_y);
+/* Remove the active overlay picture and resume the room picture. */
+void pe_re_hd_overlay_clear(void);
 /* Start a frame's drawing in `slot` (0 or 1); `allowed` 0 when this frame draws other texels where the
- * picture is (line moves, scrolling). 1 when HD pieces will be used this frame. */
+ * picture is (line moves). 1 when HD pieces will be used this frame. */
 int pe_re_hd_begin(int slot, int allowed);
 /* Link `quad` (a piece of the installed picture) into `entry`, as HD pieces when it can be. */
 void pe_re_hd_link(RenderNativeTag *entry, int slot, RenderTexturedQuad *quad);

@@ -34,6 +34,23 @@ struct PeReSkin;
 struct PeReRunScore;
 struct PeReResultsRules;
 
+enum { PE_RE_OPT_TOGGLE = 0, PE_RE_OPT_CHOICE = 1 };
+
+/* A game-specific menu option owned by a PeReGamePack (e.g. a game's own toggle or choice).
+ * Shared menu code enumerates packs and registers each pack's options without naming any game. */
+typedef struct PeReGameOption {
+    const char *key;                               /* stable setting key within the game */
+    const char *label;                             /* menu row label */
+    const char *description;                       /* menu row help text */
+    int kind;                                      /* PE_RE_OPT_TOGGLE or PE_RE_OPT_CHOICE */
+    const char *const *choices;                    /* for PE_RE_OPT_CHOICE (NULL for toggle: Off / On) */
+    unsigned choice_count;                         /* number of choices (ignored for toggle) */
+    int default_value;
+    int *storage;                                  /* optional direct int* backing; NULL if get/set are used */
+    int (*get)(void);                              /* optional live getter */
+    int (*set)(int value);                         /* optional live setter (0 on ok) */
+} PeReGameOption;
+
 typedef struct PeReGamePack {
     const char *game;                              /* the store's game id: "re2" */
 
@@ -128,6 +145,9 @@ typedef struct PeReGamePack {
     int (*tofu_steps)(unsigned player);
     /* the asset of a player's moves: 0, or -1 when it doesn't fit; NULL: the host's own */
     int (*player_moves)(unsigned player, char *out, size_t size);
+    /* a player's body among the room's solid things, and how she pushes them (pe_re_solid.h); NULL: nothing in
+     * a room is solid or moves */
+    const struct PeRePushRule *(*push_rule)(unsigned player);
     /* the player's moves with weapon `item` (aim, fire, lower); 0, or -1: none */
     int (*weapon_moves)(unsigned player, unsigned item, char *out, size_t size);
     /* a player's clip set whose moves don't start from standing (aiming): the set, and as the result its move, whose
@@ -144,12 +164,19 @@ typedef struct PeReGamePack {
     const struct PeReRewardRules *rewards;         /* what a run wins (pe_re_rewards.h); NULL: nothing */
     /* a saved run of the extra scenario, by its flags: its player is extra_player */
     int (*is_extra_run)(const PeReFlags *f);
+    /* optional display name and game-specific menu options (toggles/choices) for this game's own F1 subpage */
+    const char *menu_title;
+    const PeReGameOption *options;
+    unsigned option_count;
 } PeReGamePack;
 
 /* A player's name in what RE-Play says: the pack's, or "Player 1" and "Player 2". */
 const char *pe_re_player_name(const PeReGamePack *pack, unsigned player);
 /* The pack of a game, by its id, or NULL: no pack (RE-Play knows nothing of its own about it). */
 const PeReGamePack *pe_re_game_pack(const char *game);
+/* Enumerate every registered game pack (compiled + runtime-added). */
+int pe_re_game_pack_count(void);
+const PeReGamePack *pe_re_game_pack_at(int index);
 /* The pack of the session's game, or NULL. */
 const PeReGamePack *pe_re_session_pack(const PeReSession *s);
 /* The game the title opens: the first compiled pack. */

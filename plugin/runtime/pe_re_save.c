@@ -29,10 +29,13 @@ static int game_number(const PeReGame *g) {
 static void encode(const PeReSession *s, const PeReProgress *p, int playing, uint8_t out[PE_RE_SAVE_SIZE]) {
     memset(out, 0, PE_RE_SAVE_SIZE);
     if (!s->game) return;
+    const int up = s->run.on_thing != 0;                   /* on a crate: she goes on from beside it */
+    const double x = up ? s->run.climbed_x : s->x, z = up ? s->run.climbed_z : s->z;
+    const int floor = up ? s->run.climbed_floor : s->floor;
     out[0] = (uint8_t)game_number(s->game), out[1] = (uint8_t)((playing != 0) | PE_RE_SAVE_OWN_MAP), out[2] = (uint8_t)s->player;
     out[3] = (uint8_t)s->stage, out[4] = (uint8_t)s->room, out[5] = (uint8_t)s->camera;
-    put16(out + 6, (uint32_t)(s->facing & 4095) | (uint32_t)(s->floor & 15) << 12);
-    put32(out + 8, (uint32_t)(int32_t)lround(s->x)), put32(out + 12, (uint32_t)(int32_t)lround(s->z));
+    put16(out + 6, (uint32_t)(s->facing & 4095) | (uint32_t)(floor & 15) << 12);
+    put32(out + 8, (uint32_t)(int32_t)lround(x)), put32(out + 12, (uint32_t)(int32_t)lround(z));
     memcpy(out + 16, p->unlocked, 32);
     for (int i = 0; i < p->held && i < PE_RE_POCKET_MAX; i++)
         put16(out + 48 + 4 * i, p->pocket[i].item), put16(out + 50 + 4 * i, p->pocket[i].count);
@@ -73,6 +76,18 @@ void pe_re_save_encode(const PeReSession *s, int playing, uint8_t out[PE_RE_SAVE
 void pe_re_save_encode_entry(const PeReSession *s, int playing, uint8_t out[PE_RE_SAVE_SIZE]) {
     encode(s, &s->entry, playing, out);
 }
+
+int pe_re_save_keep(PeReSaveKeep *k, const PeReSession *s, uint8_t out[PE_RE_SAVE_SIZE], int *entry) {
+    const int scene = pe_re_session_controls_locked(s);
+    if (entry) *entry = scene;
+    if (scene && k->any && k->load == s->room_loads) return 0;
+    if (scene) pe_re_save_encode_entry(s, 1, out);
+    else pe_re_save_encode(s, 1, out);
+    k->load = s->room_loads, k->any = 1;
+    return 1;
+}
+
+void pe_re_save_stopped(uint8_t out[PE_RE_SAVE_SIZE]) { out[1] &= (uint8_t)~1u; }
 
 int pe_re_save_decode(const uint8_t in[PE_RE_SAVE_SIZE], PeReSaved *out) {
     memset(out, 0, sizeof *out);

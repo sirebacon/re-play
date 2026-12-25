@@ -109,6 +109,21 @@ def main():
         code, out = c.run("--game", str(c.game), "--yes")
         check(code == 1 and "0.18 or newer" in out and not c.installed(), "a game without native mods is refused", out)
 
+        if SYSTEM == "Linux":
+            def elf(machine, rest=b""):
+                return b"\x7fELF" + bytes(14) + bytes([machine, 0]) + rest
+            x86, arm = 0x3E, 0xB7
+            for ours, theirs, zip_name in ((x86, x86, None), (arm, arm, None), (x86, arm, "-linux-arm64."), (arm, x86, "-linux."),
+                                           (arm, 0xF3, "no RE-Play for your game's processor")):
+                c = Case(base, f"processors {ours} {theirs}", exe=elf(theirs, b"\0Allow native mods\0"), portable="userdata")
+                (c.pack / PLUGIN).write_bytes(elf(ours))
+                code, out = c.run("--game", str(c.game), "--yes")
+                there = (c.data / "mods" / PLUGIN).exists()
+                if zip_name:
+                    check(code == 1 and zip_name in out and not there, f"a plugin for another processor is refused ({ours:#x} in {theirs:#x})", out)
+                else:
+                    check(code == 0 and there, f"a plugin for the game's processor is installed ({ours:#x})", out)
+
         c = Case(base, "no game")
         code, out = c.run("--game", str(c.home), "--yes")
         check(code == 1 and "isn't in" in out, "a folder without the game is refused", out)
