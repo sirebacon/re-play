@@ -38,6 +38,12 @@ target_link_libraries(test-enemy-stage PRIVATE re-play-core)
 target_compile_options(test-enemy-stage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-stage COMMAND test-enemy-stage)
 
+# Shared wall, ceiling, and ledge combat plus sound-hunting.
+add_executable(test-enemy-perch pe_enemy_perch_test.c)
+target_link_libraries(test-enemy-perch PRIVATE re-play-core)
+target_compile_options(test-enemy-perch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-perch COMMAND test-enemy-perch)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)
