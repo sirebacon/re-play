@@ -4091,6 +4091,7 @@ void pe_re_stage_shutdown(void) {
 /* The backdrop's mapping: room = room_at_start + (host - anchor) * k, with the anchor where Aya
  * settled for the battle (backdrop_camera uses the same). */
 
+const PeImpRoomLogic *pe_re_stage_battle_room(void) { return s_backdrop.on ? s_logic : NULL; }
 int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
     const double k = RE_UNITS_PER_PE_UNIT;
     if (!s_backdrop.on || !(k > 0)) return -1;

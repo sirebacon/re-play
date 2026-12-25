@@ -676,7 +676,7 @@ static int struck_length(void *ctx, const char *asset, unsigned move) {
     (void)ctx;
     if (strstr(asset, "/moves")) return 20 + (int)move;
     if (strcmp(asset, "re2:enemy/em2a/sub1") && strcmp(asset, "re2:enemy/em2b/sub1") &&
-        strcmp(asset, "re2:enemy/em30/sub1") && strcmp(asset, "re2:enemy/em20/sub1"))
+        strcmp(asset, "re2:enemy/em30/sub1") && strcmp(asset, "re2:enemy/em20/sub1") && strcmp(asset, "re2:enemy/em33/sub1"))
         return 0;
     return 10 + (int)move;
 }
@@ -718,6 +718,22 @@ static void test_player_struck(void) {
     CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 4 && c.frame == 2);
     st.blow = 9, st.frames = 0;
     CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 5);
+
+    /* G's second form: its swing pushes her, its claws stagger her, its lunge pushes her back from either side; its
+     * third form's combo plays the push without moving her, and its last blow knocks her down */
+    {
+        const PeReReactFoe g2 = {0x31, 0, 0}, g3 = {0x33, 0, 0};
+        static const struct { int kind, blow, behind, move; double slide; } k[] = {
+            {0x31, 6, 0, 3, -200}, {0x31, 7, 1, 4, 200}, {0x31, 12, 0, 5, 0}, {0x31, 13, 1, 5, 0},
+            {0x31, 11, 0, 3, -200}, {0x31, 11, 1, 3, -200}, {0x33, 7, 0, 3, -200}, {0x33, 9, 0, 3, 0},
+            {0x33, 9, 1, 4, 0}, {0x33, 0x109, 0, 2, -800}, {0x33, 0x109, 1, 5, 400}};
+        for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
+            st.blow = k[i].blow, st.behind = k[i].behind, st.frames = 0;
+            CHECK(pe_re_player_reaction("re2", &st, k[i].kind == 0x31 ? &g2 : &g3, 0, struck_length, NULL, &c) &&
+                  c.move == (unsigned)k[i].move && c.slide == k[i].slide);
+        }
+        st.behind = 0;
+    }
 
     /* G's knock-back from the front: 4 frames of its 2, its 13 frames of 3, and she stands: no fall */
     PeReReactMemo memo = {-1, 0, 0, 0};

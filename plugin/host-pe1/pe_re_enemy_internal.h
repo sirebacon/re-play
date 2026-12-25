@@ -152,6 +152,7 @@ const PeEnemyControlApi *pe_enemy_ctl(void);
 int pe_enemy_cur_index(void);
 Foe *pe_enemy_foes(void);
 void pe_enemy_go(double dx, double dz);
+void pe_enemy_goes_by(const Foe *f, unsigned move, int n);   /* as far as its kind's own move goes on frame n */
 void pe_enemy_face(Foe *f, int facing);
 void pe_enemy_set_frame(double frame);
 void pe_enemy_play(Foe *f, int anim, int loop);
@@ -176,6 +177,27 @@ void pe_enemy_hit_with(Foe *f, int power);
 PeAttackPace *pe_enemy_pace(void);
 int pe_enemy_fin_foe(void);
 void pe_enemy_fin_set_over(int over);
+void pe_enemy_carry_aya(double x, double z);   /* while she reels: she is there now */
+
+/* G's second and third forms (pe_re_enemy_g23_re2.c): each does nothing for any other kind */
+void pe_enemy_g23_begin(Foe *f, int easy);
+void pe_enemy_g23_frame(Foe *f);                     /* its timers, each frame it fights */
+int pe_enemy_g23_step(Foe *f, int may, int *started); /* what it does while no attack has it; 1 when it did it */
+int pe_enemy_g23_unhurt(const Foe *f);               /* nothing hurts it now (its roar, its jump) */
+int pe_enemy_g23_aloft(const Foe *f);                /* ... and nothing aims at it (its jump) */
+/* what a hit does by its own rules, `low` its life being low: the clip it flinches with, or none (-1); ... */
+enum { PE_G23_USUAL = -2, PE_G23_COUNTED = -3, PE_G23_NOT_COUNTED = -4 };   /* ... any other kind; only counted; not even that */
+int pe_enemy_g23_flinch(const Foe *f, int low);
+int pe_enemy_g23_breaks_off(const Foe *f);           /* a flinch stops its attack */
+void pe_enemy_g23_flinched(Foe *f, int clip);
+int pe_enemy_g23_stagger(Foe *f);                    /* a frame of its flinch: 1 when it has left it for a jump */
+int pe_enemy_g23_leap(Foe *f);                       /* a frame of its jump: 0 when it isn't its */
+void pe_enemy_g23_finish(Foe *f);                    /* a frame of its killing move */
+const PeBody *pe_enemy_g23_body(const Foe *f, const PeBody *b);   /* b, or its own as it grows */
+int pe_enemy_g2_during(Foe *f, int move, int count, int dist, int bearing, int life);
+void pe_enemy_g2_ended(Foe *f, int move);
+int pe_enemy_g3_during(Foe *f, int move, int count, int dist, int bearing, int life);
+void pe_enemy_g3_ended(Foe *f, int move);
 
 /* G5 and G's arms submodule (pe_re_enemy_g5_re2.c) */
 enum { PE_G5_LANE_NONE, PE_G5_LANE_ARRIVES, PE_G5_LANE_RESTS, PE_G5_LANE_LUNGES, PE_G5_LANE_REARS, PE_G5_LANE_BACKS_OFF };

@@ -44,8 +44,9 @@ enum { PE_WHEN_ANY, PE_WHEN_REELING, PE_WHEN_STEADY };
  * contact one. PE_TEST_NEAR: the part within `near` of Aya (Em2a_Att_ck). PE_TEST_ARC: Aya inside the arc the part
  * swept since the frame before, `near` wider each side, and nearer than half the part's distance from
  * the body now and a frame before plus 500 and `width` times her width (Att_ck2, Em2b_att_ck2).
- * PE_TEST_BODY: Aya touching one of its bodies (the G arm's boxes, EM37.C Em37_ob_at1). */
-enum { PE_TEST_CLIP, PE_TEST_NEAR, PE_TEST_ARC, PE_TEST_TOUCH, PE_TEST_BODY };
+ * PE_TEST_BODY: Aya touching one of its bodies (the G arm's boxes, EM37.C Em37_ob_at1). PE_TEST_OWN: its
+ * habit's own routine tests and lands it, as often as it may. */
+enum { PE_TEST_CLIP, PE_TEST_NEAR, PE_TEST_ARC, PE_TEST_TOUCH, PE_TEST_BODY, PE_TEST_OWN };
 #define PE_BLOWS_END {-1, 0, 0, 0, 0}
 
 /* What blow `b` takes from a player with `life` (of 200): its damage, PE_BLOW_KILLS below its kill_below,

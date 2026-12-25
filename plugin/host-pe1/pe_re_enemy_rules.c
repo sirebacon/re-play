@@ -47,6 +47,7 @@
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
 
+#include "pe_enemy_alligator_re2.h"
 #include "pe_re_enemy_internal.h"
 
 #define MOD_ID PE_ENEMY_MOD_ID
@@ -388,6 +389,7 @@ static int blow_test(Foe *f, const PeBlow *b, int count) {
     const double dist = s_v->aya_dist, ax = s_v->aya_x, az = s_v->aya_z, bx = s_v->x, bz = s_v->z;
     const int parts[2] = {b->part, b->part2};
     int hit = 0;
+    if (b->test == PE_TEST_OWN) return 0;
     if (b->test == PE_TEST_TOUCH)
         return !f->blow_done && life200() > 0 && blow_window_now(f, b, count) && dist * f->per < b->near &&
                abs(s_v->aya_bearing) <= b->cone;
@@ -504,6 +506,9 @@ void pe_enemy_hit_with(Foe *f, int power) { hit_with(f, power); }
 PeAttackPace *pe_enemy_pace(void) { return &s_pace; }
 int pe_enemy_fin_foe(void) { return s_fin.foe; }
 void pe_enemy_fin_set_over(int over) { s_fin.over = over; }
+void pe_enemy_carry_aya(double x, double z) {
+    if (s_re.state == PE_RE_PLAYER_STRUCK) s_re.pin_x = (int)lround(x * 65536), s_re.pin_z = (int)lround(z * 65536);
+}
 
 /* ---- holds ---- */
 
@@ -601,12 +606,14 @@ static int flinch(Foe *f) {
         const int cap = s_v->hp_max;
         const int low = h->flinch_low > 0 && cap > 0 && (long long)s_v->hp * h->flinch_life < (long long)h->flinch_low * cap;
         const unsigned char *add = low && h->flinch_add_low ? h->flinch_add_low : h->flinch_add;
-        const int w = re2_weapon();
+        const int w = re2_weapon(), own = pe_enemy_g23_flinch(f, low);
+        if (own == PE_G23_NOT_COUNTED) return -1;
         if (low && h->flinch_low_force && !f->flinch_low_done) f->flinch_low_done = 1, f->flinch_count = 50;
         f->flinch_count += w >= 1 && w <= 18 ? add[w - 1] : 0;
         if (f->flinch_timer <= 0) f->flinch_timer = h->flinch_decay;
-        if (f->flinch_count < h->flinch_need) return -1;
+        if (f->flinch_count < h->flinch_need || own == PE_G23_COUNTED) return -1;
         f->flinch_count = 0;
+        if (own != PE_G23_USUAL) return own;   /* a clip, or none (-1) */
         if (low && h->flinch_low_alt) return alt >= 0 ? alt : hurt;
     }
     if (alt >= 0 && h->flinch_alt_any && rnd() < alt_chance) return alt;
@@ -1134,7 +1141,8 @@ static void place_riders(Foe *f) {
 /* Its source gives it no life to lose (EM37.C: Life -1): nothing of Aya's aims at it or hurts it */
 static int unhurt(const Foe *f) { return f->mount && f->mount->unhurt && f->parent >= 0; }
 int pe_re_enemy_rules_unhurt(int foe) {
-    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES);
+    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES ||
+                                                           pe_enemy_g23_aloft(&s_foe[foe]));
 }
 
 /* A rider at its seat; when its parent is beaten an unhurt one goes with it, as nothing to beat. 1 while
@@ -1249,6 +1257,18 @@ static void seat_clip(const Foe *f, int anim, const char *asset, unsigned move) 
     for (int i = 0; i < to->frames && i < (int)a->move[move].frames; i++)
         to->data[i * words + 1] = (int16_t)lround(a->move[move].data[i * words + 1] * f->pack->source_scale);
 }
+/* The Alligator's bite: its neck and jaw turned on the ground move it bites in */
+static void seat_jaws(const Foe *f, int anim, const PeImpMove *from) {
+    if (anim < 0) return;
+    const size_t words = 3 + 3 * (size_t)f->pack->bones;
+    for (int i = 0; i < f->pack->anim[anim].frames && i < (int)from->frames; i++) {
+        int neck, jaw;
+        pe_alligator_jaws(i, &neck, &jaw);
+        int16_t *to = f->pack->anim[anim].data + i * words;
+        to[3 + 3 * PE_ALLIGATOR_NECK + 2] = (int16_t)(from->data[i * words + 3 + 3 * PE_ALLIGATOR_NECK + 2] + neck);
+        to[3 + 3 * PE_ALLIGATOR_JAW + 2] = (int16_t)(from->data[i * words + 3 + 3 * PE_ALLIGATOR_JAW + 2] + jaw);
+    }
+}
 /* ... and those its kind always gets (PeReBattleRules.battle_clips) */
 static void seat_clips(const Foe *f) {
     char asset[PE_IMP_ID_MAX], moves[PE_IMP_ID_MAX];
@@ -1258,6 +1278,11 @@ static void seat_clips(const Foe *f) {
     if (!clip || pe_imp_enemy_kind_asset("re2", (unsigned)f->kind, asset, sizeof asset) ||
         snprintf(moves, sizeof moves, "%s/own", asset) >= (int)sizeof moves) return;
     for (unsigned i = 0; i < n; i++) seat_clip(f, pack_anim(f->pack, clip[i].name), moves, clip[i].move);
+    char why[120];
+    const PeImpAnimation *own = f->kind == 0x23 ? pe_re_clips(import_store(), moves, why, sizeof why) : NULL;
+    if (own && own->moves && (int)own->bones == f->pack->bones && f->pack->bones > PE_ALLIGATOR_JAW)
+        for (unsigned i = 0; i < n; i++)
+            if (!strncmp(clip[i].name, "bite", 4)) seat_jaws(f, pack_anim(f->pack, clip[i].name), &own->move[clip[i].move]);
 }
 
 static int start_clip(Foe *f) {
@@ -1303,6 +1328,8 @@ int pe_re_enemy_rules_canister_detonated(void) { return s_battle.detonated; }
 static void tune_life(Foe *f) {
     const PeRePlayApi *api = re_api();
     const PeEnemyBattleApi *b = battle_api();
+    int easy = 0;
+    pe_enemy_g23_begin(f, 0);
     if (f->slot < 0 || !api || !b) return;
     int hp = s_v->hp_max, exp = f->pack->exp;
     if (api->struct_size >= offsetof(PeRePlayApi, battle_foe_tuning) + sizeof api->battle_foe_tuning && api->battle_foe_tuning) {
@@ -1316,7 +1343,9 @@ static void tune_life(Foe *f) {
         const int pct = api->battle_foe_life_percent((uint8_t)f->slot);
         if (pct > 0 && pct != 100) hp = (int)(((long long)hp * pct + 50) / 100);
         if (hp < 1) hp = 1;
+        easy = pct < 100;
     }
+    pe_enemy_g23_begin(f, easy);
     if (hp != s_v->hp_max) pe_mod_log(MOD_ID, "battle: %s has %d life here, %d on the disc", f->pack->name, hp, s_v->hp_max);
     if (hp != s_v->hp_max || exp != f->pack->exp) b->set_stats(s_cur, hp, exp);
 }
@@ -1379,6 +1408,7 @@ static int tyrant_stands(const Foe *f) {
 static EnemyCombatant *standing(const Foe *f) {
     EnemyCombatant *core = f->used && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     if (!core || core->hpAlive <= 0) return NULL;
+    if (pe_enemy_g23_unhurt(f)) return NULL;
     if (tyrant_stands(f)) return NULL;   /* it stays alive for the launcher */
     return core;
 }
@@ -1713,7 +1743,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     Foe *f = hit && *hit->damage > 0 ? foe_of_actor(hit->target) : NULL;
     EnemyCombatant *core = f && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     if (!core || core->hpAlive <= 0) return 0;
-    if (unhurt(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
+    if (unhurt(f) || pe_enemy_g23_unhurt(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
@@ -1805,11 +1835,12 @@ static int step_launcher(Foe *f) {
 static int finisher_kind(const Foe *f) {
     return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2A) || f->habit == pe_enemy_habit_of(0x2B) ||
            f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
-           (f->kind == 0x36 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages));
+           (f->kind == 0x33 && pack_anim(f->pack, "finish") >= 0) || (f->kind == 0x36 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages));
 }
 static int finishes(const Foe *f, int move) {
     return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
-           (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->habit == pe_enemy_habit_of(0x2B) && move == 4);
+           (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->habit == pe_enemy_habit_of(0x2B) && move == 4) ||
+           (f->kind == 0x33 && move == 11);
 }
 
 static void lift_toward(Foe *f, int target, int step) {
@@ -1872,10 +1903,11 @@ static int finish(Foe *f) {
     f->finish_last = s_v->clip_done;
     if (!s_fin.crow) {
         step_travel(f);
+        pe_enemy_g23_finish(f);
         double pos[2];
         FieldActor *aya = g_PlayerEntity;
         if (aya && f->habit != pe_enemy_habit_of(0x23) && f->habit != pe_enemy_habit_of(0x2E) && f->habit != pe_enemy_habit_of(0x39) &&
-            !part_xz(f, f->habit == pe_enemy_habit_of(0x2A) ? 12 : 10, 0, pos)) {
+            !part_xz(f, f->habit == pe_enemy_habit_of(0x2A) ? 12 : f->kind == 0x33 ? 6 : 10, 0, pos)) {
             aya->pos_x = (s32)lround(pos[0] * 65536);   /* she goes where its hand has her */
             aya->pos_z = (s32)lround(pos[1] * 65536);
         }
@@ -2034,7 +2066,7 @@ static void step_shape(Foe *f) {
         if (f->hp <= 0 && f->shaping.mode == 2 && s_v->clip_done) pe_re2_shape_g2_dead(&f->shaping);
         else if (f->hp <= 0 && f->shaping.mode != 2) pe_re2_shape_g2_dies(&f->shaping);
         else if (s_v->hurt) pe_re2_shape_g2_hurt(&f->shaping);
-        if (f->move == 7 && f->anim >= 0) pe_re2_shape_g2_roar(&f->shape, &f->shaping, shapes_of(f), (int)f->frame);
+        if (f->move == 14 && f->anim >= 0) pe_re2_shape_g2_roar(&f->shape, &f->shaping, shapes_of(f), (int)f->frame);
         pe_re2_shape_g2_step(&f->shape, &f->shaping, &h);
     } else if (f->kind == 0x33) {                       /* its heart beats; its eye looks at Aya, blinks when hit */
         const int holds = (s_re.state == PE_RE_PLAYER_HELD || s_re.state == PE_RE_PLAYER_DIED_HELD) &&
@@ -2251,8 +2283,11 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         s_ctl->defeat(s_cur);
         return PE_CONTROL_DONE;
     }
-    /* EM23.C Em23_Chit: running into the Alligator's body crushes Aya. */
-    if (f->habit == pe_enemy_habit_of(0x23) && f->touched && f->hp > 0 && f->frames > 15 && v->aya_hp > 0 && !s_battle.detonated) {
+    /* EM23.C Player_stumble_ck: within 5200 of the Alligator's middle it crushes Aya; its body reaches further, and a
+     * touch of that only has it bite (Em23_Bite). */
+    double middle[2];
+    if (f->habit == pe_enemy_habit_of(0x23) && s_re.state == PE_RE_PLAYER_FREE && !part_xz(f, 0, 0, middle) &&
+        hypot(v->aya_x - middle[0], v->aya_z - middle[1]) * f->per < PE_ALLIGATOR_CRUSHES && f->hp > 0 && f->frames > 15 && v->aya_hp > 0 && !s_battle.detonated) {
         land(f, PE_BLOW_KILLS, 0, 1);
         return PE_CONTROL_DONE;
     }
@@ -2286,6 +2321,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }
     if (g5_step(f)) return PE_CONTROL_DONE;
     for (int i = 0; i < 4; i++) if (f->wait[i] > 0) f->wait[i]--;
+    pe_enemy_g23_frame(f);
     f->tally++;
     if (f->leap_rest > 0 && f->state != ST_LEAP) f->leap_rest--;
     step_flinch_count(f);
@@ -2296,20 +2332,22 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->tally = 0;   /* (the Super Tyrant's Escape_cnt starts again when it's hit) */
         if (f->pack->stagger && f->pack->role[PE_ANIM_HURT] >= 0) {
             const int c = flinch(f);
-            if (c >= 0 && f->state != ST_ATTACK && f->state != ST_STILL && f->state != ST_LEAP && f->state != ST_ABOUT) {
+            if (c >= 0 && (f->state != ST_ATTACK || pe_enemy_g23_breaks_off(f)) && f->state != ST_STILL && f->state != ST_LEAP && f->state != ST_ABOUT) {
                 f->state = ST_STAGGER;
                 restart(f, c, 0);
+                pe_enemy_g23_flinched(f, c);
                 return PE_CONTROL_DONE;
             }
         }
     }
     switch (f->state) {
     case ST_STAGGER:
-        if (!v->clip_done) { step_travel(f); return PE_CONTROL_DONE; }
+        if (pe_enemy_g23_stagger(f)) return PE_CONTROL_DONE;
+        if (f->state == ST_STAGGER && !v->clip_done) { step_travel(f); return PE_CONTROL_DONE; }
         idle(f);
         if (f->lane) f->lane = LANE_ARRIVES;
         break;
-    case ST_LEAP: step_leap(f); return PE_CONTROL_DONE;
+    case ST_LEAP: if (!pe_enemy_g23_leap(f)) step_leap(f); return PE_CONTROL_DONE;
     case ST_ENTER:
         if (f->enter_frames ? !v->hurt && --f->enter_frames > 0 : !v->clip_done) return PE_CONTROL_DONE;
         f->enter_frames = 0;
@@ -2339,6 +2377,11 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         /* Still tick sound-hunter and ground cooldown while on the floor. */
         step_perch(f, 0);
     }
+    int started = 0;
+    if (v->aya_hp > 0 && pe_enemy_g23_step(f, may, &started)) {
+        if (started) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
     const int adult = f->habit == pe_enemy_habit_of(0x28) && v->aya_hp > 0, back = adult ? g_adult_back_off(f, may) : 0;
     if (back == 2) pe_attack_started(&s_pace, now);
     if (back) return PE_CONTROL_DONE;
@@ -2350,7 +2393,12 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         return PE_CONTROL_DONE;
     }
     if (adult) g_adult_walk(f);
-    else if (!riding) walk(f);
+    else if (f->habit == pe_enemy_habit_of(0x23) && f->wait[0]) {   /* after a bite it only walks */
+        const int slow = pack_anim(f->pack, "slow");
+        f->state = ST_IDLE;
+        play(f, slow >= 0 ? slow : f->pack->role[PE_ANIM_WALK], 1);
+        if (slow >= 0) pe_enemy_goes_by(f, PE_ALLIGATOR_WALKS, (int)f->frame);
+    } else if (!riding) walk(f);
     return PE_CONTROL_DONE;
 }
 
@@ -2446,7 +2494,7 @@ static void give_way(Foe *f, const PeBody *b) {
     if (her) aya_box(aya, hers);
     for (int k = her ? -1 : 0; k < FOES; k++) {
         const Foe *o = k < 0 ? NULL : &s_foe[k];
-        const PeBody *ob = o && o->used && o != f && !o->mount && o->frames && o->per > 0 && o->hp > 0 ? body_of(o->kind) : NULL;
+        const PeBody *ob = o && o->used && o != f && !o->mount && o->frames && o->per > 0 && o->hp > 0 ? pe_enemy_g23_body(o, body_of(o->kind)) : NULL;
         if (o && !ob) continue;
         for (int j = 0; j < (o ? BODIES : 1) && (!o || ob->box[j].w); j++) {
             const PeBodyBox *c = o ? &ob->box[j] : pe_enemy_aya_body();
@@ -2488,11 +2536,11 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     Foe *f = &s_foe[foe];
     s_cur = foe, s_v = v;
     f->go_x = f->go_z = 0;
-    const PeBody *b = body_of(f->kind);
+    const PeBody *b = pe_enemy_g23_body(f, body_of(f->kind));
     if (b) push_aya(f, b);
     const int done = step(user, foe, v);
     if (f->used && b && done == PE_CONTROL_DONE) {
-        b = body_of(f->kind);   /* a room's enemy learns its kind in its first step */
+        b = pe_enemy_g23_body(f, body_of(f->kind));   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);
     }
     if (f->used) place_effects(f);

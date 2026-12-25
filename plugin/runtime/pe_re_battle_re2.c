@@ -75,6 +75,16 @@ static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
     /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
     static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16}};
     static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}};
+    /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h) */
+    static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},
+                                          {"lunge", 11},        {"claws", 12},     {"claws_alt", 13}, {"roar", 14},
+                                          {"threat", 23}};
+    static const PeReBattleClip k_g3[] = {{"stride", 1},  {"low_stride", 3}, {"arm_left", 8}, {"finish", 11},
+                                          {"missed", 12}, {"leap", 13},      {"lands", 14}};
+    static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1}};   /* pe_enemy_alligator_re2.h */
+    if (kind == 0x23) return *n = sizeof k_alligator / sizeof *k_alligator, k_alligator;
+    if (kind == 0x31) return *n = sizeof k_g2 / sizeof *k_g2, k_g2;
+    if (kind == 0x33) return *n = sizeof k_g3 / sizeof *k_g3, k_g3;
     *n = kind == 0x36 ? sizeof k_g5 / sizeof *k_g5 : kind == 0x28 ? sizeof k_adult / sizeof *k_adult :
          kind == 0x34 ? sizeof k_g4 / sizeof *k_g4 : 0;
     return kind == 0x36 ? k_g5 : kind == 0x28 ? k_adult : kind == 0x34 ? k_g4 : NULL;
@@ -84,7 +94,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, unsigned *n) {
  * young, whose sounds come first: its own go from 16 on (SND.C Snd_se_enem, Be_flg 0x2000). */
 static int battle_sounds(unsigned kind, unsigned *first) {
     *first = kind == 0x28 ? 16 : 0;
-    return kind == 0x28 ? 59 : kind == 0x34 ? 24 : kind == 0x36 ? 25 : -1;
+    return kind == 0x28 ? 59 : kind == 0x31 ? 21 : kind == 0x33 ? 23 : kind == 0x34 ? 24 : kind == 0x36 ? 25 : -1;
 }
 
 /* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
