@@ -92,7 +92,7 @@ static const PeReEnemyPlacement *nearest_enemy(const PeReBattleRules *rules, con
             (selected & (1u << e->slot))) continue;
         const double dx = e->x - x, dz = e->z - z, distance = dx * dx + dz * dz;
         if (distance > limit || (nearest && distance == limit)) continue;
-        if (reachable && !reachable(x, z, e->x, e->z)) continue;
+        if (reachable && !(rules->flies_over && rules->flies_over(e)) && !reachable(x, z, e->x, e->z)) continue;
         nearest = e;
         limit = distance;
     }

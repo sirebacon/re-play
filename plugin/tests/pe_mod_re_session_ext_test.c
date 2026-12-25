@@ -870,6 +870,18 @@ static void test_boss_kills(void) {
     CHECK(kill_clip(PE_RE_PLAYER_HELD, 0x21, -1, 0, 40 + 5, NULL, &c) && !strcmp(c.asset, "re2:enemy/em21/sub1") &&
           c.move == 1 && c.loop && c.frame == 5);
     CHECK(kill_clip(PE_RE_PLAYER_LET_GO, 0x21, -1, 0, 3, NULL, &c) && c.move == 2 && c.frame == 3);
+    /* the G young: its 0 over and over, 4 off her; its kill: 1 over and over for 61 frames, 2 for 60, then 3 to
+     * its end */
+    CHECK(kill_clip(PE_RE_PLAYER_HELD, 0x27, -1, 0, 5, NULL, &c) && !strcmp(c.asset, "re2:enemy/em27/sub1") && c.move == 0 && c.loop);
+    CHECK(kill_clip(PE_RE_PLAYER_LET_GO, 0x27, -1, 0, 5, NULL, &c) && c.move == 4);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 60, NULL, &c) && c.move == 1 && c.loop);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 61, NULL, &c) && c.move == 2 && c.frame == 0);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 121 + 4, NULL, &c) && c.move == 3 && c.frame == 4 && !c.loop);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 900, NULL, &c) && c.move == 3 && c.frame > 4);
+    /* the moth: 1 then 2 over and over, let go 3; killed by it, her own death */
+    CHECK(kill_clip(PE_RE_PLAYER_HELD, 0x3A, -1, 0, 5, NULL, &c) && !strcmp(c.asset, "re2:enemy/em3a/sub1") && c.move == 1);
+    CHECK(kill_clip(PE_RE_PLAYER_LET_GO, 0x3A, -1, 0, 5, NULL, &c) && c.move == 3);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x3A, 10, 0, 5, NULL, &c) && !strcmp(c.asset, "re2:player/pl00/moves"));
 }
 #undef KILLS
 

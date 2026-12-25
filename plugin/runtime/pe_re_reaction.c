@@ -86,6 +86,13 @@ static int play_steps(const PeReReactRules *rules, const PeReReactRule *r, const
                 out->move = k->move, out->frame = f % (unsigned)len, out->loop = 1;
                 return 1;
             }
+        } else if (k->flags & PE_RE_STEP_REPEAT) {
+            first = 0, span = k->to;
+            if (f < span) {
+                memcpy(out->asset, asset, sizeof asset);
+                out->move = k->move, out->frame = f % (unsigned)len, out->loop = 1;
+                return 1;
+            }
         } else {
             /* its frames from..end-1, at its speed, then its last one held for its pause */
             const unsigned end = k->to && k->to < (unsigned)len ? k->to : (unsigned)len;

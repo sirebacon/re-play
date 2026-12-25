@@ -13,7 +13,8 @@
  * (Model_type 0x80) hands her the borrowed one:
  * - a zombie (EM10, kinds 0x10 to 0x1F) standing: from the front moves 0 (taken), 1 (the struggle,
  *   until it lets go) and 2 (pushed off); from behind 3, 4 and 5. Lying (its type word's bit 1, the
- *   crawling grab, Em10_pldm02): 6, 7 and 8 from the front, 10, 11 and 12 from behind. Killed while
+ *   crawling grab, Em10_pldm02): 6, 7 and 8 from the front, 10, 11 and 12 from behind, either
+ *   way then 9, as she kicks or stamps on it. Killed while
  *   it holds her, standing or lying: 13 then 14 over and over (15 and 16 from behind).
  * - the roaches (EM29, 0x29), clinging to her: 0 then 1 over and over until the last lets go, with no
  *   clip of their own for that; killed by them, her own death (they set her own death routine).
@@ -81,6 +82,9 @@
  * - G's fourth form's bite (move 27, Em34_pldm00): its 1, 2, then her own 6.
  * Held by crows (EM21 Em21_pldm00, clinging to her): 0 then 1 over and over; let go, 2; killed while they
  * hold her, her own death (they set her own death routine).
+ * The adult G's young on her (EM27 Em27_pldm00): 0 over and over; off her, 4; killed by its bite, 1 over and
+ * over as it goes down her throat, 2 from halfway, and 3 as she falls (Em27_mv04 11 to 14; how 3 moves her
+ * along isn't followed). The moth's catch (EM3A Em3a_Pl_catch): 1 then 2 over and over; let go, 3.
  * Mr. X's punches from the front play his 2 only while RE2 blends into it (4 frames, Hokan_flg 3).
  * Killed any other way, her own death: move 2 of her own moves (PLAYER.C Pl_die), lying still at its
  * end. Repeats of zombie kill moves 14 and 16 hold their last frame 12 frames between bites. Not followed:
@@ -96,6 +100,7 @@
 #define F(m) {m, PE_RE_STEP_FAST}
 #define E {N, 0}
 #define RG(m, fl, a, b, p) {m, fl, a, b, p}   /* frames a..b-1 (b 0: to its end), then held p frames */
+#define REP(m, frames) {m, PE_RE_STEP_REPEAT, 0, frames, 0}
 #define R(m) {m, PE_RE_STEP_ROOM}
 #define RF(m) {m, PE_RE_STEP_ROOM | PE_RE_STEP_FAST}
 /* killed by `kind`'s blow: the same steps from either side, its last frame held */
@@ -124,7 +129,7 @@ static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 0, ANY, SUB1, {{S(0), S(1), E}, {S(3), S(4), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(6), S(7), E}, {S(10), S(11), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x10, 0x1F, 1, 0, ANY, SUB1, {{S(2), E}, {S(5), E}}, PE_RE_REACT_END_NONE, {0, 0}},
-    {PE_RE_PLAYER_LET_GO, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(8), E}, {S(12), E}}, PE_RE_REACT_END_NONE, {0, 0}},
+    {PE_RE_PLAYER_LET_GO, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(8), S(9), E}, {S(12), S(9), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_DIED_HELD, 0x10, 0x1F, 0, 0, ANY, SUB1, {{S(13), RG(14, 0, 0, 0, 12), E}, {S(15), RG(16, 0, 0, 0, 12), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x29, 0x29, 0, 0, ANY, SUB1, {{S(0), S(1), E}, {S(0), S(1), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x2E, 0x2E, 0, 0, ANY, SUB1, {{S(0), RG(1, 0, 0, 0, 6), E}, {S(0), RG(1, 0, 0, 0, 6), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
@@ -133,6 +138,12 @@ static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_LET_GO, 0x39, 0x39, 0, 0, ANY, SUB1, {{S(4), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_DIED_HELD, 0x2E, 0x2E, 0, 0, ANY, SUB1, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
     {PE_RE_PLAYER_DIED_HELD, 0x39, 0x39, 0, 0, ANY, SUB1, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
+    {PE_RE_PLAYER_HELD, 0x27, 0x27, 0, 0, ANY, SUB1, {{S(0), E}, {S(0), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
+    {PE_RE_PLAYER_LET_GO, 0x27, 0x27, 0, 0, ANY, SUB1, {{S(4), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}},
+    {PE_RE_PLAYER_DIED_HELD, 0x27, 0x27, 0, 0, ANY, SUB1, {{REP(1, 61), REP(2, 60), S(3), E}, {REP(1, 61), REP(2, 60), S(3), E}},
+     PE_RE_REACT_END_HOLD, {0, 0}},
+    {PE_RE_PLAYER_HELD, 0x3A, 0x3A, 0, 0, ANY, SUB1, {{S(1), S(2), E}, {S(1), S(2), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
+    {PE_RE_PLAYER_LET_GO, 0x3A, 0x3A, 0, 0, ANY, SUB1, {{S(3), E}, {S(3), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_DIED_HELD, 0x00, 0xFF, 0, 0, ANY, OWN, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x21, 0x21, 0, 0, ANY, SUB1, {{S(0), S(1), E}, {S(0), S(1), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x21, 0x21, 0, 0, ANY, SUB1, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_NONE, {0, 0}},
@@ -174,6 +185,7 @@ static const PeReReactRule k_re2[] = {
 #undef KILL
 #undef RF
 #undef R
+#undef REP
 #undef RG
 #undef TYRANT
 #undef STAGGER

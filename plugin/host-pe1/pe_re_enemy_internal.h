@@ -7,6 +7,7 @@
 #include "pe_enemy_control.h"
 #include "pe_enemy_blow.h"
 #include "pe_enemy_damage.h"
+#include "pe_enemy_grip.h"
 #include "pe_enemy_jump.h"
 #include "pe_enemy_perch.h"
 #include "pe_enemy_stage.h"
@@ -68,6 +69,13 @@ typedef struct PeHabit {
     int young;
     const PeLeap *leap;
     const PeJump *jump;
+    /* it gets onto her and holds on (pe_enemy_grip.h): from between these distances, or (grip_reach 0) as its
+     * blow marked `hold` lands within grip_from; the move its bites are told by */
+    const PeGrip *grip;
+    int grip_least, grip_reach, grip_from, grip_move;
+    /* it lies on the floor and crawls: its clips by name in place of its pack's; it holds her this far off,
+     * spares her last life, and dies as she gets away */
+    int crawls, hold_at;
     int (*choose)(Foe *f, int dist, int bearing, int life);
     int (*during)(Foe *f, int move, int count, int dist, int bearing, int life);
     void (*landed)(Foe *f, int move);
@@ -81,7 +89,7 @@ enum { GIVES_NEVER, GIVES_WALKING, GIVES };
 typedef struct { signed char at, part; short x, y, w, h; } PeBodyBox;
 typedef struct { unsigned char first, last, gives; PeBodyBox box[BODIES]; } PeBody;
 
-enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON, ST_BACK_OFF, ST_ABOUT };
+enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON, ST_BACK_OFF, ST_ABOUT, ST_SPENT };
 #define ATTACK_NAMED 100
 
 struct Foe {
@@ -150,6 +158,11 @@ struct Foe {
     int dog_asked, dog_leapt, dog_doomed;
     int dog_kill;                    /* its kill's frames so far, 0 none */
     double dog_base[2], dog_root[2]; /* its kill: the point it and Aya are placed about */
+    PeGripState grip;                /* on her, while `gripping` */
+    int gripping, grip_survived;
+    int from;                        /* how far she was as its attack started (source units) */
+    int settling;                    /* off her: it goes back to the height it flies at */
+    int crawl_turn;                  /* a crawling one's frames to its next double turn */
 };
 
 /* Helpers provided by pe_re_enemy_rules.c to habit/boss submodules */
@@ -253,7 +266,9 @@ int pe_enemy_walled(const Foe *f);
 /* Tables and routines provided by pe_re_enemy_habits_re2.c */
 const PeHabit *pe_enemy_habit_of(int kind);
 const PeHabit *pe_enemy_habit_g4_upright(void);
+const PeHabit *pe_enemy_habit_on_floor(int kind);   /* a zombie placed lying: it crawls */
 const PeBody *pe_enemy_body_of(int kind);
+const PeBody *pe_enemy_body_for(const Foe *f);
 const PeBodyBox *pe_enemy_aya_body(void);
 int pe_enemy_g_adult_back_off(Foe *f, int may);
 void pe_enemy_g_adult_walk(Foe *f);

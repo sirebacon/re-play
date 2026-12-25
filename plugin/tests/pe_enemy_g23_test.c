@@ -231,7 +231,7 @@ static void test_blows(void) {
         const int *move = form ? g3 : g2;
         const int moves = form ? (int)(sizeof g3 / sizeof *g3) : (int)(sizeof g2 / sizeof *g2);
         unsigned clips = 0;
-        const PeReBattleClip *clip = rules->battle_clips(form ? 0x33 : 0x31, &clips);
+        const PeReBattleClip *clip = rules->battle_clips(form ? 0x33 : 0x31, -1, &clips);
         CHECK(clip && clips);
         for (int i = 0; i < moves; i++) {
             const PeBlow *b = blows;

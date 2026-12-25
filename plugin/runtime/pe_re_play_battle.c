@@ -604,6 +604,7 @@ static int api_battle_sound(unsigned kind, unsigned n) {
     for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
     return waves ? 0 : -1;
 }
+static int api_player(void) { return s_session.player_id ? s_session.player_id : (int)s_session.player; }
 static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
 
 /* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
@@ -715,7 +716,8 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area
+    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
+    api_player
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }
