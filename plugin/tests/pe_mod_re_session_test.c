@@ -5485,6 +5485,39 @@ static void test_new_game_modes(void) {
           s.progress.pocket[1].item == 0x01);
 }
 
+/* The all weapons cheat: into the box, then what the host's bag holds comes out */
+static int s_bag_left;
+static int route_bag(const char *game, uint16_t item, unsigned count) {
+    (void)game; (void)count;
+    if (item == 0x01) return 0;                            /* the knife isn't a gun */
+    return s_bag_left > 0 ? (s_bag_left--, 1) : -1;
+}
+
+static void test_all_weapons(void) {
+    static PeReSession s;
+    memset(&s, 0, sizeof s);
+    CHECK(pe_re_session_all_weapons(&s) == -1);             /* no game */
+    s.game = pe_re_game_named("re2");
+    s.progress.slot_width = pe_re_item_rules_re2.slot_width;
+    pe_re_session_new_game_mode(&s, 0);
+    CHECK(pe_re_session_all_weapons(&s) == 13 && s.progress.boxed == 14);   /* the kit's handgun isn't doubled */
+    CHECK(pe_re_session_all_weapons(&s) == 0 && s.progress.boxed == 14);
+    CHECK(!pe_re_session_carry_weapons(&s));                /* no host to carry them */
+    s.pickup_weapon = route_bag;
+    s_bag_left = 5;
+    CHECK(pe_re_session_carry_weapons(&s) == 5 && s.progress.boxed == 9 && s.progress.box[0].item == 0x02 &&
+          s.progress.box[1].item == 0x0C);         /* the strongest first */
+    s_bag_left = 50;
+    CHECK(pe_re_session_carry_weapons(&s) == 8 && s.progress.boxed == 1 && s.progress.box[0].item == 0x01);
+
+    memset(&s, 0, sizeof s);                                /* Arrange: the SMG in hand and its box stay as they are */
+    s.game = pe_re_game_named("re2");
+    s.progress.slot_width = pe_re_item_rules_re2.slot_width;
+    pe_re_session_new_game_mode(&s, PE_RE_MODE_ARRANGE);
+    CHECK(pe_re_session_all_weapons(&s) == 9 && s.progress.weapons[0].loaded == 0xFF);
+    for (int i = 0; i < s.progress.boxed; i++) CHECK(s.progress.box[i].item != 0x0F);
+}
+
 /* A title sheet with every strip drawn but, for the 1998 release's, the one at 0xB0 */
 static int s_mock_sheet_1998;
 static int mock_title_picture(const char *id, unsigned palette, uint8_t **rgba, unsigned *w, unsigned *h) {
@@ -6577,6 +6610,7 @@ int main(int argc, char **argv) {
     test_door_scene();
     test_door_sounds();
     test_new_game_modes();
+    test_all_weapons();
     test_espr3d_effects();
     test_room_light_sampling();
     test_model_light();

@@ -102,6 +102,8 @@ static int init(void)
                             controls->confirm_pickups, NULL);
     pe_menu_register_toggle(0, "Button prompts", "Show what Cross does where you stand: a door, an item, something to look at.",
                             controls->prompts, NULL);
+    pe_menu_register_toggle(0, "All weapons", "Cheat: a new game starts with every weapon Aya can use from it. What her bag can't hold waits in the item box.",
+                            controls->all_weapons, NULL);
     pe_menu_register_int(0, "Aya's size", "Percent of an RE person's height (100: as tall as Leon).", controls->size, 50, 200, 5);
     pe_menu_register_action(0, "Title menu", "Choose a new scenario or continue the current save.", open_title);
     pe_menu_register_action(0, "Start", "Starts in the game's first room. Walk with the pad; Cross in a doorway goes through.", controls->start);
@@ -123,6 +125,7 @@ static int init(void)
     pe_menu_register_action("Testing", "Give the item used there", "Puts the item that place takes in the pocket.", controls->give_use_here);
     pe_menu_register_action("Testing", "Go to the next typewriter", "Puts Aya at the room's typewriter: press Cross.", controls->to_typewriter);
     pe_menu_register_action("Testing", "Give an Ink Ribbon", "One Ink Ribbon into the pocket, for a typewriter.", controls->give_ribbon);
+    pe_menu_register_action("Testing", "Give all weapons", "Every weapon of this game's Aya doesn't have yet: in her bag, then in the item box.", controls->give_weapons);
     pe_menu_register_action("Testing", "Go to the next item box", "Puts Aya at the room's item box: press Cross.", controls->to_item_box);
     pe_menu_register_action("Testing", "Go to the next event zone", "Puts Aya where the room's events start (examined: press Cross), one after another.", controls->to_event);
     pe_menu_register_int("Testing", "Stage", "The room to jump to: its stage.", controls->jump_stage, 1, 7, 1);

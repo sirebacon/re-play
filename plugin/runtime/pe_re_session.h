@@ -240,6 +240,12 @@ int pe_re_session_start_hunk(PeReSession *s, const char *store, const PeReGame *
 /* Put items in the box, as a new game's kit does (nothing when it's full). */
 void pe_re_box_add(PeReProgress *p, uint16_t item, uint16_t count);
 void pe_re_session_new_game_mode(PeReSession *s, unsigned mode);
+/* The all weapons cheat. Every weapon of the game's the player doesn't have yet goes in the item box:
+ * how many were added, or -1 when the game's pack lists none. */
+int pe_re_session_all_weapons(PeReSession *s);
+/* Then what the host can carry comes out of the box, once its inventory is there to take it; the rest
+ * waits in the box. How many came out. */
+int pe_re_session_carry_weapons(PeReSession *s);
 /* RE2's enemy life on Easy against Normal, in percent, by placement kind (the EMxx Init code's US
  * life tables); 100 for a kind whose life doesn't change, or with Easy off. */
 int pe_re_session_life_percent(const PeReSession *s, unsigned kind);
