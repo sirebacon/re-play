@@ -98,6 +98,22 @@ static const PePerchProfile k_ivy_perch = {
     .drop_damage = 10
 };
 
+/* EM2F.C: vine emerges through wall holes / ceiling openings and drops for 5 damage. */
+static const PePerchProfile k_vine_wall_perch = {
+    .surface = PE_SURFACE_WALL,
+    .perch_lift = 1600,
+    .climb_speed = 90,
+    .drop_grav = 95,
+    .perch_frames = 120,
+    .rest_frames = 240,
+    .climb_chance_pct = 25,
+    .patrol_speed_pct = 0,
+    .drop_on_hurt = 1,
+    .drop_reach = 2000,
+    .drop_land_reach = 1400,
+    .drop_damage = 5
+};
+
 const PePerchProfile *pe_re2_perch_profile(int kind) {
     switch (kind) {
     case 0x22:
@@ -110,6 +126,8 @@ const PePerchProfile *pe_re2_perch_profile(int kind) {
     case 0x2E:
     case 0x39:
         return &k_ivy_perch;
+    case 0x2F:
+        return &k_vine_wall_perch;
     case 0x3A:
         return &k_moth_perch;
     case 0x34:

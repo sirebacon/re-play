@@ -402,6 +402,28 @@ void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m) {
     pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
 }
 
+/* EM28.C Em28_mv08: Adult G grows on-screen from small form (0x200) to full size (0x1000) with
+ * Em28_mv08_hen[32] pulsing scale offsets (applied x3 per frame). */
+void pe_re2_shape_adult_g_grow_init(PeReShape *s) {
+    s->on = 1;
+    s->sized |= (1u << 4);
+    s->size[4][0] = s->size[4][1] = s->size[4][2] = 0x200;
+}
+
+int pe_re2_shape_adult_g_grow_step(PeReShape *s, unsigned frame) {
+    static const int8_t hen[32] = {
+        5, 14, 26, 37, 44, 48, 50, 48, 45, 40, 33, 26, 19, 14, 7, 0,
+        -5, -10, -15, -19, -23, -26, -28, -30, -29, -27, -23, -19, -16, -11, -6, -1,
+    };
+    const int base = 0x200 + (int)(frame < 48 ? (frame * (0x1000 - 0x200)) / 48 : (0x1000 - 0x200));
+    int v = base + (frame < 48 ? (int)hen[frame & 31] * 3 : 0);
+    if (v < 0x200) v = 0x200;
+    if (v > 0x1000) v = 0x1000;
+    s->sized |= (1u << 4);
+    s->size[4][0] = s->size[4][1] = s->size[4][2] = (int16_t)v;
+    return frame >= 48 && v >= 0x1000;
+}
+
 static void adult_g_looks(PeReShapeMotion *m, const PeReShapeHost *h) {
     if (m->looks_still) return;
     const int down = 3 - (int)(rnd(h) % 6), across = 15 - (int)(rnd(h) % 30);
@@ -576,6 +598,29 @@ enum { G3_EYE_LOOKS, G3_EYE_TWITCHES, G3_EYE_BLINKS };
 void pe_re2_shape_g3(PeReShape *s, PeReShapeMotion *m) {
     pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
     m->step = 1;   /* it looks about (Core_rno1 1) */
+}
+
+/* EM33.C entrance (case 11): parts 20..22 start collapsed on Y (Size_y = 0) and swell +0x100/frame to 0xFFF. */
+void pe_re2_shape_g3_enter_init(PeReShape *s) {
+    s->on = 1;
+    for (int i = 20; i < 23; i++) {
+        s->sized |= (1u << i);
+        s->size[i][0] = 0x1000;
+        s->size[i][1] = 0;
+        s->size[i][2] = 0x1000;
+    }
+}
+
+int pe_re2_shape_g3_enter_step(PeReShape *s) {
+    int done = 1;
+    for (int i = 20; i < 23; i++) {
+        s->sized |= (1u << i);
+        int y = s->size[i][1] + 0x100;
+        if (y >= 0x1000) y = 0xFFF;
+        else done = 0;
+        s->size[i][1] = (int16_t)y;
+    }
+    return done;
 }
 
 void pe_re2_shape_g3_hurt(PeReShapeMotion *m) { m->mode = G3_EYE_BLINKS, m->step = 0, m->t1 = 0; }

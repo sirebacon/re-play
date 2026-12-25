@@ -769,6 +769,27 @@ static void test_disc(const char *store) {
     pe_re_shapes_clear();
 }
 
+static void test_adult_g_grow_and_g3_enter(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    /* Adult G (EM28.C Em28_mv08) grows from 0x200 to 0x1000 over 48 frames */
+    pe_re2_shape_adult_g(&s, &m);
+    pe_re2_shape_adult_g_grow_init(&s);
+    assert((s.sized & (1u << 4)) && s.size[4][0] == 0x200);
+    int grown = 0;
+    for (unsigned f = 0; f <= 48; f++) grown = pe_re2_shape_adult_g_grow_step(&s, f);
+    assert(grown && s.size[4][0] == 0x1000 && s.size[4][1] == 0x1000);
+
+    /* G3 (EM33.C entrance) swells parts 20..22 on Y from 0 to 0xFFF in 16 frames */
+    pe_re2_shape_g3(&s, &m);
+    pe_re2_shape_g3_enter_init(&s);
+    assert(s.size[20][1] == 0 && s.size[21][1] == 0 && s.size[22][1] == 0);
+    int swollen = 0;
+    for (int f = 0; f < 15; f++) assert(!pe_re2_shape_g3_enter_step(&s));
+    swollen = pe_re2_shape_g3_enter_step(&s);
+    assert(swollen && s.size[20][1] == 0xFFF && s.size[22][1] == 0xFFF);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     test_blend();
@@ -778,6 +799,7 @@ int main(void) {
     test_g5_scenes();
     test_licker_tongue();
     test_adult_g();
+    test_adult_g_grow_and_g3_enter();
     test_tyrant();
     assert(pe_re2_shape_slide_sets_ok());
     test_slides_unshaped();

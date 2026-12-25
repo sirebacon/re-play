@@ -145,6 +145,10 @@ static void test_small_spider_and_ivy_ceiling(void) {
         if (out.events & PE_PERCH_EVT_LANDED) break;
     }
     assert(hit && st.phase == PE_PERCH_GROUND);
+
+    /* Vine (0x2F): wall-hole emergence & drop for 5 damage. */
+    const PePerchProfile *vine = pe_re2_perch_profile(0x2F);
+    assert(vine && vine->surface == PE_SURFACE_WALL && vine->drop_damage == 5);
 }
 
 int main(void) {

@@ -79,6 +79,8 @@ int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m);
  * somewhere new each time its move makes a sound (`sounded`), within 3 texels down and 15 across. `data` gives
  * the first shape's weight as the file has it, which the breath takes from. A frame of each. */
 void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_adult_g_grow_init(PeReShape *s);
+int pe_re2_shape_adult_g_grow_step(PeReShape *s, unsigned frame);
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded);
 
@@ -105,6 +107,8 @@ void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost 
  * side of its facing she is); a hit makes it blink (Em33_Mv_core20); twitch on, while it kills her, makes it
  * jump about (core10). Its eye slides within -17..20 texels. */
 void pe_re2_shape_g3(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g3_enter_init(PeReShape *s);
+int pe_re2_shape_g3_enter_step(PeReShape *s);
 void pe_re2_shape_g3_hurt(PeReShapeMotion *m);
 void pe_re2_shape_g3_twitch(PeReShapeMotion *m, int on);
 void pe_re2_shape_g3_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int beats, int aya_side);

@@ -47,10 +47,10 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 | [ ] | **Zombies (`0x10`–`0x1F`)** | Separate physics for rolling heads / flying severed arms (break-free arm tear staggering a zombie behind is done) | `EM10.C` |
 | [ ] | **Small spider (`0x26`)** | Swimming in sewer water (wall/ceiling climbing & dropping, floor leap, and stomp-crush are done) | `EM26.C` |
 | [x] | **Ivy (`0x2E` / `0x39`)** | Ceiling drop (`pe_enemy_perch_re2.c`) and walking backwards after losing both arms (`pe_enemy_damage.c`) | `EM2E.C` |
-| [ ] | **Vine (`0x2F`)** | Emerging through wall holes (ceiling drop, strike, gas, and mid-HP cut are done) | `EM2F.C` |
-| [ ] | **Adult G (`0x28`)** | Growing on-screen from its small form during its cutscene (two-sided swipe, back-off, eye/breath morphs, and young at death are done) | `EM28.C` (`Em28_mv08`) |
+| [x] | **Vine (`0x2F`)** | Wall-hole emergence (`pe_enemy_perch_re2.c`), ceiling drop, strike, gas, and mid-HP cut | `EM2F.C` |
+| [x] | **Adult G (`0x28`)** | On-screen growth (`pe_re2_shape_adult_g_grow_*`, `Em28_mv08`), two-sided swipe, back-off, eye/breath morphs, and young at death | `EM28.C` (`Em28_mv08`) |
 | [ ] | **G, first form (`0x30`)** | Walking up with hand sunk in the ground before its catch, and non-battle cutscene mouth/shape changes (600 reach and battle eye morph are done) | `EM30.C` |
-| [ ] | **G, third form (`0x33`)** | Body parts swelling during its entrance scene (jump, combo, and finisher are done) | `EM33.C` |
+| [x] | **G, third form (`0x33`)** | Entrance part swelling (`pe_re2_shape_g3_enter_*`, parts 20..22), jump, combo, and finisher | `EM33.C` |
 | [ ] | **G, last form (`0x36`)** | Swapping to RE2's dedicated eye texture page (eye morph weights run via `pe_re2_shape_g5_eyes`) | `EM36.C` |
 | [ ] | **Enemy sounds (all)** | Full per-enemy SE bank playback beyond the current ~3 imported sound slots per enemy | `SND.C` / `EMxx.C` |
 
