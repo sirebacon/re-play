@@ -92,6 +92,11 @@ in 7-04. Not seen: the other bosses in their own rooms, the Alligator's canister
 | [ ] | G4 jumps | Fight G's fourth form; stay more than about 3 m away in front of it | It crouches, leaps, lands, and rests a few seconds before jumping again; standing at its head as it takes off or falls hurts her (15, then 30), once a jump; its head bite reaches out from the head | old list, "G4 jumps" |
 | [ ] | G's embryos join | The G fight that has them | The embryos join the fight | old page, "Fights" |
 | [ ] | Adult G backs off | Fight adult G and its young in 3-03 | It walks through its young and strikes, then backs off as RE2's does; the young it gives birth to is as tough as the first one | `1a5a455`; old list, "Aya hit by the Licker, the crows and the adult G" |
+| [ ] | A boss with battles off | F1 > Combat > No random battles on (and again with that part of the game's battles off in F1 > Play imported games), then play to a boss fight: the Alligator, or G's first form in 3-03 | Zombies leave her be, but the boss fight starts as the story starts it, and the story goes on after it is won | `feat/boss-rules` |
+| [ ] | No running from a boss | In a boss fight, choose Run | The game's own "can't escape" message, and the fight goes on; in an ordinary fight Run works as before | `feat/boss-rules` |
+| [ ] | A boss's win is kept | Win a boss fight in a room that is slow to come back (a big room, or with the disc read from a slow drive); look in `pe_mods.log` | The boss stays dead and the story goes on; a line "still waiting to report the battle's defeats" may show, and then "placements beaten" | `feat/boss-rules` |
+| [ ] | Stop right after a win | Win a fight (a boss, or zombies), and press F1 > Stop at once, before the room is back; then Continue | Those it killed are still dead in the room; a changing boss (G, the Super Tyrant) goes on as it would have; the Alligator killed with its canister stays dead, though its canister end may not show | `feat/boss-rules` |
+| [ ] | A boss fight that can't start | Hard to make on purpose: if a boss fight doesn't start, look in `pe_mods.log` | Each try logs why ("the boss fight didn't start (try n)"); after the fifth, about 15 seconds, a message on screen says why and that it tries again | `feat/boss-rules` |
 
 ## The story and the rooms
 

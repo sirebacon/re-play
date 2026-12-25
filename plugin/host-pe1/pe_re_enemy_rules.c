@@ -2059,6 +2059,16 @@ static int tyrant_stands(const Foe *f) {
            (s_battle.wears_down || (s_battle.launcher != LAUNCHER_NONE && s_battle.launcher < LAUNCHER_FIRED));
 }
 
+/* PE's own "can't escape" (Battle_RollEscapeChance): Run fails, with its message, while a standing foe has
+ * this bit of its second status */
+#define FOE_NO_ESCAPE 0x40000u
+void pe_re_enemy_rules_no_running(void) {
+    for (int i = 0; i < FOES; i++) {
+        EnemyCombatant *core = s_foe[i].used && s_foe[i].actor ? (EnemyCombatant *)s_foe[i].actor->state : NULL;
+        if (core && core->hpAlive > 0) core->statusFlags2 |= FOE_NO_ESCAPE;
+    }
+}
+
 static EnemyCombatant *standing(const Foe *f) {
     EnemyCombatant *core = f->used && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     if (!core || core->hpAlive <= 0) return NULL;

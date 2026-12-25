@@ -57,6 +57,7 @@ enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
 
 static struct {
     int state, kind, frames, live, saw;
+    unsigned boss_rules;            /* a scripted boss's: what it keeps whatever the menus say (PE_RE_BOSS_RULE_*) */
     int paused;                     /* the imported room paused for the battle */
     int readied;                    /* Aya's AT bar has been full once: she could act */
     int directed;                   /* RE-Play's director runs it */
@@ -79,7 +80,9 @@ static struct {
 } s_ap;
 
 static PeTripResult s_trip;         /* the placements the battle stands in for */
-static int s_trip_wait;             /* frames left to see that room again */
+static int s_trip_wait;             /* frames until the wait to see that room again is logged as long */
+static int s_boss_tries;            /* a boss fight's starts in a row that didn't happen */
+#define BOSS_TRIES_TOLD 5           /* the start that tells the player why it waits */
 
 /* The packs the battle began with, by asset: a joiner of the same kind fights with the same one */
 static struct { char asset[PE_IMP_ID_MAX], pack[64]; } s_packs[FOES];
@@ -478,6 +481,18 @@ static int roster(const PeRePlayApi *api) {
     return count;
 }
 
+/* A boss fight that didn't start, and why: logged each time, told the player once when it has failed
+ * BOSS_TRIES_TOLD times in a row (it tries again every 3 seconds, and the story waits for it). */
+static void boss_waits(const PeRePlayApi *api, const char *why) {
+    if (s.kind != SCRIPTED) return;
+    ++s_boss_tries;
+    pe_mod_log(MOD_ID, "battle: the boss fight didn't start (try %d): %s", s_boss_tries, why);
+    if (s_boss_tries != BOSS_TRIES_TOLD || !HAS(api, notice)) return;
+    char line[160];
+    snprintf(line, sizeof line, "The boss fight can't start yet: %s. It tries again every few seconds.", why);
+    api->notice(line);
+}
+
 /* A battle that didn't start: whoever reached her may try again in a second. Left latched, she could walk
  * through everyone near that spot. */
 static void try_again(void) {
@@ -487,12 +502,13 @@ static void try_again(void) {
 
 static void leave(void) {
     if (!field_ready()) return;
-    if (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES) {   /* Combat > No random battles */
-        end_trip();
+    if ((g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES) && !(s.boss_rules & PE_RE_BOSS_RULE_ALWAYS_FIGHTS)) {
+        end_trip();   /* Combat > No random battles */
         return;
     }
     const PeRePlayApi *api = api_of();
     if (!api || !roster(api)) {
+        boss_waits(api, "the boss isn't in the room yet");
         try_again();
         end_trip();
         return;
@@ -501,6 +517,7 @@ static void leave(void) {
     if (paused < 0) {
         pe_mod_log(MOD_ID, "battle: the imported room is busy");
         if (s.directed && api->battle_end) api->battle_end(0);
+        boss_waits(api, "the room is busy");
         try_again();
         end_trip();
         return;
@@ -514,6 +531,7 @@ static void leave(void) {
     if (s_eb->start_here(HERE_MODE)) {
         pe_mod_log(MOD_ID, "battle: it couldn't start here");
         if (s.directed && api->battle_end) api->battle_end(0);
+        boss_waits(api, "the game couldn't open the battle here");
         try_again();
         go_home();
         return;
@@ -643,7 +661,7 @@ static void fight_over(void) {
         pe_trip_defeated(&s_trip, s_eb->defeated());
     }
     s_trip.canister_detonated = s.kind == SCRIPTED && s_ap.effect == PE_RE_BOSS_CANISTER && pe_re_enemy_rules_canister_detonated();
-    s_trip_wait = 1800;   /* half a minute at most to see the room again */
+    s_trip_wait = 1800;   /* half a minute, then the wait is logged; a win is never dropped for it */
     s.state = D_AFTER;
     s.frames = 0;
 }
@@ -665,10 +683,12 @@ static void step(void) {
     case D_HERE:
         if (pe_in_battle()) {
             s.state = D_FIGHT, s.frames = 0;
+            if (s.kind == SCRIPTED) s_boss_tries = 0;
             break;
         }
         if (entered < 0 || ++s.frames > START_FRAMES) {
             pe_mod_log(MOD_ID, "battle: it didn't start");
+            boss_waits(api_of(), "the game didn't open the battle");
             try_again();
             go_home();
         }
@@ -706,15 +726,19 @@ static int battles_on(const PeReRoomEvent *room) {
 }
 
 static void check_approach(void) {
-    if (s.state != D_IDLE || s_trip.armed || !field_ready() || (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES))
-        return;
+    if (s.state != D_IDLE || s_trip.armed || !field_ready()) return;
     const PeRePlayApi *api = api_of();
     if (!api || !HAS(api, encounter_position) || !api->room) return;
     PeReRoomEvent room = {sizeof room};
     if (api->room(&room)) return;
-    if (!battles_on(&room)) {
-        s_ap.latched = 0;
-        return;
+    /* With battles off (Combat > No random battles, or the room's part of the game), only a boss its game
+     * says always fights starts one */
+    const unsigned boss_rules = pe_re_battle_boss_rules(room.game);
+    const int skipping = !!(g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES), on = battles_on(&room);
+    if (!on) s_ap.latched = 0;
+    if (skipping || !on) {
+        PeReEnemyPlacement boss[FOES];
+        if (!(boss_rules & PE_RE_BOSS_RULE_ALWAYS_FIGHTS) || !pe_trip_select_boss(api, &room, boss)) return;
     }
     pe_re_ahead_packs(0);
     pe_re_director_room_ahead(room.game, room.enemies, room.count);   /* those a door didn't bring */
@@ -738,6 +762,7 @@ static void check_approach(void) {
             return;
         s_ap.latched = 0;
     }
+    if (!scripted && (skipping || !on)) return;
     if (!scripted && api->struct_size >= sizeof *api && api->advance_enemies) api->advance_enemies(x, z, floor);
     if (!scripted && !available_approach(api, &room, x, z, floor, close)) return;
     const int effect = scripted && HAS(api, prepare_boss) ? api->prepare_boss(close[0].slot) : PE_RE_BOSS_STANDARD;
@@ -746,6 +771,7 @@ static void check_approach(void) {
     s_ap.x = (int16_t)close[0].x, s_ap.z = (int16_t)close[0].z;
     s_ap.slot = close[0].slot, s_ap.won = 0, s_ap.latched = !scripted;
     s_ap.effect = effect;
+    s.boss_rules = scripted ? boss_rules : 0;
     begin(scripted ? SCRIPTED : PROXIMITY);
     pe_mod_log(MOD_ID, "room %u-%02X: encounter with enemy slot %u at %d,%d", (unsigned)room.stage + 1,
                (unsigned)room.room, close[0].slot, s_ap.x, s_ap.z);
@@ -757,9 +783,11 @@ static int on_frame(void *ctx, void *user) {
     (void)ctx, (void)user;
     step();
     if (s_trip.armed && s.state == D_IDLE) {   /* the defeats, once the imported room is back */
+        /* Kept until the room takes them, the session changes or a new game starts (pe_trip_report): a
+         * dropped defeat would stand a beaten boss up again */
         const int beaten = pe_trip_report(&s_trip, api_of());
         if (beaten > 0) pe_mod_log(MOD_ID, "imported room: %d placements beaten", beaten);
-        else if (!beaten && --s_trip_wait <= 0) s_trip.armed = 0;
+        else if (!beaten && --s_trip_wait == 0) pe_mod_log(MOD_ID, "imported room: still waiting to report the battle's defeats");
     }
     check_approach();
     return 0;
@@ -779,6 +807,7 @@ static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
+    if (s.boss_rules & PE_RE_BOSS_RULE_NO_RUNNING) pe_re_enemy_rules_no_running();
     if (s.directed && s_eb->active()) direct(api_of());
     const PeRePlayApi *api = api_of();
     if (api && HAS(api, battle_clock))
@@ -812,6 +841,7 @@ static int on_drawn(void *ctx, void *user) {
 static int on_new_game(void *ctx, void *user) {
     (void)ctx, (void)user;
     s_trip.armed = 0;
+    s_boss_tries = 0;
     s_ap.latched = 0;
     s_ap.retry = 0;
     end_trip();

@@ -41,6 +41,11 @@ const PeReBattleRules *pe_re_battle_rules(const char *game) {
     return pe_re_battle_lookup(providers, 1, game);   /* still checks the pack's table is usable */
 }
 
+unsigned pe_re_battle_boss_rules(const char *game) {
+    const PeReBattleRules *rules = game ? pe_re_battle_rules(game) : NULL;
+    return rules ? rules->boss_rules : 0;
+}
+
 static double distance_squared(double x, double z, double tx, double tz) {
     const double dx = x - tx, dz = z - tz;
     return dx * dx + dz * dz;

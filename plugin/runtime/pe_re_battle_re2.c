@@ -162,4 +162,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .zone = zone,
     .shot_walls = 0x80,   /* SCA.H SCA_WEP: weapon fire and aim lines (PL_WEP.C Weapon_at_ck) */
     .round_walls = 0x2000, /* SCA_ESP: effects in flight (ESP_R.C Esp_0f, Esp_18) */
+    /* RE2's boss fights are the story's: it goes on only once the boss is down, so no menu skips one, and
+     * RE2 has no running out of a fight */
+    .boss_rules = PE_RE_BOSS_RULE_ALWAYS_FIGHTS | PE_RE_BOSS_RULE_NO_RUNNING,
 };

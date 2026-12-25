@@ -67,7 +67,19 @@ typedef struct PeReBattleRules {
      * of fire stops at, and that a flying round (a launcher's, a rocket) bursts in. Zero: none. */
     unsigned shot_walls;
     unsigned round_walls;
+
+    /* What the story's own fights (those `boss` names) keep whatever the player's menus say: bits of
+     * PE_RE_BOSS_RULE_*. Zero: a boss fight is like any other. */
+    unsigned boss_rules;
 } PeReBattleRules;
+
+/* A boss fight starts even with battles turned off (the story goes on only once it is won) */
+#define PE_RE_BOSS_RULE_ALWAYS_FIGHTS 1u
+/* She can't run from a boss fight: the game's own "can't escape" answer */
+#define PE_RE_BOSS_RULE_NO_RUNNING 2u
+
+/* The boss rules of a game's battles (0 when it has none, or no battle rules) */
+unsigned pe_re_battle_boss_rules(const char *game);
 
 const PeReBattleRules *pe_re_battle_lookup(const PeReBattleRules *const *providers, size_t count, const char *game);
 const PeReBattleRules *pe_re_battle_rules(const char *game);

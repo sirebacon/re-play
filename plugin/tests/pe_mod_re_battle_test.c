@@ -9,6 +9,7 @@
 #include "pe_re_assist.h"
 #include "pe_re_melee.h"
 #include "pe_re_shop.h"
+#include "pe_re_owed.h"
 #include "pe_re_drops.h"
 #include "pe_imp_enemy.h"
 #include "pe_crowd.h"
@@ -620,6 +621,32 @@ static void test_pursuit_and_grace(void) {
     free(s.logic);
 }
 
+/* The story's fights keep what the menus can't take away: RE2's always fight and can't be run from */
+static void test_boss_keeps(void) {
+    const unsigned re2 = pe_re_battle_boss_rules("re2");
+    CHECK((re2 & PE_RE_BOSS_RULE_ALWAYS_FIGHTS) && (re2 & PE_RE_BOSS_RULE_NO_RUNNING));
+    CHECK(pe_re_battle_rules("re2")->boss_rules == re2);
+    CHECK(pe_re_battle_boss_rules("no-such-game") == 0 && pe_re_battle_boss_rules(NULL) == 0);
+}
+
+/* A battle's dead are kept until the room takes them, and a Stop before then keeps them beaten */
+static void test_owed_defeats(void) {
+    PeReOwed o = {0};
+    pe_re_owed_add(&o, 3, 1, 0x0A);
+    pe_re_owed_add(&o, 5, 1, 0x0A);
+    pe_re_owed_add(&o, 40, 1, 0x0A);   /* no such slot: ignored */
+    pe_re_owed_paid(&o, 3);            /* the room took this one */
+    CHECK(pe_re_owed_take(&o, 1, 0x0A) == (1u << 5));
+    CHECK(pe_re_owed_take(&o, 1, 0x0A) == 0);   /* taken once */
+    pe_re_owed_add(&o, 2, 1, 0x0A);
+    pe_re_owed_add(&o, 7, 2, 0x01);    /* a death in another room starts the list again */
+    CHECK(pe_re_owed_take(&o, 1, 0x0A) == 0);   /* the stop is somewhere else: nothing, and forgotten */
+    CHECK(pe_re_owed_take(&o, 2, 0x01) == 0);
+    pe_re_owed_add(&o, 0, 6, 0x02);
+    pe_re_owed_add(&o, 31, 6, 0x02);
+    CHECK(pe_re_owed_take(&o, 6, 0x02) == (1u | 1u << 31));
+}
+
 static void test_boss_rules(void) {
     const PeReBattleRules *rules = pe_re_battle_rules("re2");
     PeReSession s;
@@ -985,6 +1012,8 @@ int main(void) {
     test_live_bystander_pursuit();
     test_bystanders_move_as_in_the_field();
     test_boss_rules();
+    test_boss_keeps();
+    test_owed_defeats();
     test_boss_riders();
     test_combat_tuning();
     test_assist();

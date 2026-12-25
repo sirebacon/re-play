@@ -232,6 +232,9 @@ typedef struct PeRePlayApi {
     /* Optional. What a loss of `loss` life takes from Aya in the battle, with the player's Assist: the same or less,
      * at least 1 of any loss. */
     int (*battle_player_loss)(int loss);
+    /* Optional. A line for the player, shown once by the game's own message: why something the story waits
+     * on (a boss fight) hasn't happened. */
+    void (*notice)(const char *text);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

@@ -44,6 +44,7 @@
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_battle.h"
+#include "pe_re_owed.h"
 #include "pe_re_walls.h"
 #include "pe_re_clock.h"
 #include "pe_re_run.h"
@@ -209,11 +210,35 @@ static int api_defeated(uint8_t killed_flag) {
     }
     return -1;
 }
+/* A battle's dead the room hasn't taken yet (slots, this session's): a player who stops the game before the
+ * encounter side reports them keeps them beaten (owed_settle) */
+static PeReOwed s_owed;
+static void owed_paid(uint8_t slot) { pe_re_owed_paid(&s_owed, slot); }
 static int api_defeated_slot(uint8_t slot) {
     if (!s_playing || !s_room_reported || s_battle_paused || !re_host()->room_active() || pe_re_door_busy()) return -1;
     for (int i = 0; i < s_nenemies; i++)
-        if (s_enemies[i].slot == slot) return pe_re_session_beaten(&s_session, slot, s_enemies[i].killed_flag);
+        if (s_enemies[i].slot == slot) {
+            const int r = pe_re_session_beaten(&s_session, slot, s_enemies[i].killed_flag);
+            if (!r) owed_paid(slot);
+            return r;
+        }
     return -1;
+}
+/* The player stops (to the title, or out): the dead still owed go into the room's record before it is kept
+ * for Continue. Not on a Game Over, where the room starts again as she came into it. */
+static void owed_settle(void) {
+    const uint32_t owed = pe_re_owed_take(&s_owed, s_session.stage, s_session.room);
+    if (!s_playing || !s_session.game) return;
+    for (int i = 0; i < s_nenemies; i++)
+        if (s_enemies[i].slot < 32 && (owed & (1u << s_enemies[i].slot)) &&
+            !pe_re_session_beaten(&s_session, s_enemies[i].slot, s_enemies[i].killed_flag))
+            pe_mod_log("pe_re_play", "stop: slot %u's defeat kept before the battle reported it", (unsigned)s_enemies[i].slot);
+}
+/* Stop, by the player (F1 > Stop, the pause menu's title or quit) */
+static void stop(void);
+static void player_stop(void) {
+    owed_settle();
+    stop();
 }
 static int pause_for_battle(void);
 static void resume_after_battle(void);
@@ -296,7 +321,11 @@ static int api_canister_defeat(uint8_t slot) {
     if (!s_playing || !s_room_reported || s_battle_paused || !re_host()->room_active() || pe_re_door_busy()) return -1;
     for (int i = 0; i < s_nenemies; i++) {
         if (s_enemies[i].slot == slot)
-            return pe_re_session_canister_win(&s_session, slot, s_enemies[i].killed_flag);
+        {
+            const int r = pe_re_session_canister_win(&s_session, slot, s_enemies[i].killed_flag);
+            if (!r) owed_paid(slot);
+            return r;
+        }
     }
     return -1;
 }
@@ -379,6 +408,7 @@ static PeReBattle *battle(void) {
 static void session_begins(void) {
     if (!++s_session_serial) ++s_session_serial;
     s_battle_serial = 0;
+    s_owed = (PeReOwed){0};
     s_nenemies = 0;
     pe_re_run_restart(&s_run_timer);
     s_held_room = 0;
@@ -590,6 +620,7 @@ static void api_battle_foe_died(uint8_t slot) {
     const char *game = s_session.game->game;
     PeReBossPart part;
     if (pe_re_session_boss_part(&s_session, slot, &part) && !part.last) return;   /* not dead: it changes */
+    pe_re_owed_add(&s_owed, slot, s_session.stage, s_session.room);
     const int points = pe_re_kill_points(game, api_battle_foe_kind(slot));
     if (points > 0 && RE_HOST_HAS(host, add_points)) host->add_points((unsigned)points);
     PeReDrop drop;
@@ -813,6 +844,7 @@ static unsigned api_attack_gap(void) {
 }
 
 static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
+static void api_notice(const char *text) { if (s_playing && text && text[0]) say(text); }
 
 /* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
 static int clock_takes(int half_frames, int fight) {
@@ -917,7 +949,7 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide, api_battle_player_loss
+    api_battle_player_slide, api_battle_player_loss, api_notice
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
@@ -1462,13 +1494,13 @@ static void handle_menu_event(const PeReMenuEvent *ev) {
         else resume();
         break;
     case PE_RE_MENU_EV_PAUSE_TITLE:
-        stop();
+        player_stop();
         s_resume = 0;
         s_title = TITLE_WAIT_FIELD;
         snprintf(s_status, sizeof s_status, "Opening the title menu...");
         break;
     case PE_RE_MENU_EV_PAUSE_QUIT:
-        stop();
+        player_stop();
         snprintf(s_status, sizeof s_status, "Back in %s. Continue picks the RE game up again.", host_game_name());
         break;
     case PE_RE_MENU_EV_OPEN_NATIVE_MENU: {
@@ -3489,7 +3521,7 @@ const PeRePlayControls *pe_re_play_controls(void)
         .start = start,
         .open_title = open_title,
         .resume = resume,
-        .stop = stop,
+        .stop = player_stop,
         .placement_markers = &s_placement_markers,
         .placement_meshes = &s_placement_meshes,
         .placement_idle = &s_placement_idle,

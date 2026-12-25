@@ -335,8 +335,19 @@ static void test_battle_stop_continue(const char *store) {
         CHECK(st->active && api->session_id() == now);
     }
 
+    /* a line for the player (a boss fight that can't start yet): the game's own message, only while playing */
+    CHECK(api->struct_size >= offsetof(PeRePlayApi, notice) + sizeof api->notice && api->notice);
+    st->dialogue_busy = 0, st->title[0] = 0;
+    api->notice("The boss fight can't start yet: the room is busy.");
+    CHECK(st->dialogue_busy && !strcmp(st->title, "The boss fight can't start yet: the room is busy."));
+    st->dialogue_busy = 0, st->title[0] = 0;
+    api->notice("");                   /* an empty line says nothing */
+    CHECK(!st->dialogue_busy);
+
     /* a Stop with no battle out: Continue at once, a new session */
     ctl->stop();
+    api->notice("Nobody is playing.");
+    CHECK(!st->dialogue_busy && !st->title[0]);
     ctl->resume();
     CHECK(st->active && api->session_id() != 0 && api->session_id() != last);
     pe_re_play_shutdown();
