@@ -11,6 +11,8 @@
 #include "pe_enemy_perch.h"
 #include "pe_enemy_stage.h"
 #include "pe_enemy_arm_re2.h"
+#include "pe_enemy_dog_re2.h"
+#include "pe_enemy_larva_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_battle_rules.h"
 #include "pe_crowd.h"
@@ -139,7 +141,15 @@ struct Foe {
     PePerchState perch;
     uint8_t perch_walk_pct, perch_no_leap;
     int cry_cd, step_sound_cd;
+    double neck_up;                  /* its neck above its floor, in room units */
+    int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int vine_cut, mr_x_downed;
+    PeRe2Larva larva;                /* the moth's larvae */
+    PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
+    double dog_x, dog_z, dog_goal[2];
+    int dog_asked, dog_leapt, dog_doomed;
+    int dog_kill;                    /* its kill's frames so far, 0 none */
+    double dog_base[2], dog_root[2]; /* its kill: the point it and Aya are placed about */
 };
 
 /* Helpers provided by pe_re_enemy_rules.c to habit/boss submodules */
@@ -225,6 +235,20 @@ int pe_enemy_g5_step(Foe *f);
 int pe_enemy_g5_takes(const Foe *f);
 int pe_enemy_g5_swallow(Foe *f);
 int pe_enemy_g5_lives(Foe *f, int damage, int hp);
+
+int pe_enemy_player_fired(void);
+int pe_enemy_placed_type(int slot);
+
+/* The dog and the larvae (pe_re_enemy_beasts_re2.c): each frame's step, 1 as an attack starts */
+int pe_enemy_beast_is(const Foe *f);
+int pe_enemy_beast_step(Foe *f, int may);
+int pe_enemy_beast_lives(Foe *f, int damage, int hp);
+int pe_enemy_dog_devours(Foe *f);
+
+/* The walls between Aya's gun and it (pe_re_enemy_walls_re2.c) */
+void pe_enemy_hit_centre(const Foe *f, double at[2]);
+void pe_enemy_neck_step(Foe *f);
+int pe_enemy_walled(const Foe *f);
 
 /* Tables and routines provided by pe_re_enemy_habits_re2.c */
 const PeHabit *pe_enemy_habit_of(int kind);

@@ -1162,6 +1162,13 @@ static void step_player_destination(PeReSession *s) {
     s->moved = 1;
 }
 
+int pe_re_session_room_sound(PeReSession *s, uint32_t code, const int16_t pos[3]) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    const int32_t at[3] = {pos[0], pos[1], pos[2]};
+    return pe_re_scd_sound_at(s->logic, &s->progress.flags, &host, &s->run, code, at) > 0 ? 0 : -1;
+}
+
 int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]) {
     if (!s->game || !s->logic) return -1;
     const PeReScdHost host = host_of(s);

@@ -35,8 +35,12 @@
  *   EM30 mv04, EM31's grab, EM33 Pldie_Em133, EM34 pldie00 and pldie01): each its own Pad_vib_set0,
  *   set1 and fade calls, those timed to a frame of the kill counted from its start, and then a STOP so
  *   her death's own shakes don't come too. EM36's kill has none.
- * Not here: the player's own core bank sounds (Leon's and Claire's voices and falls) and the rooms'
- * thuds, which aren't hers or this room's. */
+ * - a dog's bite she lives through (EM20 Em20_Mv_atck10): the small motor 5 frames, the large 200 for 5. Its kill
+ *   from the front (Em20_Mv_critical00): its own nine requests, all from its start, then a STOP.
+ * - knocked back from the front by G's first form (PLAYER.C pl_dm02) or by the Super Tyrant's swing or dash
+ *   (Em2b_pl_dm_f): into a wall, the room's sound 0x29, with G's the small motor 1 frame and the large 250 for
+ *   5; with none in the way the room's sound 0x2A as she lands, on frame 4 or 5. A room without them is silent.
+ * Not here: the player's own core bank sounds (Leon's and Claire's voices and falls), which aren't hers. */
 #define V0(when, state, lo, hi, blow, time, delay) \
     {state, lo, hi, blow, when, 0, PE_RE_CUE_SHAKE, 0, PE_RE_MOTOR_SMALL, time, 255, 255, delay}
 #define V1(when, state, lo, hi, blow, time, power, delay) \
@@ -51,7 +55,19 @@
 #define HIT PE_RE_CUE_HIT
 #define HELD PE_RE_PLAYER_HELD
 #define STRUCK PE_RE_PLAYER_STRUCK
+#define THUD(when, at, kind, blow, code) {STRUCK, kind, kind, blow, when, at, PE_RE_CUE_ROOM_SOUND, 0, code, 0, 0, 0, 0}
+#define MEETS PE_RE_CUE_WALL
+#define LANDS PE_RE_CUE_CLEAR
 static const PeReCue k_re2[] = {
+    V0(ON, STRUCK, 0x20, 0x20, 20, 5, 0), V1(ON, STRUCK, 0x20, 0x20, 20, 5, 200, 0),
+    THUD(MEETS, 0, 0x30, -1, 0x2290001), V0(MEETS, STRUCK, 0x30, 0x30, -1, 1, 0), V1(MEETS, STRUCK, 0x30, 0x30, -1, 5, 250, 0),
+    THUD(LANDS, 4, 0x30, -1, 0x22A0001),
+    THUD(MEETS, 0, 0x2B, 4, 0x2290001), THUD(LANDS, 5, 0x2B, 4, 0x22A0001),
+    THUD(MEETS, 0, 0x2B, 8, 0x2290001), THUD(LANDS, 5, 0x2B, 8, 0x22A0001),
+    VF(ON, DIED, 0x20, 0x20, 23, 30, 0x32, 0x96, 0), V1(ON, DIED, 0x20, 0x20, 23, 8, 0xFA, 0x1E),
+    V0(ON, DIED, 0x20, 0x20, 23, 5, 0x32), V1(ON, DIED, 0x20, 0x20, 23, 0x3C, 0x78, 0x32),
+    V0(ON, DIED, 0x20, 0x20, 23, 5, 0x46), V0(ON, DIED, 0x20, 0x20, 23, 5, 0x55), V0(ON, DIED, 0x20, 0x20, 23, 0x14, 0x64),
+    VF(ON, DIED, 0x20, 0x20, 23, 8, 0x64, 0xFA, 0x71), VF(ON, DIED, 0x20, 0x20, 23, 0x3C, 0xFA, 0, 0x79), STOP(DIED, 0x20, 23),
     SE(ON, HELD, 0x10, 0x1F, -1, 0, 10),
     VF(ON, HELD, 0x10, 0x1F, -1, 20, 0, 250, 0),
     SE(HIT, HELD, 0x10, 0x1F, -1, 0, 3),

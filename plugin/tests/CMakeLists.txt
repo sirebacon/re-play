@@ -57,6 +57,12 @@ target_link_libraries(test-enemy-perch PRIVATE re-play-core)
 target_compile_options(test-enemy-perch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-perch COMMAND test-enemy-perch)
 
+# RE2's dog and moth larvae: when they leap, bite and spit, and that a larva takes no life.
+add_executable(test-enemy-beasts pe_enemy_beasts_test.c)
+target_link_libraries(test-enemy-beasts PRIVATE re-play-core)
+target_compile_options(test-enemy-beasts PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-beasts COMMAND test-enemy-beasts)
+
 # Shared import library dispatch (pe.import service + local fallback).
 add_executable(test-re-import-kit pe_re_import_test.c)
 target_link_libraries(test-re-import-kit PRIVATE re-play-core)

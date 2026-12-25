@@ -54,7 +54,7 @@
  *   15 less a frame for 2 frames, then 25, through its 6.
  * - the alligator's bite (EM23 Em2a_pl_dm_f and pl_dm_b): from the front 800 back, 150 less a frame for 4
  *   frames, then 15; from behind 800 ahead, 120 less a frame, through 0x14.
- * Not followed here: the wall's own sounds (room sounds 0x29 and 0x2A) and pad shake; the adult G's and
+ * The wall's own sounds and pad shake are cues (pe_re_feedback_re2.c). Not followed here: the adult G's and
  * G's fourth form's moves (Em28_pldm00, Em34_pldm00), which take their speed from the move's own data
  * (Spd_get); the facing she keeps (Neck_flg) is the battle's.
  * Killed by a dog's bite from the front, the dog's 0 (Em20's kill), lying still at its end.
@@ -136,7 +136,7 @@ static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_DIED_HELD, 0x00, 0xFF, 0, 0, ANY, OWN, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x21, 0x21, 0, 0, ANY, SUB1, {{S(0), S(1), E}, {S(0), S(1), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x21, 0x21, 0, 0, ANY, SUB1, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_NONE, {0, 0}},
-    {PE_RE_PLAYER_DIED, 0x20, 0x20, 0, 0, ANY, SUB1, {{S(0), E}, {O(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
+    KILL(0x20, 23, S(0), E),   /* (the dog's kill from the front is told as its move 23) */
     KILL(0x23, 4, RG(2, PE_RE_STEP_OWN, 0, 1, 13), S(1), E),
     KILL(0x23, ANY, RG(0, 0, 3, 0, 0), E),
     KILL(0x2A, 2, RG(3, 0, 0, 6, 0), RG(3, PE_RE_STEP_SLOW, 6, 27, 0), RG(0, 0, 16, 0, 36), RG(5, 0, 0, 13, 0), E),

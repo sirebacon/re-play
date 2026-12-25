@@ -12,22 +12,24 @@
 
 #include "re_play_api.h"
 
-enum { PE_RE_CUE_START, PE_RE_CUE_FRAME, PE_RE_CUE_HIT };            /* when */
+/* when: as the state begins, at a frame of it, with each blow landing in it; WALL: as she meets a wall she is
+ * knocked into (memo.wall); CLEAR: at a frame of it, from the front, unless she met one by then */
+enum { PE_RE_CUE_START, PE_RE_CUE_FRAME, PE_RE_CUE_HIT, PE_RE_CUE_WALL, PE_RE_CUE_CLEAR };
 /* what; STOP: no later cue applies to the same state, enemy and blow (a game's kill with shakes of its
  * own stands in for the shakes of every death after it) */
-enum { PE_RE_CUE_SOUND, PE_RE_CUE_SHAKE, PE_RE_CUE_BLOOD, PE_RE_CUE_STOP };
+enum { PE_RE_CUE_SOUND, PE_RE_CUE_SHAKE, PE_RE_CUE_BLOOD, PE_RE_CUE_STOP, PE_RE_CUE_ROOM_SOUND };
 enum { PE_RE_MOTOR_SMALL, PE_RE_MOTOR_LARGE };
 
 /* One cue. SOUND: sound effect `a` of the enemy's bank (`bank`, the game's own number for the set its
  * kind sounds from). SHAKE: motor `a` for `b` frames after a delay of `e`, from strength `c` to `d`
  * (0 to 255; the small motor is on or off). BLOOD: the game's effect `a` at `b` game units above her
- * feet. */
+ * feet. ROOM_SOUND: the room's own sound of code `a`, where she is. */
 typedef struct PeReCue {
     int state;                              /* PE_RE_PLAYER_* */
     uint8_t lo, hi;                         /* the enemy's kinds; 0..0xFF any */
     int16_t blow;                           /* its blow, -1 any */
     uint8_t when;
-    uint16_t at;                            /* PE_RE_CUE_FRAME: the state's frame */
+    uint16_t at;                            /* PE_RE_CUE_FRAME, _CLEAR: the state's frame */
     uint8_t what;
     int16_t bank;
     int32_t a, b, c, d, e;
@@ -46,6 +48,7 @@ typedef struct PeReCueMemo {
     int state, kind, blow;
     unsigned frames, hits;
     int seen;
+    unsigned wall;                          /* the caller's: 1 + the state's frame she met a wall on, 0 none */
 } PeReCueMemo;
 
 /* The cues due now for `st` from an enemy of `kind` (-1 unknown): up to `max` into out, the count. */

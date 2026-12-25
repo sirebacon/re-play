@@ -2417,6 +2417,14 @@ static int route_room(const PeImpRoomLogic *l, RouteRoom *out) {
     return 1;
 }
 
+int pe_re_scd_walk_area(const PeImpRoomLogic *l, unsigned pick, int out[2]) {
+    RouteRoom r;
+    if (!route_room(l, &r)) return -1;
+    const RouteArea *a = &r.a[pick % r.n];
+    out[0] = (a->x0 + a->x1) / 2, out[1] = (a->z0 + a->z1) / 2;
+    return 0;
+}
+
 /* The area a point stands in, the last listed winning; 0xFF in none. The tests wrap as 16-bit unsigned. */
 static unsigned route_area(const RouteRoom *r, int x, int z) {
     for (unsigned i = r->n; i--;) {
@@ -4489,10 +4497,13 @@ int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
     return 1;
 }
 
-void pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
-                        const int32_t pos[3]) {
+int pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
+                       const int32_t pos[3]) {
     Vm vm;
-    if (run->ran && setup(&vm, l, flags, host, run)) esp_sound(&vm, code, pos);
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return 0;
+    esp_sound(&vm, code, pos);
+    PeReSeTone t[8];
+    return (code >> 24) == 2 ? (int)room_se_tones(&vm, (code >> 16) & 0xFF, t) : 1;
 }
 
 int pe_re_scd_shake(const PeReScdRun *run, int *dx, int *dy) {
