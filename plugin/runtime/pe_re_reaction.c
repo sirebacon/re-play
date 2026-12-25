@@ -113,8 +113,15 @@ static int play_steps(const PeReReactRules *rules, const PeReReactRule *r, const
     if (!n || r->end == PE_RE_REACT_END_NONE) return 0;
     memcpy(out->asset, asset, sizeof asset);
     out->move = steps[n - 1].move;
-    out->loop = r->end == PE_RE_REACT_END_LOOP && !steps[n - 1].from && !steps[n - 1].to && !steps[n - 1].pause;
-    out->frame = r->end == PE_RE_REACT_END_LOOP ? first + f % ((unsigned)len - first) : (unsigned)len - 1;
+    const unsigned last_pause = steps[n - 1].pause;
+    const unsigned cycle = (unsigned)len - first + last_pause;
+    out->loop = r->end == PE_RE_REACT_END_LOOP && !steps[n - 1].from && !steps[n - 1].to && !last_pause;
+    if (r->end == PE_RE_REACT_END_LOOP && cycle > 0) {
+        const unsigned at_cycle = f % cycle;
+        out->frame = at_cycle < (unsigned)len - first ? first + at_cycle : (unsigned)len - 1;
+    } else {
+        out->frame = (unsigned)len - 1;
+    }
     return 1;
 }
 

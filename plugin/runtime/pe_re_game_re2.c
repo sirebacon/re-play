@@ -136,6 +136,7 @@ static int re2_easy_life_percent(unsigned kind) {
 }
 
 static double re2_walk_speed(const PeReEnemyPlacement *e, int zombie_mode) {
+    if (e->kind == 0x2A && !(e->behaviour & 0x4000)) return 32;   /* EM2A: Mr. X walks to her in the room */
     if (!pe_re2_ground_pursuit_kind(e->kind)) return 0;
     return e->kind == 0x20 ? 62 : e->kind == 0x22 || e->kind == 0x24 ? 44 : e->kind == 0x25 ? 54 :
            pe_re2_ivy(e->kind) ? 26 : zombie_mode == PE_RE_ZOMBIE_CRAWL ? 12 : 22;

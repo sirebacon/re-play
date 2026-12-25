@@ -80,7 +80,8 @@
  * hold her, her own death (they set her own death routine).
  * Mr. X's punches from the front play his 2 only while RE2 blends into it (4 frames, Hokan_flg 3).
  * Killed any other way, her own death: move 2 of her own moves (PLAYER.C Pl_die), lying still at its
- * end. Not followed: the pauses RE2 puts between the repeats of 14 and 16; the side of the adult G's strike (RE2 plays 1 when G stands on her other side, which the battle
+ * end. Repeats of zombie kill moves 14 and 16 hold their last frame 12 frames between bites. Not followed:
+ * the side of the adult G's strike (RE2 plays 1 when G stands on her other side, which the battle
  * doesn't tell: 0 from either); G's second form holding her up before it lets go or kills her (it lasts as
  * long as its own move 5 shows her held); the enemies' kills starting their clips in step with the enemy's
  * own frame (G's third form, Move_cnt - 1). A licker's claw strikes her with no clip of her own
@@ -118,10 +119,10 @@ static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(6), S(7), E}, {S(10), S(11), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x10, 0x1F, 1, 0, ANY, SUB1, {{S(2), E}, {S(5), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(8), E}, {S(12), E}}, PE_RE_REACT_END_NONE, {0, 0}},
-    {PE_RE_PLAYER_DIED_HELD, 0x10, 0x1F, 0, 0, ANY, SUB1, {{S(13), S(14), E}, {S(15), S(16), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
+    {PE_RE_PLAYER_DIED_HELD, 0x10, 0x1F, 0, 0, ANY, SUB1, {{S(13), RG(14, 0, 0, 0, 12), E}, {S(15), RG(16, 0, 0, 0, 12), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x29, 0x29, 0, 0, ANY, SUB1, {{S(0), S(1), E}, {S(0), S(1), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
-    {PE_RE_PLAYER_HELD, 0x2E, 0x2E, 0, 0, ANY, SUB1, {{S(0), S(1), E}, {S(0), S(1), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
-    {PE_RE_PLAYER_HELD, 0x39, 0x39, 0, 0, ANY, SUB1, {{S(0), S(1), E}, {S(0), S(1), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
+    {PE_RE_PLAYER_HELD, 0x2E, 0x2E, 0, 0, ANY, SUB1, {{S(0), RG(1, 0, 0, 0, 6), E}, {S(0), RG(1, 0, 0, 0, 6), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
+    {PE_RE_PLAYER_HELD, 0x39, 0x39, 0, 0, ANY, SUB1, {{S(0), RG(1, 0, 0, 0, 6), E}, {S(0), RG(1, 0, 0, 0, 6), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x2E, 0x2E, 0, 0, ANY, SUB1, {{S(4), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_LET_GO, 0x39, 0x39, 0, 0, ANY, SUB1, {{S(4), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}},
     {PE_RE_PLAYER_DIED_HELD, 0x2E, 0x2E, 0, 0, ANY, SUB1, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},

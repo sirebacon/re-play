@@ -181,7 +181,7 @@ int pe_re2_enemies_register(void) {
     static const PeImpEnemyCues roach = {{"sound/enemy10/wave05", "sound/enemy10/wave03", "sound/enemy10/wave02"}};
     static const PeImpEnemyCues g1 = {{"sound/enemy21/wave07", "sound/enemy21/wave03", "sound/enemy21/wave12"}};
     static const PeImpEnemyCues g2 = {{"sound/enemy23/wave03", "sound/enemy23/wave02", "sound/enemy23/wave15"}};
-    static const PeImpEnemyCues g3 = {{"sound/enemy24/wave20", NULL, NULL}};
+    static const PeImpEnemyCues g3 = {{"sound/enemy24/wave20", "sound/enemy24/wave20", "sound/enemy24/wave20"}};
     static const PeImpEnemyCues g4 = {{"sound/enemy25/wave06", "sound/enemy25/wave10", "sound/enemy25/wave01"}};
     static const PeImpEnemyCues moth = {{"sound/enemy18/wave09", "sound/enemy18/wave03", "sound/enemy18/wave05"}};
     bad |= pe_imp_add_enemy_cues("re2:enemy/em21", &crow) != 0;
@@ -195,19 +195,19 @@ int pe_re2_enemies_register(void) {
      * bio2-ds EM23/25/27/28/2A/2B/2D/2E/2F/30/37/3B describe the individual actions.
      * SCE0.C pairs sound types 20/21 and 5/17 in banks 59 and 42 respectively. */
     static const struct { unsigned kind; PeImpEnemyCues cues; } other_cues[] = {
-        {0x23, {{NULL, "sound/enemy17/wave07", "sound/enemy17/wave06"}}},
-        {0x25, {{"sound/enemy11/wave05", NULL, NULL}}},
+        {0x23, {{"sound/enemy17/wave07", "sound/enemy17/wave07", "sound/enemy17/wave06"}}},
+        {0x25, {{"sound/enemy11/wave05", "sound/enemy11/wave05", "sound/enemy11/wave05"}}},
         {0x27, {{"sound/enemy16/wave05", "sound/enemy16/wave10", "sound/enemy16/wave11"}}},
-        {0x28, {{"sound/enemy59/wave15", NULL, "sound/enemy59/wave14"}}},
-        {0x2a, {{"sound/enemy12/wave04", NULL, NULL}}},
-        {0x2b, {{"sound/enemy26/wave09", NULL, NULL}}},
+        {0x28, {{"sound/enemy59/wave15", "sound/enemy59/wave15", "sound/enemy59/wave14"}}},
+        {0x2a, {{"sound/enemy12/wave04", "sound/enemy12/wave04", "sound/enemy12/wave04"}}},
+        {0x2b, {{"sound/enemy26/wave09", "sound/enemy26/wave09", "sound/enemy26/wave09"}}},
         {0x2d, {{"sound/enemy42/wave18", "sound/enemy42/wave14", "sound/enemy42/wave15"}}},
         {0x2e, {{"sound/enemy13/wave08", "sound/enemy13/wave05", "sound/enemy13/wave11"}}},
-        {0x2f, {{"sound/enemy14/wave04", NULL, "sound/enemy14/wave10"}}},
+        {0x2f, {{"sound/enemy14/wave04", "sound/enemy14/wave04", "sound/enemy14/wave10"}}},
         {0x30, {{"sound/enemy20/wave04", "sound/enemy20/wave06", "sound/enemy20/wave02"}}},
-        {0x37, {{"sound/enemy25/wave13", NULL, NULL}}},
+        {0x37, {{"sound/enemy25/wave13", "sound/enemy25/wave13", "sound/enemy25/wave13"}}},
         {0x39, {{"sound/enemy13/wave08", "sound/enemy13/wave05", "sound/enemy13/wave11"}}},
-        {0x3b, {{"sound/enemy27/wave02", NULL, "sound/enemy27/wave03"}}},
+        {0x3b, {{"sound/enemy27/wave02", "sound/enemy27/wave02", "sound/enemy27/wave03"}}},
     };
     for (unsigned i = 0; i < sizeof other_cues / sizeof other_cues[0]; ++i) {
         snprintf(id, sizeof id, "re2:enemy/em%02x", other_cues[i].kind);

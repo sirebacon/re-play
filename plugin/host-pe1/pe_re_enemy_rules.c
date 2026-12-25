@@ -248,8 +248,9 @@ static const PeHabit k_poison_ivy = {"poison plant", .blows = k_ivy_blows, .blee
                                      .flinch = PE_FLINCH_NONE, PE_IVY_HOLD,
                                      .still = {.least = 4000, .reach = 9000, .cone = 0x100, .land = 9000, .poison = 1}};
 static const PeBlow k_vine_blows[] = {{4, 5}, PE_BLOWS_END};          /* EM2F.C: its strike (move 4), 5 */
-/* a hit plays move 5 and bleeds blood_id_tbl[1]: id 0, type 17, 0x800 (Em2f_dmg_fall) */
-static const PeHabit k_vine = {"vine", .blows = k_vine_blows, .bleed = 4, .blood = 0x110800};
+/* a hit plays move 5 and bleeds blood_id_tbl[1]: id 0, type 17, 0x800 (Em2f_dmg_fall); also gives off gas */
+static const PeHabit k_vine = {"vine", .blows = k_vine_blows, .bleed = 4, .blood = 0x110800,
+                               .still = {.least = 0, .reach = 2600, .cone = 0x200, .land = 2600, .poison = 1}};
 /* EM30.C: its blows are pe_re2_g1_blows. A hit adds Em30_Dm_cnt[weapon - 1], which falls 1 every 15 frames; at 12 it flinches, from behind
  * move 9, from the front move 10; below 200 of its 500 life the count jumps to 50 once. Its blood is
  * Esp_call(0x117D0 + Rnd() * 8). */
@@ -441,6 +442,8 @@ struct Foe {
     const PePerchProfile *perch_prof; /* wall/ceiling/ledge & sound-hunting profile (NULL for floor-only) */
     PePerchState perch;
     uint8_t perch_walk_pct, perch_no_leap;
+    int cry_cd, step_sound_cd;       /* rate-limiters for warning/pain cries and walking cues */
+    int vine_cut, mr_x_downed;       /* Vine upper-segment cut; Mr. X knee-drop stagger (Em2a_dm_down) */
 };
 
 /* Blood from a hit where RE2's own effect can't run: small red flecks thrown from the wound that fall
@@ -3093,6 +3096,26 @@ static int step_perch(Foe *f, int may) {
     return 1;
 }
 
+/* Rate-limited enemy battle cries: pain on hurt, warning on approach/entry, and walk cues. */
+static void step_enemy_cries(Foe *f, const PeEnemyFoeView *v) {
+    const PeEnemyPack *pack = f->pack;
+    if (!pack || !pack->sounds) return;
+    if (f->cry_cd > 0) f->cry_cd--;
+    if (f->step_sound_cd > 0) f->step_sound_cd--;
+    if (v->hurt && !f->cry_cd) {
+        const int s = pack->hurt_sound >= 0 ? pack->hurt_sound : pack->attack_sound;
+        if (s >= 0 && s < pack->sounds && pack->sound[s].pcm) s_ctl->sound(s_cur, s), f->cry_cd = 18;
+    } else if (f->frames == 1 && pack->attack_sound >= 0 && pack->attack_sound < pack->sounds &&
+               pack->sound[pack->attack_sound].pcm) {
+        s_ctl->sound(s_cur, pack->attack_sound);
+        f->cry_cd = 30;
+    } else if (f->state == ST_WALK && !f->step_sound_cd && pack->attack_sound >= 0 &&
+               pack->attack_sound < pack->sounds && pack->sound[pack->attack_sound].pcm) {
+        s_ctl->sound(s_cur, pack->attack_sound);
+        f->step_sound_cd = 55;
+    }
+}
+
 static int step(void *user, int foe, const PeEnemyFoeView *v) {
     (void)user;
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
@@ -3131,7 +3154,31 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             } else f->lane = LANE_ARRIVES;
         }
         if (f->habit == &k_alligator && s_battle.canister) pe_toast("The Alligator has the canister. Shoot it.");
+        if (f->habit == &k_vine) s_ctl->set_lift(s_cur, (int)lround(2200.0 / f->per));   /* EM2F.C: drops from ceiling */
         if (start_clip(f)) return PE_CONTROL_DONE;
+    }
+    if (f->habit == &k_vine && f->lift > 0) {
+        const int drop = (int)lround(140.0 / f->per);
+        const int next = f->lift - (drop > 0 ? drop : 1);
+        s_ctl->set_lift(s_cur, next > 0 ? next : 0);
+        if (next > 0) return PE_CONTROL_DONE;
+    }
+    if (f->habit == &k_vine && !f->vine_cut && v->hp_max > 0 && v->hp * 2 <= v->hp_max) {
+        f->vine_cut = 1;
+        pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, 0x38u);   /* upper vine segments cut off */
+        if (!blood(f)) bleed(f, 8);
+        pe_mod_log(MOD_ID, "battle: %s cut into parts", f->pack->name);
+    }
+    if (f->habit == &k_mr_x && !f->mr_x_downed && v->hurt && v->hp_max > 0 && v->hp * 100 <= v->hp_max * 35) {
+        /* EM2A.C Em2a_dm_down: drops to a knee when heavily worn, then rises back up */
+        f->mr_x_downed = 1;
+        const int down = pack_anim(f->pack, "hurt_alt") >= 0 ? pack_anim(f->pack, "hurt_alt") : f->pack->role[PE_ANIM_HURT];
+        if (down >= 0) {
+            f->state = ST_STAGGER;
+            restart(f, down, 0);
+            pe_mod_log(MOD_ID, "battle: %s drops to one knee (Em2a_dm_down)", f->pack->name);
+            return PE_CONTROL_DONE;
+        }
     }
     if (v->aya_hp <= 0) {
         const int r = finish(f);
@@ -3174,6 +3221,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
+    step_enemy_cries(f, v);
     if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
     if (f->habit == &k_g_arm) { step_arm(f); return PE_CONTROL_DONE; }
     if (g5_step(f)) return PE_CONTROL_DONE;
