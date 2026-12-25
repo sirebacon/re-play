@@ -94,6 +94,9 @@ library's have to be the same version.
 
 ## Not in this build yet
 
+What is to be built, in order, is in [docs/PLAN.md](docs/PLAN.md). What needs a disc or the game to check is
+in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
+
 - Not seen in the game: the other bosses in their own rooms, the Alligator's canister, the
   Super Tyrant's rocket launcher, dialogue and door sounds, Claire's scenario.
 - The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
