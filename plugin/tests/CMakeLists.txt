@@ -16,7 +16,7 @@ if(NOT MSVC)
     target_link_libraries(re-play-core PUBLIC m)
 endif()
 
-# Still in the game's history: the Python audits and the captures of the running game.
+# Still in the game's history: the captures of the running game. The sims and audits are at the end.
 foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu re_walls)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
@@ -186,3 +186,47 @@ target_include_directories(test-re-host-stub PRIVATE ../host-stub ../host-pe1 ..
 target_compile_definitions(test-re-host-stub PRIVATE PE_RE_STUB_DIR="${CMAKE_CURRENT_BINARY_DIR}/re-host-stub")
 target_compile_options(test-re-host-stub PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME re-host-stub COMMAND test-re-host-stub)
+
+# The design and balance sims (tools/sims/): the design's model of the inventory, drops, band and life cut
+# against the game pack's own tables, then a short run of the two whose report has no targets to miss. The
+# preset check (re2_preset_check.py) fails on a missed target by design, so it is run by hand.
+add_test(NAME re-sims COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_re2_design_check.py)
+add_test(NAME re-sims-balance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_balance_sim.py --trials 5)
+add_test(NAME re-sims-design COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_design_check.py --trials 3)
+
+# The audits over a player's imported store (tools/audit/), each run by hand on a store. The sound audit
+# (`pe-re-audio-audit <store root> [game]`) checks every clip, effect table, door and room bank by
+# pe_re_audio.h; its test checks it builds and says plainly that an empty store has no clips.
+add_executable(pe-re-audio-audit ../tools/audit/re_play_audio_audit.c re_host_none.c ${reader_sources})
+target_link_libraries(pe-re-audio-audit PRIVATE re-play-core)
+target_include_directories(pe-re-audio-audit PRIVATE ../../src/pe_src_re2)
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/empty-store)
+add_test(NAME re-audio-audit COMMAND pe-re-audio-audit ${CMAKE_CURRENT_BINARY_DIR}/empty-store re2)
+set_tests_properties(re-audio-audit PROPERTIES PASS_REGULAR_EXPRESSION "can't read the re2 catalog|no clips found")
+add_test(NAME re-audio-audit-usage COMMAND pe-re-audio-audit)
+set_tests_properties(re-audio-audit-usage PROPERTIES WILL_FAIL TRUE)
+
+# The enemy animation audit (`pe-re-enemy-audit`, sorted by tools/re_play_animation_audit.py) poses every
+# attack and named clip of an enemy pack with the game's own pack builder and loader (its files, compiled
+# here, not copies), which read packs with cJSON as the game does.
+include(FetchContent)
+FetchContent_Declare(re_json URL https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz
+    URL_HASH SHA256=7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562 SOURCE_SUBDIR re-unused)
+FetchContent_MakeAvailable(re_json)
+add_library(re-enemy-audit STATIC ../tools/audit/pe_re_enemy_audit.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c
+    ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c ${re_json_SOURCE_DIR}/cJSON.c ${reader_sources})
+target_include_directories(re-enemy-audit PUBLIC ../tools/audit ${PE_SOURCE}/mods/pe_enemy_import ../../src/pe_src_re2
+    ${re_json_SOURCE_DIR})
+target_link_libraries(re-enemy-audit PUBLIC re-play-core)
+add_executable(pe-re-enemy-audit ../tools/audit/re_play_enemy_audit_main.c)
+target_link_libraries(pe-re-enemy-audit PRIVATE re-enemy-audit)
+add_executable(test-re-enemy-audit pe_re_enemy_audit_test.c)
+target_link_libraries(test-re-enemy-audit PRIVATE re-enemy-audit)
+target_compile_options(test-re-enemy-audit PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-enemy-audit COMMAND test-re-enemy-audit ${CMAKE_CURRENT_BINARY_DIR}/empty-store)
+add_test(NAME re-animation-audit COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_re_play_animation_audit.py)
+# The RE2 trace diff (tools/trace/re2_trace_diff.py; plugin/docs/RE_PLAY_RE2_TRACE.md) needs a disc and the RE2
+# port to compare; its test checks how it sorts what the port reports, with a stand-in for the port.
+if(NOT WIN32)
+    add_test(NAME re-trace-diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_re2_trace_diff.py)
+endif()
