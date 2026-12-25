@@ -85,4 +85,12 @@ const PeReSkinWords *pe_re_skin_words(const PeReSkin *skin);
 const PeReSkinPage *pe_re_skin_page(const PeReSkin *skin);
 const PeReSkinScreen *pe_re_skin_screen(const PeReSkin *skin, PeReScreenKind kind);
 
+/* The menus' look, the player's setting (F1 > Menu style): each game's own skin, or the plain skin for
+ * every game, for a player who finds a game's own lettering hard to read. */
+enum { PE_RE_MENU_STYLE_GAME, PE_RE_MENU_STYLE_PLAIN, PE_RE_MENU_STYLES };
+extern const char *const pe_re_menu_style_names[PE_RE_MENU_STYLES];
+int *pe_re_menu_style(void);                     /* the setting itself, for the menu row; Game's own at first */
+/* The skin the menus use for a game whose own is `game` (may be NULL): NULL, the plain skin, under Plain. */
+const PeReSkin *pe_re_skin_chosen(const PeReSkin *game);
+
 #endif

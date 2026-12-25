@@ -1,4 +1,5 @@
 #include "pe_re_menu.h"
+#include "pe_re_skin.h"
 #include "pe_re_game_pack.h"
 
 #include <stdio.h>
@@ -573,7 +574,7 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     if (!l || !s || !inv) return;
     out->screen = l->screen;
     const PeReGamePack *pack = pe_re_session_pack(s);
-    out->skin = pack ? pack->skin : NULL;
+    out->skin = pe_re_skin_chosen(pack ? pack->skin : NULL);   /* the game's, or the plain one (Menu style) */
     out->revision = inv->revision;
     out->active_tab = l->active_tab;
     out->active_pane = l->active_pane;

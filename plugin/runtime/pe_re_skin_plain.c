@@ -58,3 +58,12 @@ const PeReSkinScreen *pe_re_skin_screen(const PeReSkin *skin, PeReScreenKind kin
     if ((unsigned)kind >= PE_RE_SKIN_SCREENS) kind = PE_RE_SCREEN_NONE;
     return skin && skin->screen[kind].w > 0 ? &skin->screen[kind] : &pe_re_skin_plain.screen[kind];
 }
+
+const char *const pe_re_menu_style_names[PE_RE_MENU_STYLES] = {"Game's own", "Plain"};
+static int s_menu_style = PE_RE_MENU_STYLE_GAME;
+
+int *pe_re_menu_style(void) { return &s_menu_style; }
+
+const PeReSkin *pe_re_skin_chosen(const PeReSkin *game) {
+    return s_menu_style == PE_RE_MENU_STYLE_PLAIN ? NULL : game;
+}

@@ -7,6 +7,8 @@
 #include "pe_re_inv.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_menu.h"
+#include "pe_re_skin.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_session.h"
 #include "re_host.h"
 #include "pe_re_game_re2.h"
@@ -677,6 +679,32 @@ static void test_gun_parts_combine(void) {
     CHECK(ev.kind == PE_RE_MENU_EV_SAY && !pe_re_menu_active(&m), "nothing to combine with when the host can't change guns");
 }
 
+/* Menu style: Game's own gives each frame the game's skin, Plain gives every game the plain one; a game
+ * without a skin is plain either way. */
+static void test_menu_style(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    init_env(&s, &inv, &m);
+    s.game = pe_re_game_named("re2");
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    PeReMenuHostInfo hinfo = {NULL, 0, "test host", 0};
+    PeReUiFrame f;
+    const PeReSkin *re2 = pe_re_game_pack("re2")->skin;
+    CHECK(re2 && *pe_re_menu_style() == PE_RE_MENU_STYLE_GAME, "Game's own at first");
+    pe_re_menu_open_status(&m, 0);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    CHECK(f.skin == re2, "Game's own: RE2's skin");
+    *pe_re_menu_style() = PE_RE_MENU_STYLE_PLAIN;
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    CHECK(f.skin == NULL && pe_re_skin_colours(f.skin) == pe_re_skin_colours(&pe_re_skin_plain), "Plain: the plain skin");
+    CHECK(pe_re_skin_chosen(re2) == NULL && pe_re_skin_chosen(NULL) == NULL, "Plain for every game");
+    *pe_re_menu_style() = PE_RE_MENU_STYLE_GAME;
+    CHECK(pe_re_skin_chosen(re2) == re2 && pe_re_skin_chosen(NULL) == NULL, "Game's own, and plain without a skin");
+    CHECK(!strcmp(pe_re_menu_style_names[PE_RE_MENU_STYLE_GAME], "Game's own") &&
+          !strcmp(pe_re_menu_style_names[PE_RE_MENU_STYLE_PLAIN], "Plain"), "The two names");
+}
+
 int main(void) {
     test_status_flow();
     test_item_box_64_pagination();
@@ -689,6 +717,7 @@ int main(void) {
     test_read_files();
     test_re2_items_match_re2();
     test_gun_parts_combine();
+    test_menu_style();
     if (s_fail) {
         fprintf(stderr, "pe_mod_re_menu_test: %d failure(s)\n", s_fail);
         return 1;
