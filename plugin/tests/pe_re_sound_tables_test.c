@@ -53,6 +53,9 @@ int main(void) {
     assert(banks_are(0x10, 1, 0) && banks_are(0x1F, 1, 0));   /* zombies */
     assert(banks_are(0x22, 1, 8) && banks_are(0x24, 1, 9) && banks_are(0x2A, 1, 12) && banks_are(0x2B, 1, 26));
     assert(banks_are(0x21, 1, 7) && banks_are(0x2D, 1, 42));  /* the crow, by both its lists; the wall arms */
+    assert(banks_are(0x20, 1, 6) && banks_are(0x3B, 1, 27)); /* the dog, the larvae */
+    assert(banks_are(0x34, 1, 24) && banks_are(0x36, 1, 25)); /* G's forms, in their scenes */
+    assert(banks_are(0x28, 1, 59));                           /* the adult G's strike and scenes: one bank */
     assert(banks_are(0x48, 0, 0));                            /* Kendo */
     printf("ok: each enemy sound table is read once\n");
     return 0;

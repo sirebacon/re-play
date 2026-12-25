@@ -39,6 +39,12 @@ target_link_libraries(test-enemy-stage PRIVATE re-play-core)
 target_compile_options(test-enemy-stage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-stage COMMAND test-enemy-stage)
 
+# RE2's G in its second and third forms.
+add_executable(test-enemy-g23 pe_enemy_g23_test.c)
+target_link_libraries(test-enemy-g23 PRIVATE re-play-core)
+target_compile_options(test-enemy-g23 PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-g23 COMMAND test-enemy-g23)
+
 # Shared elemental reactions (fire, acid, electricity) and lost body parts.
 add_executable(test-enemy-damage pe_enemy_damage_test.c)
 target_link_libraries(test-enemy-damage PRIVATE re-play-core)
@@ -51,6 +57,12 @@ target_link_libraries(test-enemy-perch PRIVATE re-play-core)
 target_compile_options(test-enemy-perch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-perch COMMAND test-enemy-perch)
 
+# RE2's dog and moth larvae: when they leap, bite and spit, and that a larva takes no life.
+add_executable(test-enemy-beasts pe_enemy_beasts_test.c)
+target_link_libraries(test-enemy-beasts PRIVATE re-play-core)
+target_compile_options(test-enemy-beasts PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-beasts COMMAND test-enemy-beasts)
+
 # Shared import library dispatch (pe.import service + local fallback).
 add_executable(test-re-import-kit pe_re_import_test.c)
 target_link_libraries(test-re-import-kit PRIVATE re-play-core)
@@ -62,6 +74,12 @@ add_executable(test-re-game-options pe_re_game_options_test.c re_host_none.c)
 target_link_libraries(test-re-game-options PRIVATE re-play-core)
 target_compile_options(test-re-game-options PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME re-game-options COMMAND test-re-game-options)
+
+# Enemies that get onto her: RE2's crow, the adult G's young and the moth on the shared grip.
+add_executable(test-enemy-grip pe_enemy_grip_test.c)
+target_link_libraries(test-enemy-grip PRIVATE re-play-core)
+target_compile_options(test-enemy-grip PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-grip COMMAND test-enemy-grip)
 
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
@@ -151,7 +169,7 @@ add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
 target_link_libraries(test-re-sound-tables PRIVATE re-play-core)
 add_test(NAME re-sound-tables COMMAND test-re-sound-tables)
 # Bodies that change shape
-add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_shapes.c ../host-pe1/pe_re_shapes_re2.c
+add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_tint.c ../host-pe1/pe_re_shapes.c ../host-pe1/pe_re_shapes_re2.c
     ${reader_sources} ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c)
 target_link_libraries(test-re-shape PRIVATE re-play-core SDL3::SDL3-static)
 target_include_directories(test-re-shape PRIVATE ../host-pe1 ../../src/pe_src_re2)

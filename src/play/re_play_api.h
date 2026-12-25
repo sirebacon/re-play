@@ -238,6 +238,14 @@ typedef struct PeRePlayApi {
     /* Optional. Plays an enemy of `kind`'s own sound `n`, as its game numbers them, in the battle. 0 when it has
      * that sound, -1 when it hasn't. */
     int (*battle_sound)(unsigned kind, unsigned n);
+    /* Optional. The middle of one of the room's walking areas, by a number picked at random (any will do), as a
+     * place in the battle (an enemy that runs off). 0, or -1: the room has none. */
+    int (*battle_walk_area)(unsigned pick, double *x, double *z);
+    /* Optional. 1 when a place in the room (room units) is in the area of its camera `camera`, else 0: the game draws
+     * no enemy or effect outside the area of the camera in use. */
+    int (*in_camera_area)(int camera, double x, double z);
+    /* Optional. The game's own number for the player it is played with (RE2: 0 Leon, 1 Claire). */
+    int (*player)(void);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

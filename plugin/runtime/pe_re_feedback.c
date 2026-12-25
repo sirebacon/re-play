@@ -36,6 +36,8 @@ int pe_re_cues_due(const char *game, const PeRePlayerState *st, int kind, PeReCu
         if (c->what == PE_RE_CUE_STOP) break;
         const int due = c->when == PE_RE_CUE_START ? begun
                       : c->when == PE_RE_CUE_FRAME ? c->at >= from && c->at <= st->frames
+                      : c->when == PE_RE_CUE_WALL ? memo->wall > from && memo->wall <= st->frames + 1
+                      : c->when == PE_RE_CUE_CLEAR ? !st->behind && c->at >= from && c->at <= st->frames && !memo->wall
                       : struck;
         if (due) out[n++] = c;
     }

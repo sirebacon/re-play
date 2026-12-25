@@ -2417,6 +2417,14 @@ static int route_room(const PeImpRoomLogic *l, RouteRoom *out) {
     return 1;
 }
 
+int pe_re_scd_walk_area(const PeImpRoomLogic *l, unsigned pick, int out[2]) {
+    RouteRoom r;
+    if (!route_room(l, &r)) return -1;
+    const RouteArea *a = &r.a[pick % r.n];
+    out[0] = (a->x0 + a->x1) / 2, out[1] = (a->z0 + a->z1) / 2;
+    return 0;
+}
+
 /* The area a point stands in, the last listed winning; 0xFF in none. The tests wrap as 16-bit unsigned. */
 static unsigned route_area(const RouteRoom *r, int x, int z) {
     for (unsigned i = r->n; i--;) {
@@ -2517,6 +2525,29 @@ static int route_find(const RouteRoom *r, unsigned at, unsigned goal, int x, int
     const long long ca = (long long)az * tx - (long long)ax * tz, cb = (long long)bz * tx - (long long)bx * tz;
     if ((ca < 0) != (cb < 0)) dx = s.next_x, dz = s.next_z;
     *ox = dx, *oz = dz;
+    return 1;
+}
+
+int pe_re_scd_area(const PeImpRoomLogic *logic, int x, int z, int *count) {
+    RouteRoom r;
+    const int known = route_room(logic, &r);
+    if (count) *count = known ? (int)r.n : 0;
+    const unsigned at = known ? route_area(&r, x, z) : 0xFF;
+    return at == 0xFF ? -1 : (int)at;
+}
+int pe_re_scd_area_box(const PeImpRoomLogic *logic, int area, int box[4]) {
+    RouteRoom r;
+    if (area < 0 || !route_room(logic, &r) || area >= (int)r.n) return -1;
+    box[0] = r.a[area].x0, box[1] = r.a[area].z0, box[2] = r.a[area].x1, box[3] = r.a[area].z1;
+    return 0;
+}
+int pe_re_scd_way(const PeImpRoomLogic *logic, int x, int z, int gx, int gz, int *ox, int *oz) {
+    RouteRoom r;
+    if (!route_room(logic, &r)) return 0;
+    const unsigned at = route_area(&r, x, z), goal = route_area(&r, gx, gz);
+    if (at == 0xFF || goal == 0xFF) return 0;
+    if (at != goal) return route_find(&r, at, goal, x, z, gx, gz, ox, oz);
+    *ox = gx, *oz = gz;
     return 1;
 }
 
@@ -4466,10 +4497,13 @@ int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
     return 1;
 }
 
-void pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
-                        const int32_t pos[3]) {
+int pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
+                       const int32_t pos[3]) {
     Vm vm;
-    if (run->ran && setup(&vm, l, flags, host, run)) esp_sound(&vm, code, pos);
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return 0;
+    esp_sound(&vm, code, pos);
+    PeReSeTone t[8];
+    return (code >> 24) == 2 ? (int)room_se_tones(&vm, (code >> 16) & 0xFF, t) : 1;
 }
 
 int pe_re_scd_shake(const PeReScdRun *run, int *dx, int *dy) {

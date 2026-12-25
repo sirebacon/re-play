@@ -21,6 +21,7 @@ enum {
     PE_G_ARM_BURSTS,       /* mv08: out of the wall as G comes, shaking, and back in */
     PE_G_ARM_GRIPS,        /* mv09: lashes out until its tip meets the tunnel, holds there and lets go */
     PE_G_ARM_WAVES,        /* mv0a */
+    PE_G_ARM_HAULS,        /* mv0b: lashes out as PE_G_ARM_GRIPS as G lunges, and shortens as G comes up to its hold */
     PE_G_ARM_STABS,        /* mv0d: rises over Aya and stabs down (move 21 or 23) */
     PE_G_ARM_DIES          /* mv0e: bursts out once more, falls, darkens and shrivels */
 };
@@ -57,6 +58,8 @@ typedef struct {
     int16_t root[3], joint[PE_G_ARM_JOINTS][3];   /* its pose: joint 0's place, and each joint's turn */
     int size[3];           /* its length, height and depth */
     int t0, t1, t2, t3, quake;
+    int held, hold_x, hold_size;           /* hauling (EM37_SIZE_HOLD): sized along the room's own axes, as long as its
+                                            * root is from hold_x (EF->Pos_x), hold_size of 4096 when 0x2000 short of it */
     uint8_t rgb[3];        /* 0x80 each: its picture's own colours */
 } PeGArm;
 
@@ -80,6 +83,10 @@ void pe_g_arm_skin(const PeGArm *a, const PeGArmJoint j[PE_G_ARM_JOINTS], const 
 
 /* The stage and frame of G's entrance (pe_g5_entrance) now: what it has its arms do */
 void pe_g_arms_enter(PeGArm *arm[PE_G_ARMS], int stage, int frame);
+/* A lunge (Em36_mv01): which arm goes when (a row of its table, picked as it starts), and what they do on frame
+ * `frame` of the lunge, or of the rearing up after it */
+int pe_g_arms_order(const PeGArmHost *h);
+void pe_g_arms_lunge(PeGArm *arm[PE_G_ARMS], int order, int rears, int frame);
 /* The row of attacks G picks from: `at` its choice as it starts to rest or back off, given her distance */
 int pe_g_arms_row(int dist, const PeGArmHost *h);
 /* As it rests or backs off: sends one arm that is in, at random, or none. That arm's number, or -1 */

@@ -239,6 +239,11 @@ static void test_player_distance(void) {
     CHECK(battle.alert[3] == 1 && !battle.alert[1]);
     CHECK(!pe_re_battle_step(&battle, &s, -2000, 0, 1, view, ev, 2));
     CHECK(!battle.alert[3]);
+    {   /* one that flies over what stands in the way needs no path to her (RE2's moth) */
+        PeReEnemyPlacement moth = lead, zombie = lead;
+        moth.kind = 0x3A;
+        CHECK(rules->flies_over && rules->flies_over(&moth) && !rules->flies_over(&zombie));
+    }
     battle.reachable = NULL;
     CHECK(pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2) == 1 && ev[0].slot == 1);
 

@@ -46,6 +46,7 @@
 #include "pe_imp_rdt.h"
 #include "pe_imp_room.h"
 #include "re_encounter_rooms.h"
+#include "re_play_api.h"
 #include "pe_mod_host.h"
 #include "pe_game.h"
 #include "pe1/boot_display.h"
@@ -326,7 +327,6 @@ static PeReTexSlots s_texture_slots;
 PE1_STATIC_ASSERT(FIELD_TEXTURE_SLOTS <= PE_RE_TEX_SLOTS_MAX, field_texture_slots_fit);
 static uint16_t s_field_words[FIELD_TEX_WORDS * FIELD_TEX_HEIGHT];
 /* Room effects are 4-bit pictures in texture memory too, small ones sharing a page. */
-enum { EFFECT_BANK_SIZE = 24, EFFECT_PACKET_MAX = 256 };
 static PeReTexRef s_texture_by_kind[FIELD_MESH_KINDS];
 static uint8_t s_texture_failed[FIELD_MESH_KINDS];
 
@@ -1331,7 +1331,6 @@ static void pe_re_scale(void) {
     s_scale = pe_re_battle_room_scale(RE_PERSON_HEIGHT, aya_height(), s_size, s_backdrop.on);
 }
 
-static void clear_effects(void);
 
 
 /* The decoded picture into VRAM, kept for a battle backdrop, with its foreground masks. Takes `pix`. */
@@ -1363,7 +1362,7 @@ int pe_re_stage_show(const char *room_id, const PeImpRoomLogic *logic, int camer
                      double z, int facing, char *why, size_t n) {
     s_logic = logic;
     if (strcmp(room_id, s_walk.room_id)) {
-        clear_effects();
+        pe_re_stage_effects_clear();
         clear_field_texture();
         pe_cost_place(room_id);                      /* each room's frame cost reported on its own */
     }
@@ -1461,6 +1460,14 @@ int pe_re_stage_battle_camera(int camera) {
     free(pix);
     free(set);
     return rc;
+}
+
+int pe_re_stage_battle_hides(double x, double z) {
+    if (!s_backdrop.on || !s_show) return 0;
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    if (api && api->struct_size >= offsetof(PeRePlayApi, in_camera_area) + sizeof api->in_camera_area && api->in_camera_area)
+        return !api->in_camera_area(s_view, x, z);   /* (it knows the cameras a script has swapped) */
+    return !pe_re_in_camera_area(s_logic, NULL, s_view, x, z);
 }
 
 /* Move a quad's screen corners (the screen shake); its texture stays as it was. */
@@ -2921,7 +2928,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         if (!show_placement_mesh(p)) continue;
         if (s_backdrop.on) {
             if (p->slot >= 32 || !(s_bystanders & (1u << p->slot)) ||
-                !pe_re_in_camera_area(s_logic, NULL, s_view, p->x, p->z)) continue;
+                pe_re_stage_battle_hides(p->x, p->z)) continue;
         } else if (p->slot < 32 && s_hidden_actors >> p->slot & 1) continue;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
@@ -3365,151 +3372,6 @@ static void draw_placement_markers(RenderNativeTag *ordering, int slot, unsigned
     }
 }
 
-static const PeImpRoomLogic *s_effect_room;
-static PeReEffect s_effects[PE_RE_EFFECT_MAX];
-static int s_effect_count;
-typedef struct {
-    PeImpRe2RoomEffect asset;
-    const uint8_t *common_palette;
-    unsigned u_origin, v_origin;
-    uint8_t *frame_data;
-    const uint16_t *pixels, *colours;          /* kept, to hold them again after the host took them back */
-    unsigned width, height, words, palette_count;   /* width in texels, 0: not drawn */
-    PeTexHold hold;
-    uint8_t id;
-} EffectTexture;
-static EffectTexture s_effect_textures[EFFECT_BANK_SIZE];
-static unsigned s_effect_texture_count;
-static RenderTexturedQuad s_effect_packets[2][EFFECT_PACKET_MAX];
-
-static void clear_effects(void) {
-    for (unsigned i = 0; i < s_effect_texture_count; i++) {
-        pe_tex_drop(&s_effect_textures[i].hold);
-        free(s_effect_textures[i].frame_data);
-    }
-    s_effect_texture_count = 0;
-    s_effect_room = NULL;
-    s_effect_count = 0;
-}
-
-static unsigned effect_word(const uint8_t *p) {
-    return p[0] | (unsigned)p[1] << 8;
-}
-
-/* Hold an effect's picture in texture memory: 1, or 0 (logged) when there's no room. */
-static int effect_texture_hold(EffectTexture *texture) {
-    const PeTexRequest request = {
-        .struct_size = sizeof request, .owner = "pe_re_play", .tag = "room effect", .scope = PE_TEX_SCOPE_ROOM,
-        .flags = PE_TEX_FLAG_ALLOW_SUBPAGE, .bpp = PE_TEX_4BPP, .tex_w = (int)texture->words,
-        .tex_h = (int)texture->height, .pixels = texture->pixels, .clut_count = (int)texture->palette_count,
-        .cluts = texture->colours,
-    };
-    if (!pe_tex_hold(&texture->hold, &request)) {
-        pe_mod_log("pe_re_play", "No texture memory for room effect 0x%02x: %s", texture->id, pe_tex_why_not());
-        return 0;
-    }
-    if (s_trace_scene)
-        pe_mod_log("pe_re_play", "Effect %02x in texture memory: %ux%u, page word 0x%04x at %u,%u, palette word 0x%04x",
-                   texture->id, texture->words, texture->height, texture->hold.at.tpage, texture->hold.at.u_offset,
-                   texture->hold.at.v_offset, texture->hold.at.clut_base);
-    return 1;
-}
-
-static void load_effect_texture(EffectTexture *texture, const PeImpRoomLogic *logic, const PeReEffect *effect) {
-    static uint16_t cropped[64 * PE_TEX_PAGE_H];
-    const uint8_t *colours_bytes, *pixel_bytes;
-    unsigned w, h, palettes;
-    if (effect->common.page) {
-        texture->asset = effect->common.sequence;
-        unsigned left = 256, top = 256, right = 0, bottom = 0;
-        for (unsigned i = 0; i < texture->asset.frame_count; i++) {
-            PeImpRe2EffectFrame frame;
-            if (pe_imp_re2_effect_frame(&texture->asset, i, &frame) || !frame.time || frame.time == 0xff) break;
-            for (unsigned j = 0; j < frame.sprite_count; j++) {
-                PeImpRe2EffectSprite sprite;
-                if (pe_imp_re2_effect_sprite(&texture->asset, frame.first_sprite + j, &sprite)) continue;
-                if (sprite.u < left) left = sprite.u;
-                if (sprite.v < top) top = sprite.v;
-                if (sprite.u + frame.size > right) right = sprite.u + frame.size;
-                if (sprite.v + frame.size > bottom) bottom = sprite.v + frame.size;
-            }
-        }
-        if (top >= bottom || left >= right) return;
-        left &= ~3u;
-        right = right >= 256 ? 256 : (right + 4) & ~3u;
-        bottom = bottom >= 256 ? 256 : bottom + 1;
-        w = (right - left) / 4;
-        h = bottom - top;
-        if (h > PE_TEX_PAGE_H) return;
-        for (unsigned row = 0; row < h; row++) {
-            const uint8_t *source = effect->common.page + (top + row) * 256 + left / 2;
-            for (unsigned col = 0; col < w; col++) cropped[row * w + col] = effect_word(source + col * 2);
-        }
-        texture->u_origin = left;
-        texture->v_origin = top;
-        palettes = 1;
-        pixel_bytes = (const uint8_t *)cropped;
-        colours_bytes = effect->common.palette;
-    } else {
-        uint32_t size = 0;
-        const uint8_t *rdt = pe_imp_logic_section(logic, PE_IMP_LOGIC_RDT0, NULL, &size);
-        if (pe_imp_re2_room_effect(rdt, size, texture->id, &texture->asset)) return;
-        const uint8_t *tim = texture->asset.tim;
-        const unsigned clut_size = effect_word(tim + 8);
-        if (tim[4] != 8 || clut_size < 44 || clut_size > texture->asset.tim_size - 20) return;
-        const uint8_t *image = tim + 8 + clut_size;
-        w = effect_word(image + 8), h = effect_word(image + 10);
-        palettes = (clut_size - 12) / 32;
-        pixel_bytes = image + 12;
-        colours_bytes = tim + 20;
-    }
-    if (!w || w > 64 || !h || h > PE_TEX_PAGE_H || !palettes || palettes > PE_TEX_PALETTES_MAX) return;
-    const size_t frames = texture->asset.frame_count * 8, sprites = texture->asset.sprite_count * 4;
-    const size_t pixel_bytes_count = (size_t)w * h * sizeof(uint16_t);
-    texture->frame_data = malloc(frames + sprites + pixel_bytes_count + palettes * 16 * sizeof(uint16_t));
-    if (!texture->frame_data) return;
-    memcpy(texture->frame_data, texture->asset.frames, frames);
-    memcpy(texture->frame_data + frames, texture->asset.sprites, sprites);
-    texture->asset.frames = texture->frame_data;
-    texture->asset.sprites = texture->frame_data + frames;
-    texture->asset.tim = NULL;
-    uint16_t *saved_pixels = (uint16_t *)(texture->frame_data + frames + sprites);
-    uint16_t *colours = saved_pixels + w * h;
-    memcpy(saved_pixels, pixel_bytes, pixel_bytes_count);
-    for (unsigned c = 0; c < palettes * 16; c++) {
-        const unsigned rgb = effect_word(colours_bytes + c * 2);
-        colours[c] = effect->common.page ? rgb : rgb ? rgb | 0x8000 : 0;
-    }
-    texture->pixels = saved_pixels;
-    texture->colours = colours;
-    texture->words = w;
-    texture->height = h;
-    texture->palette_count = palettes;
-    if (effect_texture_hold(texture)) texture->width = w * 4;
-}
-
-static EffectTexture *effect_texture(const PeReEffect *effect) {
-    for (unsigned i = 0; i < s_effect_texture_count; i++)
-        if (s_effect_textures[i].id == effect->id && s_effect_textures[i].common_palette == effect->common.palette)
-            return &s_effect_textures[i];
-    return NULL;
-}
-
-void pe_re_stage_set_effects(const PeImpRoomLogic *logic, const PeReEffect *effects, int count) {
-    if (logic != s_effect_room) {
-        clear_effects();
-        s_effect_room = logic;
-    }
-    for (int i = 0; i < count; i++) {
-        if (effect_texture(&effects[i]) || s_effect_texture_count == EFFECT_BANK_SIZE) continue;
-        EffectTexture *texture = &s_effect_textures[s_effect_texture_count++];
-        *texture = (EffectTexture){.id = effects[i].id, .common_palette = effects[i].common.palette};
-        load_effect_texture(texture, logic, &effects[i]);
-        if (!texture->width) pe_mod_log("pe_re_play", "Cannot upload room effect 0x%02x", texture->id);
-    }
-    memcpy(s_effects, effects, (size_t)count * sizeof *effects);
-    s_effect_count = count;
-}
 
 /* Where Aya's bone for `joint` (PE_JOINT_*, her part by g_pe1_skeleton) is in the RE room, from her
  * last drawn pose: her part matrices are in PE's world, and the room is drawn as if her origin stood
@@ -3560,12 +3422,29 @@ static void turn_by_part(double v[3], const FieldBonePose *joint, double cs, dou
     v[0] = cs * local[0] + sn * local[2], v[1] = local[1], v[2] = -sn * local[0] + cs * local[2];
 }
 
-uint32_t pe_re_stage_battle_parts(unsigned slot) {
-    uint32_t parts = 0;
-    for (int i = 0; s_backdrop.on && i < s_effect_count; i++)
-        if ((s_effects[i].attachment & 0xe0) == 0xc0 && s_effects[i].target == slot) parts |= 1u << (s_effects[i].attachment & 31);
-    return parts;
+double pe_re_stage_units_scale(void) { return s_scale; }
+int pe_re_stage_trace_scene(void) { return s_trace_scene; }
+int pe_re_stage_aya_joint_room(int joint, double out[3]) { return aya_joint_room(joint, out); }
+double pe_re_stage_aya_neck_up(void) {
+    double at[3];
+    return aya_joint_room(pe_re_scd_human_joint(8), at) ? s_walk.y - at[1] : 765;   /* PLAYER.C: Neck_no 8 */
 }
+int pe_re_stage_pose_transform(unsigned actor, int is_partner, unsigned part,
+                               double *x, double *y, double *z, double axis[2][3]) {
+    const unsigned idx = is_partner ? PARTNER_POSE : actor;
+    if ((!is_partner && actor >= PE_RE_ENEMIES_MAX) || part >= s_effect_pose[idx].bones) return 0;
+    const FieldBonePose *joint = &s_effect_pose[idx].pose[part];
+    double local[3];
+    for (int row = 0; row < 3; row++)
+        local[row] = joint->t[row] + joint->r[row][0] * *x + joint->r[row][1] * *y + joint->r[row][2] * *z;
+    const double cs = s_effect_pose[idx].cs, sn = s_effect_pose[idx].sn;
+    *x = s_effect_pose[idx].x + cs * local[0] + sn * local[2];
+    *y = s_effect_pose[idx].y + local[1];
+    *z = s_effect_pose[idx].z - sn * local[0] + cs * local[2];
+    for (int k = 0; k < 2; k++) turn_by_part(axis[k], joint, cs, sn);
+    return 1;
+}
+
 void pe_re_stage_battle_parts_off(unsigned slot) {
     if (slot < PE_RE_ENEMIES_MAX) s_effect_pose[slot].bones = 0;
 }
@@ -3586,128 +3465,6 @@ void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3]
 }
 
 static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned shade);
-static void draw_effects(RenderNativeTag *ordering, int slot, unsigned shade) {
-    unsigned emitted = 0;
-    for (int i = 0; i < s_effect_count; i++) {
-        const PeReEffect *e = &s_effects[i];
-        if (e->hidden) continue;
-        EffectTexture *texture = effect_texture(e);
-        if (!texture || !texture->width) continue;
-        if (!pe_tex_held(&texture->hold) && !effect_texture_hold(texture)) {
-            texture->width = 0;                      /* the host took it back and has no room now */
-            continue;
-        }
-        const PeTexPlacement *at = &texture->hold.at;
-        double screen[3];
-        double x = e->x, y = e->y, z = e->z;
-        double axis[2][3] = {{e->ax[0], e->ax[1], e->ax[2]}, {e->ay[0], e->ay[1], e->ay[2]}};   /* flat ones' x and y */
-        if ((e->attachment & 0xe0) == 0xc0) {
-            const unsigned actor = e->target, part = e->attachment & 31;
-            if (actor >= PE_RE_ENEMIES_MAX || part >= s_effect_pose[actor].bones) continue;
-            const FieldBonePose *joint = &s_effect_pose[actor].pose[part];
-            double local[3];
-            for (int row = 0; row < 3; row++)
-                local[row] = joint->t[row] + joint->r[row][0] * x + joint->r[row][1] * y + joint->r[row][2] * z;
-            const double cs = s_effect_pose[actor].cs, sn = s_effect_pose[actor].sn;
-            x = s_effect_pose[actor].x + cs * local[0] + sn * local[2];
-            y = s_effect_pose[actor].y + local[1];
-            z = s_effect_pose[actor].z - sn * local[0] + cs * local[2];
-            for (int k = 0; k < 2; k++) turn_by_part(axis[k], joint, cs, sn);
-        } else if ((e->attachment & 0xe0) == 0xa0 && (e->attachment & 31) < s_effect_pose[PARTNER_POSE].bones) {
-            /* on the partner's body: its own RE2 part, as drawn this frame */
-            const FieldBonePose *joint = &s_effect_pose[PARTNER_POSE].pose[e->attachment & 31];
-            const double ox = e->body_off[0], oy = e->body_off[1], oz = e->body_off[2];
-            double local[3];
-            for (int row = 0; row < 3; row++)
-                local[row] = joint->t[row] + joint->r[row][0] * ox + joint->r[row][1] * oy + joint->r[row][2] * oz;
-            const double cs = s_effect_pose[PARTNER_POSE].cs, sn = s_effect_pose[PARTNER_POSE].sn;
-            x = s_effect_pose[PARTNER_POSE].x + cs * local[0] + sn * local[2];
-            y = s_effect_pose[PARTNER_POSE].y + local[1];
-            z = s_effect_pose[PARTNER_POSE].z - sn * local[0] + cs * local[2];
-            for (int k = 0; k < 2; k++) turn_by_part(axis[k], joint, cs, sn);
-        } else if (e->body_joint && (e->attachment & 0xe0) == 0x80) {
-            /* on the player's body: Aya's own bone for that joint (else her origin, as sent) */
-            double bone[3];
-            if (aya_joint_room(e->body_joint - 1, bone))
-                x = bone[0] + e->body_off[0], y = bone[1] + e->body_off[1], z = bone[2] + e->body_off[2];
-        }
-        const int projected = project_field_point(x, y, z, screen);
-        if (s_trace_scene && e->frame == 0 && slot == 0)
-            pe_mod_log("pe_re_play", "effect 0x%02x type 0x%02x %s%s, attachment 0x%02x target %u at %.0f,%.0f,%.0f: %s %.0f,%.0f",
-                       e->id, e->type, e->common.page ? "common" : "room", e->flat ? " flat" : "", e->attachment, e->target, x, y, z,
-                       projected ? "screen" : "not projected", projected ? screen[0] : 0.0, projected ? screen[1] : 0.0);
-        if (!projected) continue;
-        /* TRANS.C: the frame the effect's routines left in Anm_cnt */
-        PeImpRe2EffectFrame frame;
-        if (pe_imp_re2_effect_frame(&texture->asset, e->frame, &frame) || !frame.sprite_count) continue;
-        /* TRANS.C: Esp_trans_main (facing the camera) Mag * Transx * H / (16 * SZ) over 0x10000 pixels a
-         * texel; Esp_trans_3d (flat in the scene) Mag * (H >> 4) * Transx >> 24 room units a texel, along
-         * axis, each corner then seen for itself. H is the cut's projection distance, SZ the depth.
-         * Neither draws one nearer than 512. */
-        const double sz = screen[2] * 4 * RE_UNITS_PER_PE_UNIT, proj = s_camera.distance;
-        if (sz < 512) continue;
-        const double size = e->flat ? ((int)proj >> 4) / 16777216.0 : proj / (16.0 * 65536.0 * sz);
-        const double scale_x = size * e->mag * e->transx, scale_y = size * e->mag * e->transy;
-        const unsigned palette = e->type >> 3;
-        for (unsigned n = 0; n < frame.sprite_count && emitted < EFFECT_PACKET_MAX; n++) {
-            PeImpRe2EffectSprite sprite;
-            if (pe_imp_re2_effect_sprite(&texture->asset, frame.first_sprite + n, &sprite)) continue;
-            if (sprite.u < texture->u_origin || sprite.v < texture->v_origin) continue;
-            sprite.u -= texture->u_origin;
-            sprite.v -= texture->v_origin;
-            if (sprite.u >= texture->width || sprite.v >= texture->height) continue;
-            /* the texels across: one fewer when flat or over twice the size, so the next picture's edge
-             * doesn't show; the sprite itself keeps its full size. No RE2 routine reads the frame's
-             * Hotx and Hoty (they're 0 in every room). */
-            unsigned w = frame.size, h = frame.size;
-            if (e->flat || scale_x >= 2) w--;
-            if (e->flat || scale_y >= 2) h--;
-            if (sprite.u + w >= texture->width) w = texture->width - 1 - sprite.u;
-            if (sprite.v + h >= texture->height) h = texture->height - 1 - sprite.v;
-            if (!frame.size || !w || !h) continue;
-            int px[4], py[4];                             /* top left, top right, bottom left, bottom right */
-            double near_depth = screen[2];
-            int seen = 1;
-            for (int k = 0; k < 4 && seen; k++) {
-                const double dx = (sprite.x + (k & 1 ? frame.size : 0)) * scale_x;
-                const double dy = (sprite.y + (k & 2 ? frame.size : 0)) * scale_y;
-                double corner[3] = {screen[0] + dx, screen[1] + dy, screen[2]};
-                if (e->flat)
-                    seen = project_field_point(x + (axis[0][0] * dx + axis[1][0] * dy) / 4096,
-                                               y + (axis[0][1] * dx + axis[1][1] * dy) / 4096,
-                                               z + (axis[0][2] * dx + axis[1][2] * dy) / 4096, corner);
-                if (!k) near_depth = corner[2];             /* sorted by its first corner */
-                px[k] = (int)lround(corner[0]), py[k] = (int)lround(corner[1]);
-            }
-            if (!seen) continue;
-            int left = px[0], right = px[0], top = py[0], bottom = py[0];
-            for (int k = 1; k < 4; k++) {
-                if (px[k] < left) left = px[k];
-                if (px[k] > right) right = px[k];
-                if (py[k] < top) top = py[k];
-                if (py[k] > bottom) bottom = py[k];
-            }
-            if (right <= 0 || bottom <= 0 || left >= PIC_W || top >= FIELD_H || right == left || bottom == top) continue;
-            RenderTexturedQuad *q = &s_effect_packets[slot][emitted++];
-            *q = (RenderTexturedQuad){0};
-            q->tag.length = 9;
-            q->color.bytes.r = q->color.bytes.g = q->color.bytes.b = shade;
-            /* TRANS.C: semi-transparent (0x2E) with its Tpage's blend when Be_flg has 0x1000, else
-             * opaque (0x2C, its colour 0 still clear) */
-            q->color.bytes.code = e->half ? 0x2e : 0x2c;
-            q->tpage = pe_tex_face_page(at, (unsigned)e->abr << 5, 0);
-            q->clut = pe_tex_face_clut(at, palette < texture->palette_count ? (int)palette : 0, 0);
-            q->x0 = px[0], q->x1 = px[1], q->x2 = px[2], q->x3 = px[3];
-            q->y0 = py[0], q->y1 = py[1], q->y2 = py[2], q->y3 = py[3];
-            q->u0 = q->u2 = at->u_offset + sprite.u;
-            q->u1 = q->u3 = at->u_offset + sprite.u + w;
-            q->v0 = q->v1 = at->v_offset + sprite.v;
-            q->v2 = q->v3 = at->v_offset + sprite.v + h;
-            const int depth = (int)near_depth;
-            link_quad(&ordering[depth > FIELD_UI_OT_LAST ? depth : FIELD_UI_OT_LAST + 1], q);
-        }
-    }
-}
 /* Battle marks (docs/RE_PLAY_BATTLES.md): the chosen target, drawn only while it is off the picture, as
  * an arrow at the picture's edge toward it (D10); and a joining enemy's cue, over it, or at the edge
  * while it is out of the picture (D19). Positions are PE's (host units), taken into the room. */
@@ -3803,7 +3560,7 @@ static int on_background(void *ctx, void *user) {
         }
         /* D8: the room's effects and its foreground in front of the battle, as in the field (the
          * effects and the enemy packs are both in texture memory, so neither overwrites the other) */
-        draw_effects((RenderNativeTag *)b->ordering, b->slot, 128);
+        pe_re_stage_effects_draw((RenderNativeTag *)b->ordering, b->slot, 128);
         if (s_foreground) shift_masks(b->slot, 0, 0, 0, 0);   /* a battle's picture doesn't shake or scroll */
         if (s_foreground)
             for (size_t i = 0; i < s_mask_count; i++) {
@@ -3872,7 +3629,7 @@ static int on_background(void *ctx, void *user) {
         if (s_mirror.on) draw_mirror_actors(ordering, b->slot, shade);
     }
     if (s_part_fx_count > 0 && !s_hold) draw_part_fx(ordering, b->slot, shade);
-    if (!s_hold) draw_effects(ordering, b->slot, shade);
+    if (!s_hold) pe_re_stage_effects_draw(ordering, b->slot, shade);
     if ((s_placement_markers || s_placement_meshes) && !s_hold) draw_placement_markers(ordering, b->slot, shade);
     if (s_foreground) {
         shift_masks(b->slot, s_shake[0], s_shake[1], 1, s_scroll_rows);
@@ -3910,7 +3667,7 @@ static int on_scene(void *ctx, void *user) {
     s_shadow_count = 0;
     free_door_meshes();
     clear_player_clip();
-    clear_effects();
+    pe_re_stage_effects_clear();
     clear_field_texture();
     if (s_masks) DrawSync(0);
     free_masks();
@@ -3940,7 +3697,7 @@ void pe_re_stage_hide(void) {
     restore_room_light();
     clear_climb();
     clear_player_clip();
-    clear_effects();
+    pe_re_stage_effects_clear();
     clear_field_texture();
     if (s_original_picture) {
         RECT r = {VRAM_X, VRAM_Y, PIC_W, PIC_H};
@@ -4327,7 +4084,7 @@ void pe_re_stage_shutdown(void) {
     s_shadow_count = 0;
     free_door_meshes();
     clear_player_clip();
-    clear_effects();
+    pe_re_stage_effects_clear();
     clear_field_texture();
     for (unsigned kind = 0; kind < FIELD_MESH_KINDS; kind++)
         if (s_field_mesh[kind].tried) free_field_mesh(kind);
@@ -4347,6 +4104,7 @@ void pe_re_stage_shutdown(void) {
 /* The backdrop's mapping: room = room_at_start + (host - anchor) * k, with the anchor where Aya
  * settled for the battle (backdrop_camera uses the same). */
 
+const PeImpRoomLogic *pe_re_stage_battle_room(void) { return s_backdrop.on ? s_logic : NULL; }
 int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
     const double k = RE_UNITS_PER_PE_UNIT;
     if (!s_backdrop.on || !(k > 0)) return -1;

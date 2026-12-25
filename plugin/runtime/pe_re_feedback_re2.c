@@ -22,8 +22,9 @@
  * - a crow's peck (EM21 Em21_mv_peck_i, move 5): its sound 2 (set 7), the small motor 6 frames, the large
  *   150 for 4 after 1. The adult G's strike (EM28 Em28_mv03): its sound 6 (22 in set 59,
  *   which it shares with its young: theirs come first and its own from 16 on), the small motor 3
- *   frames, the large 200 for 10. G's second form's blow (EM31 Em31_mv02, move 7, the form's only blow of
- *   20): its sound 3 (set 21), the small motor 8 frames, the large 250 for 8 after 4; the third form's arm
+ *   frames, the large 200 for 10. G's second form's blow (EM31 Em31_mv02, moves 6 and 7, its swing): its sound 3 (set 21), the small motor 8 frames, the large 250 for 8 after 4; its lunge (Em31_mv0b, move 11) the
+ *   same with its sound 4; its claws (Em31_mv06, moves 12 and 13): its sound 6, the small motor 6 frames,
+ *   the large 150 for 8 after 4; the third form's arm
  *   and combo (EM33 Arm_atck_ck, Combo_atck_ck): no sound, the same two shakes. G's arm's two swings
  *   (EM37 Em37_mv03, moves 7 and 8): its sound 3 (set 25), the small motor 3 frames, the large 250 for 10.
  *   The moth's body strike (EM3A Bodyatck_ck, move 4): its sound 4 (set 18), the small motor 3 frames, the
@@ -34,8 +35,12 @@
  *   EM30 mv04, EM31's grab, EM33 Pldie_Em133, EM34 pldie00 and pldie01): each its own Pad_vib_set0,
  *   set1 and fade calls, those timed to a frame of the kill counted from its start, and then a STOP so
  *   her death's own shakes don't come too. EM36's kill has none.
- * Not here: the player's own core bank sounds (Leon's and Claire's voices and falls) and the rooms'
- * thuds, which aren't hers or this room's. */
+ * - a dog's bite she lives through (EM20 Em20_Mv_atck10): the small motor 5 frames, the large 200 for 5. Its kill
+ *   from the front (Em20_Mv_critical00): its own nine requests, all from its start, then a STOP.
+ * - knocked back from the front by G's first form (PLAYER.C pl_dm02) or by the Super Tyrant's swing or dash
+ *   (Em2b_pl_dm_f): into a wall, the room's sound 0x29, with G's the small motor 1 frame and the large 250 for
+ *   5; with none in the way the room's sound 0x2A as she lands, on frame 4 or 5. A room without them is silent.
+ * Not here: the player's own core bank sounds (Leon's and Claire's voices and falls), which aren't hers. */
 #define V0(when, state, lo, hi, blow, time, delay) \
     {state, lo, hi, blow, when, 0, PE_RE_CUE_SHAKE, 0, PE_RE_MOTOR_SMALL, time, 255, 255, delay}
 #define V1(when, state, lo, hi, blow, time, power, delay) \
@@ -50,7 +55,19 @@
 #define HIT PE_RE_CUE_HIT
 #define HELD PE_RE_PLAYER_HELD
 #define STRUCK PE_RE_PLAYER_STRUCK
+#define THUD(when, at, kind, blow, code) {STRUCK, kind, kind, blow, when, at, PE_RE_CUE_ROOM_SOUND, 0, code, 0, 0, 0, 0}
+#define MEETS PE_RE_CUE_WALL
+#define LANDS PE_RE_CUE_CLEAR
 static const PeReCue k_re2[] = {
+    V0(ON, STRUCK, 0x20, 0x20, 20, 5, 0), V1(ON, STRUCK, 0x20, 0x20, 20, 5, 200, 0),
+    THUD(MEETS, 0, 0x30, -1, 0x2290001), V0(MEETS, STRUCK, 0x30, 0x30, -1, 1, 0), V1(MEETS, STRUCK, 0x30, 0x30, -1, 5, 250, 0),
+    THUD(LANDS, 4, 0x30, -1, 0x22A0001),
+    THUD(MEETS, 0, 0x2B, 4, 0x2290001), THUD(LANDS, 5, 0x2B, 4, 0x22A0001),
+    THUD(MEETS, 0, 0x2B, 8, 0x2290001), THUD(LANDS, 5, 0x2B, 8, 0x22A0001),
+    VF(ON, DIED, 0x20, 0x20, 23, 30, 0x32, 0x96, 0), V1(ON, DIED, 0x20, 0x20, 23, 8, 0xFA, 0x1E),
+    V0(ON, DIED, 0x20, 0x20, 23, 5, 0x32), V1(ON, DIED, 0x20, 0x20, 23, 0x3C, 0x78, 0x32),
+    V0(ON, DIED, 0x20, 0x20, 23, 5, 0x46), V0(ON, DIED, 0x20, 0x20, 23, 5, 0x55), V0(ON, DIED, 0x20, 0x20, 23, 0x14, 0x64),
+    VF(ON, DIED, 0x20, 0x20, 23, 8, 0x64, 0xFA, 0x71), VF(ON, DIED, 0x20, 0x20, 23, 0x3C, 0xFA, 0, 0x79), STOP(DIED, 0x20, 23),
     SE(ON, HELD, 0x10, 0x1F, -1, 0, 10),
     VF(ON, HELD, 0x10, 0x1F, -1, 20, 0, 250, 0),
     SE(HIT, HELD, 0x10, 0x1F, -1, 0, 3),
@@ -75,9 +92,16 @@ static const PeReCue k_re2[] = {
     SE(ON, STRUCK, 0x21, 0x21, 5, 7, 2), V0(ON, STRUCK, 0x21, 0x21, 5, 6, 0), V1(ON, STRUCK, 0x21, 0x21, 5, 4, 150, 1),
     SE(ON, STRUCK, 0x28, 0x28, -1, 59, 22), V0(ON, STRUCK, 0x28, 0x28, -1, 3, 0), V1(ON, STRUCK, 0x28, 0x28, -1, 10, 200, 0),
     SE(ON, STRUCK, 0x31, 0x31, 7, 21, 3), V0(ON, STRUCK, 0x31, 0x31, 7, 8, 0), V1(ON, STRUCK, 0x31, 0x31, 7, 8, 250, 4),
+    SE(ON, STRUCK, 0x31, 0x31, 6, 21, 3), V0(ON, STRUCK, 0x31, 0x31, 6, 8, 0), V1(ON, STRUCK, 0x31, 0x31, 6, 8, 250, 4),
+    SE(ON, STRUCK, 0x31, 0x31, 11, 21, 4), V0(ON, STRUCK, 0x31, 0x31, 11, 8, 0), V1(ON, STRUCK, 0x31, 0x31, 11, 8, 250, 4),
+    SE(ON, STRUCK, 0x31, 0x31, 12, 21, 6), V0(ON, STRUCK, 0x31, 0x31, 12, 6, 0), V1(ON, STRUCK, 0x31, 0x31, 12, 8, 150, 4),
+    SE(ON, STRUCK, 0x31, 0x31, 13, 21, 6), V0(ON, STRUCK, 0x31, 0x31, 13, 6, 0), V1(ON, STRUCK, 0x31, 0x31, 13, 8, 150, 4),
     V0(ON, STRUCK, 0x33, 0x33, -1, 8, 0), V1(ON, STRUCK, 0x33, 0x33, -1, 8, 250, 4),
     SE(ON, STRUCK, 0x37, 0x37, 7, 25, 3), SE(ON, STRUCK, 0x37, 0x37, 8, 25, 3),
-    V0(ON, STRUCK, 0x37, 0x37, -1, 3, 0), V1(ON, STRUCK, 0x37, 0x37, -1, 10, 250, 0),
+    SE(ON, STRUCK, 0x37, 0x37, 21, 25, 3), SE(ON, STRUCK, 0x37, 0x37, 23, 25, 3),
+    V0(ON, STRUCK, 0x37, 0x37, -1, 3, 0), V1(ON, STRUCK, 0x37, 0x37, 2, 5, 250, 0),   /* (2: as G lunges, mv0b) */
+    V1(ON, STRUCK, 0x37, 0x37, 7, 10, 250, 0), V1(ON, STRUCK, 0x37, 0x37, 8, 10, 250, 0),
+    V1(ON, STRUCK, 0x37, 0x37, 21, 10, 250, 0), V1(ON, STRUCK, 0x37, 0x37, 23, 10, 250, 0),
     SE(ON, STRUCK, 0x3A, 0x3A, 4, 18, 4), V0(ON, STRUCK, 0x3A, 0x3A, 4, 3, 0), V1(ON, STRUCK, 0x3A, 0x3A, 4, 8, 250, 0),
     /* the kills with shakes of their own (pe_re_reaction.c), each ending the cues for its kill */
     VF(ON, DIED, 0x23, 0x23, 4, 10, 40, 150, 11), V0(ON, DIED, 0x23, 0x23, 4, 3, 22), V0(ON, DIED, 0x23, 0x23, 4, 3, 26),

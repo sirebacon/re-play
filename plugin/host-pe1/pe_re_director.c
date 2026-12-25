@@ -314,10 +314,10 @@ static void battle_moves(const RoomPacks *p, const char *asset, const PeReEnemyP
     char game[PE_IMP_ID_MAX], moves[PE_IMP_ID_MAX];
     const PeReBattleRules *rules = pe_re_battle_rules(asset_game(asset, game));
     unsigned n = 0;
-    const PeReBattleClip *clip = rules && rules->battle_clips ? rules->battle_clips(e->kind, &n) : NULL;
-    if (!clip || snprintf(moves, sizeof moves, "%s/own", asset) >= (int)sizeof moves) return;
-    for (unsigned i = 0; i < n; i++)
-        if (s_eb->add_clip(p->added, moves, clip[i].move, clip[i].name) < 0)
+    const PeReBattleClip *clip = rules && rules->battle_clips ? rules->battle_clips(e->kind, e->behaviour, &n) : NULL;
+    for (unsigned i = 0; clip && i < n; i++)
+        if (snprintf(moves, sizeof moves, "%s/%s", asset, clip[i].set ? clip[i].set : "own") >= (int)sizeof moves ||
+            s_eb->add_clip(p->added, moves, clip[i].move, clip[i].name) < 0)
             pe_mod_log(MOD_ID, "battle: %s's move %u couldn't be loaded", asset, clip[i].move);
 }
 
@@ -579,6 +579,7 @@ static void direct(const PeRePlayApi *api) {
         char pack[64];
         double hx, hz;
         handoff(api, joins[i].slot, 0);
+        pe_re_enemy_rules_joins(&joins[i]);
         const int got = pack_for(api, &joins[i], pack), pt = api->battle_point(0, joins[i].x, joins[i].z, &hx, &hz);
         if (!got || pt || s_eb->join(pack, joins[i].slot, hx, hz) < 0) {
             reject(api, joins[i].slot);
@@ -599,13 +600,16 @@ static void direct(const PeRePlayApi *api) {
     }
     if (!HAS(api, battle_mark)) return;
     double tx, tz;
-    if (!s_eb->chosen_target(&tx, &tz)) api->battle_mark(0, PE_RE_MARK_TARGET, tx, tz);
+    int chosen = !s_eb->chosen_target(&tx, &tz);
+    for (int i = 0; chosen && i < nf; i++)   /* gone behind a wall since */
+        if (pe_re_enemy_rules_walled(foes[i].foe) && fabs(foes[i].x - tx) < 1 && fabs(foes[i].z - tz) < 1) chosen = 0;
+    if (chosen) api->battle_mark(0, PE_RE_MARK_TARGET, tx, tz);
     else api->battle_mark(0, 0, 0, 0);
     /* mark 0 is the chosen target's arrow; only standing foes get a gold triangle, so a field bystander,
-     * or one Aya can't hurt, never looks like one to aim at */
+     * or one Aya can't hurt, never looks like one to aim at, and one behind a wall isn't given away */
     int mark = 1;
     for (int i = 0; i < nf; ++i)
-        if (foes[i].alive > 0 && !pe_re_enemy_rules_unhurt(foes[i].foe))
+        if (foes[i].alive > 0 && !pe_re_enemy_rules_unhurt(foes[i].foe) && !pe_re_enemy_rules_walled(foes[i].foe))
             api->battle_mark(mark++, foes[i].winding_up ? PE_RE_MARK_WINDUP : PE_RE_MARK_CUE, foes[i].x, foes[i].z);
     while (mark <= FOES) api->battle_mark(mark++, 0, 0, 0);
 }

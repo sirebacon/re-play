@@ -25,6 +25,12 @@ typedef struct {
     uint8_t looks_still;                           /* its eyes go to the places they were given and stay */
     PeReDrift look[PE_RE_SHAPE_SLIDES][2];         /* its eyes, down (v) and across (u) */
     PeReRamp ramp;                                 /* a part it grows and draws back (a licker's tongue) */
+    struct {                                       /* a body going down as it dies */
+        int16_t frame;                             /* frames of it so far */
+        uint8_t wait;                              /* frames before its next heave */
+        int8_t at;                                 /* the heave's step, -1 none */
+        uint8_t over;
+    } swell;
 } PeReShapeMotion;
 
 /* Whether an enemy's body changes shape in RE-Play: its shapes are worth reading. */
@@ -55,6 +61,13 @@ void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the ja
  * has played (they go to set places and stay). */
 void pe_re2_shape_g4_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame, int dead);
 
+/* Its death on all fours (Em34_die00): a frame of the fall (move 0x11, on its frame `frame`), blood from its head
+ * and its old head, its head starting to swell and its body to drop (root_y); then a frame of its body shrinking as its head swells in heaves, 1 once it has swollen whole.
+ * Its eyes then go to where they stay: pe_re2_shape_g4_still, 1 once they are there. */
+void pe_re2_shape_g4_falls(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame);
+int pe_re2_shape_g4_swells(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+int pe_re2_shape_g4_still(const PeReShapeMotion *m);
+
 /* Both lickers (EM22.C, EM24.C): the tongue (part 22) isn't drawn until it lashes out. It starts as the tongue
  * attack (move 7) does; a frame of it after each of the licker's own, 1 while it is out (Em2x_tongue_move). */
 enum { PE_RE2_LICKER_TONGUE = 22 };
@@ -68,6 +81,13 @@ int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded);
+
+/* Its death (Em28_die00): it looks about anew every 16 frames of its fall (`frame`, move 7). Then a frame of its
+ * body sinking into itself while its back swells in heaves and darkens, bleeding (`frame`, its move's): 1 once
+ * only its back is left. That goes on heaving (500 frames in RE2): _wobbles, 1 once its eye has come to rest. */
+void pe_re2_shape_adult_g_falls(PeReShapeMotion *m, const PeReShapeHost *h, int frame);
+int pe_re2_shape_adult_g_swells(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame);
+int pe_re2_shape_adult_g_wobbles(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
 
 /* G's second form (EM31.C). It breathes only once its roar (move 7) has filled its body out: each frame of the
  * roar, by the move's frame. Then its arm trembles and its eye looks about. A hit makes its eye open wide and
@@ -114,6 +134,11 @@ void pe_re2_shape_g5_hold_eyes(PeReShapeMotion *m);
 /* How far its mouth lifts with its body as it comes in (mv02): from how far its root has gone down (+) or up (-)
  * since its first frame, in its own units */
 int16_t pe_re2_shape_g5_rise(int root_dy);
+/* The blood of its death (Em36_die00): a burst from each part as it starts, then one running along its body for
+ * 48 frames of its first throes (`frame`, move 6), and again from the 60th. And, going still and sinking, a frame
+ * of its body and mouth darkening, every other one. */
+void pe_re2_shape_g5_bleeds(PeReShapeMotion *m, const PeReShapeHost *h, int frame);
+void pe_re2_shape_g5_darkens(PeReShape *s, PeReShapeMotion *m);
 /* A frame of its mouth sinking as it dies (die00); 1 once it has sunk all the way. Its mouth keeps its place
  * while its body goes down by pe_re2_shape_g5_sunk, in its own units, which the caller does. */
 int pe_re2_shape_g5_sink(PeReShape *s);

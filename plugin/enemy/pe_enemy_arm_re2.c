@@ -64,12 +64,13 @@ static void times(const double a[3][3], const double b[3][3], double out[3][3]) 
         for (int c = 0; c < 3; c++) out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c];
 }
 
-/* `length`: how far along its parent each joint is, of 4096 (Em37_trans's own chain leaves it whole) */
-static void chain(const PeGArm *a, int length, PeGArmJoint j[PE_G_ARM_JOINTS]) {
+/* `first`, `length`: how far along their parents joint 1 and the ones after it are, of 4096 (Em37_trans's own
+ * chain leaves them whole) */
+static void chain(const PeGArm *a, int first, int length, PeGArmJoint j[PE_G_ARM_JOINTS]) {
     double body[3][3], own[3][3];
     turned(a->turn, body);
     for (int i = 0; i < PE_G_ARM_JOINTS; i++) {
-        const double at[3] = {i ? k_out[i] * (double)length / 4096 : a->root[0], i ? 0 : a->root[1], i ? 0 : a->root[2]};
+        const double at[3] = {i ? k_out[i] * (double)(i == 1 ? first : length) / 4096 : a->root[0], i ? 0 : a->root[1], i ? 0 : a->root[2]};
         const double (*up)[3] = i ? j[i - 1].m : body;
         turned(a->joint[i], own);
         for (int r = 0; r < 3; r++)
@@ -77,7 +78,9 @@ static void chain(const PeGArm *a, int length, PeGArmJoint j[PE_G_ARM_JOINTS]) {
         times(up, own, j[i].m);
     }
 }
-void pe_g_arm_joints(const PeGArm *a, PeGArmJoint out[PE_G_ARM_JOINTS]) { chain(a, a->size[0], out); }
+void pe_g_arm_joints(const PeGArm *a, PeGArmJoint out[PE_G_ARM_JOINTS]) {
+    chain(a, a->held ? PE_G_ARM_WHOLE : a->size[0], a->held ? a->hold_size : a->size[0], out);
+}
 
 /* Its skin is one mesh of thirteen rings and a tip, each hung on two joints (G5s_jh0_tbl to G5s_jh2_tbl) */
 static const PeReBendRing k_ring[] = {
@@ -100,6 +103,10 @@ void pe_g_arm_skin(const PeGArm *a, const PeGArmJoint j[PE_G_ARM_JOINTS], const 
         const double p1 = j[first + 1].t[r] + j[first + 1].m[r][0] * x1 + j[first + 1].m[r][1] * rest[1] +
                           j[first + 1].m[r][2] * rest[2];
         p[r] = share * p0 + (1 - share) * p1 - j[0].t[r];
+    }
+    if (a->held) {                             /* ... or along the room's (Be_flg 0x2000) */
+        for (int r = 0; r < 3; r++) out[r] = j[0].t[r] + p[r] * a->size[r] / 4096.0;
+        return;
     }
     /* Jh_sort sizes the whole mesh once more, along joint 0's own axes and about it */
     for (int c = 0; c < 3; c++)
@@ -281,14 +288,10 @@ static void bend(PeGArm *a, int by, int tip) {
     a->joint[0][2] += (int16_t)by, a->joint[1][2] -= (int16_t)by, a->joint[2][2] -= (int16_t)by, a->joint[3][2] -= (int16_t)tip;
 }
 
-static void grips(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
-    static const short aim[PE_G_ARMS][3] = {{2304, 0, 128}, {2816, 0, 128}, {64, 0, -64}, {1920, 0, 128}};
+/* mv09's and mv0b's steps 1 to 5: it lashes out, bending back, until its tip meets the tunnel, and holds there
+ * from step 6 on */
+static void lashes(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
     switch (a->step) {
-    case 0:
-        move_to(a, 0, 0, 0);
-        turn_to(a, aim[a->no][0], aim[a->no][1], aim[a->no][2]);
-        a->t1 = 0x40, a->t2 = a->t0 = 0, a->seat = PE_G_ARM_SEATED_LOW, a->step = 1, a->size[0] = 0;
-        sound(h, 0); /* fall through */
     case 1:
         play(a, mv, 0x40);
         a->size[0] += a->t0, a->t0 += 8;
@@ -304,16 +307,20 @@ static void grips(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
         PeGArmJoint j[PE_G_ARM_JOINTS];
         a->turn[2] -= (int16_t)a->t1;
         if (a->step == 3) a->t1 -= 4;
-        chain(a, 0x1000, j);                   /* 1500 past its last joint: the tunnel's floor, roof and sides */
+        chain(a, PE_G_ARM_WHOLE, PE_G_ARM_WHOLE, j);   /* 1500 past its last joint: the tunnel's floor, roof and sides */
         const double y = a->pos[1] + j[3].t[1] + j[3].m[1][0] * 1500, z = a->pos[2] + j[3].t[2] + j[3].m[2][0] * 1500;
         if (!a->t2 && (y > 0 || y < -5000 || z < -27000 || z > -19800)) a->step = 4;
         break;
     }
     case 4:
-        a->t1 = 0x40, a->t0 = 60, a->step = 5, a->t2 = 1, a->seat = PE_G_ARM_STAYS, a->quake = 7;
+        a->t1 = 0x40, a->t0 = 60, a->step = 5, a->t2 = 1, a->quake = 7;
+        if (a->act == PE_G_ARM_GRIPS) a->seat = PE_G_ARM_STAYS;
         sound(h, 2); /* fall through */
     case 5: {
-        if (a->t0-- == 0) a->step = 6, move_to(a, 0, 0, 0x3F), a->t0 = 8;
+        if (a->t0-- == 0) {
+            a->step = 6, move_to(a, 0, 0, 0x3F), a->t0 = 8;
+            if (a->act == PE_G_ARM_HAULS) a->hold_x = a->pos[0] + 0x2000, a->hold_size = a->size[0];
+        }
         bend(a, a->t1, a->t1 >> 1);
         a->t1 -= a->t2 * 2;
         if (!a->t1) a->t0 = 0;
@@ -321,6 +328,18 @@ static void grips(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
         if (all > 0x800) bend(a, -a->t1, -(a->t1 >> 1)), a->t1 = a->t2 = 0;
         break;
     }
+    }
+}
+
+static void grips(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
+    static const short aim[PE_G_ARMS][3] = {{2304, 0, 128}, {2816, 0, 128}, {64, 0, -64}, {1920, 0, 128}};
+    switch (a->step) {
+    case 0:
+        move_to(a, 0, 0, 0);
+        turn_to(a, aim[a->no][0], aim[a->no][1], aim[a->no][2]);
+        a->t1 = 0x40, a->t2 = a->t0 = 0, a->seat = PE_G_ARM_SEATED_LOW, a->step = 1, a->size[0] = 0;
+        sound(h, 0); /* fall through */
+    case 1: case 2: case 3: case 4: case 5: lashes(a, mv, h); break;
     case 6: a->t0 = 0; break;                  /* ... until G pulls */
     case 7:
         if (a->t0 < 10) bend(a, -a->t0 * 2, -a->t0);
@@ -335,6 +354,51 @@ static void grips(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
         if (a->size[0] < 0) a->size[0] = 0, a->step = 10, sound(h, 0);
         break;
     }
+}
+
+/* as long as its root is from where it holds on */
+static void hauled(PeGArm *a) { a->size[0] = (((a->hold_x - a->pos[0]) * 256) / 0x2000 * a->hold_size) >> 8; }
+
+static int hauls(PeGArm *a, const PeImpAnimation *mv, const PeGArmView *v, const PeGArmHost *h) {
+    static const short aim[4][PE_G_ARMS][2] = {
+        {{1920, 128}, {64, -64}, {64, -64}, {1536, 128}},    {{2048, 128}, {2560, 128}, {896, 128}, {2048, 128}},
+        {{2944, 128}, {3072, 128}, {896, 128}, {1280, 128}}, {{2304, 128}, {2816, 128}, {64, -64}, {1920, 128}},
+    };
+    switch (a->step) {
+    case 0: {
+        const short *to = aim[roll(h) & 3][a->no];
+        move_to(a, 0, 0, 0);
+        turn_to(a, to[0], 0, to[1]);
+        a->t1 = 0x40, a->t2 = a->t0 = 0, a->seat = PE_G_ARM_SEATED, a->step = 1, a->size[0] = 0, a->busy = 0;
+        sound(h, 0); /* fall through */
+    }
+    case 1: case 2: case 3: case 4: case 5: {
+        const int reaches = a->step == 2 || a->step == 3;
+        lashes(a, mv, h);
+        return reaches && v->touched && !v->aya_hurt && v->aya_alive ? 15 : 0;
+    }
+    case 6:
+        a->held = 1, hauled(a), a->t0 = 0;     /* ... until G pulls */
+        break;
+    case 7:
+        if (a->t0 < 10) bend(a, -a->t0 * 2, -a->t0);
+        if (a->t0 >= 6 && a->t0 < 80) tremble(a, h);
+        if (a->t0 > 80) bend(a, 4, 2);
+        if (a->t0 == 90) a->step = 8;
+        a->t0++; /* fall through */
+    case 8: a->t2 = 0, move_to(a, 0, 0, 0x3F), hauled(a); break;
+    case 9:                                    /* it lets go */
+        a->turn[2]--, a->size[0] += 0x80;
+        if (a->size[0] > a->hold_size) a->size[0] = a->hold_size, a->held = 0, a->step = 10, sound(h, 0);
+        play(a, mv, 0x40);
+        break;
+    case 10:
+        play(a, mv, 0x40);
+        a->size[0] -= a->t0++, a->turn[2]--;
+        if (a->size[0] < 0) a->size[0] = 0, done(a);
+        break;
+    }
+    return 0;
 }
 
 static void waves(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
@@ -448,6 +512,7 @@ int pe_g_arm_step(PeGArm *a, const PeImpAnimation *moves, const PeGArmView *v, c
     case PE_G_ARM_BURSTS: bursts(a, moves, h); break;
     case PE_G_ARM_GRIPS: grips(a, moves, h); break;
     case PE_G_ARM_WAVES: waves(a, moves, h); break;
+    case PE_G_ARM_HAULS: hit = hauls(a, moves, v, h); break;
     case PE_G_ARM_STABS: hit = stabs(a, moves, v, h); break;
     case PE_G_ARM_DIES: dies(a, moves, h); break;
     }
@@ -477,6 +542,23 @@ void pe_g_arms_enter(PeGArm *arm[PE_G_ARMS], int stage, int frame) {
             if (stage == 0 && frame) arm[n]->size[0] = 0;
             pe_g_arm_do(arm[n], k_do[i].act, k_do[i].step);
         }
+    }
+}
+
+int pe_g_arms_order(const PeGArmHost *h) {
+    const unsigned r = roll(h);
+    return (int)(r >> (roll(h) & 3) & 3);
+}
+void pe_g_arms_lunge(PeGArm *arm[PE_G_ARMS], int order, int rears, int frame) {
+    static const unsigned char k_order[4][PE_G_ARMS] = {{0, 2, 1, 3}, {1, 2, 3, 0}, {3, 0, 2, 1}, {3, 1, 2, 0}};
+    /* `nth`: which in the order; all four set out at once, and then each again in turn, from the start */
+    static const struct { unsigned char rears, frame, nth, step; } k_do[] = {
+        {0, 0, 0, 0}, {0, 0, 1, 0}, {0, 0, 2, 0}, {0, 0, 3, 0}, {0, 7, 1, 0}, {0, 10, 2, 0}, {0, 15, 3, 0},
+        {0, 55, 0, 7}, {0, 55, 2, 7}, {0, 61, 1, 7}, {0, 61, 3, 7}, {1, 15, 1, 9}, {1, 15, 3, 9}, {1, 25, 0, 9}, {1, 25, 2, 9},
+    };
+    for (unsigned i = 0; i < sizeof k_do / sizeof *k_do; i++) {
+        PeGArm *a = arm[k_order[order & 3][k_do[i].nth]];
+        if (a && k_do[i].rears == !!rears && k_do[i].frame == frame) pe_g_arm_do(a, PE_G_ARM_HAULS, k_do[i].step);
     }
 }
 

@@ -7,10 +7,13 @@
 #include "pe_enemy_control.h"
 #include "pe_enemy_blow.h"
 #include "pe_enemy_damage.h"
+#include "pe_enemy_grip.h"
 #include "pe_enemy_jump.h"
 #include "pe_enemy_perch.h"
 #include "pe_enemy_stage.h"
 #include "pe_enemy_arm_re2.h"
+#include "pe_enemy_dog_re2.h"
+#include "pe_enemy_larva_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_battle_rules.h"
 #include "pe_crowd.h"
@@ -66,6 +69,13 @@ typedef struct PeHabit {
     int young;
     const PeLeap *leap;
     const PeJump *jump;
+    /* it gets onto her and holds on (pe_enemy_grip.h): from between these distances, or (grip_reach 0) as its
+     * blow marked `hold` lands within grip_from; the move its bites are told by */
+    const PeGrip *grip;
+    int grip_least, grip_reach, grip_from, grip_move;
+    /* it lies on the floor and crawls: its clips by name in place of its pack's; it holds her this far off,
+     * spares her last life, and dies as she gets away */
+    int crawls, hold_at;
     int (*choose)(Foe *f, int dist, int bearing, int life);
     int (*during)(Foe *f, int move, int count, int dist, int bearing, int life);
     void (*landed)(Foe *f, int move);
@@ -79,7 +89,7 @@ enum { GIVES_NEVER, GIVES_WALKING, GIVES };
 typedef struct { signed char at, part; short x, y, w, h; } PeBodyBox;
 typedef struct { unsigned char first, last, gives; PeBodyBox box[BODIES]; } PeBody;
 
-enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON, ST_BACK_OFF, ST_ABOUT };
+enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON, ST_BACK_OFF, ST_ABOUT, ST_SPENT };
 #define ATTACK_NAMED 100
 
 struct Foe {
@@ -130,7 +140,8 @@ struct Foe {
     int back_left, back_count;
     int aside;
     PeGArm limb;
-    int row;
+    int row, order;                  /* G: the row it picks its arms' attacks from, and their order in a lunge */
+    int pace, shook;                 /* G: how far it last went in a frame (Spd_x), and the pad shakes under way for it */
     double box[BODIES][3];
     const PeDamageProfile *dmg_prof;
     PeDamageState dmg;
@@ -138,7 +149,20 @@ struct Foe {
     PePerchState perch;
     uint8_t perch_walk_pct, perch_no_leap;
     int cry_cd, step_sound_cd;
+    double neck_up;                  /* its neck above its floor, in room units */
+    int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int vine_cut, mr_x_downed;
+    PeRe2Larva larva;                /* the moth's larvae */
+    PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
+    double dog_x, dog_z, dog_goal[2];
+    int dog_asked, dog_leapt, dog_doomed;
+    int dog_kill;                    /* its kill's frames so far, 0 none */
+    double dog_base[2], dog_root[2]; /* its kill: the point it and Aya are placed about */
+    PeGripState grip;                /* on her, while `gripping` */
+    int gripping, grip_survived;
+    int from;                        /* how far she was as its attack started (source units) */
+    int settling;                    /* off her: it goes back to the height it flies at */
+    int crawl_turn;                  /* a crawling one's frames to its next double turn */
 };
 
 /* Helpers provided by pe_re_enemy_rules.c to habit/boss submodules */
@@ -151,6 +175,7 @@ const PeEnemyControlApi *pe_enemy_ctl(void);
 int pe_enemy_cur_index(void);
 Foe *pe_enemy_foes(void);
 void pe_enemy_go(double dx, double dz);
+void pe_enemy_goes_by(const Foe *f, unsigned move, int n);   /* as far as its kind's own move goes on frame n */
 void pe_enemy_face(Foe *f, int facing);
 void pe_enemy_set_frame(double frame);
 void pe_enemy_play(Foe *f, int anim, int loop);
@@ -162,6 +187,9 @@ int pe_enemy_start_move(Foe *f, int move);
 int pe_enemy_find_anim(const PeEnemyPack *pack, const char *name);
 int pe_enemy_land(Foe *f, int damage200, int floor200, int power);
 void pe_enemy_step_shape(Foe *f);
+void pe_enemy_wear_shape(const Foe *f, const PeReShape *shape);
+void pe_enemy_let_go(Foe *f);
+void pe_enemy_adult_g_births(Foe *f);   /* the young its death gives birth to, once */
 const char *pe_enemy_import_store(void);
 void pe_enemy_bleed(Foe *f, int n);
 void pe_enemy_idle(Foe *f);
@@ -172,6 +200,27 @@ void pe_enemy_hit_with(Foe *f, int power);
 PeAttackPace *pe_enemy_pace(void);
 int pe_enemy_fin_foe(void);
 void pe_enemy_fin_set_over(int over);
+void pe_enemy_carry_aya(double x, double z);   /* while she reels: she is there now */
+
+/* G's second and third forms (pe_re_enemy_g23_re2.c): each does nothing for any other kind */
+void pe_enemy_g23_begin(Foe *f, int easy);
+void pe_enemy_g23_frame(Foe *f);                     /* its timers, each frame it fights */
+int pe_enemy_g23_step(Foe *f, int may, int *started); /* what it does while no attack has it; 1 when it did it */
+int pe_enemy_g23_unhurt(const Foe *f);               /* nothing hurts it now (its roar, its jump) */
+int pe_enemy_g23_aloft(const Foe *f);                /* ... and nothing aims at it (its jump) */
+/* what a hit does by its own rules, `low` its life being low: the clip it flinches with, or none (-1); ... */
+enum { PE_G23_USUAL = -2, PE_G23_COUNTED = -3, PE_G23_NOT_COUNTED = -4 };   /* ... any other kind; only counted; not even that */
+int pe_enemy_g23_flinch(const Foe *f, int low);
+int pe_enemy_g23_breaks_off(const Foe *f);           /* a flinch stops its attack */
+void pe_enemy_g23_flinched(Foe *f, int clip);
+int pe_enemy_g23_stagger(Foe *f);                    /* a frame of its flinch: 1 when it has left it for a jump */
+int pe_enemy_g23_leap(Foe *f);                       /* a frame of its jump: 0 when it isn't its */
+void pe_enemy_g23_finish(Foe *f);                    /* a frame of its killing move */
+const PeBody *pe_enemy_g23_body(const Foe *f, const PeBody *b);   /* b, or its own as it grows */
+int pe_enemy_g2_during(Foe *f, int move, int count, int dist, int bearing, int life);
+void pe_enemy_g2_ended(Foe *f, int move);
+int pe_enemy_g3_during(Foe *f, int move, int count, int dist, int bearing, int life);
+void pe_enemy_g3_ended(Foe *f, int move);
 
 /* G5 and G's arms submodule (pe_re_enemy_g5_re2.c) */
 enum { PE_G5_LANE_NONE, PE_G5_LANE_ARRIVES, PE_G5_LANE_RESTS, PE_G5_LANE_LUNGES, PE_G5_LANE_REARS, PE_G5_LANE_BACKS_OFF };
@@ -200,10 +249,26 @@ int pe_enemy_g5_takes(const Foe *f);
 int pe_enemy_g5_swallow(Foe *f);
 int pe_enemy_g5_lives(Foe *f, int damage, int hp);
 
+int pe_enemy_player_fired(void);
+int pe_enemy_placed_type(int slot);
+
+/* The dog and the larvae (pe_re_enemy_beasts_re2.c): each frame's step, 1 as an attack starts */
+int pe_enemy_beast_is(const Foe *f);
+int pe_enemy_beast_step(Foe *f, int may);
+int pe_enemy_beast_lives(Foe *f, int damage, int hp);
+int pe_enemy_dog_devours(Foe *f);
+
+/* The walls between Aya's gun and it (pe_re_enemy_walls_re2.c) */
+void pe_enemy_hit_centre(const Foe *f, double at[2]);
+void pe_enemy_neck_step(Foe *f);
+int pe_enemy_walled(const Foe *f);
+
 /* Tables and routines provided by pe_re_enemy_habits_re2.c */
 const PeHabit *pe_enemy_habit_of(int kind);
 const PeHabit *pe_enemy_habit_g4_upright(void);
+const PeHabit *pe_enemy_habit_on_floor(int kind);   /* a zombie placed lying: it crawls */
 const PeBody *pe_enemy_body_of(int kind);
+const PeBody *pe_enemy_body_for(const Foe *f);
 const PeBodyBox *pe_enemy_aya_body(void);
 int pe_enemy_g_adult_back_off(Foe *f, int may);
 void pe_enemy_g_adult_walk(Foe *f);

@@ -3,9 +3,11 @@
 #include <math.h>
 #include <stdlib.h>
 #include "pe_enemy_blows_re2.h"
+#include "pe_enemy_grip_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
+#include "pe_enemy_alligator_re2.h"
 #include "pe_re_enemy_internal.h"
 
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
@@ -25,11 +27,29 @@ static void pe_g4_upright_ended(Foe *f, int move);
  * Esp_call(0x17D0) at the part hit. */
 static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2, .hold_press = 5,
                                  .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10, .blood = 0x17D0};
-/* EM20.C: every bite takes 20; a hit plays move 17 (Em20_Dmg_nml00) and bleeds blood_id_tbl[0] (id 0,
- * type 1, zoom 0x1000) */
-static const PeHabit k_dog = {"dog", .damage = 20, .bleed = 8, .blood = 0x11000};
-/* EM21.C: its peck (move 5) takes 5; a hit plays move 9 and Em_21_blood_call's Esp_call(0x12800) */
-static const PeHabit k_crow = {"crow", .damage = 5, .bleed = 4, .blood = 0x12800};
+/* kinds 0x11 and 0x17: the same, for 30 (Em10_mv03_atck) */
+static const PeHabit k_strong_zombie = {"stronger zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2,
+                                        .hold_press = 5, .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 30,
+                                        .bleed = 10, .blood = 0x17D0};
+/* An odd type is on the floor (Em10_Move_type01): with her within 1300 and 0x200 of its facing it takes her leg
+ * (Em10_mv04_br; its moves 14 and 15) and bites on frame 1 of each round for 5, or 10. A bite that would be her last
+ * leaves her and ends the hold. As she gets away she kicks or stamps on it, and it dies. Its move 15 keeps it 889
+ * behind the place they share and hers (7) keeps her 408 before it. */
+static const PeBlow k_crawler_blows[] = {
+    {14, 0, .reach = 1300, .test = PE_TEST_TOUCH, .to = 9, .near = 1300, .cone = 0x200, .face = 0x200, .clip = "crawl_grab", .hold = 1},
+    PE_BLOWS_END};
+#define CRAWLS .reach = 1300, .cone = 0x200, .blows = k_crawler_blows, .hold = 148, .hold_fall = 2, .hold_press = 5, \
+               .hold_keys = PE_KEYS_GACHA, .bite_frame = 1, .bleed = 10, .blood = 0x17D0, .crawls = 1, .hold_at = 889 + 408
+static const PeHabit k_crawler = {"zombie on the floor", CRAWLS, .bite_damage = 5};
+static const PeHabit k_strong_crawler = {"stronger zombie on the floor", CRAWLS, .bite_damage = 10};
+#undef CRAWLS
+/* EM20.C: it bites by leaping, for 20 (pe_enemy_dog_re2.h, which plays its hits too); a hit bleeds
+ * blood_id_tbl[0] (id 0, type 1, zoom 0x1000) */
+static const PeHabit k_dog = {"dog", .damage = 20, .bleed = 8, .blood = 0x11000, .flinch = PE_FLINCH_NONE};
+/* EM21.C: it flies at her from 900 to 7200 (Em21_attack_ck, with her within 0x100 of its facing) and holds on
+ * to peck (move 5); a hit plays move 9 and Em_21_blood_call's Esp_call(0x12800) */
+static const PeHabit k_crow = {"crow", .cone = 0x100, .damage = 5, .bleed = 4, .blood = 0x12800, .grip = &pe_re2_crow_grip,
+                               .grip_least = 900, .grip_reach = 7200, .grip_move = 5};
 /* EM22.C: its claw (move 21) takes 15, its tongue (move 7, after 6) 25; it attacks within 2000 */
 static const PeBlow k_licker_blows[] = {{21, 15}, {7, 25}, PE_BLOWS_END};
 /* Em22_damage_ck: by RE2 weapon, no flinch (the handguns 1-3, 13, 16, 18, 19), its small one (move 8: 4,
@@ -53,9 +73,30 @@ static const PeLeap k_licker2_leap[] = {{4500, 6500, 0, 0x100, 3, 3, 0}, {4500, 
 static const PeHabit k_licker2 = {"licker", .reach = 2000, .blows = k_licker2_blows, .bleed = 12, .blood = 0x62000,
                                   .flinch = PE_FLINCH_WEAPON, .flinch_by_weapon = k_licker_flinch,
                                   .leap = k_licker2_leap, .jump = &pe_re2_licker_jump};
-/* EM23.C: its bite (move 4) takes 60; Dm_eff_blood(1, id 0, type 6, zoom 0x2800) */
-static const PeBlow k_alligator_blows[] = {{4, 60}, PE_BLOWS_END};
-static const PeHabit k_alligator = {"Alligator", .blows = k_alligator_blows, .bleed = 10, .blood = 0x62800};
+/* EM23.C: its bite takes 60 (pe_enemy_alligator_re2.h; move 4 is the lunge that ends her); Dm_eff_blood(1,
+ * id 0, type 6, zoom 0x2800). RE2's takes 30 once its own 300 is gone (EM23_ATTR_LOW_LIFE), which it outlives by 25000:
+ * here it dies then, so it never bites that weakly. */
+static const PeBlow k_alligator_blows[] = {{4, 60}, {PE_ALLIGATOR_BITES + PE_ALLIGATOR_WALKS, 60, .test = PE_TEST_OWN, .clip = "bite_slow"},
+                                            {PE_ALLIGATOR_BITES + PE_ALLIGATOR_RUNS, 60, .test = PE_TEST_OWN, .clip = "bite"}, PE_BLOWS_END};
+static int alligator_choose(Foe *f, int dist, int bearing, int life) {
+    (void)dist, (void)bearing, (void)life;
+    if (!f->touched || pe_enemy_player_state() != PE_RE_PLAYER_FREE) return -1;
+    return PE_ALLIGATOR_BITES + (f->wait[0] ? PE_ALLIGATOR_WALKS : PE_ALLIGATOR_RUNS);
+}
+static int alligator_during(Foe *f, int move, int count, int dist, int bearing, int life) {
+    (void)dist, (void)bearing;
+    if (move < PE_ALLIGATOR_BITES) return PE_GO_ON;
+    pe_enemy_goes_by(f, (unsigned)(move - PE_ALLIGATOR_BITES), count);
+    if (count >= PE_ALLIGATOR_SHUTS && !f->blow_done && f->touched && life > 0 && pe_enemy_player_state() == PE_RE_PLAYER_FREE) {
+        f->move = 4;   /* what follows if it kills her is its lunge's */
+        f->blow_done = pe_enemy_land(f, 60, 0, 1);
+        f->move = move;
+        if (f->blow_done) f->wait[0] = PE_ALLIGATOR_SLOWS;
+    }
+    return count >= PE_ALLIGATOR_BITE_ENDS ? PE_STOP : PE_GO_ON;
+}
+static const PeHabit k_alligator = {"Alligator", .choose = alligator_choose, .during = alligator_during,
+                                    .blows = k_alligator_blows, .bleed = 10, .blood = 0x62800};
 /* EM25.C: its strike (move 7) takes 20 within 1500; from 1000 to 6000 out it may spit (move 11), which
  * takes no life and poisons (Set_poison 0x88/0x89: ESP_R.C sets the poison when it hits) */
 static const PeBlow k_spider_blows[] = {{7, 20}, {11, 0, 1, 6000, 1000}, PE_BLOWS_END};
@@ -64,8 +105,10 @@ static const PeHabit k_spider = {"spider", .reach = 1500, .blows = k_spider_blow
                                  .young = 0x26};
 /* EM26.C: its leap takes 1; a handgun's hit kills it with blood_id_tbl[0] (id 0, type 25, zoom 4096) */
 static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, .blood = 0x191000};
-/* EM27.C: within 700, 10; a hit kills it with Esp_call(0x817D0) (Em27_die00) */
-static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0};
+/* EM27.C: within 700 it climbs her (Em27_mv04) and bites for 10; a hit kills it with Esp_call(0x817D0)
+ * (Em27_die00) */
+static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0,
+                                 .grip = &pe_re2_embryo_grip, .grip_reach = 700, .grip_move = 8};
 /* EM28.C: its swipe (Em28_mv03, move 4) from within 3500, 30, landing with its hand (part 12) within 800
  * of her or its forearm (part 10) within 1000 on frames 54 to 75; a hit bleeds
  * Esp_call(0x91FA0 + Rnd() * 8) (Em28_Damage). With her within 2000 it backs off. */
@@ -119,13 +162,15 @@ static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .bleed = 
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g1_flinch, .flinch_need = 12,
                              .flinch_decay = 15, .flinch_life = 500, .flinch_low = 200, .flinch_low_force = 1};
 static const unsigned char k_g2_flinch[18] = {1, 4, 4, 3, 10, 20, 6, 10, 8, 20, 8, 3, 2, 20, 1, 0, 20, 2};
-static const PeHabit k_g2 = {"G second form", .blows = pe_re2_g2_blows, .bleed = 14, .blood = 0x117D0,
+/* what G does in its second and third forms is pe_re_enemy_g23_re2.c's */
+static const PeHabit k_g2 = {"G second form", .during = pe_enemy_g2_during, .ended = pe_enemy_g2_ended,
+                             .blows = pe_re2_g2_blows, .bleed = 14, .blood = 0x117D0,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g2_flinch, .flinch_need = 12,
                              .flinch_decay = 15, .flinch_life = 700, .flinch_low = 200, .flinch_low_force = 1};
-static const PeBlow k_g3_blows[] = {{7, 20}, {9, 10}, PE_BLOWS_END};
 static const unsigned char k_g3_flinch[20] = {10, 10, 10, 10, 20, 10, 10, 10, 10, 40, 10, 10, 10, 20, 4, 4, 40, 4, 10, 10};
 static const unsigned char k_g3_flinch_low[20] = {10, 10, 10, 10, 20, 10, 20, 40, 20, 40, 40, 10, 10, 40, 10, 20, 40, 4, 10, 10};
-static const PeHabit k_g3 = {"G third form", .blows = k_g3_blows, .bleed = 14, .blood = 0x11800,
+static const PeHabit k_g3 = {"G third form", .during = pe_enemy_g3_during, .ended = pe_enemy_g3_ended,
+                             .blows = pe_re2_g3_blows, .bleed = 14, .blood = 0x11800,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g3_flinch, .flinch_add_low = k_g3_flinch_low,
                              .flinch_need = 40, .flinch_life = 900, .flinch_low = 600, .flinch_low_alt = 1};
 static const PeLeap k_g4_leap[] = {{3000, 1 << 30, 0, 712, 8, 8, 0}, {0}};
@@ -139,12 +184,21 @@ static const PeHabit k_g5 = {"G last form", .bleed = 14, .blood = 0x11FA0,
                              .still = {.reach = 6000, .cone = 0x80, .land = 3700 + 1500, .damage = 40}, .mouth = 1};
 static const PeHabit k_g_arm = {"G's arm", .bleed = 6};
 static const PeBlow k_moth_blows[] = {
-    {4, 20, .test = PE_TEST_TOUCH, .from = 0, .to = 0x7FFF, .near = 0x73A, .cone = 0x180}, PE_BLOWS_END};
+    {4, 20, .test = PE_TEST_TOUCH, .from = 0, .to = 0x7FFF, .near = 0x73A, .cone = 0x180, .hold = 1}, PE_BLOWS_END};
+/* One that set off from within 6000 catches her instead (Em3a_Move_select's Catch_ok, Em3a_Move_atck), unless it has
+ * caught her in the last 120 frames */
 static const PeHabit k_moth = {"moth", .reach = 0x73A, .cone = 0x180, .blows = k_moth_blows, .bleed = 4, .blood = 0x12000,
-                               .flinch = PE_FLINCH_NONE};
+                               .flinch = PE_FLINCH_NONE,
+                               .grip = &pe_re2_moth_grip, .grip_from = 6001, .grip_move = 10};
+
+/* EM3B.C: it has no blow, and its spit takes no life (pe_enemy_larva_re2.h). Any hit kills it, and bleeds
+ * blood_id_tbl[0] (id 0, type 1, 8, zoom 0x1800) */
+static const PeHabit k_larva = {"moth larva", .damage = -1, .bleed = 2, .blood = 0x91800, .flinch = PE_FLINCH_NONE};
 
 const PeHabit *pe_enemy_habit_of(int kind) {
     switch (kind) {
+    case 0x11:
+    case 0x17: return &k_strong_zombie;
     case 0x20: return &k_dog;
     case 0x21: return &k_crow;
     case 0x22: return &k_licker;
@@ -167,6 +221,7 @@ const PeHabit *pe_enemy_habit_of(int kind) {
     case 0x36: return &k_g5;
     case 0x37: return &k_g_arm;
     case 0x3A: return &k_moth;
+    case 0x3B: return &k_larva;
     default: return kind >= 0x10 && kind <= 0x1F ? &k_zombie : NULL;
     }
 }
@@ -203,12 +258,20 @@ static const PeBody k_bodies[] = {
                                {BODY_AT_PART, 1, 0, 0, 600, 500}, {BODY_MID_PART, 1, 0, 0, 600, 500}}},
     {0x39, 0x39, GIVES_WALKING, {{BODY_AT_FEET, 0, 100, -1500, 1000, 1500}}},
     {0x3A, 0x3A, GIVES, {{BODY_AT_FEET, 0, 0, -800, 800, 1000}}},
+    {0x3B, 0x3B, GIVES, {{BODY_AT_FEET, 0, 0, -200, 100, 200}}},
 };
 
 const PeBody *pe_enemy_body_of(int kind) {
     for (unsigned i = 0; i < sizeof k_bodies / sizeof *k_bodies; i++)
         if (kind >= k_bodies[i].first && kind <= k_bodies[i].last) return &k_bodies[i];
     return NULL;
+}
+
+const PeHabit *pe_enemy_habit_on_floor(int kind) { return kind == 0x11 || kind == 0x17 ? &k_strong_crawler : &k_crawler; }
+
+const PeBody *pe_enemy_body_for(const Foe *f) {
+    static const PeBody crawler = {0x10, 0x1F, GIVES, {{BODY_AT_FEET, 0, 0, -350, 200, 350}}};   /* Em10_Init, an odd type */
+    return f->habit && f->habit->crawls ? &crawler : pe_enemy_body_of(f->kind);
 }
 
 const PeBodyBox *pe_enemy_aya_body(void) { return &k_aya_body; }

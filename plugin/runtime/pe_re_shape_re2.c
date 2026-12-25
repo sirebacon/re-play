@@ -311,6 +311,87 @@ void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost
     pe_re_shape_move(s, G4_NEW_HEAD);
 }
 
+/* ---- bodies that swell as they die ---- */
+
+/* Em28_die00_hen and Em34_die00_hen: a heave's eight steps, after which it rests */
+static const int8_t k_heave[8] = {31, 40, 22, -20, -30, 10, 22, 0};
+
+static void sized(PeReShape *s, unsigned part) {
+    s->sized |= 1u << part;
+    for (int c = 0; c < 3; c++) s->size[part][c] = 0x1000;
+}
+
+enum { G4_SWELLS = 4, G4_SHRINKS = 0x2EF };            /* its head's shape; its body and limbs, parts 0-3, 5-7 and 9 */
+
+static void g4_spray(const PeReShapeHost *h, unsigned part, int x, int y, uint32_t kinds, int size, int shift) {
+    int16_t ofs[3] = {(int16_t)x, (int16_t)y, 0};
+    if (part == G4_NEW_HEAD) ofs[0] = (int16_t)(x - rnd(h) * 2), ofs[1] = (int16_t)(y - rnd(h) * 2), ofs[2] = (int16_t)(125 - rnd(h) * 2);
+    else ofs[1] = (int16_t)(y - rnd(h)), ofs[2] = (int16_t)(64 - rnd(h));
+    const uint32_t kind = kinds + (uint32_t)(rnd(h) & 1), amount = (uint32_t)((rnd(h) << shift) + size);
+    burst(h, kind << 16 | amount, rnd(h) << 4, part, ofs);
+}
+
+/* (EM34.C sprays half as much in the Extreme Battle, which RE-Play hasn't) */
+void pe_re2_shape_g4_falls(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame) {
+    if (!(s->sized & 1))
+        for (unsigned p = 0; p < G4_PARTS; p++) if (G4_SHRINKS >> p & 1) sized(s, p);
+    if (frame >= 11 && frame < 90) {
+        g4_spray(h, G4_NEW_HEAD, 925, 125, 0, 0x13E8, 2);
+        g4_spray(h, G4_NEW_HEAD, 925, 125, 0, 0xC18, 2);
+    }
+    if (frame >= 91 && !(frame & 3)) {
+        g4_spray(h, G4_NEW_HEAD, 925, 125, 0, 0x1000, 3);
+        g4_spray(h, G4_NEW_HEAD, 925, 125, 0, 0x830, 3);
+    }
+    if ((frame >= 6 && frame < 35) || (frame >= 61 && frame < 90)) g4_spray(h, G4_OLD_HEAD, 300, 414, 16, 0x17D0, 2);
+    if (frame >= 6 && !(frame & 3)) g4_spray(h, G4_OLD_HEAD, 200, 414, 16, 0x1000, 2);
+    if (frame == 50) s->wet |= 1u << G4_NEW_HEAD;
+    if (frame >= 60) {   /* (its Move_cnt is a frame on by then) */
+        int16_t *w = &s->weight[G4_NEW_HEAD][G4_SWELLS];
+        add(w, 4);
+        if (*w > 0x800) *w = 0x800;
+        s->root_y = (int16_t)(s->root_y - 4 < 0x800 ? 0x800 : s->root_y - 4);
+        pe_re_shape_move(s, G4_NEW_HEAD);
+    }
+    m->swell.frame = 0;
+}
+
+int pe_re2_shape_g4_swells(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
+    int16_t *w = &s->weight[G4_NEW_HEAD][G4_SWELLS];
+    if (m->swell.over) return 1;
+    if (!m->swell.frame) s->root_y = 0x1000, m->swell.at = 0, m->swell.wait = (uint8_t)((rnd(h) & 0x1F) + 10);
+    if (s->size[0][0] > 128)
+        for (unsigned p = 0; p < G4_PARTS; p++)
+            for (int c = 0; (G4_SHRINKS >> p & 1) && c < 3; c++) s->size[p][c] = (int16_t)(s->size[p][c] - 8);
+    if (!(m->swell.frame & 7)) {
+        g4_spray(h, G4_NEW_HEAD, 925, 125, 0, 0x1000, 3);
+        g4_spray(h, G4_NEW_HEAD, 325, 125, 0, 0x1000, 3);
+    }
+    if (m->swell.frame < 30 && !(m->swell.frame & 3)) g4_spray(h, G4_OLD_HEAD, 200, 364, 16, 0x1000, 2);
+    m->swell.frame++;
+    add(w, 2);
+    if (m->swell.wait) m->swell.wait--;
+    else {
+        add(w, k_heave[m->swell.at] * 2);
+        if (++m->swell.at >= 8) m->swell.at = 0, m->swell.wait = (uint8_t)((rnd(h) & 0x1F) + 10);
+    }
+    pe_re_shape_move(s, G4_NEW_HEAD);
+    return m->swell.over = *w > 5096;
+}
+
+/* it is where it was sent, and its next step leaves it there (at rest, or held at the end of its way) */
+static int look_rests(const PeReDriftRule *r, PeReDrift d) {
+    const int at = d.at;
+    pe_re_drift_step(r, &d);
+    return at == d.to && d.at == at;
+}
+int pe_re2_shape_g4_still(const PeReShapeMotion *m) {
+    for (int e = 0; e < 3; e++)
+        if (!look_rests(e == 1 ? &k_g4_eye_small : &k_g4_eye_down, m->look[e][0]) ||
+            !look_rests(e == 1 ? &k_g4_eye_small : &k_g4_eye_across, m->look[e][1])) return 0;
+    return m->looks_still;
+}
+
 /* ---- adult G ---- */
 
 enum { ADULT_G_BODY = 1 };
@@ -321,12 +402,15 @@ void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m) {
     pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
 }
 
+static void adult_g_looks(PeReShapeMotion *m, const PeReShapeHost *h) {
+    if (m->looks_still) return;
+    const int down = 3 - (int)(rnd(h) % 6), across = 15 - (int)(rnd(h) % 30);
+    m->look[0][0].to = (int8_t)down, m->look[0][1].to = (int8_t)across;
+}
+
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded) {
-    if (sounded) {   /* it looks somewhere new as its move makes a sound */
-        const int down = 3 - (int)(rnd(h) % 6), across = 15 - (int)(rnd(h) % 30);
-        m->look[0][0].to = (int8_t)down, m->look[0][1].to = (int8_t)across;
-    }
+    if (sounded) adult_g_looks(m, h);   /* somewhere new as its move makes a sound */
     pe_re_drift_step(&k_adult_g_down, &m->look[0][0]), pe_re_drift_step(&k_adult_g_across, &m->look[0][1]);
     s->slide[0][0] = m->look[0][1].at, s->slide[0][1] = m->look[0][0].at;
     /* it breathes: its body's first shape a little less than the file's, by the breath, five times over */
@@ -334,6 +418,62 @@ void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShape
     s->weight[ADULT_G_BODY][0] = (int16_t)(w < -32768 ? -32768 : w > 32767 ? 32767 : w);
     breathe(m);
     pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+}
+
+enum { ADULT_G_PARTS = 23, ADULT_G_ALL = (1 << ADULT_G_PARTS) - 1, ADULT_G_SWELLS = 1 };
+
+void pe_re2_shape_adult_g_falls(PeReShapeMotion *m, const PeReShapeHost *h, int frame) {
+    if (!((frame + 1) & 0xF)) adult_g_looks(m, h);
+}
+
+/* Its next heave: it waits, then its eight steps go on, the next wait already running */
+static int adult_g_heaves(PeReShapeMotion *m, const PeReShapeHost *h, int longest, int least) {
+    if (!m->swell.wait) m->swell.at = 0, m->swell.wait = (uint8_t)((rnd(h) & longest) + least);
+    else m->swell.wait--;
+    return m->swell.at;
+}
+static void adult_g_heaved(PeReShapeMotion *m) { if (m->swell.at >= 0 && ++m->swell.at >= 8) m->swell.at = -1; }
+
+int pe_re2_shape_adult_g_swells(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame) {
+    static const uint8_t k_dark[3] = {0x40, 0x60, 0x40}, k_darkens[3] = {1, 2, 4};
+    int16_t *w = &s->weight[ADULT_G_BODY][ADULT_G_SWELLS];
+    if (m->swell.over) return 1;
+    if (!m->swell.frame) {
+        for (unsigned p = 0; p < ADULT_G_PARTS; p++) if (p != ADULT_G_BODY) sized(s, p), s->level |= 1u << p;
+        m->swell.at = -1, m->swell.wait = (uint8_t)((rnd(h) & 0x1F) + 8);
+    }
+    for (unsigned p = 0; p < ADULT_G_PARTS; p++) {
+        if (p == ADULT_G_BODY || s->size[p][1] <= 20) continue;
+        s->size[p][0] = (int16_t)(s->size[p][0] - 4), s->size[p][1] = (int16_t)(s->size[p][1] - 7);
+        s->size[p][2] = (int16_t)(s->size[p][2] - 4);
+    }
+    add(w, 10);
+    const int at = adult_g_heaves(m, h, 0x1F, 12);
+    if (at >= 0) add(w, -k_heave[at] * 2);
+    adult_g_heaved(m);
+    if (*w > 0x1000) *w = 0x1000, m->swell.over = 1;
+    if (!(m->swell.frame % 3)) {
+        for (int i = 0; i < 3; i++) pe_re_shape_darken(s, k_darkens[i], k_dark);
+        const int16_t ofs[3] = {(int16_t)(0x400 - (rnd(h) << 3)), -200, (int16_t)(0x400 - (rnd(h) << 3))};
+        const uint32_t bit = (uint32_t)((rnd(h) << 3) + 0x830) | 0x90000;
+        burst(h, bit, rnd(h) << 4, ADULT_G_BODY, ofs);
+    }
+    m->swell.frame++;
+    if (!((frame + 1) & 7)) adult_g_looks(m, h);
+    pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+    if (m->swell.over) {                                   /* only its back is left, its eye at (0, 10) */
+        s->hidden |= ADULT_G_ALL & ~(1u << ADULT_G_BODY);
+        m->look[0][0].to = 0, m->look[0][1].to = 10, m->looks_still = 1;
+    }
+    return m->swell.over;
+}
+
+int pe_re2_shape_adult_g_wobbles(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
+    const int at = adult_g_heaves(m, h, 0x3F, 16);
+    if (at >= 0) s->weight[ADULT_G_BODY][ADULT_G_SWELLS] = (int16_t)(0x1000 + k_heave[at] * 3);
+    adult_g_heaved(m);
+    pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+    return look_rests(&k_adult_g_down, m->look[0][0]) && look_rests(&k_adult_g_across, m->look[0][1]);
 }
 
 /* ---- G's second form ---- */
@@ -696,6 +836,32 @@ void pe_re2_shape_g5_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost 
     }
 }
 
+void pe_re2_shape_g5_bleeds(PeReShapeMotion *m, const PeReShapeHost *h, int frame) {
+    static const int16_t k_run[4][3] = {{1903, -1046, -2310}, {1703, -2646, -750}, {2393, -546, 1410}, {1443, -2266, 1410}};
+    if (!frame) {
+        for (unsigned p = 0; p < 7; p++) {
+            const uint32_t bit = (uint32_t)((rnd(h) & 1) << 16 | ((rnd(h) << 2) + 0x1FA0));
+            burst(h, bit, m->facing, p, NULL);
+        }
+        m->swell.frame = 0;
+    }
+    const int k = m->swell.frame >> 4, along = m->swell.frame & 15;
+    if (k < 3) {
+        int16_t ofs[3];
+        for (int c = 0; c < 3; c++) ofs[c] = (int16_t)(k_run[k][c] + (k_run[k + 1][c] - k_run[k][c]) / 16 * along);
+        const uint32_t bit = (uint32_t)((rnd(h) & 1) << 16 | ((rnd(h) << 3) + 0x1FA0));
+        burst(h, bit, m->facing, G5_MOUTH, ofs);
+        m->swell.frame++;
+    }
+    if (frame == 59) m->swell.frame = 0;
+}
+
+void pe_re2_shape_g5_darkens(PeReShape *s, PeReShapeMotion *m) {
+    static const uint8_t k_dark[3] = {0x30, 0x30, 0x40};
+    if (m->swell.over) pe_re_shape_darken(s, 0, k_dark), pe_re_shape_darken(s, G5_MOUTH, k_dark);
+    m->swell.over ^= 1;                                    /* every other frame */
+}
+
 int16_t pe_re2_shape_g5_rise(int root_dy) { return (int16_t)(((int64_t)root_dy * 8830) >> 12); }
 
 int pe_re2_shape_g5_sunk(const PeReShape *s) { return s->weight[G5_MOUTH][2] * 2950 / 4096; }
@@ -731,6 +897,7 @@ static int parse_mesh_part(const uint8_t *b, uint32_t size, uint32_t mesh, unsig
     if (!(p->base = vectors(b + base + vo, vc, 8)) || !(p->order = malloc((vc ? vc : 1) * sizeof *p->order))) return -1;
     for (int quad = 0; quad < 2; quad++, o += 28) {
         const uint32_t corners = quad ? 4 : 3, fo = pe_le32(o + 16), fc = pe_le32(o + 20);
+        if (!quad) p->tris = (uint16_t)fc;
         if (!fc) continue;
         if (pe_le32(o) != vo || pe_le32(o + 4) != vc || !inside(base + fo, 4ull * corners * fc, size)) return -1;
         for (uint64_t k = 0; k < (uint64_t)corners * fc; k++) {
@@ -795,17 +962,17 @@ bad:
  * (Em34_Me, on parts 16, 5 and 10).
  * RE-Play's own table of those numbers. */
 typedef struct { uint8_t part, tris, quads; uint16_t tri[16], quad[14]; } SlideFaces;
-typedef struct { unsigned kind, eyes; SlideFaces face[3]; } SlideSet;
+typedef struct { unsigned kind, eyes, page; SlideFaces face[3]; } SlideSet;   /* page: Tpage + 2 or 3, its palette 2 */
 static const SlideSet k_slide_sets[] = {
-    {0x36, 2, {{G5_MOUTH, 9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
+    {0x36, 2, 3, {{G5_MOUTH, 9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
                {G5_MOUTH, 8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}}}},
-    {0x34, 3, {{16, 3, 14, {46, 54, 58}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}},
+    {0x34, 3, 2, {{16, 3, 14, {46, 54, 58}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}},
                {5, 8, 0, {0, 24, 28, 33, 40, 41, 42, 43}, {0}},
                {10, 12, 5, {47, 48, 49, 50, 51, 52, 53, 54, 57, 186, 189, 190}, {23, 24, 25, 26, 68}}}},
-    {0x33, 1, {{11, 2, 14, {46, 54}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}}}},
-    {0x30, 1, {{4, 6, 14, {48, 55, 59, 62, 64, 79}, {19, 22, 24, 25, 26, 27, 35, 36, 37, 38, 39, 40, 42, 50}}}},
-    {0x31, 1, {{4, 2, 14, {46, 54}, {23, 26, 28, 29, 30, 31, 32, 41, 42, 43, 44, 45, 46, 48}}}},
-    {0x28, 1, {{1, 16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
+    {0x33, 1, 2, {{11, 2, 14, {46, 54}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}}}},
+    {0x30, 1, 2, {{4, 6, 14, {48, 55, 59, 62, 64, 79}, {19, 22, 24, 25, 26, 27, 35, 36, 37, 38, 39, 40, 42, 50}}}},
+    {0x31, 1, 2, {{4, 2, 14, {46, 54}, {23, 26, 28, 29, 30, 31, 32, 41, 42, 43, 44, 45, 46, 48}}}},
+    {0x28, 1, 2, {{1, 16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
                 {1, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}}}},
 };
 
@@ -844,7 +1011,7 @@ unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uin
         }
         const uint8_t *o = b + base + 56 * part;
         memset(sl, 0, sizeof *sl);
-        sl->part = (uint8_t)part, sl->ordered = p->ordered;
+        sl->part = (uint8_t)part, sl->ordered = p->ordered, sl->page = (uint8_t)set->page, sl->row = 2;
         for (int quad = 0; quad < 2; quad++) {
             const uint8_t *q = o + 28 * quad;
             const uint32_t corners = quad ? 4 : 3, fo = pe_le32(q + 16), fc = pe_le32(q + 20);

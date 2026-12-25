@@ -41,6 +41,15 @@ void pe_re_stage_picture_quad(RenderTexturedQuad *q, int x0, int y0, int x1, int
 void pe_re_stage_link_quad(RenderNativeTag *entry, RenderTexturedQuad *quad);
 int pe_re_stage_project_point(double x, double y, double z, double screen[3]);
 void pe_re_stage_link_field_tri(RenderNativeTag *entry, RenderColorTrianglePacket *packet);
+double pe_re_stage_units_scale(void);
+int pe_re_stage_trace_scene(void);
+int pe_re_stage_aya_joint_room(int joint, double out[3]);
+int pe_re_stage_pose_transform(unsigned actor, int is_partner, unsigned part,
+                               double *x, double *y, double *z, double axis[2][3]);
+
+/* Room effects submodule (pe_re_stage_effects.c) */
+void pe_re_stage_effects_clear(void);
+void pe_re_stage_effects_draw(RenderNativeTag *ordering, int slot, unsigned shade);
 
 /* Overlays submodule (pe_re_stage_overlays.c) */
 void pe_re_stage_overlays_clear_marks(void);
