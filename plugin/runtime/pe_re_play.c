@@ -21,6 +21,8 @@
  * Parasite Eve loads a room of its own (an event, a warp) the imported room comes back over it once
  * the field is free. */
 #include <ctype.h>
+#include "pe_re_play_persist.h"
+#include "pe_re_play_report.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -83,63 +85,12 @@ static void keep_saved(void) {
 static uint32_t vblanks(void) { return RE_HOST_HAS(re_host(), vblanks) ? re_host()->vblanks() : 0; }
 /* Room checkpoints, for testers: the progress as it was when she came into the room, kept beside the
  * import store (one file, overwritten each room), for the title and pause menus' "last room". */
-static void checkpoint_path(char *out, size_t n) { snprintf(out, n, "%s/../re_play_checkpoint.bin", s_store[0] ? s_store : "."); }
-/* The option screen's settings (pe_re_config.c), kept beside the checkpoint between runs. RE2 kept its
- * volume, stereo and control type in each save (MEM_CARD.C); RE-Play keeps one set for every game. */
+static void checkpoint_path(char *out, size_t n) { pe_re_play_checkpoint_path(s_store, out, n); }
 static PeReConfigSettings s_settings;
-static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../re_play_config.bin", s_store[0] ? s_store : "."); }
-static void load_settings(void) {
-    char path[1200];
-    uint8_t bytes[PE_RE_CONFIG_BYTES + 1];
-    pe_re_config_defaults(&s_settings);
-    settings_path(path, sizeof path);
-    FILE *f = fopen(path, "rb");
-    if (f) {
-        const size_t got = fread(bytes, 1, sizeof bytes, f);
-        fclose(f);
-        if (got != PE_RE_CONFIG_BYTES || pe_re_config_decode(bytes, (unsigned)got, &s_settings)) {
-            pe_mod_log("pe_re_play", "option settings: %s isn't one, using RE2's", path);
-            pe_re_config_defaults(&s_settings);
-        }
-    }
-    pe_re_music_set_volumes(s_settings.bgm, s_settings.se);
-}
-static void save_settings(void) {
-    char path[1200];
-    uint8_t bytes[PE_RE_CONFIG_BYTES];
-    pe_re_config_encode(&s_settings, bytes);
-    settings_path(path, sizeof path);
-    FILE *f = fopen(path, "wb");
-    if (!f) { pe_mod_log("pe_re_play", "option settings: can't write %s", path); return; }
-    const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
-    if (fclose(f) || !ok) pe_mod_log("pe_re_play", "option settings: write failed");
-}
-/* What the runs of a game have won (pe_re_rewards.h), in a file of the game's own beside them. */
-static void rewards_path(const char *game, char *out, size_t n) {
-    snprintf(out, n, "%s/../re_play_rewards_%s.bin", s_store[0] ? s_store : ".", game);
-}
-static PeReRewards load_rewards(const char *game) {
-    char path[1200];
-    uint8_t bytes[PE_RE_REWARDS_BYTES + 1];
-    PeReRewards kept = {0};
-    rewards_path(game, path, sizeof path);
-    FILE *f = fopen(path, "rb");
-    if (!f) return kept;
-    const size_t got = fread(bytes, 1, sizeof bytes, f);
-    fclose(f);
-    if (pe_re_rewards_decode(bytes, (unsigned)got, &kept)) pe_mod_log("pe_re_play", "rewards: %s isn't theirs", path);
-    return kept;
-}
-static void save_rewards(const char *game, const PeReRewards *kept) {
-    char path[1200];
-    uint8_t bytes[PE_RE_REWARDS_BYTES];
-    pe_re_rewards_encode(kept, bytes);
-    rewards_path(game, path, sizeof path);
-    FILE *f = fopen(path, "wb");
-    if (!f) { pe_mod_log("pe_re_play", "rewards: can't write %s", path); return; }
-    const int ok = fwrite(bytes, 1, sizeof bytes, f) == sizeof bytes;
-    if (fclose(f) || !ok) pe_mod_log("pe_re_play", "rewards: write failed");
-}
+static void load_settings(void) { pe_re_play_load_settings(s_store, &s_settings); }
+static void save_settings(void) { pe_re_play_save_settings(s_store, &s_settings); }
+static PeReRewards load_rewards(const char *game) { return pe_re_play_load_rewards(s_store, game); }
+static void save_rewards(const char *game, const PeReRewards *kept) { pe_re_play_save_rewards(s_store, game, kept); }
 static const ReHostProgress s_run_progress = {PE_RE_RUN_KEY, PE_RE_RUN_VERSION, PE_RE_RUN_READER,
                                               sizeof s_saved_run, s_saved_run, NULL, NULL};
 static const ReHostProgress s_progress = {PE_RE_SAVE_KEY, PE_RE_SAVE_VERSION, PE_RE_SAVE_READER,
@@ -3418,111 +3369,25 @@ static void to_room(void) {
 }
 
 static void refresh(void) { s_listed = 0, s_title_ui_synced = 0; list_games(); }
-static void text_scripts(char *out, unsigned size) {
-    const PeReScdRun *r = &s_session.run;
-    if (!s_playing || !r->ran) { snprintf(out, size, s_playing ? "Not run (every zone counts)." : "-"); return; }
-    snprintf(out, size, "%d tasks running; %d instructions, %d skipped (first 0x%02X), %d never yielded (at 0x%X), longest run %u; %d zones, %d changed; %d events; F/U zone %d/%d.",
-             r->waiting, r->executed, r->skipped, r->skipped ? r->first_skipped : 0, r->stopped, r->stopped ? r->hung_at : 0,
-             r->guard.longest, r->nlive, r->nreset,
-             s_session.events, s_session.progress.flags.work[PE_RE_WORK_F_ATARI], s_session.progress.flags.work[PE_RE_WORK_U_ATARI]);
-}
+static void text_scripts(char *out, unsigned size) { pe_re_play_text_scripts(&s_session, s_playing, out, size); }
+static void text_pocket(char *out, unsigned size) { pe_re_play_text_pocket(&s_session, s_playing, out, size); }
+static void text_scene(char *out, unsigned size) { pe_re_play_text_scene(&s_session, s_playing, scene_locked(), out, size); }
+static void text_status(char *out, unsigned size) { pe_re_play_text_status(&s_session, s_playing, s_status, out, size); }
 
-static void text_pocket(char *out, unsigned size) {
-    size_t w = 0;
-    out[0] = 0;
-    if (!s_playing || !s_session.progress.held) { snprintf(out, size, "Empty."); return; }
-    for (int i = 0; i < s_session.progress.held && w + 1 < size; i++) {
-        char name[48];
-        const PeReHeld *h = &s_session.progress.pocket[i];
-        pe_re_item_name(s_session.items, h->item, name, sizeof name);
-        int k = h->count > 1 ? snprintf(out + w, size - w, "%s%s x%u", i ? ", " : "", name, (unsigned)h->count)
-                             : snprintf(out + w, size - w, "%s%s", i ? ", " : "", name);
-        if (k < 0) break;
-        w += (size_t)k;
-    }
+static const char *scenario_name(void) { return pe_re_play_scenario_name(&s_session); }
+static PeRePlayReportView report_view(void) {
+    PeRePlayReportView v = {&s_session, s_playing, scene_locked(), s_movie_playing, s_status,
+                            s_saved, sizeof s_saved, text_enemies};
+    return v;
 }
-static void text_scene(char *out, unsigned size) {
-    snprintf(out, size, "%s", !s_playing ? "-" : s_session.run.player_dest.moving ? "Scripted movement" :
-                              scene_locked() ? "Input locked" : "Player control");
-}
-static void text_status(char *out, unsigned size) {
-    if (s_playing) snprintf(out, size, "%s x %.0f, z %.0f, floor %d, doors %d, scale %.1f.", s_status, s_session.x,
-                            s_session.z, s_session.floor, s_session.doors_taken, re_host()->player_scale());
-    else snprintf(out, size, "%s", s_status);
-}
-
-/* ---- for testers: the crash note and the bug report ---- */
-static const char *scenario_name(void) {
-    static char name[40];
-    const PeReGamePack *pack = pe_re_session_pack(&s_session);
-    if (pack && pack->extra_player_name && pack->extra_player && s_session.player_id == pack->extra_player)
-        return pack->extra_player_name;
-    const int b = pe_re_flag(&s_session.progress.flags, PE_RE_FG_STATUS, 1);
-    snprintf(name, sizeof name, "%s %c", pe_re_player_name(pack, s_session.player), b ? 'B' : 'A');
-    return name;
-}
-/* What crash reports print under RE play (pe_mod_crash_note), kept current twice a second while playing. */
 static void update_crash_note(int force) {
-    static unsigned ticks;
-    char scene[400], note[512];
-    if (!force && ++ticks % 30) return;
-    if (!s_playing || !s_session.game) { pe_mod_crash_note("pe_re_play", s_status); return; }
-    pe_re_session_describe_scene(&s_session, scene, sizeof scene);
-    snprintf(note, sizeof note, "%s %s at %.0f,%.0f floor %d%s%s; %s", s_session.game->game, scenario_name(),
-             s_session.x, s_session.z, s_session.floor, scene_locked() ? ", held by a scene" : "",
-             s_movie_playing ? ", movie playing" : "", scene);
-    pe_mod_crash_note("pe_re_play", note);
+    const PeRePlayReportView v = report_view();
+    pe_re_play_update_crash_note(&v, force);
 }
-
 static void bug_report(void) {
-    static char text[16384];
-    static uint8_t progress[PE_RE_SAVE_SIZE];
-    char where[1200] = "", line[1024];
-    size_t n = 0;
-    const ReHost *host = re_host();
-#define REPORT(...) do { const int w_ = snprintf(text + n, sizeof text - n, __VA_ARGS__); \
-                         if (w_ > 0) n = n + (size_t)w_ < sizeof text ? n + (size_t)w_ : sizeof text - 1; } while (0)
-    if (!RE_HOST_HAS(host, write_report)) { pe_toast("This build can't write bug reports."); return; }
-    REPORT("RE play bug report\n\nWhat happened (write it here before sending):\n\n\n");
-    if (s_playing && s_session.game) {
-        REPORT("Game: %s, %s (player %d, id %d)\n", s_session.game->title, scenario_name(), s_session.player,
-               s_session.player_id);
-        REPORT("Room: %d-%02X, camera %d%s, at x %.0f z %.0f floor %d facing %d\n", s_session.stage + 1,
-               (unsigned)s_session.room, s_session.camera, s_session.run.camera_lock ? " (held by the scripts)" : "",
-               s_session.x, s_session.z, s_session.floor, s_session.facing);
-        pe_re_session_describe_scene(&s_session, line, sizeof line);
-        REPORT("Scene: %s\n", line);
-        text_scene(line, sizeof line);
-        REPORT("Control: %s%s%s%s\n", line, s_movie_playing ? ", movie playing" : "",
-               pe_re_door_busy() ? ", door busy" : "", host->dialogue_busy() ? ", a box is up" : "");
-        text_status(line, sizeof line);
-        REPORT("Status: %s\n", line);
-        if (s_session.said[0]) REPORT("Last message: %s\n", s_session.said);
-        text_pocket(line, sizeof line);
-        REPORT("Pocket: %s\nItem box: %d items\n", line, s_session.progress.boxed);
-        text_scripts(line, sizeof line);
-        REPORT("Scripts: %s\n", line);
-        text_enemies(line, sizeof line);
-        REPORT("Enemies: %s\n", line);
-        REPORT("Doors taken: %d\n", s_session.doors_taken);
-        static const struct { unsigned group; const char *name; } groups[] = {
-            {1, "Status"}, {3, "Scenario"}, {4, "Common"}, {5, "Room"}, {31, "Key"}};
-        for (size_t g = 0; g < sizeof groups / sizeof *groups; g++) {
-            REPORT("%s flags:", groups[g].name);
-            for (int b = 0; b < 32; b++) REPORT(" %02X", s_session.progress.flags.bits[groups[g].group][b]);
-            REPORT("\n");
-        }
-        pe_re_save_encode(&s_session, 1, progress);
-    } else {
-        REPORT("Not playing an imported game. Status: %s\n", s_status);
-        memcpy(progress, s_saved, sizeof progress);
-    }
-#undef REPORT
-    if (host->write_report(text, progress, sizeof progress, where, sizeof where)) {
-        pe_toast("Couldn't write the bug report (see pe_mods.log).");
-        return;
-    }
-    pe_mod_log("pe_re_play", "bug report written: %s", where);
+    char where[1200] = "";
+    const PeRePlayReportView v = report_view();
+    if (pe_re_play_write_bug_report(&v, where, sizeof where)) return;
     snprintf(s_status, sizeof s_status, "Bug report written: %s", where);
     say("Bug report saved. Add what happened to report.txt in its folder (F1 > Play imported games shows where).");
 }
