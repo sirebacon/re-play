@@ -57,6 +57,12 @@ target_link_libraries(test-re-import-kit PRIVATE re-play-core)
 target_compile_options(test-re-import-kit PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME re-import-kit COMMAND test-re-import-kit)
 
+# Game pack enumeration and per-game menu options.
+add_executable(test-re-game-options pe_re_game_options_test.c re_host_none.c)
+target_link_libraries(test-re-game-options PRIVATE re-play-core)
+target_compile_options(test-re-game-options PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-game-options COMMAND test-re-game-options)
+
 # SDL from the game's checkout, for its files, threads and strings only.
 foreach(part AUDIO VIDEO GPU RENDER CAMERA JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${part} OFF CACHE BOOL "" FORCE)
