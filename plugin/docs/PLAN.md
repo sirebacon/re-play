@@ -44,6 +44,8 @@ here, and a row goes in [DISC_CHECKS.md](DISC_CHECKS.md) for the look in the gam
 | 16 | **G's last form's death, the rest.** RE2 darkens its colours as it dies, has its arms die one by one, and shakes the pad; RE-Play does none of these (row "G5 dies as RE2's" in [DISC_CHECKS.md](DISC_CHECKS.md)) | The last boss's death is plainer than RE2's | Disc to confirm |
 | 17 | **Aya's death in G's last form's mouth.** RE2 plays her own death while it chews; RE-Play leaves it out, and the `JointMove 0x200` in its taking move isn't understood yet (row "G5 swallows Aya") | Her death there shows no move of her own | Disc to confirm |
 | 18 | **A Linux arm64 build.** The plugin's CI and the release build Linux for x86-64 only; add an arm64 job and zip | The release notes say it isn't available | No |
+| 19 | **G's last form's eye pictures.** RE2 gives its eyes a texture page and palette of their own; RE-Play draws them from the body's | Its eyes may show the wrong colours | Disc to confirm |
+| 20 | **The plugin readme's list of game pull requests.** [plugin/README.md](../README.md) says the plugin needs khasinski/parasite-eve-pc #415 to #425 (K3 to K10) and builds only against a game that has them; check which are in 0.18 and correct the list, and the release notes if they need it | A player on 0.18 should know what works there | No |
 
 ## Waiting on others
 

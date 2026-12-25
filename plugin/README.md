@@ -121,13 +121,15 @@ in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
 - G's last form's entrance, swallow, death and eyes haven't been seen in the game (no import is needed for them).
   Not carried from RE2: its colours darkening as it dies, its arms dying one by one, the pad shaking, Aya's own
   death in its mouth, and the page and palette RE2 gives its eyes.
-- The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
-  Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
-- The Flamethrower sits on a PE machine gun, so PE's own shot is seen and heard along with its flames.
+- The shapes of the lickers, adult G, the Super Tyrant and G's first four forms haven't been seen in the game.
+- The Flamethrower sits on a PE machine gun. Hiding PE's own shot while its flames fire needs `PE_HOOK_WEAPON_SHOT`,
+  a game change on sirebacon/parasite-eve-pc `feat/weapon-shot-0.18`; on a game without it, PE's shot is seen and
+  heard along with its flames.
 - Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
   takes RE2's lights as RE2 does, side by side.
-- **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in
-  HD yet, nor is a room picture while it scrolls or its lines move.
+- **HD packs** (`docs/HD_PACKS.md`): room pictures, enemies, people, doors, objects and weapons. The models' HD
+  pictures need a game change on the same fork branch. Items and pictures drawn over the game aren't in HD yet, nor
+  is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
   into it itself (`src/pe_src_re2/`, as the add-on does into the game's).
 - Run on Linux only so far. The Windows and macOS builds haven't been tried in the game.
