@@ -73,6 +73,10 @@ int pe_re_zone_check(const PeImpRoomLogic *room, const PeReScdRun *run, const Pe
 int pe_re_zone_check_actor(const PeImpRoomLogic *room, const PeReScdRun *run, const PeReProgress *p, double x, double z,
                            int facing, int floor, unsigned attribute, int16_t *work);
 
+/* The last zone it meets (its At_sce_no), 255 none */
+int pe_re_zone_actor_id(const PeImpRoomLogic *room, const PeReScdRun *run, const PeReProgress *p, double x, double z,
+                        int facing, int floor, unsigned attribute);
+
 /* Every-frame check for a room object (Ob_model[n], PE_RE_SAT_OBJECT = 0x04): updates F_atari / U_atari
  * and returns up to `max` zone hits so the session can fire object-triggered EVENT / FLAG zones (e.g.
  * statue pressure plates in 1-0C and crate switches in 6-03). */

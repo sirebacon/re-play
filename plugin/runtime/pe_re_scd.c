@@ -1124,6 +1124,62 @@ static void sce_skipped(void *ctx, unsigned code, unsigned form) {
 
 static void sce_rnd(void *ctx) { roll_random(((Vm *)ctx)->flags); }
 
+/* SCE_EM_SET_WORK into a new enemy's work: id, type, floor, position, facing */
+static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
+    int16_t *w = r->works[slot];
+    memset(w, 0, sizeof r->works[slot]);
+    ++r->em_generation[slot - 2];
+    r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
+    r->em_shape[slot - 2].on = 0;
+    r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
+    r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0;
+    if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
+    r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
+    r->em_alerted[slot - 2] = 0;
+    r->em_idle_ticks[slot - 2] = 0;
+    r->em_ready[slot - 2] = 0;
+    r->em_model_type[slot - 2] = ins[8];           /* SCE_EM_SET_WORK.Model_type (DOOR.H) */
+    em_model_subs(r, ins[3], &r->em_model_type[slot - 2], r->em_sub_from[slot - 2]);
+    r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
+    r->scene[slot - 2] = (PeReSceneMotion){0};
+    r->enemy_dest[slot - 2] = (PeReActorDestination){0};
+    memset(r->parts[slot], 0, sizeof r->parts[slot]);
+    r->actor_stopped[slot] = r->arrived[slot] = 0;
+    em_set_work(w, ins);
+    /* a scene enemy (Type 0x4000) holds its head still until a script turns it; any other
+     * starts with no neck turn of the work it replaces */
+    new_neck(r, slot, (uint16_t)w[PE_RE_MEMBER_TYPE] & 0x4000, 0);
+    if (pe_re_scene_kind(ins[3])) w[PE_RE_MEMBER_ROUTINE0] = ins[3] == 0x2c ? 1 : 2;
+}
+
+int pe_re_scd_enemy_child(PeReScdRun *r, const PeImpRoomLogic *l, int parent, unsigned type, int x, int y, int z, int dir) {
+    uint32_t size = 0;
+    const uint8_t *rdt = l ? pe_imp_logic_section(l, PE_IMP_LOGIC_RDT0, NULL, &size) : NULL;
+    int from = -1, free_at = -1, slot = 0;
+    for (int k = 0; k < r->nenemy; k++) {
+        const uint32_t at = r->enemy[k] & PE_RE_ENEMY_AT;
+        if (rdt && at + 22 <= size && pe_re_scd_enemy_slot(rdt, r->enemy[k]) == parent) from = k;
+    }
+    if (from < 0) return -1;
+    for (; slot < PE_RE_ENEMIES_MAX; slot++) {                      /* the first slot nothing has, or a dead one's */
+        free_at = -1;
+        for (int k = 0; k < r->nenemy; k++) if (pe_re_scd_enemy_slot(rdt, r->enemy[k]) == slot) free_at = k;
+        if (free_at < 0 && r->nenemy < PE_RE_ENEMIES_MAX) break;
+        if (free_at >= 0 && r->enemy[free_at] >> 24 && (r->em_dead[slot] || !r->works[2 + slot][0])) break;
+    }
+    if (slot == PE_RE_ENEMIES_MAX) return -1;
+    const uint32_t at = r->enemy[from] & PE_RE_ENEMY_AT;
+    uint8_t ins[22];
+    memcpy(ins, rdt + at, sizeof ins);
+    ins[2] = (uint8_t)slot;
+    r->enemy[free_at < 0 ? r->nenemy++ : free_at] = at | (uint32_t)(slot + 1) << 24;
+    em_place(r, 2 + slot, ins);
+    int16_t *w = r->works[2 + slot];
+    w[PE_RE_MEMBER_TYPE] = (int16_t)type, w[PE_RE_MEMBER_CDIR_Y] = (int16_t)(dir & 0xFFF);
+    w[PE_RE_MEMBER_POS_X] = (int16_t)x, w[PE_RE_MEMBER_POS_Y] = (int16_t)y, w[PE_RE_MEMBER_POS_Z] = (int16_t)z;
+    return slot;
+}
+
 /* Host storage for SCE1.C item objects and SCE2.C enemy work. */
 static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
     Vm *vm = ctx;
@@ -1134,7 +1190,7 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
     }
     PeReScdRun *r = vm->run;
     int k = 0;
-    while (k < r->nenemy && vm->rdt[r->enemy[k] + 2] != ins[2]) k++;
+    while (k < r->nenemy && pe_re_scd_enemy_slot(vm->rdt, r->enemy[k]) != ins[2]) k++;
     if (k < PE_RE_ENEMIES_MAX) {
         r->enemy[k] = at;
         if (k == r->nenemy) r->nenemy++;
@@ -1169,32 +1225,7 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
         memset(r->parts[1], 0, sizeof r->parts[1]);       /* a new ENEMY_WORK: every part on */
         /* Spl_Init (all but Id 0x4B): the head eased back to straight ahead at 0x60 a frame */
         new_neck(r, 1, ins[3] != 0x4B, 0x6060);
-    } else if (slot >= 0) {                            /* SCE_EM_SET_WORK: id, type, floor, position, facing */
-        int16_t *w = r->works[slot];
-        memset(w, 0, sizeof r->works[slot]);
-        ++r->em_generation[slot - 2];
-        r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
-        r->em_shape[slot - 2].on = 0;
-        r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
-        r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0;
-        if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
-        r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
-        r->em_alerted[slot - 2] = 0;
-        r->em_idle_ticks[slot - 2] = 0;
-        r->em_ready[slot - 2] = 0;
-        r->em_model_type[slot - 2] = ins[8];           /* SCE_EM_SET_WORK.Model_type (DOOR.H) */
-        em_model_subs(r, ins[3], &r->em_model_type[slot - 2], r->em_sub_from[slot - 2]);
-        r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
-        r->scene[slot - 2] = (PeReSceneMotion){0};
-        r->enemy_dest[slot - 2] = (PeReActorDestination){0};
-        memset(r->parts[slot], 0, sizeof r->parts[slot]);
-        r->actor_stopped[slot] = r->arrived[slot] = 0;
-        em_set_work(w, ins);
-        /* a scene enemy (Type 0x4000) holds its head still until a script turns it; any other
-         * starts with no neck turn of the work it replaces */
-        new_neck(r, slot, (uint16_t)w[PE_RE_MEMBER_TYPE] & 0x4000, 0);
-        if (pe_re_scene_kind(ins[3])) w[PE_RE_MEMBER_ROUTINE0] = ins[3] == 0x2c ? 1 : 2;
-    }
+    } else if (slot >= 0) em_place(r, slot, ins);
 }
 
 static void sce_aot(void *ctx, unsigned id, uint32_t at) { zone_set((Vm *)ctx, (uint8_t)id, at); }
@@ -1671,6 +1702,15 @@ static void em_routine_end(PeReScdRun *run, int slot) {
     run->em_routine[slot].routine = 0xFF;
     if (!(run->scene[slot].direct && !run->scene[slot].routine)) run->scene[slot] = (PeReSceneMotion){0};
 }
+/* The same steps for an enemy's own routine outside this file (a game's field enemies, pe_re_dogs_re2.c): its own moves */
+int pe_re_scd_routine_clip(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move) {
+    return em_play(run, host, slot, PE_RE_CLIP_OWN, move, 60);
+}
+void pe_re_scd_routine_travel(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, int16_t spd[3]) {
+    em_spd_get(run, host, slot, PE_RE_CLIP_OWN, move, spd);
+}
+void pe_re_scd_routine_end(PeReScdRun *run, int slot) { em_routine_end(run, slot); }
+
 static void em_cut(PeReScdRun *run, int camera) {         /* Cut_change */
     if (run->camera != camera) run->camera_old = run->camera, run->camera = camera, run->picture_kept = 0;
     run->cut_stale = 0;                                    /* Ccut_search finds the camera's switch zones again */
@@ -2528,6 +2568,18 @@ static int route_find(const RouteRoom *r, unsigned at, unsigned goal, int x, int
     return 1;
 }
 
+/* Root_ck for an enemy (its host keeps the point it heads for, and the count) */
+int pe_re_scd_route(const PeImpRoomLogic *l, int look, int x, int z, int gx, int gz, int area, int out[2]) {
+    RouteRoom r;
+    if (!route_room(l, &r)) return -1;
+    const unsigned at = route_area(&r, x, z), goal = area < 0 ? route_area(&r, gx, gz) : (unsigned)area % r.n;
+    if (area >= 0) gx = (r.a[goal].x0 + r.a[goal].x1) >> 1, gz = (r.a[goal].z0 + r.a[goal].z1) >> 1;
+    if (at == goal && at != 0xFF) {
+        out[0] = gx, out[1] = gz;
+        return 1;
+    }
+    return at != 0xFF && goal != 0xFF && look && route_find(&r, at, goal, x, z, gx, gz, &out[0], &out[1]);
+}
 int pe_re_scd_area(const PeImpRoomLogic *logic, int x, int z, int *count) {
     RouteRoom r;
     const int known = route_room(logic, &r);
@@ -2765,6 +2817,13 @@ static void em_sound(PeReScdRun *run, int bank, unsigned se) {
     if (bank < 0 || bank > 0xFF || run->em_se_count >= sizeof run->em_se / sizeof *run->em_se) return;
     run->em_se[run->em_se_count].bank = (uint8_t)bank, run->em_se[run->em_se_count].se = (uint8_t)se;
     run->em_se_count++;
+}
+
+void pe_re_scd_enemy_sound(PeReScdRun *run, int bank, unsigned se) { em_sound(run, bank, se); }
+void pe_re_scd_enemy_blood(PeReScdRun *run, int slot, int part, uint32_t bit, int dir) {
+    if (run->em_drip_count >= sizeof run->em_drip / sizeof *run->em_drip) return;
+    run->em_drip[run->em_drip_count].bit = bit, run->em_drip[run->em_drip_count].dir = (int16_t)(dir & 0xFFF);
+    run->em_drip[run->em_drip_count].slot = (uint8_t)slot, run->em_drip[run->em_drip_count++].part = (uint8_t)part;
 }
 
 static void em_show(PeReScdRun *run, int slot, int on) {
@@ -3543,6 +3602,11 @@ static void shape_bursts(Vm *vm) {
     for (unsigned i = 0; i < run->em_burst_count; i++)
         pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_burst[i].bit, (uint16_t)run->em_burst[i].dir,
                        pe_re_esp_mat(0xC0u | run->em_burst[i].part, run->em_burst[i].slot), run->em_burst[i].ofs, NULL);
+    static const int16_t at_part[3] = {0, 0, 0};
+    for (unsigned i = 0; i < run->em_drip_count; i++)
+        pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_drip[i].bit, (uint16_t)run->em_drip[i].dir,
+                       pe_re_esp_mat(0xC0u | run->em_drip[i].part, run->em_drip[i].slot), at_part, NULL);
+    run->em_drip_count = 0;
 }
 
 /* EM2B.C, the Super Tyrant's two last scenes in 7-02. It is fought twice. Worn down, it has the launcher thrown to

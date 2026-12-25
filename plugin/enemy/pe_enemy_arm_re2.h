@@ -58,6 +58,7 @@ typedef struct {
     int16_t root[3], joint[PE_G_ARM_JOINTS][3];   /* its pose: joint 0's place, and each joint's turn */
     int size[3];           /* its length, height and depth */
     int t0, t1, t2, t3, quake;
+    int again;             /* the blow that landed met her still reeling from another (stabs) */
     int held, hold_x, hold_size;           /* hauling (EM37_SIZE_HOLD): sized along the room's own axes, as long as its
                                             * root is from hold_x (EF->Pos_x), hold_size of 4096 when 0x2000 short of it */
     uint8_t rgb[3];        /* 0x80 each: its picture's own colours */

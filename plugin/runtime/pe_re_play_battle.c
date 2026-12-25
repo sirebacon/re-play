@@ -705,6 +705,15 @@ static int api_battle_walk_area(unsigned pick, double *x, double *z) {
 static int api_in_camera_area(int camera, double x, double z) {
     return !s_playing || pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z);
 }
+static int api_battle_route(int look, double x, double z, double gx, double gz, int area, double *ox, double *oz) {
+    double ax, az, bx, bz;
+    int at[2];
+    if (!ox || !oz || !battle_current() || !s_session.game || !s_session.logic || api_battle_point(1, x, z, &ax, &az) ||
+        api_battle_point(1, gx, gz, &bx, &bz)) return -1;
+    const int way = pe_re_scd_route(s_session.logic, look, (int)lround(ax), (int)lround(az), (int)lround(bx), (int)lround(bz),
+                                    area, at);
+    return way == 1 && api_battle_point(0, at[0], at[1], ox, oz) ? -1 : way;
+}
 static const PeRePlayApi s_api = {
     sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
     api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
@@ -717,7 +726,7 @@ static const PeRePlayApi s_api = {
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
-    api_player
+    api_player, api_battle_route
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

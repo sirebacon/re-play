@@ -80,6 +80,14 @@ void pe_re2_score_run(const PeReProgress *p, struct PeReRunScore *out);     /* p
 
 /* ---- enemies in the field (pe_re_enemies_re2.c) ---- */
 PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e, const int16_t *work, PeRePursuer *out);
+/* what its enemies do by themselves in the field: dogs that wander, eat or are shut in (pe_re_dogs_re2.c), and moth
+ * larvae and their nest (pe_re_larvae_re2.c) */
+int pe_re2_field_enemy(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                       const PeReFieldSight *sight);
+int pe_re2_field_dog(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                     const PeReFieldSight *sight);
+int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                       const PeReFieldSight *sight);
 int pe_re2_list_enemy(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work);
 
 /* ---- rooms ---- */

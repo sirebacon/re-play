@@ -12,6 +12,7 @@
 #include "pe_re_clips.h"
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
+#include "re2_events.h"
 #include "pe_re_enemy_internal.h"
 
 #define s_ctl pe_enemy_ctl()
@@ -83,9 +84,32 @@ static int dog_clip(const Foe *f, int move) {
     const int c = pe_enemy_find_anim(f->pack, name);
     if (c >= 0) return c;
     for (int i = 0; i < f->pack->attacks; i++) if (f->pack->attack[i].move == move) return f->pack->attack[i].anim;
-    return f->pack->role[move == PE_RE2_DOG_HURT ? PE_ANIM_HURT : PE_ANIM_WALK];
+    return f->pack->role[move == PE_RE2_DOG_HURT ? PE_ANIM_HURT : move == PE_RE2_DOG_STAND ? PE_ANIM_IDLE : PE_ANIM_WALK];
 }
 static void at_frame(const Foe *f, int frame) { pe_enemy_set_frame(frame * f->pack->fps / 30.0); }
+
+/* What the frames it has shown since the last look are marked with: its steps and what it makes of eating, and the
+ * blood (re2_events.h) */
+static void dog_marks(Foe *f) {
+    char asset[PE_IMP_ID_MAX], id[PE_IMP_ID_MAX], why[120];
+    const unsigned move = (unsigned)f->dog.clip, was = f->dog_marked;
+    unsigned frame = (unsigned)(f->frame * 30.0 / f->pack->fps);
+    if (pe_imp_enemy_kind_asset("re2", 0x20, asset, sizeof asset) || snprintf(id, sizeof id, "%s/own", asset) >= (int)sizeof id) return;
+    const PeImpAnimation *a = pe_re_clips(pe_enemy_import_store(), id, why, sizeof why);
+    if (!a || move >= a->moves || !a->move[move].event) return;
+    if (s_v->clip_done && a->move[move].frames > frame) frame = a->move[move].frames - 1;   /* the pack's last can stand for two */
+    const unsigned at = move << 16 | frame;
+    if (at == was) return;
+    f->dog_marked = at;
+    const unsigned from = at > was && was >> 16 == move && frame - (was & 0xFFFF) < 4 ? (was & 0xFFFF) + 1 : frame;   /* skipped ones too */
+    for (unsigned i = from; i <= frame && i < a->move[move].frames; i++) {
+        const unsigned marks = a->move[move].event[i];
+        cry(f, (int)(marks >> PE_RE2_EVENT_SOUND_SHIFT) - 1);
+        if (marks & PE_RE2_EVENT_BLOOD) effect_at(f, PE_RE2_DOG_HEAD, 0x11000, f->facing);
+        if (marks & PE_RE2_EVENT_BLOOD_MORE && !(rnd_byte() & 3))
+            effect_at(f, PE_RE2_DOG_HEAD, rnd_byte() & 1 ? 0x9010800 : 0x9000800, (f->facing + (rnd_byte() << 2) - 0x200) & 0xFFF);
+    }
+}
 
 static void dog_body(Foe *f, const PeRe2DogStep *s) {
     if (s->turn) pe_enemy_face(f, (f->facing + s->turn) & 0xFFF);
@@ -108,17 +132,24 @@ static int step_dog(Foe *f, int may) {
         pe_re2_dog_begin(d, type < 0 ? 0u : (unsigned)type, rnd_byte);
         f->state = ST_ABOUT, f->dog_x = f->x, f->dog_z = f->z, f->dog_asked = 0;
     }
-    if (f->dog_kill && s_v->aya_hp > 0) {   /* she was revived under it */
+    if ((f->dog_kill || d->does == PE_RE2_DOG_GATHERS || d->does == PE_RE2_DOG_EATS) && s_v->aya_hp > 0) {   /* she was revived under it */
         f->dog_kill = d->rise = d->airborne = d->spd = 0;
         d->does = PE_RE2_DOG_RUNS, d->at = 0;
     }
     const int state = pe_enemy_player_state(), open = s_v->aya_hp > 0 && (state == PE_RE_PLAYER_FREE || state == PE_RE_PLAYER_LET_GO);
     const double came = hypot(f->x - f->dog_x, f->z - f->dog_z) * f->per;
     double head[2];
+    /* RE2 asks for the way as it prowls, runs, wheels and flees; the rest of the time it keeps the last */
+    double goal[2] = {s_v->aya_x, s_v->aya_z}, way[2] = {s_v->aya_x, s_v->aya_z};
+    const int prowls = d->does == PE_RE2_DOG_PROWLS, flees = d->does == PE_RE2_DOG_FLEES && d->at;
+    if (prowls) goal[0] += d->off_x / f->per, goal[1] += d->off_z / f->per;
+    if (flees) goal[0] = f->dog_goal[0], goal[1] = f->dog_goal[1];
+    if (prowls || flees || d->does == PE_RE2_DOG_RUNS || d->does == PE_RE2_DOG_WHEELS)
+        pe_enemy_route(f, goal[0], goal[1], flees ? f->dog_area : -1, way);
+    const int by = bearing_to(f, way[0], way[1]);
     PeRe2DogView v = {
         .dist = (int)(s_v->aya_dist * f->per), .bearing = off(s_v->aya_bearing),
-        .prowl_bearing = bearing_to(f, s_v->aya_x + d->off_x / f->per, s_v->aya_z + d->off_z / f->per),
-        .goal_bearing = bearing_to(f, f->dog_goal[0], f->dog_goal[1]), .head_dist = 1 << 20,
+        .prowl_bearing = by, .way_bearing = by, .goal_bearing = by, .head_dist = 1 << 20,
         .life = pe_enemy_life200(), .her_facing = g_PlayerEntity ? off(g_PlayerEntity->rot_y - f->facing) : 0,
         .can_bite = open && (may || d->does == PE_RE2_DOG_LEAPS), .waits = open && !may,
         .runs = pe_re_stage_player_running(), .fires = pe_enemy_player_fired(),
@@ -130,10 +161,16 @@ static int step_dog(Foe *f, int may) {
     for (int i = 0; i < PE_ENEMY_FOES; i++)
         if (&all[i] != f && all[i].used && all[i].kind == f->kind && all[i].hp > 0) v.others = 1, v.alarm |= all[i].dog_leapt;
     f->dog_x = f->x, f->dog_z = f->z;
+    dog_marks(f);
     const PeRe2DogStep s = pe_re2_dog_step(d, &v, rnd_byte);
     f->move = d->clip;
-    if (s.flees && (!HAS(api, battle_walk_area) || api->battle_walk_area((unsigned)rnd_byte(), &f->dog_goal[0], &f->dog_goal[1])))
-        f->dog_goal[0] = 2 * f->x - s_v->aya_x, f->dog_goal[1] = 2 * f->z - s_v->aya_z;   /* the room has none: away from her */
+    if (s.flees) {
+        f->dog_area = rnd_byte();
+        if (!HAS(api, battle_walk_area) || api->battle_walk_area((unsigned)f->dog_area, &f->dog_goal[0], &f->dog_goal[1])) {
+            f->dog_area = -1;
+            f->dog_goal[0] = 2 * f->x - s_v->aya_x, f->dog_goal[1] = 2 * f->z - s_v->aya_z;   /* the room has none: away from her */
+        }
+    }
     dog_body(f, &s);
     if (s.bites == 1) pe_enemy_land(f, PE_RE2_DOG_DAMAGE, 0, 1);
     if (s.bites == 2) {
@@ -173,6 +210,8 @@ static int root_at(const char *set, unsigned move, int frame, double out[2]) {
 /* Killing her from the front (Em20_Move_critical, PLDIE_EM): she lies as it brings her down, both placed by
  * their clips about one point. 0 once it is over. */
 int pe_enemy_dog_devours(Foe *f) {
+    if (f->dog.does == PE_RE2_DOG_EATS) return 0;
+    if (f->dog_kill) dog_marks(f);
     const int age = f->dog_kill++;
     FieldActor *aya = g_PlayerEntity;
     PeRe2DogStep s;
@@ -203,6 +242,33 @@ int pe_enemy_dog_devours(Foe *f) {
         for (int i = 0; i < 3; i++)
             effect_at(f, PE_RE2_DOG_HEAD, 0x11000, (i ? f->facing + 0x400 + (rnd_byte() << 3) : f->facing) & 0xFFF);
     return on;
+}
+
+/* A dog with nothing of its own left to do to her: the one that killed her eats, the others come to her body */
+void pe_enemy_dog_after(Foe *f, int killer) {
+    const int d = f->dog.does;
+    if (killer) {
+        const PeRe2DogStep s = pe_re2_dog_eat_step(&f->dog, rnd_byte);
+        if (s.clip < 0) dog_marks(f), pe_enemy_step_travel(f);
+        dog_body(f, &s);
+        return;
+    }
+    if (f->state != ST_ABOUT || (d != PE_RE2_DOG_PROWLS && d != PE_RE2_DOG_RUNS && d != PE_RE2_DOG_GATHERS)) {
+        step_dog(f, 0);                                                          /* what it is at, first */
+        return;
+    }
+    double way[2];
+    int touches = 0;
+    const Foe *all = pe_enemy_foes();
+    for (int i = 0; i < PE_ENEMY_FOES; i++)
+        if (&all[i] != f && all[i].used && all[i].hp > 0 && !all[i].lift &&
+            hypot(all[i].x - f->x, all[i].z - f->z) < f->pack->radius + all[i].pack->radius) touches = 1;
+    pe_enemy_route(f, s_v->aya_x, s_v->aya_z, -1, way);
+    const PeRe2DogView v = {.dist = (int)(s_v->aya_dist * f->per), .bearing = off(s_v->aya_bearing), .way_bearing = bearing_to(f, way[0], way[1])};
+    if (d == PE_RE2_DOG_GATHERS) dog_marks(f);
+    const PeRe2DogStep s = pe_re2_dog_gather_step(&f->dog, &v, touches, rnd_byte);
+    dog_body(f, &s);
+    if (d != f->dog.does) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s comes to her body (at %d)", f->pack->name, v.dist);
 }
 
 int pe_enemy_beast_is(const Foe *f) { return f->kind == 0x20 || f->kind == 0x3B; }

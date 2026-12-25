@@ -54,6 +54,7 @@
 #define MOD_ID PE_ENEMY_MOD_ID
 #define PE_PI PE_ENEMY_PI
 #define TURN_STEP PE_ENEMY_TURN_STEP
+#define WAY_IS_HER 300   /* a way that ends this near Aya is straight at her (a way is up to 7 frames old) */
 #define FOES PE_ENEMY_FOES
 #define PE_RE2_PLAYER_WIDTH PE_ENEMY_PLAYER_WIDTH
 #define pe_habit_of pe_enemy_habit_of
@@ -126,6 +127,7 @@ static struct {
     int pin_x, pin_z;                /* where she stands while she is knocked about (16.16): where she stood
                                       * as it struck, moved by the game's slide */
     int slide_x, slide_z;            /* the slide's last step (16.16), 0 0: none */
+    int toward;                      /* the way to the foe's body as it struck (by_foe 2) */
     int wall;                        /* a wall stopped that step short */
     int poisoned, poison_frames;     /* RE2's poison on her */
     unsigned fired_at;               /* 1 + the battle frame her gun last went off, 0 never */
@@ -184,6 +186,26 @@ static void turn_by(Foe *f, int want, int step) {
     const int d = turn_diff(f->facing, want);
     f->facing = (f->facing + (d > step ? step : d < -step ? -step : d)) & 0xFFF;
     s_ctl->face(s_cur, f->facing);
+}
+
+/* RE2's enemies that ask Root_ck for their way; the others head straight for her */
+static int routes(const Foe *f) {
+    static const unsigned char k_kinds[] = {0x20, 0x21, 0x22, 0x24, 0x27, 0x28, 0x2A, 0x2B, 0x2D, 0x2E, 0x30, 0x31, 0x33, 0x34, 0x3A};
+    const int type = pe_enemy_placed_type(f->slot);
+    if (type >= 0 && type & 0x1000) return 0;
+    return (f->kind >= 0x10 && f->kind < 0x20) || memchr(k_kinds, f->kind, sizeof k_kinds) != NULL;
+}
+void pe_enemy_route(Foe *f, double gx, double gz, int area, double out[2]) {
+    const PeRePlayApi *api = re_api();
+    out[0] = gx, out[1] = gz;
+    if (!routes(f) || !api || api->struct_size < offsetof(PeRePlayApi, battle_route) + sizeof api->battle_route || !api->battle_route) return;
+    if (!f->way_count) f->way_count = 7;
+    f->way_count--;
+    double x, z;
+    const int way = api->battle_route(!f->way_count, f->x, f->z, gx, gz, area, &x, &z);
+    if (way < 0) return;
+    if (way) f->way_x = x, f->way_z = z, f->way_set = 1;
+    if (f->way_set) out[0] = f->way_x, out[1] = f->way_z;
 }
 
 static void step_along(Foe *f, double step) {
@@ -1079,8 +1101,19 @@ static int walk_clear(Foe *f, double step, double stop) {
     return 0;
 }
 
-/* Walks to Aya, stopping a little inside its shortest reach */
-static void walk(Foe *f) {
+/* The way to Aya now: its bearing off her foe's facing, and whether that is straight at her */
+static int way_to_aya(Foe *f, int *straight) {
+    double way[2];
+    *straight = 1;
+    if (s_v->aya_hp <= 0) return s_v->aya_bearing;
+    pe_enemy_route(f, s_v->aya_x, s_v->aya_z, -1, way);
+    if (hypot(way[0] - s_v->aya_x, way[1] - s_v->aya_z) * f->per < WAY_IS_HER) return s_v->aya_bearing;
+    *straight = 0;
+    return way[0] == f->x && way[1] == f->z ? 0 : turn_diff(f->facing, dir_xz(f->x, f->z, way[0], way[1]));
+}
+
+/* Walks to Aya, stopping a little inside its shortest reach; on a way round to her it walks on */
+static void walk(Foe *f, int bearing, int straight) {
     const PeEnemyPack *pack = f->pack;
     double reach = 0;
     for (int k = 0; k < pack->attacks; ++k) {
@@ -1093,13 +1126,14 @@ static void walk(Foe *f) {
     if (f->habit->walk_to) reach = f->habit->walk_to / f->per;
     const int moving = f->state == ST_WALK;   /* it starts a little further out than it stops */
     const double dist = s_v->aya_dist;
-    if (s_v->aya_hp > 0 && dist > reach * (moving ? 0.8 : 0.9) && dist - reach * 0.8 >= 1.0 && abs(s_v->aya_bearing) < 0x400) {
+    const int far = dist > reach * (moving ? 0.8 : 0.9) && dist - reach * 0.8 >= 1.0;
+    if (s_v->aya_hp > 0 && (far || !straight) && abs(bearing) < 0x400) {
         const PeRePlayApi *api = re_api();
         const double own = s_v->slot >= 0 && api && api->enemy_walk_speed ? api->enemy_walk_speed((uint8_t)s_v->slot) / f->per : 0;
         const double scale = f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0;
         const double pscale = f->perch_walk_pct && f->perch_walk_pct < 100 ? f->perch_walk_pct / 100.0 : 1.0;
         const double speed = (own > 0 ? own : pack->speed) * scale * pscale;
-        const double left = dist - reach * 0.8;
+        const double left = straight ? dist - reach * 0.8 : speed;
         if (speed > 0 && walk_clear(f, speed < left ? speed : left, reach * 0.8)) {
             f->state = ST_WALK;
             const int crawl = f->dmg.crawling ? pack_anim(pack, "crawl") : -1;
@@ -1154,9 +1188,14 @@ static void slide(const FieldActor *aya, const Foe *f) {
     int by_foe = 0;
     const double v = api->battle_player_slide(&by_foe);
     if (!v || !isfinite(v)) return;
-    const int facing = by_foe && f ? f->facing : aya->rot_y;
+    if (by_foe == 2 && f && !s_re.frames) {                /* toward its body, as she stood when it struck */
+        const Foe *body = f->parent >= 0 && f->parent < FOES && s_foe[f->parent].used ? &s_foe[f->parent] : f;
+        s_re.toward = angle_to(aya->pos_x / 65536.0, aya->pos_z / 65536.0, body->x, body->z, aya->rot_y);
+    }
+    const int facing = by_foe == 1 && f ? f->facing : by_foe == 2 ? s_re.toward : aya->rot_y;
     const double a = (facing & 0xFFF) * 2 * PE_PI / 4096.0;
     s_re.slide_x = (int)lround(sin(a) * v * 65536), s_re.slide_z = (int)lround(cos(a) * v * 65536);
+    if (by_foe == 3 && f) s_re.slide_x = (int)lround(f->throw_x * v * 65536), s_re.slide_z = (int)lround(f->throw_z * v * 65536);
     s_re.pin_x += s_re.slide_x, s_re.pin_z += s_re.slide_z;
 }
 
@@ -1201,7 +1240,7 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     } else if (state == PE_RE_PLAYER_HELD || (s_re.freed >= 0 && state == PE_RE_PLAYER_FREE)) {
         if (state == PE_RE_PLAYER_FREE) foe = s_re.freed;
         state = PE_RE_PLAYER_LET_GO;
-    } else if (strike >= 0 && !(state == PE_RE_PLAYER_STRUCK && s_re.shown)) {
+    } else if (strike >= 0 && (!(state == PE_RE_PLAYER_STRUCK && s_re.shown) || strike_blow == PE_RE_BLOW_AGAIN)) {
         state = PE_RE_PLAYER_STRUCK, foe = strike, fresh = 1;   /* a new blow starts her reaction again */
         s_re.blow = strike_blow;
     } else if (state != PE_RE_PLAYER_LET_GO && state != PE_RE_PLAYER_STRUCK) {
@@ -2152,13 +2191,18 @@ static int finish(Foe *f) {
     }
     const int in = s_fin.foe == s_cur ||
                    (s_fin.foe >= 0 && s_fin.crow && f->habit == pe_enemy_habit_of(0x21) && f->per > 0 && s_v->aya_dist * f->per < 1800);
+    if (f->habit == pe_enemy_habit_of(0x20) && f->hp > 0) {
+        /* the dog's is at once, whenever the game starts the defeat; then it eats on, and the others gather */
+        const int killer = s_fin.foe == s_cur;
+        if (!killer || !pe_enemy_dog_devours(f)) {
+            if (killer) s_fin.over = 1;
+            pe_enemy_dog_after(f, killer);
+        }
+        return PE_CONTROL_DONE;
+    }
     if (!in || s_fin.over) {
         s_ctl->think_after_aya(s_cur, 0);
         return -1;
-    }
-    if (f->habit == pe_enemy_habit_of(0x20)) {   /* the dog's is at once, whenever the game starts the defeat */
-        if (!pe_enemy_dog_devours(f)) s_fin.over = 1;
-        return PE_CONTROL_DONE;
     }
     if (!s_fin.asked) return -1;
     step_flecks(s_cur);
@@ -2393,6 +2437,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     memset(f, 0, sizeof *f);
     f->used = 1, f->pack = pack, f->kind = kind, f->habit = pe_habit_of(kind), f->per = units(pack);
     f->anim = -1, f->move = -1, f->travel_at = -1, f->slot = -1, f->parent = -1, f->seat_at = -1;
+    f->way_count = foe & 7;                                    /* (they don't all look in one frame) */
     f->mount = pe_re_mount_of("re2", (unsigned)kind);
     pe_enemy_damage_init(&f->dmg);
     f->dmg_prof = pe_re2_damage_profile(kind);
@@ -2505,7 +2550,8 @@ static void step_enemy_cries(Foe *f, const PeEnemyFoeView *v) {
 
 /* Em10_mv04: it crawls at her on its move 5, turning 0x18 on the frames it pulls itself along by more than 20, and
  * again every 7 to 14 of them */
-static void step_crawl(Foe *f) {
+static void step_crawl(Foe *f, int way) {
+    const int to = (f->facing + way) & 0xFFF;
     char asset[PE_IMP_ID_MAX], moves[PE_IMP_ID_MAX], why[120];
     const int crawl = pack_anim(f->pack, "crawl");
     if (s_v->aya_hp <= 0 || crawl < 0 || pe_imp_enemy_kind_asset("re2", (unsigned)f->kind, asset, sizeof asset) ||
@@ -2519,8 +2565,8 @@ static void step_crawl(Foe *f) {
     const double step = k > was && was >= 0 ? hypot(at[3 * k] - at[3 * was], at[3 * k + 2] - at[3 * was + 2]) : hypot(at[3 * k], at[3 * k + 2]);
     f->travel_at = k;
     if (step > 20) {
-        turn_by(f, want_facing(), 0x18);
-        if (f->crawl_turn-- <= 0) turn_by(f, want_facing(), 0x18), f->crawl_turn = (host_rnd(NULL) & 7) + 7;
+        turn_by(f, to, 0x18);
+        if (f->crawl_turn-- <= 0) turn_by(f, to, 0x18), f->crawl_turn = (host_rnd(NULL) & 7) + 7;
     }
     if (s_v->aya_dist * f->per > k_aya_body.w + body_for(f)->box[0].w) step_along(f, step / f->per);
 }
@@ -2722,21 +2768,23 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         return PE_CONTROL_DONE;
     }
     const int past = f->habit == pe_enemy_habit_of(0x21) && v->aya_hp > 0 && v->aya_dist * f->per <= f->habit->grip_least;   /* it flies on over her */
-    if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, want_facing(), TURN_STEP);   /* a rider turns as its seat does */
+    int straight = 1;
+    const int way = riding ? s_v->aya_bearing : way_to_aya(f, &straight);
+    if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, f->facing + way, TURN_STEP);   /* a rider turns as its seat does */
     if (summon_starts(f)) return PE_CONTROL_DONE;
     if (may && choose_attack(f)) {
         pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
     }
-    if (adult) g_adult_walk(f);
+    if (adult) g_adult_walk(f, way);
     else if (past) step_along(f, f->pack->speed);
-    else if (f->habit->crawls) step_crawl(f);
+    else if (f->habit->crawls) step_crawl(f, way);
     else if (f->habit == pe_enemy_habit_of(0x23) && f->wait[0]) {   /* after a bite it only walks */
         const int slow = pack_anim(f->pack, "slow");
         f->state = ST_IDLE;
         play(f, slow >= 0 ? slow : f->pack->role[PE_ANIM_WALK], 1);
         if (slow >= 0) pe_enemy_goes_by(f, PE_ALLIGATOR_WALKS, (int)f->frame);
-    } else if (!riding) walk(f);
+    } else if (!riding) walk(f, way, straight);
     return PE_CONTROL_DONE;
 }
 

@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "pe_src_re2.h"
+#include "../play/re2_events.h"
 #include "pe_bytes.h"
 
 static int is_tim8(const uint8_t *p, uint32_t avail) { return avail >= 20 && pe_le32(p) == 0x10 && pe_le32(p + 4) == 9; }
@@ -130,6 +131,25 @@ static void mark_blows(const uint8_t *b, uint32_t size, uint32_t edd, PeImpAnima
 
 #define PLAYER_BONES 15              /* a player's skeleton (pe_src_re2_pld.c's) */
 
+/* What the dog's code (EM20.C) reads in its own set's frames, in the event word's high bits (pe_src_re2.h): each step
+ * of its feet (0x40000, its sound 8); where it tears at a body or its kennel, a sound by number (0x8000000, the
+ * number at the top; Em_seq_sound) and blood (0x10000; 0x20000 at times more) */
+static void mark_dog(const uint8_t *b, uint32_t size, uint32_t edd, PeImpAnimation *a) {
+    static const uint8_t k_numbered[] = {11, 14, 23, 24, 25, 26};
+    for (uint32_t i = 0; a && i < a->moves && (uint64_t)edd + 4 * i + 4 <= size; i++) {
+        PeImpMove *m = &a->move[i];
+        const uint32_t frames = pe_le16(b + edd + 4 * i), at = edd + pe_le16(b + edd + 4 * i + 2);
+        const int numbered = memchr(k_numbered, (int)i, sizeof k_numbered) != NULL;
+        if (!m->event || frames != m->frames || (uint64_t)at + 4ull * frames > size) continue;
+        for (uint32_t f = 0; f < frames; f++) {
+            const uint32_t w = pe_le32(b + at + 4 * f);
+            const int sound = numbered && w & 0x8000000 ? (int)(w >> 28) : w & 0x40000 ? 8 : -1;
+            m->event[f] |= (uint16_t)((sound + 1) << PE_RE2_EVENT_SOUND_SHIFT);
+            if (i == 14) m->event[f] |= (uint16_t)((w & 0x30000 ? PE_RE2_EVENT_BLOOD : 0) | (w & 0x20000 ? PE_RE2_EVENT_BLOOD_MORE : 0));
+        }
+    }
+}
+
 /* set s's moves (0 own, 1 sub bank 0, 2 sub bank 1), else NULL (empty, or not `bones` bones); the own
  * set's blows marked for enemy `em` (0: not known) */
 static PeImpAnimation *set_moves(const uint8_t *b, uint32_t size, const uint32_t sec[9], uint32_t bones, int s,
@@ -139,6 +159,7 @@ static PeImpAnimation *set_moves(const uint8_t *b, uint32_t size, const uint32_t
     PeImpAnimation *a = re2_moves(b, size, emr, edd, emr, next);
     if (a && a->bones != bones) pe_imp_animation_free(a), free(a), a = NULL;
     if (a && s == 0 && em) mark_blows(b, size, edd, a, em);
+    if (a && s == 0 && em == 0x20) mark_dog(b, size, edd, a);
     return a;
 }
 
@@ -318,7 +339,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
 const PeImpReader g_re2_emd_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "ems",
-    .version = 9, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues; 9: the player's clips of every enemy */
+    .version = 10, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues; 9: the player's clips of every enemy; 10: the dog's sounds */
     .tags = "enemy", .read_pair = read_ems, .find_companion = find_exe
 };
 

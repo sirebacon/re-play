@@ -84,10 +84,10 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                           {"missed", 12}, {"leap", 13},      {"lands", 14}};
     static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1}};   /* pe_enemy_alligator_re2.h */
     /* the dog's (EM20.C), each named by its number (pe_re_enemy_beasts_re2.c) */
-    static const PeReBattleClip k_dog[] = {{"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},
+    static const PeReBattleClip k_dog[] = {{"dog_14", 14}, {"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},
                                            {"dog_7", 7},   {"dog_9", 9},   {"dog_12", 12}, {"dog_13", 13},
                                            {"dog_17", 17}, {"dog_18", 18}, {"dog_20", 20}, {"dog_21", 21},
-                                           {"dog_22", 22}, {"dog_23", 23}, {"dog_24", 24}, {"dog_25", 25}};
+                                           {"dog_22", 22}, {"dog_23", 23}, {"dog_24", 24}, {"dog_25", 25}, {"dog_0", 0}};
     /* a zombie on the floor (EM10.C, an odd type; its moves are in its first sub set): lying (0x17), crawling
      * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03) */
     static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},

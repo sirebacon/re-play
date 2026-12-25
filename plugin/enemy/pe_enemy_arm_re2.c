@@ -227,8 +227,8 @@ static int stabs(PeGArm *a, const PeImpAnimation *mv, const PeGArmView *v, const
             a->turn[2] = (int16_t)(z > 0 ? 0 : z);
         }
         if (a->count > 25 && a->count < 33 && v->touched && v->aya_alive) {
-            if (!v->aya_hurt) hit = 15, a->t3 = 1;
-            else if (!a->t3) hit = 10, a->t3 = 1;          /* another blow has her already */
+            if (!v->aya_hurt) hit = 15, a->t3 = 1, a->again = 0;
+            else if (!a->t3) hit = 10, a->t3 = 1, a->again = 1;          /* another blow has her already */
         }
         a->step += play(a, mv, 0x80);
         break;

@@ -58,6 +58,7 @@ static inline int pe_re2_scene_only_enemy(const PeReEnemyPlacement *enemy) {
 static inline int pe_re2_proximity_enemy(const PeReEnemyPlacement *enemy, int street) {
     if (enemy->slot >= 16 || enemy->killed_flag == 0xff || (!street && (enemy->behaviour & 0xc000))) return 0;
     const unsigned kind = enemy->kind;
+    if (kind == 0x20 && ((enemy->behaviour & 0x7F) == 7 || (enemy->behaviour & 0x7F) == 8)) return 0;   /* in its kennel */
     if (street) return kind >= 0x10 && kind < 0x20;
     return (kind >= 0x10 && kind <= 0x22) || kind == 0x24 || kind == 0x25 ||
            (kind == 0x27 && pe_re2_g_embryo_combat_type(enemy)) || kind == 0x28 ||

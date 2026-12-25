@@ -10,19 +10,22 @@
  * RE2's dog bites whenever it can. One that must wait for its turn (`waits`, a battle's) fills the time with
  * what RE2's does at others: it snarls and barks at her, or runs off across the room and comes back.
  *
- * Units are RE2's, frames 30 a second, turns 4096 a circle. Not here: the ways round the room RE2 walks it
- * by (it heads straight for her, and turns off once stuck), and dogs asleep, outdoors or in kennels. */
+ * Once she is dead the one that killed her eats on, and the others walk up to her body and stand about it.
+ *
+ * Units are RE2's, frames 30 a second, turns 4096 a circle. The host gives the ways round the room (RE2's Root_ck).
+ * Dogs that wander, eat or are shut in are the field's (pe_re_dogs_re2.c). RE2's code also has dogs asleep, which none
+ * of its rooms place. */
 #ifndef PE_ENEMY_DOG_RE2_H
 #define PE_ENEMY_DOG_RE2_H
 
 /* its moves (EM20's own set) */
-enum { PE_RE2_DOG_WALK = 1, PE_RE2_DOG_RUN = 2, PE_RE2_DOG_SNARL = 3, PE_RE2_DOG_BARK = 4, PE_RE2_DOG_UP = 7,
-       PE_RE2_DOG_BACK = 9, PE_RE2_DOG_RUN_TO = 12, PE_RE2_DOG_RUN_FRO = 13, PE_RE2_DOG_HURT = 17, PE_RE2_DOG_LIES = 18,
+enum { PE_RE2_DOG_STAND = 0, PE_RE2_DOG_WALK = 1, PE_RE2_DOG_RUN = 2, PE_RE2_DOG_SNARL = 3, PE_RE2_DOG_BARK = 4, PE_RE2_DOG_UP = 7,
+       PE_RE2_DOG_BACK = 9, PE_RE2_DOG_RUN_TO = 12, PE_RE2_DOG_RUN_FRO = 13, PE_RE2_DOG_EAT = 14, PE_RE2_DOG_HURT = 17, PE_RE2_DOG_LIES = 18,
        PE_RE2_DOG_LEAP = 20, PE_RE2_DOG_LAND = 21, PE_RE2_DOG_RECOIL = 22, PE_RE2_DOG_KILL = 23 };
 enum { PE_RE2_DOG_DAMAGE = 20, PE_RE2_DOG_HEAD = 4 };   /* its bite, of her 200; the part it bites with */
 /* what it is doing */
 enum { PE_RE2_DOG_PROWLS, PE_RE2_DOG_RUNS, PE_RE2_DOG_WHEELS, PE_RE2_DOG_LEAPS, PE_RE2_DOG_THREATENS, PE_RE2_DOG_BACKS_OFF,
-       PE_RE2_DOG_FLEES, PE_RE2_DOG_IS_HURT };
+       PE_RE2_DOG_FLEES, PE_RE2_DOG_IS_HURT, PE_RE2_DOG_GATHERS, PE_RE2_DOG_EATS };
 
 typedef struct {
     int does, at;               /* PE_RE2_DOG_*, and the step of it */
@@ -39,7 +42,8 @@ typedef struct {
 typedef struct {
     int dist, bearing;          /* her distance, and how far off its facing she is (signed) */
     int prowl_bearing;          /* ... and the point off_x, off_z from her (pe_re2_dog_t's) */
-    int goal_bearing;           /* ... and the part of the room it flees to */
+    int way_bearing;            /* ... and the point its way round the room to her goes by */
+    int goal_bearing;           /* ... and the part of the room it flees to (both by their ways round the room) */
     int head_dist;              /* from its head to her, on the floor */
     int life;                   /* hers, of 200 */
     int her_facing;             /* hers less its own */
@@ -66,6 +70,11 @@ typedef struct {
 void pe_re2_dog_begin(PeRe2Dog *d, unsigned type, int (*rnd)(void));
 /* One frame. `rnd` gives RE2's random byte, 0 to 255. */
 PeRe2DogStep pe_re2_dog_step(PeRe2Dog *d, const PeRe2DogView *v, int (*rnd)(void));
+/* One frame of a dog that didn't bring her down (Em20_Move_died), once she is dead: it walks to her body, by
+ * `way_bearing`, and stands when it faces her nearer than 2500 or `touches` another enemy */
+PeRe2DogStep pe_re2_dog_gather_step(PeRe2Dog *d, const PeRe2DogView *v, int touches, int (*rnd)(void));
+/* One frame of the one that did, after its kill: it eats (move 14), moved by the clip's own travel */
+PeRe2DogStep pe_re2_dog_eat_step(PeRe2Dog *d, int (*rnd)(void));
 /* One frame of the kill, once `bites` was 2 and she is down: `age` its frames so far. It falls to the floor
  * and plays its moves 23, 24 and 25 twice; 0 once that is over. */
 int pe_re2_dog_kill_step(PeRe2Dog *d, int age, int clip_done, PeRe2DogStep *out);

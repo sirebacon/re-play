@@ -64,6 +64,10 @@ typedef struct PeReBattleResult {
 enum { PE_RE_PLAYER_FREE, PE_RE_PLAYER_HELD, PE_RE_PLAYER_LET_GO, PE_RE_PLAYER_DIED_HELD, PE_RE_PLAYER_DIED,
        PE_RE_PLAYER_STRUCK };
 
+/* Blows that aren't a move of the enemy's (PeRePlayerState.blow): thrown the length of the room, and struck
+ * again while she reels, both by G's arm */
+enum { PE_RE_BLOW_THROWN = 0x47, PE_RE_BLOW_AGAIN = 0x57 };
+
 typedef struct PeRePlayerState {
     uint32_t struct_size;
     int state;                     /* PE_RE_PLAYER_* */
@@ -225,7 +229,8 @@ typedef struct PeRePlayApi {
     int (*battle_round_inside)(double x, double z, double up, int radius);
     /* Optional. After battle_player_state answered 1: how far the clip it shows moves her this frame, in
      * field units, ahead along her own facing (minus: back), or along the facing of the foe in the state
-     * when *by_foe comes back 1 (the game's knocked-back slides). The battle moves her by it, keeps her out
+     * when *by_foe comes back 1 (the game's knocked-back slides), 2 toward that foe's body, 3 the way its blow throws
+     * her. The battle moves her by it, keeps her out
      * of the walls as it keeps her steps, and says in the next state's `wall` whether one stopped her
      * short. 0 when she stays where she is. */
     double (*battle_player_slide)(int *by_foe);
@@ -246,6 +251,10 @@ typedef struct PeRePlayApi {
     int (*in_camera_area)(int camera, double x, double z);
     /* Optional. The game's own number for the player it is played with (RE2: 0 Leon, 1 Claire). */
     int (*player)(void);
+    /* Optional. The way through the room's walking areas from (x, z) to (gx, gz), or to the area
+     * `battle_walk_area(area)` names when `area` isn't -1, places in the battle: 1 with the point to head for now;
+     * 0 to keep the last one (looked up again only with `look`, or when both are in one area); -1: no areas. */
+    int (*battle_route)(int look, double x, double z, double gx, double gz, int area, double *ox, double *oz);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1
