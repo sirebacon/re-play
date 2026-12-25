@@ -326,6 +326,11 @@ int pe_re_session_chase(PeReSession *s, const PeRe2RoomCollision *collision,
 double pe_re_session_walk_speed(const PeReSession *s, const PeReEnemyPlacement *e);
 /* Scripted boss slot ready to fight, or -1 while the entrance is running. */
 int pe_re_session_ready_boss(const PeReSession *s);
+/* One fight of a boss fought in more than one (PeReGamePack.boss_part): its life in this one at this
+ * difficulty, the life the importer lists for the whole boss, the life of all its fights, and whether this is
+ * the last. 0 when `slot` isn't such a boss. */
+typedef struct { int life, listed, all, last; } PeReBossPart;
+int pe_re_session_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out);
 int pe_re_session_alligator(const PeReSession *s, unsigned slot);
 int pe_re_session_final_tyrant(const PeReSession *s, unsigned slot);
 int pe_re_session_canister_ready(const PeReSession *s);

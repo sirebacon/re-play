@@ -166,6 +166,7 @@ Rocket Launcher and the Flamethrower into six zombies, and each gun used its own
 | [ ] | Guns and walls | In a room with a low wall or a counter and a wall with a doorway, stand so a second zombie is behind the wall and a third in the open, and fire the shotgun and the Custom Magnum at the first; then fire a grenade past the edge of a wall | The zombie behind the wall isn't hit by the extra hits, the open one is; a grenade pellet that meets the wall bursts there, not past it; the log's `others` names only the open foes | `feat/gun-reach` |
 | [ ] | Guns and heights | A foe up on stairs or a raised floor, well above or below Aya (a licker on a ledge, a zombie at the top of the stairs), and one level with her; fire the shotgun and a grenade at the level one | The foe more than 3000 above her feet, or 2000 below, isn't caught by the shotgun's extra hits; a burst on the floor doesn't reach one high above it. RE-Play aims from her body's middle, not her neck as RE2 does: note any wall the line misses or catches wrongly | `feat/gun-reach` |
 | [ ] | A flame round's fire | Fire a flame round at the floor near zombies | The fire stays where it lands and hurts what walks in it | `ce900dc` |
+| [ ] | The Flamethrower's own shot | With the game built from the kit in `plugin/tools/pe_kit_checkout.sh`, fire the Flamethrower at a zombie, then a few rounds of another gun | Only RE2's flames and their sounds show: no machine gun flash, no gunfire, no bullet sparks on the zombie; the other gun still flashes, sounds and sparks. The log says once "the game's shot is hidden for this gun". Note any sound of the machine gun left (the game may play one from Aya's firing move as well) | `feat/flame-shot` |
 
 ## HD packs
 
@@ -195,6 +196,8 @@ own; nothing from it goes in the repository.
 | --- | --- | --- | --- | --- |
 | [ ] | Windows | Build the game with the kit and take `re_play.dll` from CI; install it with the add-on; play a few rooms and a fight | The plugin loads (`pe_mods.log` says so), and rooms, a fight, music and a save work as on Linux | plugin/README.md, "Not in this build yet" |
 | [ ] | macOS | The same with `re_play.dylib` | The same | plugin/README.md, "Not in this build yet" |
+| [ ] | The audits on your store | After scanning both discs: `<plugin build>/tests/pe-re-audio-audit <import store> re2`, then `python3 plugin/tools/audit/re_play_animation_audit.py --build-dir <plugin build> --catalog <import store>` | The sound audit prints its counts and ends clean as it did on 2026-12-22 (the end bursts were fixed in `b1443d8`); the animation audit's high rows are the ones the old run explained. This layout's import has no rider seats, so G's arms get no seat rows | `feat/sims`: the audits brought over |
+| [ ] | The RE2 trace diff | Record Leon A with the route test and compare with the RE2 port, as [RE_PLAY_RE2_TRACE.md](RE_PLAY_RE2_TRACE.md) says | Exit code 0: every difference has a known reason | `feat/sims`: the trace diff brought over |
 
 ## Dropped from the old list
 
@@ -203,12 +206,12 @@ sometimes several in one.
 
 | Old row or section | What became of it | Why |
 | --- | --- | --- |
-| Sound audit (T0-4) | Dropped | Done on 2026-12-22. The end bursts it found are fixed here in `b1443d8`, and `re-audio` checks that without a disc. The audit tool didn't come over: [PLAN.md](PLAN.md) |
+| Sound audit (T0-4) | Dropped | Done on 2026-12-22. The end bursts it found are fixed here in `b1443d8`, and `re-audio` checks that without a disc. The tool is back as `pe-re-audio-audit` (plugin/tools/audit), with a row under Other systems |
 | RE2 tables found in the player's program | In "The disc tests pass here" | Done on 2026-12-22; `re-session` checks it with a disc |
 | Every room's scripts run until they yield (T0-6) | Dropped | Done on 2026-12-22, and the in-game run loaded every Leon room with no script instruction skipped |
 | Every skipped command named (T0-18); the Scripts line | In "The disc tests pass here" | Done on 2026-12-22, and seen in the game as above |
 | Story route and session test go on past messages | In "The disc tests pass here" | Done on 2026-12-22 |
-| Attack-clip audits after T0-1, T0-2 and T0-8 | Dropped | Done on 2026-12-22. The audit script didn't come over: [PLAN.md](PLAN.md) |
+| Attack-clip audits after T0-1, T0-2 and T0-8 | Dropped | Done on 2026-12-22. The audit is back in plugin/tools/audit, with a row under Other systems |
 | Battle texture map (T0-7); every mod's texture memory writes; custom font with a glyph cache (T0-12) | Dropped | The release of the game has no `game_vram` service, so the plugin's claims go nowhere and nothing logs a map. Whether to offer the ledger to the game is in [PLAN.md](PLAN.md) |
 | Frame cost in heavy rooms; scripted run's frame cost (T0-5) | Dropped | Done on 2026-12-22. The release keeps no frame cost log (`plugin/shim/re_plugin_misc.c`); `re-route` keeps its own meter |
 | Aya behind and in front of the foreground (T0-7) | Dropped | Done on 2026-12-22, standing and moving, in battle and in the field |

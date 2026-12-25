@@ -27,6 +27,8 @@ extern const PeMod pe_mod_pe_re_play;
 
 static struct {
     char room[PE_IMP_ID_MAX], text[200], option[48];     /* option: a choice's last row */
+    const char *want;                                      /* a label to look for in the next list */
+    int want_at;                                           /* where it was, or -1 */
     double x, z;
     int facing, camera, floor, active, shade, curtain, hold, backdrop;
     unsigned rooms, placements, saves, enables;     /* enables: the save section switched on */
@@ -101,6 +103,8 @@ static int say(const char *text) {
     return 1;
 }
 static int choose(const char *title, const char *const labels[], int count, int at) {
+    s.want_at = -1;
+    for (int i = 0; s.want && i < count; i++) if (labels[i] && strstr(labels[i], s.want)) { s.want_at = i; break; }
     if (count > 0 && labels[count - 1]) snprintf(s.option, sizeof s.option, "%s", labels[count - 1]);
     return count > 0 && at >= 0 && at < count && labels[at] && say(title);
 }
@@ -506,10 +510,12 @@ static int play(unsigned scenario) {
     frames(30, 0);
     s.give_ribbon();
     /* Start: RE2's status screen, the pocket, then what to do with the item (Check says what it is) */
+    s.want = "Ink Ribbon";
     frames(1, RE_HOST_START);
     /* titled by the room since the tabbed Status (7c67da69e); the plain "Status: Leon  1/8" is for rooms without a name */
     EXPECT(s.busy && !strcmp(s.text, "Status - RPD Darkroom"));
-    s.busy = 0, s.choice = 0;
+    EXPECT(s.want_at >= 0);                                /* behind what he starts with */
+    s.busy = 0, s.choice = s.want_at, s.want = NULL;
     frames(2, 0);
     EXPECT(s.busy && strstr(s.text, "Ink Ribbon"));
     s.busy = 0, s.choice = 2;                                 /* Check */

@@ -549,7 +549,8 @@ typedef struct {
     uint8_t em_busy[16];                       /* enemy stand-ins: frames left on a scripted order (see the .c) */
     uint8_t em_ready[16];                      /* emergence acknowledged, even after the script clears its reply */
     uint8_t alligator_chosen;                  /* the player chose how to enter the battle in 4-0A */
-    uint8_t em_dead[16];                       /* beaten (pe_re_session_beaten): 1, then 2 once the stand-in saw it */
+    uint8_t em_dead[16];                       /* beaten (pe_re_session_beaten): 1, then 2 once the stand-in saw it
+                                                * (the Alligator's: 3 once it let the player go) */
     uint8_t em_alerted[16];                    /* room-local awareness survives movement and camera cuts */
     uint16_t em_idle_ticks[16];                /* standing zombie's time since script release */
     uint8_t partner_model_type;                /* Sce_em_set's Model_type for work 1 (Em_no 0xFF) */
@@ -947,6 +948,9 @@ extern uint32_t pe_re_scd_skip_forms[PE_RE_SKIP_FORMS];   /* the same, by why, f
  * to see which commands a room's scripts use. */
 extern uint32_t pe_re_scd_met[256];
 
+/* G's fourth form (enemy 0x34), beaten in its first fight, changes instead of dying (EM34.C Em34_mv00). 1 when it
+ * does; 0 when this enemy isn't it, or it has changed already. */
+int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot);
 /* Start procedure `proc` of the main script on task `level` (10 and up: the first free task 2-9),
  * as an event zone does (Event_exec). It runs from the next tick. */
 void pe_re_scd_exec(const PeImpRoomLogic *l, PeReScdRun *run, unsigned level, unsigned proc);

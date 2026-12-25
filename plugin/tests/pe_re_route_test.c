@@ -26,6 +26,7 @@
 #include "pe_imp_internal.h"
 #include "pe_imp_logic.h"
 #include "pe_imp_room.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_save.h"
 #include "pe_re_session.h"
 #include "pe_re_skip.h"
@@ -532,6 +533,25 @@ static void puzzle_walk(PeReSession *s, const uint8_t *zones, int nz, FILE *log)
     fprintf(log, "  %s: its puzzle didn't give in 400 answers\n", here);
 }
 
+/* PE_TEST_RE_CHECKPOINTS: "<room>-boss.resave" too, before each event in a room with a boss still to come out, so
+ * the last one written is the save its entrance starts from. */
+static void save_before_boss(const PeReSession *s) {
+    const char *dir = getenv("PE_TEST_RE_CHECKPOINTS");
+    const PeReGamePack *pack = pe_re_game_pack(s->game->game);
+    PeReEnemyPlacement foes[32];
+    if (!dir || !*dir || !pack || !pack->boss_kind || pe_re_session_ready_boss(s) >= 0) return;
+    const int n = pe_re_session_enemies(s, foes, 32);
+    int boss = 0;
+    for (int k = 0; k < n; k++) boss |= pack->boss_kind(foes[k].kind);
+    if (!boss) return;
+    static uint8_t bytes[PE_RE_SAVE_SIZE];
+    char path[600], a[8];
+    snprintf(path, sizeof path, "%s/%s-boss.resave", dir, room_name(key_of(s), a, sizeof a));
+    pe_re_save_encode(s, 1, bytes);
+    FILE *f = fopen(path, "wb");
+    if (f) fwrite(bytes, 1, sizeof bytes, f), fclose(f);
+}
+
 static void search(PeReSession *s, FILE *log) {
     Room *r = &s_room[key_of(s)];
     char why[200], name[48], here[8];
@@ -634,6 +654,7 @@ static void search(PeReSession *s, FILE *log) {
         double cx, cz;
         zone_centre(&t.zone, &cx, &cz);
         if (!(t.zone.floor & 0x80)) s->floor = t.zone.floor;
+        save_before_boss(s);
         plain_tick(s);
         const PeReChange c = pe_re_session_step(s, s_store, cx, cz, 0, why, sizeof why);
         settle(s, 300);
@@ -682,6 +703,7 @@ static void search(PeReSession *s, FILE *log) {
         uint8_t room_flags[32];
         memcpy(room_flags, s->progress.flags.bits[5], 32);
         set_answers(0);
+        save_before_boss(s);
         examine(s, &t.zone, why, sizeof why);
         settle(s, 300);
         if (s->events != events) fprintf(log, "  %s: examined zone %u, its event played\n", here, (unsigned)t.zone.id);
@@ -905,6 +927,19 @@ static int door_count(const PeReSession *s) {
 
 /* The enemies standing in the room she's in: she beats them, as the game's battles would (a boss the
  * way on waits for). How many. */
+/* A boss the room's scripts hand over (ready_boss) starts its battle only when it is ready and nothing holds the
+ * player: neither may be missing when she beats it. */
+static void boss_can_fight(const PeReSession *s, const PeReEnemyPlacement *foe) {
+    const PeReGamePack *pack = pe_re_game_pack(s->game->game);
+    char a[8];
+    if (!pack || !pack->boss_kind || !pack->boss_kind(foe->kind)) return;
+    const int16_t *w = s->run.works[2 + foe->slot];
+    printf("  boss %02x in %s: ready %d, player held %d (type %04x free0 %x free1 %x at %d %d %d)\n", (unsigned)foe->kind,
+           room_name(key_of(s), a, sizeof a), pe_re_session_ready_boss(s) == foe->slot, pe_re_session_controls_locked(s),
+           (unsigned)(uint16_t)w[PE_RE_MEMBER_TYPE], (unsigned)(uint16_t)w[PE_RE_MEMBER_SCE_FREE0],
+           (unsigned)(uint16_t)w[PE_RE_MEMBER_SCE_FREE1], w[PE_RE_MEMBER_POS_X], w[PE_RE_MEMBER_POS_Y], w[PE_RE_MEMBER_POS_Z]);
+}
+
 static uint16_t s_beaten[ROOMS];                 /* enemy slots beaten in each room once (they may stand again) */
 static int foes_here(PeReSession *s, int beat) {
     PeReEnemyPlacement foes[32];
@@ -914,7 +949,10 @@ static int foes_here(PeReSession *s, int beat) {
         if (foes[k].slot >= 16 || foes[k].kind >= 0x40 || s->run.em_dead[foes[k].slot]) continue;
         if (pe_re2_scene_only_enemy(&foes[k])) continue;
         if (!beat) { n += !(s_beaten[key_of(s)] >> foes[k].slot & 1); continue; }   /* not fought here yet */
-        if (!pe_re_session_beaten(s, foes[k].slot, foes[k].killed_flag)) n++, s_beaten[key_of(s)] |= (uint16_t)(1u << foes[k].slot);
+        boss_can_fight(s, &foes[k]);
+        if (pe_re_session_beaten(s, foes[k].slot, foes[k].killed_flag)) continue;
+        n++;
+        if (s->run.em_dead[foes[k].slot]) s_beaten[key_of(s)] |= (uint16_t)(1u << foes[k].slot);   /* else it changes and fights again */
     }
     return n;
 }
@@ -1046,6 +1084,7 @@ static int run_game(const char *disc) {
             if (key_of(&s) != here) continue;
         }
         const int before = s_progress;
+        save_before_boss(&s);
         search(&s, log);
         if (key_of(&s) != here) continue;                       /* a zone took her elsewhere: start over there */
         s_room[here].foes = foes_here(&s, 0);
