@@ -786,11 +786,11 @@ static void test_player_struck(void) {
     st.behind = 1, st.life = 1000, st.frames = 15 + 2;      /* knocked forward: 5, then lying in 4 */
     CHECK(pe_re_player_reaction("re2", &st, &g1, 0, struck_length, NULL, &c) && c.move == 4 && c.loop);
 
-    /* killed by a dog's bite from the front: the dog's 0, held at its end; from behind her own death */
-    st.state = PE_RE_PLAYER_DIED, st.behind = 0, st.frames = 50;
+    /* killed by a dog's leap from the front (its move 23): the dog's 0, held at its end; by a bite, her own death */
+    st.state = PE_RE_PLAYER_DIED, st.behind = 0, st.frames = 50, st.blow = 23;
     CHECK(pe_re_player_reaction("re2", &st, &dog, 0, struck_length, NULL, &c) && !strcmp(c.asset, "re2:enemy/em20/sub1") &&
           c.move == 0 && c.frame == 9 && !c.loop);
-    st.behind = 1;
+    st.behind = 1, st.blow = 20;
     CHECK(pe_re_player_reaction("re2", &st, &dog, 0, struck_length, NULL, &c) && !strcmp(c.asset, "re2:player/pl00/moves") &&
           c.move == 2);
 
@@ -874,7 +874,7 @@ static void test_kill_shakes(void) {
     static const struct { int kind, blow, shakes, generic; } k[] = {
         {0x23, 4, 10, 0}, {0x23, 0, 1, 0}, {0x2A, 2, 3, 0}, {0x2B, 9, 7, 0}, {0x30, 6, 11, 0},
         {0x31, 5, 13, 0}, {0x33, 9, 16, 0}, {0x34, 27, 1, 0}, {0x34, 3, 8, 0}, {0x34, 4, 8, 0},
-        {0x36, 0, 0, 0}, {0x2A, 12, 3, 1}, {0x2B, 4, 3, 1}, {0x10, -1, 3, 1},
+        {0x20, 23, 9, 0}, {0x20, 20, 3, 1}, {0x36, 0, 0, 0}, {0x2A, 12, 3, 1}, {0x2B, 4, 3, 1}, {0x10, -1, 3, 1},
     };
     for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
         int generic;
@@ -884,6 +884,37 @@ static void test_kill_shakes(void) {
     }
     /* RE2's longest kill fits the motors' requests */
     CHECK(PE_RE_RUMBLE_REQS >= 16);
+}
+
+/* Knocked back from the front: into a wall, the room's thud (and with G's first form two shakes), once; with none
+ * in the way the room's landing sound, on frame 4 or 5; from behind neither. */
+static int knocked(int kind, int blow, int behind, unsigned wall_at, uint32_t *code, unsigned *at, int *shakes) {
+    PeRePlayerState st = {sizeof st, PE_RE_PLAYER_STRUCK, 0, behind, 0, blow, 0, 1000, 0};
+    PeReCueMemo memo = {0};
+    const PeReCue *due[16];
+    int sounds = 0;
+    *shakes = 0;
+    for (; st.frames < 20; st.frames++) {
+        memo.wall = wall_at && st.frames + 1 >= wall_at ? wall_at : 0;
+        const int n = pe_re_cues_due("re2", &st, kind, &memo, due, 16);
+        for (int i = 0; i < n; i++) {
+            if (due[i]->what == PE_RE_CUE_ROOM_SOUND) sounds++, *code = (uint32_t)due[i]->a, *at = st.frames;
+            if (due[i]->what == PE_RE_CUE_SHAKE && due[i]->when == PE_RE_CUE_WALL) ++*shakes;
+        }
+    }
+    return sounds;
+}
+static void test_wall_thuds(void) {
+    uint32_t code = 0;
+    unsigned at = 0;
+    int shakes;
+    CHECK(knocked(0x30, 1, 0, 3, &code, &at, &shakes) == 1 && code == 0x2290001 && at == 2 && shakes == 2);
+    CHECK(knocked(0x30, 1, 0, 1, &code, &at, &shakes) == 1 && code == 0x2290001 && at == 0 && shakes == 2);
+    CHECK(knocked(0x30, 1, 0, 0, &code, &at, &shakes) == 1 && code == 0x22A0001 && at == 4 && !shakes);
+    CHECK(knocked(0x2B, 4, 0, 5, &code, &at, &shakes) == 1 && code == 0x2290001 && at == 4 && !shakes);
+    CHECK(knocked(0x2B, 8, 0, 0, &code, &at, &shakes) == 1 && code == 0x22A0001 && at == 5 && !shakes);
+    CHECK(!knocked(0x30, 1, 1, 0, &code, &at, &shakes) && !knocked(0x2B, 8, 1, 0, &code, &at, &shakes));
+    CHECK(!knocked(0x2B, 2, 0, 0, &code, &at, &shakes) && !knocked(0x2A, 12, 0, 0, &code, &at, &shakes));
 }
 
 /* The sounds, shakes and blood with what a battle does to her (pe_re_feedback.c, RE2): a zombie taking
@@ -1285,6 +1316,7 @@ int main(void) {
     test_boss_kills();
     test_kill_shakes();
     test_battle_feedback();
+    test_wall_thuds();
     test_title_switcher();
     test_title_keeps_its_place();
     test_move_pocket_ammo();

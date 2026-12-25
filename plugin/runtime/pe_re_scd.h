@@ -940,12 +940,14 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
  * Not done: the sound for standing on an object (pOn_om, number 6), which the session doesn't track. */
 int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                          const int32_t pos[3], int floor, int running, int tofu);
-/* Any sound by its code (Snd_se_stad) at `pos` */
-void pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
+/* Any sound by its code (Snd_se_stad) at `pos`; 0 when the room has no such sound */
+int pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
                         const int32_t pos[3]);
 /* A frame of the Flamethrower's burst there (pe_re_esp_flamethrower): 0, or -1 */
 int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                            int frame, const int16_t pos[3], int dir, int rise);
+/* The middle (x, z) of the room's walking area `pick`, counted round (ROOT_CK.C Rnd_area): 0, or -1 if it has none */
+int pe_re_scd_walk_area(const PeImpRoomLogic *l, unsigned pick, int out[2]);
 /* A flame round's burst there (pe_re_esp_flame_burst): 0, or -1 */
 int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                           const int16_t pos[3], int dir);

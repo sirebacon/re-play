@@ -25,9 +25,9 @@ static void pe_g4_upright_ended(Foe *f, int move);
  * Esp_call(0x17D0) at the part hit. */
 static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2, .hold_press = 5,
                                  .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10, .blood = 0x17D0};
-/* EM20.C: every bite takes 20; a hit plays move 17 (Em20_Dmg_nml00) and bleeds blood_id_tbl[0] (id 0,
- * type 1, zoom 0x1000) */
-static const PeHabit k_dog = {"dog", .damage = 20, .bleed = 8, .blood = 0x11000};
+/* EM20.C: it bites by leaping, for 20 (pe_enemy_dog_re2.h, which plays its hits too); a hit bleeds
+ * blood_id_tbl[0] (id 0, type 1, zoom 0x1000) */
+static const PeHabit k_dog = {"dog", .damage = 20, .bleed = 8, .blood = 0x11000, .flinch = PE_FLINCH_NONE};
 /* EM21.C: its peck (move 5) takes 5; a hit plays move 9 and Em_21_blood_call's Esp_call(0x12800) */
 static const PeHabit k_crow = {"crow", .damage = 5, .bleed = 4, .blood = 0x12800};
 /* EM22.C: its claw (move 21) takes 15, its tongue (move 7, after 6) 25; it attacks within 2000 */
@@ -143,6 +143,10 @@ static const PeBlow k_moth_blows[] = {
 static const PeHabit k_moth = {"moth", .reach = 0x73A, .cone = 0x180, .blows = k_moth_blows, .bleed = 4, .blood = 0x12000,
                                .flinch = PE_FLINCH_NONE};
 
+/* EM3B.C: it has no blow, and its spit takes no life (pe_enemy_larva_re2.h). Any hit kills it, and bleeds
+ * blood_id_tbl[0] (id 0, type 1, 8, zoom 0x1800) */
+static const PeHabit k_larva = {"moth larva", .damage = -1, .bleed = 2, .blood = 0x91800, .flinch = PE_FLINCH_NONE};
+
 const PeHabit *pe_enemy_habit_of(int kind) {
     switch (kind) {
     case 0x20: return &k_dog;
@@ -167,6 +171,7 @@ const PeHabit *pe_enemy_habit_of(int kind) {
     case 0x36: return &k_g5;
     case 0x37: return &k_g_arm;
     case 0x3A: return &k_moth;
+    case 0x3B: return &k_larva;
     default: return kind >= 0x10 && kind <= 0x1F ? &k_zombie : NULL;
     }
 }
@@ -203,6 +208,7 @@ static const PeBody k_bodies[] = {
                                {BODY_AT_PART, 1, 0, 0, 600, 500}, {BODY_MID_PART, 1, 0, 0, 600, 500}}},
     {0x39, 0x39, GIVES_WALKING, {{BODY_AT_FEET, 0, 100, -1500, 1000, 1500}}},
     {0x3A, 0x3A, GIVES, {{BODY_AT_FEET, 0, 0, -800, 800, 1000}}},
+    {0x3B, 0x3B, GIVES, {{BODY_AT_FEET, 0, 0, -200, 100, 200}}},
 };
 
 const PeBody *pe_enemy_body_of(int kind) {

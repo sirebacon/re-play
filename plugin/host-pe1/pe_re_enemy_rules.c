@@ -124,6 +124,7 @@ static struct {
     int slide_x, slide_z;            /* the slide's last step (16.16), 0 0: none */
     int wall;                        /* a wall stopped that step short */
     int poisoned, poison_frames;     /* RE2's poison on her */
+    unsigned fired_at;               /* 1 + the battle frame her gun last went off, 0 never */
     unsigned loud_until;             /* battle frame until which gunfire alerts sound-hunters */
 } s_re;
 
@@ -465,6 +466,7 @@ double pe_enemy_rnd(void) { return rnd(); }
 int pe_enemy_life200(void) { return life200(); }
 int pe_enemy_want_facing(void) { return want_facing(); }
 int pe_enemy_player_state(void) { return s_re.state; }
+int pe_enemy_player_fired(void) { return s_re.fired_at && (unsigned)g_BattleFrameCounter - (s_re.fired_at - 1) <= 1; }
 const PeEnemyFoeView *pe_enemy_cur_view(void) { return s_v; }
 void pe_enemy_face(Foe *f, int facing) { f->facing = facing; s_ctl->face(s_cur, f->facing); }
 void pe_enemy_set_frame(double frame) { s_ctl->set_frame(s_cur, frame); }
@@ -1050,6 +1052,7 @@ static struct {
     int detonated;                   /* the canister went up */
     int count;
     PeReEnemyPlacement placed[PE_RE_BATTLE_MAX_FOES * 2];   /* the room's placements, for starts and riders */
+    struct { int used, type; } joined[PE_RE_ENEMIES_MAX];   /* the types of those that joined later, by room slot */
     int summon_slot;                 /* the adult G that gives birth this battle (its room slot), -1 none */
     int born;                        /* it has */
     struct { int foe, angle; double out; } births[8]; /* newborns waiting for their first think to step out */
@@ -1083,6 +1086,14 @@ static const PeReEnemyPlacement *placed_at(int slot) {
     for (int i = 0; slot >= 0 && i < s_battle.count; i++)
         if (s_battle.placed[i].slot == slot) return &s_battle.placed[i];
     return NULL;
+}
+int pe_enemy_placed_type(int slot) {
+    const PeReEnemyPlacement *e = placed_at(slot);
+    if (!e && slot >= 0 && slot < PE_RE_ENEMIES_MAX && s_battle.joined[slot].used) return s_battle.joined[slot].type;
+    return e ? (int)e->behaviour : -1;
+}
+void pe_re_enemy_rules_joins(const PeReEnemyPlacement *e) {
+    if (e->slot < PE_RE_ENEMIES_MAX) s_battle.joined[e->slot].used = 1, s_battle.joined[e->slot].type = e->behaviour;
 }
 
 /* The game's enemy_battle: newborns join through it, and an unhurt rider's life is kept full */
@@ -1380,7 +1391,8 @@ static EnemyCombatant *standing(const Foe *f) {
 static void hurt(EnemyCombatant *core, int damage) {
     for (int i = 0; i < FOES; i++)   /* G's last form plays its death */
         if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
-            g5_lives(&s_foe[i], damage, core->hpAlive) && damage >= core->hpAlive)
+            (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive)) &&
+            damage >= core->hpAlive)
             damage = core->hpAlive - 1;
     core->hpAlive -= damage;
     core->coreFlags = (core->coreFlags & ~0x6000) | 0x4000;
@@ -1496,6 +1508,7 @@ static int on_weapon_shot(void *ctx, void *user) {
 static int on_weapon_fired(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s_re.active) {
+        s_re.fired_at = (unsigned)g_BattleFrameCounter + 1u;
         s_re.loud_until = (unsigned)g_BattleFrameCounter + 150u;
         if (flames_in_hand(re_api(), Inv_EquippedWeaponRecord())) s_flames.left += PE_RE_FUEL_FRAMES;
     }
@@ -1734,9 +1747,9 @@ static int on_enemy_damage(void *ctx, void *user) {
         apply_element_and_limbs(f, shot_element(shot, flames), shot_heavy(shot, gun), decap,
                                 core->hpAlive - *hit->damage, core->hpAliveCap);
     }
-    if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive)) {
+    if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); EM36.C: G's last form
-         * until its death is over */
+         * until its death is over; a dog in the air until it is down */
         core->coreFlags &= ~0x400u;
         if (*hit->damage >= core->hpAlive) *hit->damage = core->hpAlive - 1;
     }
@@ -1796,11 +1809,12 @@ static int step_launcher(Foe *f) {
 /* A kind that finishes her, by the move that took the last of her life */
 static int finisher_kind(const Foe *f) {
     return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2A) || f->habit == pe_enemy_habit_of(0x2B) ||
-           f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) || g5_can(f, pe_g5_swallow, pe_g5_swallow_stages);
+           f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) || f->habit == pe_enemy_habit_of(0x20) || g5_can(f, pe_g5_swallow, pe_g5_swallow_stages);
 }
 static int finishes(const Foe *f, int move) {
     return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
-           (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->habit == pe_enemy_habit_of(0x2B) && move == 4);
+           (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->habit == pe_enemy_habit_of(0x2B) && move == 4) ||
+           (f->habit == pe_enemy_habit_of(0x20) && move == PE_RE2_DOG_KILL);
 }
 
 static void lift_toward(Foe *f, int target, int step) {
@@ -1830,6 +1844,10 @@ static int finish(Foe *f) {
     if (!in || s_fin.over) {
         s_ctl->think_after_aya(s_cur, 0);
         return -1;
+    }
+    if (f->habit == pe_enemy_habit_of(0x20)) {   /* the dog's is at once, whenever the game starts the defeat */
+        if (!pe_enemy_dog_devours(f)) s_fin.over = 1;
+        return PE_CONTROL_DONE;
     }
     if (!s_fin.asked) return -1;
     step_flecks(s_cur);
@@ -2244,7 +2262,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
-    step_enemy_cries(f, v);
+    if (!pe_enemy_beast_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }
     if (g5_step(f)) return PE_CONTROL_DONE;
@@ -2306,6 +2324,10 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (back == 2) pe_attack_started(&s_pace, now);
     if (back) return PE_CONTROL_DONE;
     if (f->lane) { step_lane(f, may); return PE_CONTROL_DONE; }
+    if (pe_enemy_beast_is(f)) {
+        if (pe_enemy_beast_step(f, may)) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
     if (!riding && !adult) turn_by(f, want_facing(), TURN_STEP);   /* a rider turns as its seat does */
     if (summon_starts(f)) return PE_CONTROL_DONE;
     if (may && choose_attack(f)) {

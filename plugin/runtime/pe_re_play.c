@@ -679,6 +679,9 @@ static CueCount battle_cues(const PeRePlayerState *st, int kind) {
         } else if (c->what == PE_RE_CUE_SHAKE) {
             pe_re_rumble_start(&s_battle_rumble, c->a, c->b, c->c, c->d, c->e);
             ++count.shakes;
+        } else if (c->what == PE_RE_CUE_ROOM_SOUND) {
+            int16_t at[3];
+            ++*(effect_place(s_aya_x, s_aya_z, 0, at) || pe_re_session_room_sound(&s_session, (uint32_t)c->a, at) ? &count.silent : &count.sounds);
         } else if (c->what == PE_RE_CUE_BLOOD) {
             api_battle_effect(s_aya_x, s_aya_z, c->b, (uint32_t)c->a, 0);
             ++count.blood;
@@ -726,13 +729,18 @@ static int api_battle_player_state(const PeRePlayerState *st) {
     }
     const int begins = st->state != PE_RE_PLAYER_FREE && st->frames == 0;
     s_react_state = st->state, s_react_frames = st->frames;
-    const CueCount cues = battle_cues(st, foe.kind);
-    if (!RE_HOST_HAS(host, set_player_clip)) return 0;
     const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
     PeRePlayerClip clip;
     memset(&s_react_clip, 0, sizeof s_react_clip);
-    if (!pe_re_player_reaction_ex(s_session.game->game, st, &foe, player, reaction_length, NULL, &s_react_memo,
-                                  &clip)) {
+    /* (first: it is what tells whether a wall stopped her) */
+    const int shows = pe_re_player_reaction_ex(s_session.game->game, st, &foe, player, reaction_length, NULL, &s_react_memo, &clip);
+    const unsigned walled = s_cue_memo.wall;
+    s_cue_memo.wall = s_react_memo.wall_at;
+    const CueCount cues = battle_cues(st, foe.kind);
+    if (s_cue_memo.wall && s_cue_memo.wall != walled)
+        pe_mod_log(MOD_ID, "player knocked into a wall: sounds %d, silent %d, shakes %d", cues.sounds, cues.silent, cues.shakes);
+    if (!RE_HOST_HAS(host, set_player_clip)) return 0;
+    if (!shows) {
         if (begins) log_reaction(st, foe.kind, NULL, cues);
         end_reaction();
         return 0;
@@ -890,6 +898,11 @@ static uint32_t api_field_ready(void) {
     return s_playing && s_room_reported && !s_battle_paused ? battle()->field_ready : 0;
 }
 
+static int api_battle_walk_area(unsigned pick, double *x, double *z) {
+    int at[2];
+    if (!x || !z || !battle_current() || !s_session.game || !s_session.logic || pe_re_scd_walk_area(s_session.logic, pick, at)) return -1;
+    return api_battle_point(0, at[0], at[1], x, z);
+}
 static const PeRePlayApi s_api = {
     sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
     api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
@@ -901,7 +914,7 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound
+    api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

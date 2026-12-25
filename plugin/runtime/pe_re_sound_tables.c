@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_battle_rules.h"
 #include "pe_re_feedback.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_reach.h"
@@ -64,5 +65,8 @@ int pe_re_enemy_sound_banks(const char *game, unsigned kind, uint8_t *out, int m
     const PeReFlyInRule *fly = reach ? pe_re_fly_in(reach, kind) : NULL;
     if (arm) n = add_bank(out, n, max, arm->sound_bank);
     if (fly) n = add_bank(out, n, max, fly->sound_bank);
+    const PeReBattleRules *battle = pe_re_battle_rules(game);
+    unsigned first;
+    if (battle && battle->battle_sounds) n = add_bank(out, n, max, battle->battle_sounds(kind, &first));
     return n;
 }

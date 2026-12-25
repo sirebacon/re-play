@@ -238,6 +238,9 @@ typedef struct PeRePlayApi {
     /* Optional. Plays an enemy of `kind`'s own sound `n`, as its game numbers them, in the battle. 0 when it has
      * that sound, -1 when it hasn't. */
     int (*battle_sound)(unsigned kind, unsigned n);
+    /* Optional. The middle of one of the room's walking areas, by a number picked at random (any will do), as a
+     * place in the battle (an enemy that runs off). 0, or -1: the room has none. */
+    int (*battle_walk_area)(unsigned pick, double *x, double *z);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

@@ -579,6 +579,7 @@ static void direct(const PeRePlayApi *api) {
         char pack[64];
         double hx, hz;
         handoff(api, joins[i].slot, 0);
+        pe_re_enemy_rules_joins(&joins[i]);
         const int got = pack_for(api, &joins[i], pack), pt = api->battle_point(0, joins[i].x, joins[i].z, &hx, &hz);
         if (!got || pt || s_eb->join(pack, joins[i].slot, hx, hz) < 0) {
             reject(api, joins[i].slot);
