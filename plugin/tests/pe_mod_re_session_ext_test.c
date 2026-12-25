@@ -708,7 +708,7 @@ static void test_player_struck(void) {
     CHECK(!pe_re_player_reaction("re2", &st, &mr_x, 0, struck_length, NULL, &c));
     st.behind = 1, st.frames = 14 + 6 + 2;                  /* 4, then 1 (11 in 6), then her own 6 */
     CHECK(pe_re_player_reaction("re2", &st, &mr_x, 0, struck_length, NULL, &c) &&
-          !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 2);
+          !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 25 - 2);   /* up again: from its last frame to its first */
     st.behind = 0, st.blow = 12, st.frames = 0;
     CHECK(pe_re_player_reaction("re2", &st, &mr_x, 0, struck_length, NULL, &c) && c.move == 5 &&
           !strcmp(c.asset, "re2:player/pl00/moves"));
@@ -718,6 +718,23 @@ static void test_player_struck(void) {
     CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 4 && c.frame == 2);
     st.blow = 9, st.frames = 0;
     CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 5);
+    st.blow = 8, st.behind = 1, st.frames = 16 + 6 + 2;     /* 6, 2 (12 in 6), then up at twice the speed */
+    CHECK(pe_re_player_reaction("re2", &st, &tyrant, 0, struck_length, NULL, &c) && c.move == 6 && c.frame == 25 - 4 &&
+          !strcmp(c.asset, "re2:player/pl00/moves"));
+    st.behind = 0;
+
+    /* Claire is handed her own archive's clips; and all but the room's are lined up with their player standing */
+    {
+        const PeReGamePack *pack = pe_re_game_pack("re2");
+        const PeReReactRules *rules = pe_re_react_rules("re2");
+        char id[PE_IMP_ID_MAX], stand[PE_IMP_ID_MAX];
+        CHECK(!rules->asset(PE_RE_REACT_FOE_SUB1, 0x30, 1, id, sizeof id) && !strcmp(id, "re2:enemy/em30-cdemd1/sub1"));
+        CHECK(pack->moves_stand(id, stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
+        CHECK(!rules->asset(PE_RE_REACT_FOE_SUB1, 0x30, 0, id, sizeof id) && !strcmp(id, "re2:enemy/em30/sub1"));
+        CHECK(pack->moves_stand(id, stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl00w00/moves"));
+        CHECK(pack->moves_stand("re2:player/pl01/moves", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
+        CHECK(pack->moves_stand("re2:enemy/em30/own", stand, sizeof stand) < 0);
+    }
 
     /* G's second form: its swing pushes her, its claws stagger her, its lunge pushes her back from either side; its
      * third form's combo plays the push without moving her, and its last blow knocks her down */
@@ -752,7 +769,7 @@ static void test_player_struck(void) {
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) && c.move == 1 && c.frame == 0);
     st.frames = 12 + 31 + 11 + 4;
     CHECK(pe_re_player_reaction_ex("re2", &st, &g1, 0, struck_length, NULL, &memo, &c) &&
-          !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 4);
+          !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 25 - 4);
     st.presses = 2;                                         /* presses before she lay down don't count */
     CHECK(G1_WALL());
     st.frames = 12;
@@ -861,7 +878,7 @@ static void test_boss_kills(void) {
     CHECK(kill_clip(PE_RE_PLAYER_STRUCK, 0x23, 4, 0, 4 + 3, "test:room", &c) && c.move == 0x13 && c.frame == 6);
     CHECK(!kill_clip(PE_RE_PLAYER_STRUCK, 0x23, 4, 0, 4 + 25, "test:room", &c));
     CHECK(kill_clip(PE_RE_PLAYER_STRUCK, 0x23, 4, 1, 50 + 24 + 3, "test:room", &c) &&
-          !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 3);
+          !strcmp(c.asset, "re2:player/pl00/moves") && c.move == 6 && c.frame == 25 - 3);
     /* the adult G's strike: its 0; G4's bite: its 1, 2, then her own 6 */
     CHECK(kill_clip(PE_RE_PLAYER_STRUCK, 0x28, 1, 0, 3, NULL, &c) && !strcmp(c.asset, "re2:enemy/em28/sub1") && c.move == 0);
     CHECK(kill_clip(PE_RE_PLAYER_STRUCK, 0x34, 27, 0, 41 + 42 + 1, NULL, &c) && c.move == 6 &&

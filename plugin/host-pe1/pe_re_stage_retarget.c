@@ -130,12 +130,13 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     uint8_t source_has[PE_IMP_PARTS_MAX], target_has[PE_IMP_PARTS_MAX];
     PeImpCorr correction = {0};
     char stand_id[PE_IMP_ID_MAX];
+    int up = move->data[1];                     /* the root's height where Aya's is her idle's */
     const int stand = pack->moves_stand ? pack->moves_stand(asset, stand_id, sizeof stand_id) : -1;
     if (stand >= 0) {
         PeImpAnimation still = {0};
         const int read = !pe_re_ahead_moves(store, stand_id, &still, why, sizeof why);
         const int usable = read && still.bones == model.bones && (unsigned)stand < still.moves && still.move[stand].frames;
-        if (usable) climb_source_angles(still.move[stand].data, model.bones, input);
+        if (usable) climb_source_angles(still.move[stand].data, model.bones, input), up = still.move[stand].data[1];
         else pe_mod_log("pe_re_play", "player clip asset %s: no standing pose in %s", asset, stand_id);
         if (read) pe_imp_animation_free(&still);
         if (!usable) goto done;
@@ -159,7 +160,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                               &correction, NULL, packed + f * parts);
         for (int k = 0; k < 3; k++) root[f][k] = idle.tr[k];
         root[f][0] += (sample[2] - move->data[2]) / scale;
-        root[f][1] += (sample[1] - move->data[1]) / scale;
+        root[f][1] += (sample[1] - up) / scale;
         root[f][2] -= (sample[0] - move->data[0]) / scale;
     }
     const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};

@@ -18,13 +18,29 @@ static Trace s_native, s_wasm, *s_to;
 static int s_items;
 static const uint8_t *s_exe, *s_ems;
 static uint32_t s_exe_size, s_ems_size;
+static int s_player_sets, s_wrong_sets;                    /* sets for the player found, sets that came out wrong */
 static void note(const void *p, size_t n) {
     s_to->b = realloc(s_to->b, s_to->n + n + 1);
     if (!s_to->b) exit(1);
     if (n) memcpy(s_to->b + s_to->n, p, n);
     s_to->n += n;
 }
+/* The made-up archive's 17-bone enemies have a second sub set of the player's 15 bones and 8 moves: it must come
+ * out as it is, and not among the enemy's own moves, whose numbers would shift. An animation is packed as its
+ * bones, its rate and its move count first (pe_flat.h). */
+static void look_at_sets(const char *id, const void *data, uint32_t size) {
+    uint32_t head[3];
+    const char *set = strrchr(id, '/');
+    if (!set || size < sizeof head || strncmp(id, "enemy/em", 8)) return;
+    const int k = (int)strtol(id + 8, NULL, 16) - 0x10;
+    if (k % 3 != 1) return;
+    memcpy(head, data, sizeof head);
+    if (!strcmp(set, "/sub1")) s_player_sets++, s_wrong_sets += head[0] != 15 || head[2] != 8;
+    if (!strcmp(set, "/own") || !strcmp(set, "/sub0")) s_wrong_sets += head[0] != 17 || head[2] != 8;
+    if (!strcmp(set, "/moves")) s_wrong_sets += head[0] != 17 || head[2] != 16;
+}
 int host_emit(uint32_t type, const char *id, const char *name, const void *data, uint32_t size) {
+    look_at_sets(id, data, size);
     note(&type, 4), note(id, strlen(id) + 1), note(name, strlen(name) + 1), note(&size, 4), note(data, size), s_items++;
     return 0;
 }
@@ -152,7 +168,8 @@ int main(int argc, char **argv) {
     CHECK(addon_companion(ems, path) == 2 && call("pe_addon_companion", 2, (uint32_t)ems, gp, 0, 0, 0, 0) == 2);
     s_items = 0;
     CHECK(both(ems, s_ems, s_ems_size, s_exe, s_exe_size, path));
-    CHECK(s_items == 2 * 57 * 5);                          /* 57 enemies: model, moves and the three move sets, twice (the player's set too, where its bones aren't the enemy's) */
+    CHECK(s_items == 2 * 57 * 5);                          /* 57 enemies: model, moves and the three move sets, twice */
+    CHECK(s_player_sets == 2 * 19 && !s_wrong_sets);       /* a third of them hand the player moves of her own bones */
     printf("%d readers; made-up archive: %d items, the same both ways\n", readers, s_items / 2);
 
     /* damaged files into every reader: the same answer, and nothing breaks */
