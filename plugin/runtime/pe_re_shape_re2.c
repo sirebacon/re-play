@@ -210,6 +210,30 @@ void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
 
 void pe_re2_shape_g4_rest(PeReShapeMotion *m) { m->mouth = 1, m->mode = 5, m->step = 0; }
 
+/* Its three eyes (Em34_Me): each springs within its own limits, down then across; every 32 frames of its move
+ * each picks a new place (the small middle eye within 10, the others within 15); dead, they settle and stay */
+static const PeReDriftRule k_g4_eye_down = {-17, 18, 3, 2, 3}, k_g4_eye_across = {-12, 15, 3, 2, 3},
+                           k_g4_eye_small = {-5, 5, 3, 2, 3};
+
+void pe_re2_shape_g4_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame, int dead) {
+    static const int8_t k_far[3] = {15, 10, 15}, k_dead[3][2] = {{5, 0}, {0, 5}, {7, -8}};
+    if (dead && !m->looks_still) {
+        m->looks_still = 1;
+        for (int e = 0; e < 3; e++) m->look[e][0].to = k_dead[e][0], m->look[e][1].to = k_dead[e][1];
+    }
+    if (!m->looks_still && !(frame & 31) && frame + 1 != m->t2)   /* (t2: the frame before, plus one) */
+        for (int e = 0; e < 3; e++) {
+            const int far = k_far[e], down = far - rnd(h) % (2 * far), across = far - rnd(h) % (2 * far);
+            m->look[e][0].to = (int8_t)down, m->look[e][1].to = (int8_t)across;
+        }
+    m->t2 = (int16_t)(frame + 1);
+    for (int e = 0; e < 3; e++) {
+        pe_re_drift_step(e == 1 ? &k_g4_eye_small : &k_g4_eye_down, &m->look[e][0]);
+        pe_re_drift_step(e == 1 ? &k_g4_eye_small : &k_g4_eye_across, &m->look[e][1]);
+        s->slide[e][0] = m->look[e][1].at, s->slide[e][1] = m->look[e][0].at;
+    }
+}
+
 /* Em34_kuchi_mv0 and mv3 to mv6 on the new head's three jaw shapes. `lead` is the one of the last two that
  * opens furthest (Kuchi_no), `other` the other. RE2 has modes 1 and 2 too, but nothing starts them. */
 static void g4_jaws_open(PeReShapeMotion *m, const PeReShapeHost *h) {   /* which way, and how far */
@@ -314,7 +338,7 @@ void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShape
 
 /* ---- G's second form ---- */
 
-enum { G2_BODY = 1, G2_ARM = 2, G2_EYE = 4 };
+enum { G2_BODY = 1, G2_ARM = 2, G2_EYE = 4, G1_EYE = 4 };
 enum { G2_EYE_STILL, G2_EYE_BLINKS, G2_EYE_FLUTTERS };
 /* Its eye slides its picture from 17 texels one way to 20 the other, on both axes (G3's the same) */
 static const PeReDriftRule k_g2_eye = {-17, 20, 3, 2, 3};
@@ -349,10 +373,12 @@ void pe_re2_shape_g2_hurt(PeReShapeMotion *m) {
 }
 
 void pe_re2_shape_g2_dies(PeReShapeMotion *m) {
-    if (!m->other) m->mode = G2_EYE_FLUTTERS, m->step = 0;
+    if (!m->other && m->mode != G2_EYE_FLUTTERS) m->mode = G2_EYE_FLUTTERS, m->step = 0;
 }
 
 void pe_re2_shape_g2_dead(PeReShapeMotion *m) { m->mouth = 0, m->mode = G2_EYE_STILL, m->step = 0, m->other = 1; }
+
+static void g12_eye(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int part, int block);
 
 void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
     if (m->mouth) {   /* it breathes: its body by the breath, its arm trembling a little each frame */
@@ -363,7 +389,12 @@ void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost 
         breathe(m);
         if (m->iki & 0x10) g2_look(m, h, 15);
     }
-    int16_t *lid = &s->weight[G2_EYE][0];
+    g12_eye(s, m, h, G2_EYE, 0);
+}
+
+/* G's first and second forms' eye (Em30_core_me_sa, Em31_core_me_sa): its lid is that part's block `block` */
+static void g12_eye(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int part, int block) {
+    int16_t *lid = &s->weight[part][block];
     switch (m->mode) {
     case G2_EYE_BLINKS:   /* it opens wide in four frames, looks somewhere, and shuts ever faster */
         if (!m->step) {
@@ -375,7 +406,7 @@ void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost 
                 m->look[0][0].to = m->look[0][1].to = 0;
             }
         }
-        pe_re_shape_move(s, G2_EYE);
+        pe_re_shape_move(s, part);
         break;
     case G2_EYE_FLUTTERS:   /* dying: it opens to three quarters, then flutters, four frames each way */
         if (!m->step) {
@@ -385,13 +416,17 @@ void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost 
             if (!m->t1--) m->t1 = 3, m->step = m->step == 1 ? 2 : 1;
         }
         g2_look(m, h, 14);
-        pe_re_shape_move(s, G2_EYE);
+        pe_re_shape_move(s, part);
         break;
     default: break;
     }
     pe_re_drift_step(&k_g2_eye, &m->look[0][0]), pe_re_drift_step(&k_g2_eye, &m->look[0][1]);
     s->slide[0][0] = m->look[0][1].at, s->slide[0][1] = m->look[0][0].at;
 }
+
+void pe_re2_shape_g1(PeReShape *s, PeReShapeMotion *m) { pe_re2_shape_g2(s, m); }
+
+void pe_re2_shape_g1_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) { g12_eye(s, m, h, G1_EYE, 1); }
 
 /* ---- G's third form ---- */
 
@@ -756,35 +791,58 @@ bad:
 
 /* The faces whose picture slides (Texture_Move_GT3 and _GT4 over them), by the numbers each kind's code names:
  * G's last form's two eyes on its mouth (Em36's MEDAMA), adult G's eye on its body (Em28_core_me_mv's lists),
- * G's second and third forms' eyes (Em31_core_me_mv's, Em33_core_me_mv's).
+ * G's first, second and third forms' eyes (Em30_, Em31_ and Em33_core_me_mv's), and G's fourth form's three
+ * (Em34_Me, on parts 16, 5 and 10).
  * RE-Play's own table of those numbers. */
-typedef struct { uint8_t tris, quads; uint16_t tri[16], quad[12]; } SlideFaces;
-typedef struct { unsigned kind, part, eyes; SlideFaces face[2]; } SlideSet;
+typedef struct { uint8_t part, tris, quads; uint16_t tri[16], quad[14]; } SlideFaces;
+typedef struct { unsigned kind, eyes; SlideFaces face[3]; } SlideSet;
 static const SlideSet k_slide_sets[] = {
-    {0x36, G5_MOUTH, 2, {{9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
-                         {8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}}}},
-    {0x33, 11, 1, {{2, 14, {46, 54}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}}}},
-    {0x31, 4, 1, {{2, 14, {46, 54}, {23, 26, 28, 29, 30, 31, 32, 41, 42, 43, 44, 45, 46, 48}}}},
-    {0x28, 1, 1, {{16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
-                   {1, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}}}},
+    {0x36, 2, {{G5_MOUTH, 9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
+               {G5_MOUTH, 8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}}}},
+    {0x34, 3, {{16, 3, 14, {46, 54, 58}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}},
+               {5, 8, 0, {0, 24, 28, 33, 40, 41, 42, 43}, {0}},
+               {10, 12, 5, {47, 48, 49, 50, 51, 52, 53, 54, 57, 186, 189, 190}, {23, 24, 25, 26, 68}}}},
+    {0x33, 1, {{11, 2, 14, {46, 54}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}}}},
+    {0x30, 1, {{4, 6, 14, {48, 55, 59, 62, 64, 79}, {19, 22, 24, 25, 26, 27, 35, 36, 37, 38, 39, 40, 42, 50}}}},
+    {0x31, 1, {{4, 2, 14, {46, 54}, {23, 26, 28, 29, 30, 31, 32, 41, 42, 43, 44, 45, 46, 48}}}},
+    {0x28, 1, {{1, 16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
+                {1, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}}}},
 };
+
+int pe_re2_shape_slide_sets_ok(void) {
+    for (size_t k = 0; k < sizeof k_slide_sets / sizeof *k_slide_sets; k++) {
+        const SlideSet *set = &k_slide_sets[k];
+        if (!set->eyes || set->eyes > sizeof set->face / sizeof *set->face || set->eyes > PE_RE_SHAPE_SLIDES) return 0;
+        for (unsigned e = 0; e < set->eyes; e++) {
+            const SlideFaces *f = &set->face[e];
+            if (f->tris > sizeof f->tri / sizeof *f->tri || f->quads > sizeof f->quad / sizeof *f->quad ||
+                f->tris + f->quads > PE_RE_SHAPE_SLIDE_FACES || f->part >= PE_RE_SHAPE_PARTS)
+                return 0;
+        }
+    }
+    return 1;
+}
 
 unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uint32_t mesh, PeReShapes *out) {
     out->slides = 0;
     const SlideSet *set = NULL;
     for (size_t k = 0; k < sizeof k_slide_sets / sizeof *k_slide_sets; k++)
         if (k_slide_sets[k].kind == kind) set = &k_slide_sets[k];
-    if (!set) return 0;
-    const unsigned part = set->part;
-    const PeReShapePart *p = &out->part[part];
+    if (!set || !pe_re2_shape_slide_sets_ok()) return 0;
     const uint64_t base = (uint64_t)mesh + 12;
-    if (!p->blocks || !p->order || !inside(mesh, 12, size) || part >= pe_le32(b + mesh + 8) / 2 ||
-        !inside(base + 56ull * part, 56, size))
-        return 0;
-    const uint8_t *o = b + base + 56 * part;
     for (unsigned e = 0; e < set->eyes; e++) {
         PeReShapeSlide *sl = &out->slide[e];
         const SlideFaces *want = &set->face[e];
+        const unsigned part = want->part;
+        if (part >= PE_RE_SHAPE_PARTS || !inside(mesh, 12, size) || part >= pe_le32(b + mesh + 8) / 2 ||
+            !inside(base + 56ull * part, 56, size))
+            goto none;
+        PeReShapePart *p = &out->part[part];
+        if (!p->order) {   /* an eye on a part with no shapes of its own: the order its faces use its vertices */
+            p->verts = pe_le32(b + base + 56ull * part + 4);
+            if (parse_mesh_part(b, size, mesh, part, p)) goto none;
+        }
+        const uint8_t *o = b + base + 56 * part;
         memset(sl, 0, sizeof *sl);
         sl->part = (uint8_t)part, sl->ordered = p->ordered;
         for (int quad = 0; quad < 2; quad++) {

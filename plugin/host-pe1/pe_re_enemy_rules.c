@@ -2600,6 +2600,7 @@ static void begin_shape(Foe *f) {
     if (licker) pe_re2_shape_licker(&f->shape, &f->shaping);
     else if (f->kind == 0x28) pe_re2_shape_adult_g(&f->shape, &f->shaping);
     else if (f->kind == 0x2B) pe_re2_shape_tyrant(&f->shape, &f->shaping);
+    else if (f->kind == 0x30) pe_re2_shape_g1(&f->shape, &f->shaping);
     else if (f->kind == 0x31) pe_re2_shape_g2(&f->shape, &f->shaping);
     else if (f->kind == 0x33) pe_re2_shape_g3(&f->shape, &f->shaping);
     else if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
@@ -2639,6 +2640,10 @@ static void step_shape(Foe *f) {
         if (was != PE_RE2_G5_SWAYS && f->bite == PE_RE2_G5_SWAYS) f->mouth_rest = 5;
     } else if (f->kind == 0x28) {                       /* its breath, and its eye as its move makes a sound */
         pe_re2_shape_adult_g_step(&f->shape, &f->shaping, &h, shapes_of(f), move_sounded(f));
+    } else if (f->kind == 0x30) {                       /* its eye opens wide when hit, flutters dying */
+        if (f->hp <= 0) pe_re2_shape_g2_dies(&f->shaping);
+        else if (s_v->hurt) pe_re2_shape_g2_hurt(&f->shaping);
+        pe_re2_shape_g1_step(&f->shape, &f->shaping, &h);
     } else if (f->kind == 0x31) {                       /* its roar fills it out; its eye blinks when hit */
         if (f->hp <= 0 && f->shaping.mode == 2 && s_v->clip_done) pe_re2_shape_g2_dead(&f->shaping);
         else if (f->hp <= 0 && f->shaping.mode != 2) pe_re2_shape_g2_dies(&f->shaping);
@@ -2659,6 +2664,9 @@ static void step_shape(Foe *f) {
             pe_re2_shape_licker_tongue(&f->shaping);
         f->shaped_attacks = f->attacks_started;
         if (!pe_re2_shape_licker_step(&f->shape, &f->shaping)) return;
+    } else if (f->kind == 0x34) {                       /* its jaws, and its three eyes looking about */
+        if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
+        pe_re2_shape_g4_eyes(&f->shape, &f->shaping, &h, f->anim >= 0 ? (int)f->frame : 0, f->hp <= 0 && s_v->clip_done);
     } else if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
     else return;
     wear_shape(f, &f->shape);

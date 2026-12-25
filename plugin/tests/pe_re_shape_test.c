@@ -325,6 +325,90 @@ static void test_g2(void) {
     assert(!m.mouth && m.mode == 0 && s.weight[1][0] == body && s.weight[4][0] == lid);
 }
 
+/* G's fourth form's three eyes (Em34_Me): new places every 32 frames, each within its limits; dead, set places */
+static void test_g4_eyes(void) {
+    const PeReShapeHost h = {NULL, dice, NULL, NULL};
+    PeReShape s;
+    PeReShapeMotion m;
+    pe_re2_shape_g4_beast(&s, &m);
+    int moved[3] = {0};
+    for (int f = 0; f < 200; f++) {
+        pe_re2_shape_g4_eyes(&s, &m, &h, f % 70, 0);
+        for (int e = 0; e < 3; e++) {
+            const int u = s.slide[e][0], v = s.slide[e][1];
+            if (e == 1) assert(u >= -5 && u <= 5 && v >= -5 && v <= 5);
+            else assert(u >= -12 && u <= 15 && v >= -17 && v <= 18);
+            moved[e] |= u || v;
+        }
+    }
+    assert(moved[0] && moved[1] && moved[2]);
+    pe_re2_shape_g4_eyes(&s, &m, &h, 5, 0);
+    const int8_t to = m.look[0][0].to;
+    for (int f = 6; f < 32; f++) pe_re2_shape_g4_eyes(&s, &m, &h, f, 0);
+    assert(m.look[0][0].to == to);   /* no new place between the 32nd frames */
+    for (int f = 0; f < 120; f++) pe_re2_shape_g4_eyes(&s, &m, &h, f, 1);
+    assert(s.slide[0][1] == 5 && s.slide[0][0] == 0 && s.slide[1][0] == 5 && s.slide[1][1] == 0);
+    assert(s.slide[2][1] == 7 && s.slide[2][0] == -8);   /* dead: down 5, across 5, and 7 down 8 back */
+}
+
+/* An eye's faces found on a part with no shapes of its own: G4's three, each on its own part */
+static void test_slides_unshaped(void) {
+    enum { PARTS = 17, TRIS = 191, QUADS = 69, VERTS = 4 };
+    const uint32_t base = 12, verts_at = 56 * PARTS, tris_at = verts_at + 8 * VERTS,
+                   quads_at = tris_at + 12 * TRIS, size = base + quads_at + 16 * QUADS;
+    uint8_t *b = calloc(1, size);
+    assert(b);
+    #define W32(at, v) (b[(at)] = (uint8_t)(v), b[(at) + 1] = (uint8_t)((v) >> 8), b[(at) + 2] = (uint8_t)((v) >> 16), b[(at) + 3] = (uint8_t)((v) >> 24))
+    W32(8, 2 * PARTS);
+    for (unsigned v = 0; v < VERTS; v++) b[base + verts_at + 8 * v] = (uint8_t)(v + 1);   /* four places apart */
+    for (unsigned part = 0; part < PARTS; part++) {
+        const uint32_t o = base + 56 * part;
+        W32(o, verts_at), W32(o + 4, VERTS), W32(o + 16, tris_at), W32(o + 20, TRIS);
+        W32(o + 28, verts_at), W32(o + 32, VERTS), W32(o + 44, quads_at), W32(o + 48, QUADS);
+    }
+    for (unsigned t = 0; t < TRIS; t++)
+        for (unsigned c = 0; c < 3; c++) b[base + tris_at + 12 * t + 4 * c + 2] = (uint8_t)c;
+    for (unsigned q = 0; q < QUADS; q++)
+        for (unsigned c = 0; c < 4; c++) b[base + quads_at + 16 * q + 4 * c + 2] = (uint8_t)c;
+    #undef W32
+    static PeReShapes out;
+    memset(&out, 0, sizeof out);
+    assert(pe_re2_shape_slides(0x34, b, size, 0, &out) == 3);
+    assert(out.slide[0].part == 16 && out.slide[0].faces == 17 && out.slide[0].ordered == 4);
+    assert(out.slide[1].part == 5 && out.slide[1].faces == 8 && out.slide[1].ordered == 4);
+    assert(out.slide[2].part == 10 && out.slide[2].faces == 17 && out.slide[2].ordered == 4);
+    assert(!out.part[16].blocks && out.slide[0].at[3][3] == 3);   /* still no shapes; a quad's fourth corner */
+    pe_re_shapes_free(&out);
+    memset(&out, 0, sizeof out);
+    assert(pe_re2_shape_slides(0x34, b, size - 16, 0, &out) == 0 && !out.slide[2].faces);   /* a face cut short */
+    pe_re_shapes_free(&out);
+    free(b);
+}
+
+/* G's first form in a fight (EM30.C): its eye's lid is block 1; a hit's blink; dying, it flutters on */
+static void test_g1_eye(void) {
+    const PeReShapeHost h = {NULL, dice, NULL, NULL};
+    PeReShape s;
+    PeReShapeMotion m;
+    pe_re2_shape_g1(&s, &m);
+    for (int f = 0; f < 20; f++) pe_re2_shape_g1_step(&s, &m, &h);
+    assert(!s.weight[4][1] && !s.slide[0][0] && !s.slide[0][1]);   /* still until something happens */
+    pe_re2_shape_g2_hurt(&m);
+    int frames = 0, opened = 0;
+    for (; m.mode == 1 && frames < 100; frames++) {
+        pe_re2_shape_g1_step(&s, &m, &h);
+        if (s.weight[4][1] == 0x1000 && !opened) opened = frames + 1;
+    }
+    assert(opened == 4 && !s.weight[4][1] && !s.weight[4][0]);   /* block 1, not block 0 */
+    int lo = 99999, hi = -99999;
+    for (frames = 0; frames < 200; frames++) {
+        pe_re2_shape_g2_dies(&m);   /* asked every frame while it is dead: it keeps fluttering */
+        pe_re2_shape_g1_step(&s, &m, &h);
+        if (frames > 10) lo = s.weight[4][1] < lo ? s.weight[4][1] : lo, hi = s.weight[4][1] > hi ? s.weight[4][1] : hi;
+    }
+    assert(hi == 0xC00 && lo < hi && m.mode == 2);
+}
+
 /* G's third form (EM33.C): its heart's beat, its eye toward Aya, a hit's blink, a twitch while it holds her */
 static void test_g3(void) {
     const PeReShapeHost h = {NULL, dice, NULL, NULL};
@@ -506,6 +590,10 @@ int main(void) {
     test_licker_tongue();
     test_adult_g();
     test_tyrant();
+    assert(pe_re2_shape_slide_sets_ok());
+    test_slides_unshaped();
+    test_g4_eyes();
+    test_g1_eye();
     test_g2();
     test_g3();
     test_pack();

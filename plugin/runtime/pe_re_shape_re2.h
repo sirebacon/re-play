@@ -37,6 +37,12 @@ void pe_re2_shape_g1_before(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int frame,
                             int frame_after, int left, int dir);
 
+/* G's first form in a fight (Type changed): its eye (part 4) slides within -17..20 texels; a hit opens its lid
+ * (block 1) wide and shuts it, dying it flutters on (Em30_core_mv01, mv02), with pe_re2_shape_g2_hurt and
+ * pe_re2_shape_g2_dies, which work the same for it. */
+void pe_re2_shape_g1(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_g1_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+
 /* G's fourth form (EM34.C): upright, and on all fours without its old head (Em34_Init, Types 0 and 3). */
 void pe_re2_shape_g4_upright(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m);
@@ -45,6 +51,9 @@ void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int left, int frame_after);
 void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
 void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the jaws close and then breathe */
+/* Its three eyes, on parts 16, 5 and 10, each frame: `frame` its move's frame (Move_cnt), `dead` once its death
+ * has played (they go to set places and stay). */
+void pe_re2_shape_g4_eyes(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int frame, int dead);
 
 /* Both lickers (EM22.C, EM24.C): the tongue (part 22) isn't drawn until it lashes out. It starts as the tongue
  * attack (move 7) does; a frame of it after each of the licker's own, 1 while it is out (Em2x_tongue_move). */
@@ -116,5 +125,7 @@ int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t l
                         PeReShapes *out);
 /* The faces whose picture slides on a kind's body (its eyes), from its mesh (MD1) at `mesh` in `b`, into `out`:
  * how many (0: none, or they don't read; then there are none). */
+/* Every eye in the table fits its lists (a list longer than its array is cut short by the compiler). */
+int pe_re2_shape_slide_sets_ok(void);
 unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uint32_t mesh, PeReShapes *out);
 #endif
