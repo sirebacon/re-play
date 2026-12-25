@@ -16,4 +16,8 @@ int pe_re_walls_between(const PeRe2RoomCollision *room, const int a[3], const in
  * above its lowest floor. Slopes, stairs and troughs, which Sca_get_ground measures by their surface, and
  * drops, which it skips, never count. */
 int pe_re_walls_inside(const PeRe2RoomCollision *room, const int pos[3], int r, unsigned att);
+
+/* The ground under `pos` (SCA.C Sca_get_ground, for the room's entries): the highest top at or below it,
+ * widened by `r`, 0 the lowest floor there is. `*inside`: 1 when it is inside a wall, as above. */
+int pe_re_walls_ground(const PeRe2RoomCollision *room, const int pos[3], int r, unsigned att, int *inside);
 #endif

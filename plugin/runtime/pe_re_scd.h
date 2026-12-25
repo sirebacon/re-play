@@ -414,6 +414,12 @@ typedef struct PeReMirror {
     int16_t pos, min, max;
 } PeReMirror;
 typedef struct { uint8_t on, pow; int16_t time, delay, step; uint16_t pow_cur; } PeReVibReq;
+/* A crate's fall: the way it goes, its speeds along, turning and down, how far it has turned, its frames,
+ * and the ground it lands on */
+typedef struct { int8_t dx, dz; int16_t along, turn, turned, down, frame, ground; } PeReThingFall;
+/* Her pushing: the step she is at and its frame (`shown`: the ones to draw), the way she pushes (the game's
+ * angle) and how far she goes a frame */
+typedef struct { uint8_t step, frame, shown, shown_frame, begun, speed; int16_t dir; } PeRePush;
 /* OM.C's Cc_parts slot: ctr (0x80 a colour change, 0x40 a texture change, the low bits the step), cnt,
  * wait, num as the game keeps them (cnt a byte), the block shown last (frame) and whether the room's
  * Sce_col_chg_init found it (inited) */
@@ -640,10 +646,15 @@ typedef struct {
     /* The body part each work rides on (looks.super_part), as the host's part_matrix last gave it:
      * place and turn (Cdir x, y, z); known 0 while the host can't say, and the whole body is used */
     struct { uint8_t known; int32_t pos[3]; int16_t rot[3]; } part_frame[PE_RE_WORKS];
-    /* OM.C Om_move per-room object state (cleared on room entry): push frame counter and falling box kinematics */
+    /* The room's solid things (pe_re_solid.h), cleared on room entry: how long she has walked against each,
+     * each crate's fall, her pushing, and the thing she stands on (its number + 1, 0 none) */
     uint8_t om_push_cnt[32];
-    int8_t om_fall_dx[32], om_fall_dz[32];
-    int16_t om_fall_dir_sum[32], om_fall_spd[32];
+    PeReThingFall om_fall[32];
+    PeRePush push;
+    uint8_t on_thing;
+    int32_t climbed_x, climbed_z;                  /* and where she climbed from, a floor below, to be put back there: a
+                                                    * room loaded again has its things where they began */
+    int climbed_floor;
 } PeReScdRun;
 
 /* The gain for the room's sound effects now: 1, or Se_vol's share while a script holds it down. */
@@ -723,6 +734,7 @@ int pe_re_scd_floor_surface(const PeImpRoomLogic *logic, const PeReScdRun *run, 
  * a left or right foot: lr only picks the voice. */
 #define PE_RE_WALK_FLOOR_NONE 0x1D
 #define PE_RE_WALK_WATER 0x1A
+#define PE_RE_WALK_ON_THING 6                    /* standing on one of the room's things (pOn_om), walking or running */
 #define PE_RE_WALK_TOFU 11                       /* Id 0x0D's, in the core bank (4) */
 unsigned pe_re_scd_walk_se(const PeImpRoomLogic *logic, const PeReScdRun *run, double x, double z, int floor,
                            int water, int running);
@@ -733,6 +745,10 @@ int pe_re_scd_rumble(const PeReScdRun *run, int *small, int *large);
  * `motor` 0 the small one (on), 1 the large one at `pow` (0-255), for `frames` frames. 0, or -1 when
  * every request slot is taken. */
 int pe_re_scd_vibrate(PeReScdRun *run, int motor, int frames, int pow);
+/* The large motor from one power to another over `frames`, after `delay`: 0, or -1 */
+int pe_re_scd_vibrate_fade(PeReScdRun *run, int frames, int from, int to, int delay);
+/* Every rumble asked for ends (Pad_vib_init) */
+void pe_re_scd_vibrate_stop(PeReScdRun *run);
 
 /* Sce_line_main this tick: 1 when line `line` (0-239) is drawn from `dy` lines down, `dx` pixels over. */
 int pe_re_scd_line(const PeReScdRun *run, unsigned line, int *dx, int *dy);
@@ -924,6 +940,9 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
  * Not done: the sound for standing on an object (pOn_om, number 6), which the session doesn't track. */
 int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                          const int32_t pos[3], int floor, int running, int tofu);
+/* Any sound by its code (Snd_se_stad) at `pos` */
+void pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
+                        const int32_t pos[3]);
 /* A frame of the Flamethrower's burst there (pe_re_esp_flamethrower): 0, or -1 */
 int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                            int frame, const int16_t pos[3], int dir, int rise);

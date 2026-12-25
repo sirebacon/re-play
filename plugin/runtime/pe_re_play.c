@@ -31,6 +31,7 @@
 #include "pe_re_assist.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_door.h"
+#include "pe_re_pad.h"
 #include "pe_re_tank.h"
 #include "pe_re_music.h"
 #include "pe_re_movie.h"
@@ -71,6 +72,13 @@ static unsigned s_held_room;                   /* the room load whose weapon in 
 static void encode_saved(int playing) {
     pe_re_save_encode(&s_session, playing, s_saved);
     pe_re_run_encode(&s_session.progress, s_saved_run);
+}
+/* Each frame's: not in the middle of a scene (pe_re_save_keep) */
+static PeReSaveKeep s_keep;
+static void keep_saved(void) {
+    int entry;
+    if (pe_re_save_keep(&s_keep, &s_session, s_saved, &entry))
+        pe_re_run_encode(entry ? &s_session.entry : &s_session.progress, s_saved_run);
 }
 static uint32_t vblanks(void) { return RE_HOST_HAS(re_host(), vblanks) ? re_host()->vblanks() : 0; }
 /* Room checkpoints, for testers: the progress as it was when she came into the room, kept beside the
@@ -141,11 +149,8 @@ static int s_playing, s_cross_held, s_square_held, s_reshown, s_start_pending;
 static int s_start_held, s_select_held;          /* Start: the status screen; Select: the pause menu */
 static const unsigned *s_opening_movies;
 static int s_climbing;
-/* The buttons that closed a box (or were down while it was up): they reach the field only once let go,
- * so the Cross that picks something in a box doesn't also examine the spot she's on (a typewriter or
- * a socket would open its box again). */
-static uint16_t s_box_buttons;
-static int s_box_was_up;
+static PeRePadGate s_pad_gate;                   /* whose a held button is (pe_re_pad.h) */
+static uint16_t s_room_buttons;                  /* the ones the room has this frame */
 enum { TITLE_CLOSED, TITLE_WAIT_FIELD, TITLE_CHOOSING, TITLE_STARTING };
 static int s_title, s_title_choice, s_title_wait;
 static PeReTitle s_title_ui;
@@ -245,6 +250,13 @@ static int s_trip_out;
 static unsigned s_trip_out_frames;
 #define TRIP_OUT_FRAMES_MAX 3600u   /* an encounter side that never ends its trip doesn't hold a start forever */
 static int battle_current(void) { return s_playing && s_battle_serial && s_battle_serial == s_session_serial; }
+/* She stops pushing at once: something else has her. */
+static void let_go(void) {
+    const ReHost *host = re_host();
+    s_session.run.push.step = 0;
+    if (RE_HOST_HAS(host, hold_walk)) host->hold_walk(0);
+}
+
 static void battle_owned(void) { s_battle_serial = s_session_serial; }
 
 static int scene_locked(void) { return s_ending || s_time_up || s_movie_playing || s_session.run.movie_request || pe_re_session_controls_locked(&s_session); }
@@ -286,6 +298,14 @@ static void sync_scene_controls(void) {
                 host->set_player_clip(asset, m->move, player, m->start_frame + m->elapsed, m->loop, reverse);
                 return;
             }
+        }
+        char asset[PE_IMP_ID_MAX] = "";
+        unsigned move, frame;
+        int reverse;
+        if (pe_re_session_push_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse)) {
+            host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player,
+                                  frame, 0, reverse);
+            return;
         }
         host->set_player_clip(NULL, 0, 0, 0, 0, 0);
     }
@@ -1156,6 +1176,7 @@ static int pause_for_battle(void) {
     log_clock("a battle starts");
     log_run("a battle starts");
     s_battle_paused = 1;
+    let_go();
     show_caption(0);
     battle_owned();
     s_trip_out = 1, s_trip_out_frames = 0;
@@ -1950,6 +1971,7 @@ static void stop(void) {
     s_opening_movies = NULL;
     s_title = TITLE_CLOSED;
     s_climbing = 0;
+    let_go();
     pe_re_door_cancel();
     re_host()->forget_dialogue();
     s_pick = PICK_NONE;
@@ -1962,12 +1984,16 @@ static void stop(void) {
     pe_re_objects_reset();
     pe_re_inv_reset(&s_inv);
     if (RE_HOST_HAS(re_host(), weapon_unload)) re_host()->weapon_unload(0);
-    if (s_session.game && (!s_registered || keep_progress())) encode_saved(0);   /* for Continue */
+    if (s_session.game && (!s_registered || keep_progress())) {                  /* for Continue */
+        if (s_playing) keep_saved(), pe_re_save_stopped(s_saved);
+        else encode_saved(0);
+    }
     battle_leave();                    /* a battle still out keeps nothing of this session's on the host */
     if (RE_HOST_HAS(re_host(), set_player_clip)) re_host()->set_player_clip(NULL, 0, 0, 0, 0, 0);
     if (RE_HOST_HAS(re_host(), hide_player)) re_host()->hide_player(0);
     if (s_playing) re_host()->hide_room();
     pe_re_session_end(&s_session);
+    s_keep = (PeReSaveKeep){0};
     s_playing = 0, s_reaction_live = 0;
     s_battle_serial = 0;
     s_room_reported = 0, s_nenemies = 0;
@@ -2736,8 +2762,66 @@ static void tick_run(void) {
     if (s_typing == TYPE_SCREEN && s_enabled) pe_re_run_encode(&s_session.progress, s_saved_run);   /* as it's written */
 }
 
+/* Climbing, a frame: onto a thing of the room's or a ledge, or down off either. 1 while she's at it, 2 the
+ * frame she is there, 0 none. */
+static int climb_frame(const ReHost *host, int pressed) {
+    if (!RE_HOST_HAS(host, climb)) return 0;
+    char asset[PE_IMP_ID_MAX] = "";
+    const unsigned player = s_session.player_id == 12 ? 12 : s_session.player;
+    const int may = pressed && !s_climbing && host->field_free(), things = may && RE_HOST_HAS(host, climb_to);
+    double x, z;
+    int floor, facing;
+    if (may) pe_re_session_player_room_move(&s_session, asset, sizeof asset);
+    if (things) {
+        host->player_pose(&s_session.x, &s_session.z, &s_session.facing), s_session.floor = host->player_floor();
+        if (pe_re_session_climb(&s_session, 0, &x, &z, &floor, &facing) &&
+            host->climb_to(asset, player, facing, x, z, floor)) return 1;
+    }
+    const int climb = host->climb(pressed, asset, player);
+    if (!climb && things && pe_re_session_climb(&s_session, 1, &x, &z, &floor, &facing) &&
+        host->climb_to(asset, player, facing, x, z, floor)) return 1;
+    return climb;
+}
+
+/* The pad's say over pushing, a frame: how it walks her, for pe_re_session_step; and while she pushes, the game
+ * moves her (pe_re_session_push), not the pad. */
+static void push_frame(const ReHost *host, int locked, double *x, double *z) {
+    int heading = s_session.facing;
+    if (!RE_HOST_HAS(host, climb_to)) {                     /* a host that can't say: a step is a walk forward */
+        const int moved = fabs(*x - s_session.x) > 0.5 || fabs(*z - s_session.z) > 0.5;
+        s_session.walk = moved && !(RE_HOST_HAS(host, player_running) && host->player_running()) ? PE_RE_TANK_WALK : PE_RE_TANK_STAND;
+        return;
+    }
+    /* climb_to is the last of the four: host: walk_asked checked
+     * host: hold_walk checked, host: walk_by checked */
+    s_session.walk = host->walk_asked(&heading);
+    if (!locked && (!host->field_free() || host->dialogue_busy())) return;   /* a box: she stays as she is */
+    const int off = (heading - s_session.facing + 2048) & 4095;              /* 2048: the same way */
+    const int asked = (s_session.walk == PE_RE_TANK_WALK || s_session.walk == PE_RE_TANK_RUN) && abs(off - 2048) <= 512;
+    double dx, dz;
+    const double was_x = s_session.x, was_z = s_session.z;
+    s_session.x = *x, s_session.z = *z;
+    const int pushes = pe_re_session_push(&s_session, asked, &dx, &dz);
+    s_session.x = was_x, s_session.z = was_z;
+    host->hold_walk(pushes);
+    if (!pushes) return;
+    host->face_player(s_session.facing);
+    if (dx || dz) {
+        int facing;
+        host->walk_by(dx, dz);
+        host->player_pose(x, z, &facing);
+    }
+    sync_scene_controls();
+}
+
+/* The field's frame; one in which the room doesn't ask for the pad leaves its held buttons to whoever had it. */
+static int room_frame(void);
 static int on_frame(void *ctx, void *user) {
     (void)ctx, (void)user;
+    pe_re_pad_frame(&s_pad_gate);
+    return room_frame();
+}
+static int room_frame(void) {
     tick_run();
     if (!s_playing && s_trip_out && ++s_trip_out_frames > TRIP_OUT_FRAMES_MAX) {
         pe_mod_log(MOD_ID, "a battle trip never ended; starting anyway");
@@ -2865,7 +2949,7 @@ static int on_frame(void *ctx, void *user) {
             if (s_playing && s_session.said[0]) say(s_session.said);
         }
         if (s_playing && door_step == PE_RE_DOOR_IDLE) report_enemies();
-        if (s_playing && s_enabled) encode_saved(1);
+        if (s_playing && s_enabled) keep_saved();
         return 0;
     }
     if (s_ending) {
@@ -2903,10 +2987,7 @@ static int on_frame(void *ctx, void *user) {
     {   /* the scripts' key checks: the pad in the game's key bits (none while a box or rich menu has it) */
         const int up = re_host()->dialogue_busy() || s_ui_rich;
         const uint16_t held = re_host()->held_buttons();
-        if (up || s_box_was_up) s_box_buttons = held;
-        else s_box_buttons &= held;
-        s_box_was_up = up;
-        const uint16_t pad = up ? 0 : held & (uint16_t)~s_box_buttons;
+        const uint16_t pad = s_room_buttons = pe_re_pad_ours(&s_pad_gate, held, up, RE_HOST_STEER);
         const uint32_t key = pe_re_scd_keys(pad) & (scene_locked() ? 0x3C00u : 0xFFFFu);
         s_session.key_trg = key & ~s_session.key;
         s_session.key = key;
@@ -2916,7 +2997,7 @@ static int on_frame(void *ctx, void *user) {
     if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
         pe_re_music_update(&s_session);
         show_clock(0);
-        if (s_enabled) encode_saved(1);
+        if (s_enabled) keep_saved();
         return 0;
     }
     /* MAIN.C Vloop: a scene in slow motion holds each frame for more than the usual 2 of the screen's */
@@ -2997,36 +3078,36 @@ static int on_frame(void *ctx, void *user) {
         }
     }
     {   /* Square: the pocket, to use something here; Start: the status screen; Select: the pause menu */
-        const uint16_t held = re_host()->held_buttons();
-        const int square = (held & RE_HOST_SQUARE) != 0, start = (held & RE_HOST_START) != 0,
-                  select = (held & RE_HOST_SELECT) != 0;
+        const int square = (s_room_buttons & RE_HOST_SQUARE) != 0, start = (s_room_buttons & RE_HOST_START) != 0,
+                  select = (s_room_buttons & RE_HOST_SELECT) != 0;
         const int free = !locked && !s_climbing && !re_host()->dialogue_busy() && s_pick == PICK_NONE;
         /* Select works while a scene holds her too (Unstick scene), but not over a box or a movie */
         const int pausable = !s_climbing && !re_host()->dialogue_busy() && s_pick == PICK_NONE && !s_movie_playing &&
                              !s_session.run.movie_request;
-        if (square && !s_square_held && free && !(s_box_buttons & RE_HOST_SQUARE)) open_pocket();
+        if (square && !s_square_held && free) open_pocket();
         else if (start && !s_start_held && free) open_status(0);
         else if (select && !s_select_held && pausable) open_pause();
         s_square_held = square, s_start_held = start, s_select_held = select;
     }
-    const int cross = (re_host()->held_buttons() & RE_HOST_CROSS) != 0;
-    int pressed = cross && !s_cross_held && !locked && !re_host()->dialogue_busy() &&
-                        !(s_box_buttons & RE_HOST_CROSS);   /* a box's Cross is the box's */
+    const int cross = (s_room_buttons & RE_HOST_CROSS) != 0;
+    int pressed = cross && !s_cross_held && !locked && !re_host()->dialogue_busy() && !pe_re_session_pushing(&s_session);
     s_cross_held = cross;
     const ReHost *host = re_host();
-    if (host->struct_size >= offsetof(ReHost, climb) + sizeof host->climb && host->climb) {
-        char asset[PE_IMP_ID_MAX] = "";
-        if (pressed && !s_climbing && host->field_free()) pe_re_session_player_room_move(&s_session, asset, sizeof asset);
-        const int climb = host->climb(pressed, asset, s_session.player_id == 12 ? 12 : s_session.player);
-        s_climbing = climb == 1;
-        if (s_climbing) return 0;
-        if (climb == 2) pressed = 0;                        /* consume Cross on finish frame, still refresh camera */
-    }
+    const int climb = climb_frame(host, pressed);
+    s_climbing = climb == 1;
+    if (s_climbing) return 0;
+    if (climb == 2) pressed = 0;                            /* consume Cross on finish frame, still refresh camera */
     double x, z;
     int facing;
     char why[200] = "";
     re_host()->player_pose(&x, &z, &facing);
     s_session.facing = facing, s_session.floor = re_host()->player_floor();
+    if (climb == 2) {                                       /* on a crate, perhaps: well onto it */
+        pe_re_session_climbed(&s_session, x, z, s_session.floor);
+        if (s_session.moved) host->place_player(x = s_session.x, z = s_session.z);
+        s_session.moved = 0;
+    }
+    push_frame(host, locked, &x, &z);
     if (RE_HOST_HAS(host, prompt_show)) {
         const int show_prompt = !locked && !s_climbing && !s_ui_rich && s_pick == PICK_NONE &&
                                 !host->dialogue_busy() && !s_movie_playing && !s_battle_paused &&
@@ -3080,7 +3161,7 @@ static int on_frame(void *ctx, void *user) {
             } else {
                 const double moved = hypot(x - foot_x, z - foot_z);
                 foot_x = x; foot_z = z;
-                if (moved > 1.0 && moved < 2000.0) {
+                if (moved > 1.0 && moved < 2000.0 && !pe_re_session_pushing(&s_session)) {
                     foot_dist += moved;
                     if (foot_dist >= 900.0) {
                         foot_dist -= 900.0;
@@ -3095,7 +3176,7 @@ static int on_frame(void *ctx, void *user) {
     /* the survivors' grace after an escape runs in the field (D18) */
     if (s_playing && s_battle_ready && s_battle.phase == PE_RE_BATTLE_GRACE)
         pe_re_battle_step(&s_battle, &s_session, x, z, 1, NULL, NULL, 0);
-    if (s_playing && s_enabled) encode_saved(1);
+    if (s_playing && s_enabled) keep_saved();
     return 0;
 }
 

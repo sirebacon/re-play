@@ -522,6 +522,7 @@ static int play(unsigned scenario) {
     frames(2, 0);
     EXPECT(s.busy && strstr(s.text, "Ink Ribbon") && s.text[strlen(s.text) - 1] == '.');
     s.busy = 0;
+    frames(1, 0);                                             /* what is down as a box closes is still the box's */
     /* Select: the pause menu; Resume leaves her playing */
     frames(1, RE_HOST_SELECT);
     EXPECT(s.busy && !strcmp(s.text, "Paused"));

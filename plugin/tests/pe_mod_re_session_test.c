@@ -23,6 +23,8 @@
 #include "pe_re_reach.h"
 #include "pe_re_walk_axes.h"
 #include "pe_re_tank.h"
+#include "pe_re_solid.h"
+#include "pe_re_clips.h"
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_game_pack.h"
@@ -5416,6 +5418,58 @@ static int sound_playable(const char *id, char *what, size_t n) {
     return ok;
 }
 
+/* The push rule's speeds against the disc: how far the planted foot (part 4) slides in the player's own frame
+ * from one frame of the pushing move to the next (re2_push_rule). Whichever player this disc has. */
+static void foot_at(const PeImpModel *m, const int16_t *pose, double out[2]) {
+    int chain[8], n = 0;
+    double r[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, t[3] = {0};
+    for (int i = 4; i >= 0 && n < 8; i = m->parent[i]) chain[n++] = i;
+    while (n--) {
+        const int i = chain[n];
+        const double k = 3.14159265358979323846 / 2048.0;
+        const int16_t *a = pose + 3 + 3 * i;
+        const double sx = sin(a[0] * k), cx = cos(a[0] * k), sy = sin(a[1] * k), cy = cos(a[1] * k), sz = sin(a[2] * k),
+                     cz = cos(a[2] * k);
+        const double q[3][3] = {{cy * cz, -cy * sz, sy}, {sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy},
+                                {sx * sz - cx * sy * cz, cx * sy * sz + sx * cz, cx * cy}};
+        double next[3][3] = {{0}};
+        for (int c = 0; c < 3; c++)
+            for (int d = 0; d < 3; d++) {
+                t[c] += r[c][d] * (i ? m->rel[i][d] : pose[d]);
+                for (int e = 0; e < 3; e++) next[c][d] += r[c][e] * q[e][d];
+            }
+        memcpy(r, next, sizeof r);
+    }
+    out[0] = t[0], out[1] = t[2];
+}
+static void test_disc_push_speeds(void) {
+    int read = 0;
+    for (unsigned player = 0; player < 2; player++) {
+        char id[64], why[200] = "";
+        PeImpModel model = {0};
+        const PeRePushRule *rule = pe_re_game_pack("re2")->push_rule(player);
+        snprintf(id, sizeof id, "re2:player/%s", player ? "claire" : "leon");
+        if (pe_imp_catalog_model(s_store, id, &model, why, sizeof why)) continue;
+        snprintf(id, sizeof id, "re2:player/pl%02u/moves", player);
+        const PeImpAnimation *moves = pe_re_clips(s_store, id, why, sizeof why);
+        if (moves && moves->moves > rule->push_move) {
+            const PeImpMove *lean = &moves->move[rule->lean_move], *push = &moves->move[rule->push_move];
+            const unsigned size = 3 + 3 * moves->bones;
+            double was[2], is[2];
+            CHECK(lean->frames == rule->lean_frames && push->frames == rule->push_frames);
+            foot_at(&model, lean->data + (lean->frames - 1) * size, was);
+            for (unsigned f = 0; f < rule->steps && f < push->frames; f++) {
+                foot_at(&model, push->data + f * size, is);
+                CHECK(fabs(hypot(is[0] - was[0], is[1] - was[1]) - rule->step[f]) < 1.0);
+                memcpy(was, is, sizeof was);
+            }
+            read++;
+        }
+        pe_imp_model_free(&model);
+    }
+    CHECK(read >= 1);
+}
+
 static void test_disc_room_sounds(void) {
     PeImpAsset *assets = NULL;
     static PeReProgress fresh;
@@ -6440,10 +6494,11 @@ static void test_pushable_objects_and_puzzles(void) {
     om0[PE_RE2_MEMBER_AT_H] = 900;
 
     s.x = 100.0; s.z = 0.0; s.moved = 0;
+    s.facing = 3072, s.walk = PE_RE_TANK_WALK;              /* walking +X, the way she faces */
     char why[64] = "";
     pe_re_session_step(&s, NULL, 400.0, 0.0, 0, why, sizeof why);
     CHECK(s.moved == 1);                                    /* pushed cleanly out of AABB */
-    CHECK(s.x < 260.0);                                     /* 1000 - (400 + 352 + 1) = 247 */
+    CHECK(s.x == 149.0);                                    /* 1000 - (400 + 450 + 1): RE2's own box for Leon */
     CHECK(om0[PE_RE_MEMBER_POS_X] == 1000);                 /* non-pushable object did not move */
 
     /* 2. Make om0 pushable (OM_PLAYER_PUSH = 0x80) and push it +X onto plate id 3 (x=[2000..3000]). */
@@ -7297,13 +7352,15 @@ int main(int argc, char **argv) {
     CHECK(!pe_imp_add_reader(&g_re2_logic_ps1) && !pe_imp_add_reader(&g_re2_rooms_ps1) && !pe_imp_add_reader(&g_re2_items_ps1) &&
           !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) && !pe_imp_add_reader(&g_re2_voice_ps1) &&
           !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_add_reader(&g_re2_core_effects_ps1) &&
-          !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1));
+          !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) &&
+          !pe_imp_add_reader(&g_re2_pld_ps1) && !pe_imp_add_reader(&g_re2_player_moves_ps1));
     CHECK(!pe_imp_set_naming("re2", g_re2_naming));
     CHECK(!pe_imp_scan(s_store, re2, NULL, &sc));
     const PeReGame *g = pe_re_game_named("re2");
     CHECK(pe_re_imported(s_store, g) && !pe_re_imported(s_store, pe_re_game_named("re3")));
     test_disc_exe_tables();
     test_disc_room_sounds();
+    test_disc_push_speeds();
 
     PeReSession probe;
     const unsigned scenario = pe_re_session_start(&probe, s_store, g, 0, why, sizeof why) != 0;

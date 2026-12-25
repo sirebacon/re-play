@@ -525,6 +525,33 @@ static void walk_step(double dx, double dz) {
     }
 }
 
+/* How the pad walks her, for the game's own rules (ReHost.walk_asked), and whether the game moves her now */
+static struct { int move, heading, last_move, last_heading, hold; } s_asked;
+/* The run button, before Always run (a later handler) puts the directions in its place for this poll */
+static int s_run_button;
+static int on_pad_map(void *ctx, void *user) {
+    const PeHookPadMap *pad = ctx;
+    (void)user;
+    s_run_button = (pad->buttons & (unsigned)*pad->run_mask) != 0;
+    return 0;
+}
+/* A run for these rules is one asked for with the run button: with Always run on, plain directions are what a
+ * walk is in the source game, and go by its rules. */
+static void ask_walk(int move, int heading) {
+    if (move == PE_RE_TANK_RUN && !s_run_button) move = PE_RE_TANK_WALK;
+    s_asked.move = s_asked.last_move = move, s_asked.heading = s_asked.last_heading = heading & 4095;
+}
+int pe_re_stage_walk_asked(int *heading) {
+    const int move = s_asked.move;
+    if (heading) *heading = s_asked.heading;
+    s_asked.move = PE_RE_TANK_STAND;
+    return move;
+}
+void pe_re_stage_hold_walk(int hold) { s_asked.hold = hold != 0; }
+void pe_re_stage_walk_by(double dx, double dz) {
+    if (s_show && s_walk.active) walk_step(dx, dz);
+}
+
 /* The menu's tank controls: the playing game's numbers (pe_re_tank.h), NULL walks by the screen. */
 static const PeReTankRule *s_tank_rule;
 void pe_re_stage_set_tank_walk(const PeReTankRule *rule) {
@@ -543,7 +570,8 @@ static void tank_move(const FieldActor *aya, unsigned buttons, int analog_x, int
     const double native = hypot(nx, nz);
     const Combatant *core = pe_aya_core();
     PeReTankInput in = {
-        .up = (buttons & FIELD_PAD_UP) != 0, .down = (buttons & FIELD_PAD_DOWN) != 0,
+        /* named by PE's map: "south", +z, is the pad's Up (Boot_StoreTableEntry(8, 0x10)) */
+        .up = (buttons & FIELD_PAD_DOWN) != 0, .down = (buttons & FIELD_PAD_UP) != 0,
         .left = (buttons & FIELD_PAD_LEFT) != 0, .right = (buttons & FIELD_PAD_RIGHT) != 0,
         .stick_x = analog_x, .stick_y = analog_y,
         .running = native > RUN_STEP_MIN * RE_UNITS_PER_PE_UNIT,
@@ -552,6 +580,8 @@ static void tank_move(const FieldActor *aya, unsigned buttons, int analog_x, int
         .poisoned = core && (core->stateFlags & AYA_POISON_MASK) == AYA_POISON,
     };
     const PeReTankStep step = pe_re_tank_step(s_tank_rule, &in);
+    ask_walk(step.move, s_walk.yaw + step.turn);
+    if (s_asked.hold) return;
     s_walk.yaw = (s_walk.yaw + step.turn) & 4095;
     double length = 0;
     if (step.move == PE_RE_TANK_WALK || step.move == PE_RE_TANK_RUN) length = native;
@@ -600,8 +630,13 @@ static int on_move(void *ctx, void *user) {
          * PE's own step stands in for Spd_x, so the third comes off the step. */
         if (s_player_water < (int)lround(s_walk.y) - 500) dx -= dx / 3, dz -= dz / 3;
         if (dx || dz) {
-            s_walk.yaw = (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0)));
+            const int yaw = (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0)));
+            ask_walk(s_player_running ? PE_RE_TANK_RUN : PE_RE_TANK_WALK, yaw);
+            if (s_asked.hold) return 1;
+            s_walk.yaw = yaw;
             walk_step(dx, dz);
+        } else if (s_asked.hold && s_asked.last_move != PE_RE_TANK_STAND) {
+            s_asked.move = s_asked.last_move;              /* the pad is held, PE took no step this frame */
         }
     }
     return 1;
@@ -864,6 +899,74 @@ static int climb_off_box(const PeRe2Collider *c, double x, double z, int dir, un
     return 0;
 }
 
+static int can_climb(void) {
+    return s_show && s_walk.active && !s_hold && s_walk.floor >= 0 && s_walk.floor < 31;
+}
+
+/* She climbs up a floor, to (x, z) */
+static int climb_up_to(const char *asset, unsigned player, int dir, double x, double z) {
+    unsigned nframes = 0;
+    if (!climb_row(asset, player, &nframes) || !nframes) {
+        clear_climb();                         /* a row made with no frames would read as climbing */
+        pe_mod_log("pe_re_play", "cannot retarget climb %s move 6 for player %u", asset, player);
+        return 0;
+    }
+    s_walk.yaw = pe_re_facing_of(dir);
+    s_climb.x = x, s_climb.z = z, s_climb.floor = s_walk.floor + 1;
+    s_climb.frames = nframes * 2u;
+    s_climb.land_frame = (nframes == 50u ? 29u : (nframes * 29u / 50u)) * 2u;
+    s_climb.reverse = 0;
+    s_climb.down = 0;
+    walk_forget();
+    pe_mod_log("pe_re_play", "climb %s move 6 (%u frames): floor %d to %d", asset, nframes, s_walk.floor, s_climb.floor);
+    return 1;
+}
+
+/* She steps off and drops to `floor`, at (x, z) */
+static int climb_down_to(const char *asset, unsigned player, int dir, double x, double z, int floor) {
+    unsigned jump_frames = 0, fall_frames_anim = 0, land_frames = 0;
+    if (retarget_re2_row(asset, 7, player, 0, &s_climb.row, &jump_frames) && jump_frames >= 2) {
+        retarget_re2_row(asset, 8, player, 0, &s_climb.fall_row, &fall_frames_anim);
+        retarget_re2_row(asset, 9, player, 0, &s_climb.land_row, &land_frames);
+        /* Move 7 frames 0..N-2 step off the ledge; at N-1 RE2 snaps to floor - 1 mid-air,
+         * falls smoothly to floor - 1, then plays move 9 (landing crouch -> stand). */
+        const unsigned step_off = (jump_frames - 1u) * 2u;
+        const unsigned drop_ticks = 12u;
+        const unsigned land_ticks = land_frames ? land_frames * 2u : 0u;
+        s_walk.yaw = pe_re_facing_of(dir);
+        s_climb.x = x, s_climb.z = z, s_climb.floor = floor;
+        s_climb.down = 1;
+        s_climb.reverse = 0;
+        s_climb.fall_start = step_off;
+        s_climb.fall_frames = drop_ticks;
+        s_climb.land_start = step_off + drop_ticks;
+        s_climb.frames = s_climb.land_start + land_ticks;
+        s_climb.fall_y0 = -(double)s_walk.floor * PE_RE2_FLOOR_HEIGHT + 476.0;
+        s_climb.fall_y1 = -(double)s_climb.floor * PE_RE2_FLOOR_HEIGHT;
+        walk_forget();
+        pe_mod_log("pe_re_play", "climb down %s move 7+%s9: floor %d to %d",
+                   asset, s_climb.fall_row.b ? "8+" : "", s_walk.floor, s_climb.floor);
+        return 1;
+    }
+    clear_climb();                         /* move 7 may have been made, too short to use */
+    unsigned nframes = 0;
+    if (!climb_row(asset, player, &nframes) || !nframes) {
+        clear_climb();
+        pe_mod_log("pe_re_play", "cannot retarget climb down %s for player %u", asset, player);
+        return 0;
+    }
+    /* Reversing move 6 steps backwards off the ledge, so face toward the ledge. */
+    s_walk.yaw = pe_re_facing_of((dir + 2048) & 4095);
+    s_climb.x = x, s_climb.z = z, s_climb.floor = floor;
+    s_climb.frames = nframes * 2u;
+    s_climb.land_frame = (nframes == 50u ? 21u : (nframes * 21u / 50u)) * 2u;
+    s_climb.reverse = 1;
+    s_climb.down = 1;
+    walk_forget();
+    pe_mod_log("pe_re_play", "climb down %s move 6 (rev): floor %d to %d", asset, s_walk.floor, s_climb.floor);
+    return 1;
+}
+
 int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
     if (s_climb.row.b) {
         ++s_climb.frame;
@@ -887,7 +990,7 @@ int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
         clear_climb();
         return 2;
     }
-    if (!pressed || !*asset || !s_show || !s_walk.active || s_hold || s_walk.floor < 0 || s_walk.floor >= 31) return 0;
+    if (!pressed || !*asset || !can_climb()) return 0;
     const int dir = (s_walk.yaw + 1024 + 512) & 0xc00;
     double landing_x = 0.0, landing_z = 0.0;
     /* 1. Climb UP onto an adjacent elevated platform (floor -> floor + 1). */
@@ -895,21 +998,7 @@ int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
         const PeRe2Collider *c = &s_walk.collision.entries[i];
         if (!climb_surface(c, s_walk.floor)) continue;
         if (!climb_into_box(c, s_walk.x, s_walk.z, dir, (unsigned)s_walk.floor + 1, 0, &landing_x, &landing_z)) continue;
-        unsigned nframes = 0;
-        if (!climb_row(asset, player, &nframes) || !nframes) {
-            clear_climb();                         /* a row made with no frames would read as climbing */
-            pe_mod_log("pe_re_play", "cannot retarget climb %s move 6 for player %u", asset, player);
-            return 0;
-        }
-        s_walk.yaw = pe_re_facing_of(dir);
-        s_climb.x = landing_x, s_climb.z = landing_z, s_climb.floor = s_walk.floor + 1;
-        s_climb.frames = nframes * 2u;
-        s_climb.land_frame = (nframes == 50u ? 29u : (nframes * 29u / 50u)) * 2u;
-        s_climb.reverse = 0;
-        s_climb.down = 0;
-        walk_forget();
-        pe_mod_log("pe_re_play", "climb %s move 6 (%u frames): floor %d to %d", asset, nframes, s_walk.floor, s_climb.floor);
-        return 1;
+        return climb_up_to(asset, player, dir, landing_x, landing_z);
     }
     /* 2. Climb DOWN off an elevated platform (floor -> floor - 1). */
     if (s_walk.floor > 0) {
@@ -926,51 +1015,15 @@ int pe_re_stage_climb(int pressed, const char *asset, unsigned player) {
                 climb_off_box(c, s_walk.x, s_walk.z, dir, (unsigned)(s_walk.floor - 1), &landing_x, &landing_z))
                 found = 1;
         }
-        if (found) {
-            unsigned jump_frames = 0, fall_frames_anim = 0, land_frames = 0;
-            if (retarget_re2_row(asset, 7, player, 0, &s_climb.row, &jump_frames) && jump_frames >= 2) {
-                retarget_re2_row(asset, 8, player, 0, &s_climb.fall_row, &fall_frames_anim);
-                retarget_re2_row(asset, 9, player, 0, &s_climb.land_row, &land_frames);
-                /* Move 7 frames 0..N-2 step off the ledge; at N-1 RE2 snaps to floor - 1 mid-air,
-                 * falls smoothly to floor - 1, then plays move 9 (landing crouch -> stand). */
-                const unsigned step_off = (jump_frames - 1u) * 2u;
-                const unsigned drop_ticks = 12u;
-                const unsigned land_ticks = land_frames ? land_frames * 2u : 0u;
-                s_walk.yaw = pe_re_facing_of(dir);
-                s_climb.x = landing_x, s_climb.z = landing_z, s_climb.floor = s_walk.floor - 1;
-                s_climb.down = 1;
-                s_climb.reverse = 0;
-                s_climb.fall_start = step_off;
-                s_climb.fall_frames = drop_ticks;
-                s_climb.land_start = step_off + drop_ticks;
-                s_climb.frames = s_climb.land_start + land_ticks;
-                s_climb.fall_y0 = -(double)s_walk.floor * PE_RE2_FLOOR_HEIGHT + 476.0;
-                s_climb.fall_y1 = -(double)s_climb.floor * PE_RE2_FLOOR_HEIGHT;
-                walk_forget();
-                pe_mod_log("pe_re_play", "climb down %s move 7+%s9: floor %d to %d",
-                           asset, s_climb.fall_row.b ? "8+" : "", s_walk.floor, s_climb.floor);
-                return 1;
-            }
-            clear_climb();                         /* move 7 may have been made, too short to use */
-            unsigned nframes = 0;
-            if (!climb_row(asset, player, &nframes) || !nframes) {
-                clear_climb();
-                pe_mod_log("pe_re_play", "cannot retarget climb down %s for player %u", asset, player);
-                return 0;
-            }
-            /* Reversing move 6 steps backwards off the ledge, so face toward the ledge. */
-            s_walk.yaw = pe_re_facing_of((dir + 2048) & 4095);
-            s_climb.x = landing_x, s_climb.z = landing_z, s_climb.floor = s_walk.floor - 1;
-            s_climb.frames = nframes * 2u;
-            s_climb.land_frame = (nframes == 50u ? 21u : (nframes * 21u / 50u)) * 2u;
-            s_climb.reverse = 1;
-            s_climb.down = 1;
-            walk_forget();
-            pe_mod_log("pe_re_play", "climb down %s move 6 (rev): floor %d to %d", asset, s_walk.floor, s_climb.floor);
-            return 1;
-        }
+        if (found) return climb_down_to(asset, player, dir, landing_x, landing_z, s_walk.floor - 1);
     }
     return 0;
+}
+
+int pe_re_stage_climb_to(const char *asset, unsigned player, int facing, double x, double z, int floor) {
+    if (s_climb.row.b || !asset || !*asset || !can_climb() || floor < 0 || floor == s_walk.floor || floor > s_walk.floor + 1) return 0;
+    const int dir = (facing + 1024 + 512) & 0xc00;
+    return floor > s_walk.floor ? climb_up_to(asset, player, dir, x, z) : climb_down_to(asset, player, dir, x, z, floor);
 }
 
 /* PE's room scripts draw her at a size of their own (FieldActor.move_speed, 0x1000 whole: the Carnegie
@@ -5193,6 +5246,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
     pe_hook_add(PE_HOOK_HELP_TEXT, on_menu_bar, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_BACKGROUND, on_background, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_CAMERA, on_camera, NULL, PE_PRIORITY_LATE, mod_id);
+    pe_hook_add(PE_HOOK_PAD_MAP, on_pad_map, NULL, PE_PRIORITY_EARLY, mod_id);
     pe_hook_add(PE_HOOK_FIELD_MOVE, on_move, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_player_scene_render, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_SCENE_START, on_scene, NULL, PE_PRIORITY_LATE, mod_id);

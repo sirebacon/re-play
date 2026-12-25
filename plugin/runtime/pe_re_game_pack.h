@@ -128,6 +128,9 @@ typedef struct PeReGamePack {
     int (*tofu_steps)(unsigned player);
     /* the asset of a player's moves: 0, or -1 when it doesn't fit; NULL: the host's own */
     int (*player_moves)(unsigned player, char *out, size_t size);
+    /* a player's body among the room's solid things, and how she pushes them (pe_re_solid.h); NULL: nothing in
+     * a room is solid or moves */
+    const struct PeRePushRule *(*push_rule)(unsigned player);
     /* the player's moves with weapon `item` (aim, fire, lower); 0, or -1: none */
     int (*weapon_moves)(unsigned player, unsigned item, char *out, size_t size);
     /* a player's clip set whose moves don't start from standing (aiming): the set, and as the result its move, whose

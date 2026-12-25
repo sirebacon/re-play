@@ -3796,6 +3796,20 @@ int pe_re_scd_vibrate(PeReScdRun *run, int motor, int frames, int pow) {
     return -1;
 }
 
+int pe_re_scd_vibrate_fade(PeReScdRun *run, int frames, int from, int to, int delay) {
+    if (!run || frames <= 0) return -1;
+    for (int i = 0; i < PE_RE_VIB_REQS; i++) {
+        PeReVibReq *q = &run->looks.vib[1][i];
+        if (q->on) continue;
+        *q = (PeReVibReq){.on = 1, .time = (int16_t)frames, .delay = (int16_t)delay, .pow = (uint8_t)from,
+                          .pow_cur = (uint16_t)(from << 7), .step = (int16_t)(((to - from) << 7) / frames)};
+        return 0;
+    }
+    return -1;
+}
+
+void pe_re_scd_vibrate_stop(PeReScdRun *run) { if (run) memset(run->looks.vib, 0, sizeof run->looks.vib); }
+
 int pe_re_scd_rumble(const PeReScdRun *run, int *small, int *large) {
     if (!run || !(run->looks.rumble[0] | run->looks.rumble[1])) return 0;
     if (small) *small = run->looks.rumble[0];
@@ -4407,7 +4421,8 @@ int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
         cue_tone(&vm, code, t[0].wave, left, right, t[0].semis);
         return 1;
     }
-    const unsigned se = pe_re_scd_walk_se(l, run, pos[0], pos[2], floor, run->player_water, running);
+    const unsigned se = run->on_thing ? PE_RE_WALK_ON_THING
+                                      : pe_re_scd_walk_se(l, run, pos[0], pos[2], floor, run->player_water, running);
     uint32_t eo, el, vo, vl;
     if (pe_imp_rdt_section(vm.rdt, vm.size, 0, &eo, &el) || pe_imp_rdt_section(vm.rdt, vm.size, 1, &vo, &vl) ||
         (se + 1) * 4 > el) return 0;
@@ -4423,6 +4438,12 @@ int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
      * change what the scripts roll. */
     cue_tone(&vm, PE_RE_SOUND_ROOM, t[0].wave, left, right, t[0].semis + (int)(run->ticks & 1));
     return 1;
+}
+
+void pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, uint32_t code,
+                        const int32_t pos[3]) {
+    Vm vm;
+    if (run->ran && setup(&vm, l, flags, host, run)) esp_sound(&vm, code, pos);
 }
 
 int pe_re_scd_shake(const PeReScdRun *run, int *dx, int *dy) {

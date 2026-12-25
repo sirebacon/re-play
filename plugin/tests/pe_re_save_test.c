@@ -303,6 +303,42 @@ static void test_section(void) {
     CHECK(pe_re_save_from_section(out, none, sizeof none, PE_RE_SAVE_VERSION + 1) == -1);
 }
 
+/* What Continue goes back to: not the middle of a scene (pe_re_save_keep). */
+static void test_kept_in_a_scene(void) {
+    static PeReSession s;
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2");
+    s.room_loads = 1;
+    pe_re_give(&s.progress, 0x33, 1);
+    s.entry = s.progress;
+    PeReSaveKeep keep = {0};
+    PeReSaved got;
+    uint8_t save[PE_RE_SAVE_SIZE];
+    int entry = -1;
+    CHECK(pe_re_save_keep(&keep, &s, save, &entry) == 1 && entry == 0);
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK, 1);        /* the scene: it takes the item, */
+    pe_re_lose(&s.progress, 0x33, 1);
+    CHECK(!pe_re_has(&s.progress, 0x33));
+    CHECK(pe_re_save_keep(&keep, &s, save, &entry) == 0);
+    CHECK(!pe_re_save_decode(save, &got) && got.playing && pe_re_has(&got.progress, 0x33));
+    pe_re_save_stopped(save);                                                        /* and is stopped there */
+    CHECK(!pe_re_save_decode(save, &got) && !got.playing && pe_re_has(&got.progress, 0x33));
+    pe_re_flag_set(&s.progress.flags, 4, 0x2B, 1);                                   /* or marks the puzzle solved and ends */
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK, 0);
+    CHECK(pe_re_save_keep(&keep, &s, save, &entry) == 1);
+    CHECK(!pe_re_save_decode(save, &got) && !pe_re_has(&got.progress, 0x33) && pe_re_flag(&got.progress.flags, 4, 0x2B));
+    s.x = 1649, s.z = 20, s.floor = 1;                                               /* standing on a crate: from beside it */
+    s.run.on_thing = 1, s.run.climbed_x = 649, s.run.climbed_z = -20;
+    CHECK(pe_re_save_keep(&keep, &s, save, &entry) == 1 && !pe_re_save_decode(save, &got));
+    CHECK(got.x == 649 && got.z == -20 && got.floor == 0);
+    s.run.on_thing = 0;
+    s.entry = s.progress, s.room_loads = 2;                                          /* a room that begins with a scene */
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK, 1);
+    pe_re_flag_set(&s.progress.flags, 4, 0x2C, 1);
+    CHECK(pe_re_save_keep(&keep, &s, save, &entry) == 1 && entry == 1);
+    CHECK(!pe_re_save_decode(save, &got) && !pe_re_flag(&got.progress.flags, 4, 0x2C));
+}
+
 int main(void) {
     test_section();
     test_every_version();
@@ -310,6 +346,7 @@ int main(void) {
     test_no_game();
     test_refused();
     test_damage();
+    test_kept_in_a_scene();
     if (s_failures) {
         fprintf(stderr, "%d check(s) failed\n", s_failures);
         return 1;
