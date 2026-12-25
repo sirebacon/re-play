@@ -197,7 +197,7 @@ static void script_audio(PeReSession *session, const PeFieldAudioApi *audio, con
                  run->voice_mode ? 0 : session->stage + 1, run->voice_track);
         s_voice = assets->acquire_song(id);
         PeReStoryVoice told = {0, "", NULL};
-        const int changed = !pe_re_story_voice(id, &told);
+        const int changed = !pe_re_story_voice(id, pe_re_story_scenario(session), &told);
         s_voice_mute = told.mute;
         snprintf(s_recording, sizeof s_recording, "%s", told.recording ? told.recording : "");
         pe_re_caption_start(&session->caption, told.subtitle);

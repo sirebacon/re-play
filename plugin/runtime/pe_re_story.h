@@ -38,6 +38,9 @@ int *pe_re_story_switch(void);                     /* the menu's on/off; on at f
 /* Changes whenever an answer may: what was built from an older one is built again. */
 unsigned pe_re_story_version(void);
 
+/* Which scenario the session plays, for rules that name one: 0 A, 1 B, or -1 (an extra run: neither). */
+int pe_re_story_scenario(const PeReSession *s);
+
 /* Message `index` of the session's room: 0 with a pack's words in out, or -1 (PeReSession.retell). */
 int pe_re_story_text(const PeReSession *s, uint32_t index, char *out, size_t n);
 
@@ -46,8 +49,8 @@ typedef struct {
     const char *subtitle;                          /* "" for none */
     const char *recording;                         /* a WAV file to play in its place; NULL: none */
 } PeReStoryVoice;
-/* How voice `id` ("<game>:voice/<player>/<group>/<track>") plays: 0, or -1 as it is. */
-int pe_re_story_voice(const char *id, PeReStoryVoice *out);
+/* How voice `id` ("<game>:voice/<player>/<group>/<track>") plays in `scenario` (pe_re_story_scenario): 0, or -1 as it is. */
+int pe_re_story_voice(const char *id, int scenario, PeReStoryVoice *out);
 
 /* Page `page` (from 0) of the note that is item `item` of the session's game, its lines ending in \n, with
  * how many pages it has now. NULL: its pages are the game's own (PeReMenuHostInfo.note). */

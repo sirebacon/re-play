@@ -49,6 +49,10 @@ page = Don't wait for me.
   600 characters, and the letters shrink until it all fits. The cover stays the original's. New pages replace all of the
   old ones and can be read from the start, also in the hint files, whose own pages come with the story. With only a
   `title`, the pages stay the original's.
+- `scenario = a` or `b` (messages and voices) and `player = leon` or `claire` (messages) keep a change to that scenario or
+  player; `both` is the same as leaving it out. The closest change is used, and the player counts more than the scenario.
+  Two packs only conflict over a change with the same player and scenario. An extra run (the 4th Survivor) is neither A
+  nor B. One that can't be read leaves the whole change out, so it never shows where it wasn't meant to.
 - A line starting with `;` or `#` is a comment.
 
 **Using a pack.** Put its folder in `re_story`, beside `import` in the game's settings folder, then choose
@@ -56,6 +60,8 @@ page = Don't wait for me.
 and writes the list of names. **Story packs**, on the page above it, turns them all off. How to write one, step by step:
 **[RE_STORY_GUIDE.md](RE_STORY_GUIDE.md)**. A whole example is in
 [re_story_example/barry_at_kendos](re_story_example/barry_at_kendos/pack.txt).
+
+**From spreadsheets.** `tools/story/sheet_to_pack.py` makes a pack from writers' `.xlsx` sheets (the guide, part 6).
 
 ## Rules
 
