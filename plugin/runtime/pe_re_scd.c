@@ -4176,12 +4176,16 @@ void pe_re_light_sample(const PeReRoomLight *light, double x, double y, double z
     double sum[3] = {light->ambient[0], light->ambient[1], light->ambient[2]};
     for (int k = 0; k < 3; k++) {
         const PeReRoomLightSource *s = &light->light[k];
-        if (!s->kido || !(s->rgb[0] | s->rgb[1] | s->rgb[2])) continue;
-        const double dx = x - s->pos[0], dy = y - s->pos[1], dz = z - s->pos[2];
-        const double dist = sqrt(dx * dx + dy * dy + dz * dz);
-        const double radius = (double)s->kido;
-        if (dist >= radius) continue;
-        const double atten = (radius - dist) / radius;
+        if (!(s->rgb[0] | s->rgb[1] | s->rgb[2])) continue;
+        double atten = 1.0;
+        if (!s->type) {
+            if (!s->kido) continue;
+            const double dx = x - s->pos[0], dy = y - s->pos[1], dz = z - s->pos[2];
+            const double dist = sqrt(dx * dx + dy * dy + dz * dz);
+            const double radius = (double)s->kido;
+            if (dist >= radius) continue;
+            atten = (radius - dist) / radius;
+        }
         for (int c = 0; c < 3; c++) sum[c] += (double)s->rgb[c] * atten;
     }
     for (int c = 0; c < 3; c++) {
@@ -4190,6 +4194,62 @@ void pe_re_light_sample(const PeReRoomLight *light, double x, double y, double z
         if (v > 255) v = 255;
         rgb[c] = (uint8_t)v;
     }
+}
+
+void pe_re_light_actor_vertical(const PeReRoomLight *light, double x, double y, double z,
+                                uint8_t tint[3], uint8_t *shade, uint8_t *pos_y, uint8_t *neg_y) {
+    PeReModelLight ml;
+    pe_re_light_model(light, x, y, z, &ml);
+    if (!ml.on) {
+        if (tint) tint[0] = tint[1] = tint[2] = 255;
+        if (shade) *shade = 128;
+        if (pos_y) *pos_y = 127;
+        if (neg_y) *neg_y = 127;
+        return;
+    }
+    static const uint8_t white[3] = {255, 255, 255};
+    static const double n_top[3] = {0.0, -4096.0, 0.0}, n_bot[3] = {0.0, 4096.0, 0.0};
+    static const double n_sides[4][3] = {
+        {4096.0, 0.0, 0.0}, {-4096.0, 0.0, 0.0}, {0.0, 0.0, 4096.0}, {0.0, 0.0, -4096.0},
+    };
+    uint8_t top[3], bot[3], side_max[3] = {0, 0, 0};
+    pe_re_light_corner(&ml, n_top, white, top);
+    pe_re_light_corner(&ml, n_bot, white, bot);
+    for (int s = 0; s < 4; s++) {
+        uint8_t sc[3];
+        pe_re_light_corner(&ml, n_sides[s], white, sc);
+        for (int c = 0; c < 3; c++)
+            if (sc[c] > side_max[c]) side_max[c] = sc[c];
+    }
+    uint8_t up[3], dn[3], chan_max[3];
+    unsigned lum_up = 0, lum_dn = 0, peak = 0;
+    for (int c = 0; c < 3; c++) {
+        /* Side lights still illuminate an actor on a Y-only host, weighted at 75% so vertical contrast stays clear. */
+        const unsigned side_w = (unsigned)side_max[c] * 3u / 4u;
+        up[c] = (uint8_t)(top[c] > side_w ? top[c] : side_w);
+        dn[c] = (uint8_t)(bot[c] > side_w ? bot[c] : side_w);
+        chan_max[c] = up[c] > dn[c] ? up[c] : dn[c];
+        if (up[c] > lum_up) lum_up = up[c];
+        if (dn[c] > lum_dn) lum_dn = dn[c];
+        if (chan_max[c] > peak) peak = chan_max[c];
+    }
+    if (peak == 0) {
+        if (tint) tint[0] = tint[1] = tint[2] = 0;
+        if (shade) *shade = 0;
+        if (pos_y) *pos_y = 0;
+        if (neg_y) *neg_y = 0;
+        return;
+    }
+    if (tint) {
+        for (int c = 0; c < 3; c++) {
+            unsigned v = (unsigned)lround((double)chan_max[c] * 255.0 / (double)peak);
+            tint[c] = (uint8_t)(v > 255u ? 255u : v);
+        }
+    }
+    const unsigned base = lum_up < lum_dn ? lum_up : lum_dn;
+    if (shade) *shade = (uint8_t)base;
+    if (pos_y) *pos_y = (uint8_t)(lum_dn - base);
+    if (neg_y) *neg_y = (uint8_t)(lum_up - base);
 }
 
 /* A work's place and turn in the room: on its parent's frame when it rides one (objects on objects as

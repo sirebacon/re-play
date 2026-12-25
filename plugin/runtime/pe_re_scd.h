@@ -846,6 +846,10 @@ void pe_re_light_corner(const PeReModelLight *light, const double normal[3], con
 /* The room's light at (x, y, z) as one colour, 0-255 (255 each with no light data): for Aya, whom the host
  * lights itself with a single tint. What the mod draws takes pe_re_light_model. */
 void pe_re_light_sample(const PeReRoomLight *light, double x, double y, double z, uint8_t rgb[3]);
+/* Sample RE2's per-camera lighting into a colour tint plus top (-Y) / bottom (+Y) intensities (0..255)
+ * for a host renderer whose actor lighting uses one tint and two opposite vertical lights. */
+void pe_re_light_actor_vertical(const PeReRoomLight *light, double x, double y, double z,
+                                uint8_t tint[3], uint8_t *shade, uint8_t *pos_y, uint8_t *neg_y);
 
 /* What the scripts ask of the game. */
 struct PeReScdHost {

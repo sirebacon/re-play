@@ -161,11 +161,17 @@ static ShadowTriPacket s_shadow_tris[2][PE_RE_LOOK_ACTORS * SHADOW_SEGMENTS];
 /* Per-camera room lighting (re_host set_room_light, RDT LIT + Light_*_set(*2)). */
 static PeReRoomLight s_room_light;
 static RenderLightColor s_saved_room_light;
+static u8 s_saved_aya_shade, s_saved_aya_light_up, s_saved_aya_light_down;
 static int s_room_light_saved;
 
 static void restore_room_light(void) {
     if (s_room_light_saved) {
         g_GeomScroll.state.position.lightTint = s_saved_room_light;
+        if (g_PlayerEntity) {
+            g_PlayerEntity->render_object.shade = s_saved_aya_shade;
+            g_PlayerEntity->render_object.lightPositiveY = s_saved_aya_light_up;
+            g_PlayerEntity->render_object.lightNegativeY = s_saved_aya_light_down;
+        }
         s_room_light_saved = 0;
     }
 }
@@ -1139,10 +1145,17 @@ static void backdrop_camera(PeHookFieldCamera *out) {
     *c->projectionDistance = s_camera.distance;
     c->screenOffsetX = 160, c->screenOffsetY = 112;
     c->lightTint = s_backdrop.light, c->meshTintLevel = s_backdrop.tint_level;   /* lit as she was in the room */
+    u8 shade = s_backdrop.shade, light_up = s_backdrop.light_up, light_down = s_backdrop.light_down;
+    if (s_room_light.active) {
+        uint8_t rgb[3];
+        pe_re_light_actor_vertical(&s_room_light, s_walk.x, s_walk.y - 900.0, s_walk.z,
+                                   rgb, &shade, &light_up, &light_down);
+        c->lightTint = (RenderLightColor){rgb[0], rgb[1], rgb[2]};
+    }
     for (FieldActor *a = g_FieldActorListHead; a; a = a->next) {   /* not by the PE room's light zones */
-        a->render_object.shade = s_backdrop.shade;
-        a->render_object.lightPositiveY = s_backdrop.light_up;
-        a->render_object.lightNegativeY = s_backdrop.light_down;
+        a->render_object.shade = shade;
+        a->render_object.lightPositiveY = light_up;
+        a->render_object.lightNegativeY = light_down;
     }
 }
 
@@ -1223,13 +1236,24 @@ static int on_camera(void *ctx, void *user) {
     *(GteMatrix *)camera->matrix = s_camera.view;
     camera->distance = s_camera.distance;
     if (s_room_light.active) {
-        uint8_t rgb[3];
+        uint8_t rgb[3], shade = 128, pos_y = 127, neg_y = 127;
         if (!s_room_light_saved) {
             s_saved_room_light = g_GeomScroll.state.position.lightTint;
+            if (g_PlayerEntity) {
+                s_saved_aya_shade = g_PlayerEntity->render_object.shade;
+                s_saved_aya_light_up = g_PlayerEntity->render_object.lightPositiveY;
+                s_saved_aya_light_down = g_PlayerEntity->render_object.lightNegativeY;
+            }
             s_room_light_saved = 1;
         }
-        pe_re_light_sample(&s_room_light, s_walk.x, s_walk.y - 900.0, s_walk.z, rgb);
+        pe_re_light_actor_vertical(&s_room_light, s_walk.x, s_walk.y - 900.0, s_walk.z,
+                                   rgb, &shade, &pos_y, &neg_y);
         g_GeomScroll.state.position.lightTint = (RenderLightColor){rgb[0], rgb[1], rgb[2]};
+        if (g_PlayerEntity) {
+            g_PlayerEntity->render_object.shade = shade;
+            g_PlayerEntity->render_object.lightPositiveY = pos_y;
+            g_PlayerEntity->render_object.lightNegativeY = neg_y;
+        }
     } else if (s_room_light_saved) {
         restore_room_light();
     }

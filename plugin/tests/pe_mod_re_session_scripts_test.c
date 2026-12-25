@@ -1106,6 +1106,28 @@ static void test_esp_poison_and_flash(void) {
     printf("ok: esp poison and screen flash runtime hooks\n");
 }
 
+static void test_actor_vertical_lighting(void) {
+    /* Plan #5: Aya takes RE2's per-camera lights (hue + top/bottom contrast) instead of PE's room lights. */
+    PeReRoomLight lit = {0};
+    lit.active = 1;
+    lit.mag = 1;
+    lit.ambient[0] = 16; lit.ambient[1] = 16; lit.ambient[2] = 32;
+    /* Overhead warm point light directly above Aya (y grows downward, so -3000 is above -900) */
+    lit.light[0].pos[0] = 0; lit.light[0].pos[1] = -3000; lit.light[0].pos[2] = 0;
+    lit.light[0].rgb[0] = 200; lit.light[0].rgb[1] = 100; lit.light[0].rgb[2] = 40;
+    lit.light[0].kido = 8000;
+    uint8_t tint[3], shade = 0, pos_y = 0, neg_y = 0;
+    pe_re_light_actor_vertical(&lit, 0.0, -900.0, 0.0, tint, &shade, &pos_y, &neg_y);
+    /* Top (-Y) must be brighter than underside (+Y), and warm red tint > blue */
+    CHECK(neg_y > pos_y && tint[0] > tint[2] && shade < 100);
+
+    /* Inactive light restores neutral full brightness */
+    lit.active = 0;
+    pe_re_light_actor_vertical(&lit, 0.0, -900.0, 0.0, tint, &shade, &pos_y, &neg_y);
+    CHECK(tint[0] == 255 && tint[1] == 255 && tint[2] == 255 && shade == 128);
+    printf("ok: actor vertical per-camera lighting\n");
+}
+
 int main(void) {
     test_re2_own_functions();
     test_run_to_yield();
@@ -1126,6 +1148,7 @@ int main(void) {
     test_em_set_neck();
     test_partner_em_set();
     test_esp_poison_and_flash();
+    test_actor_vertical_lighting();
     if (s_fail) return 1;
     puts("re-session-scripts: ok");
     return 0;
