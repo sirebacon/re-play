@@ -37,6 +37,11 @@ static double slide_speed(const PeReReactSlide *sl, unsigned f) {
     return (double)v;
 }
 
+/* A step's frame i of first..end-1, counted from its end when it plays backwards */
+static unsigned step_frame(const PeReReactStep *k, unsigned first, unsigned end, unsigned i) {
+    return k->flags & PE_RE_STEP_BACK ? end - 1 - i : first + i;
+}
+
 /* One play of a rule's steps at frame f: 1 with *out set and *at the step reached, 0 once over (or not
  * imported, -1 in *at then) */
 static int play_steps(const PeReReactRules *rules, const PeReReactRule *r, const PeReReactStep *steps, unsigned f,
@@ -76,14 +81,14 @@ static int play_steps(const PeReReactRules *rules, const PeReReactRule *r, const
                 span = memo->lie_len;
             } else if (!f || (long)f <= left) {
                 memcpy(out->asset, asset, sizeof asset);
-                out->move = k->move, out->frame = f % (unsigned)len, out->loop = 1;
+                out->move = k->move, out->frame = step_frame(k, 0, (unsigned)len, f % (unsigned)len), out->loop = 1;
                 return 1;
             } else {
                 span = memo ? (memo->lie_len = f) : (unsigned)(left < 0 ? 1 : left + 1);
             }
             if (f < span) {                 /* (with no memo, more presses can't stand her up sooner) */
                 memcpy(out->asset, asset, sizeof asset);
-                out->move = k->move, out->frame = f % (unsigned)len, out->loop = 1;
+                out->move = k->move, out->frame = step_frame(k, 0, (unsigned)len, f % (unsigned)len), out->loop = 1;
                 return 1;
             }
         } else {
@@ -100,7 +105,7 @@ static int play_steps(const PeReReactRules *rules, const PeReReactRule *r, const
                                      : k->flags & PE_RE_STEP_FAST ? 2 * f
                                      : k->flags & PE_RE_STEP_SLOW ? f / 2 : f;
                 memcpy(out->asset, asset, sizeof asset);
-                out->move = k->move, out->frame = first + (pos < frames ? pos : frames - 1);
+                out->move = k->move, out->frame = step_frame(k, first, end, pos < frames ? pos : frames - 1);
                 const int last = n + 1 == PE_RE_REACT_STEPS || steps[n + 1].move == PE_RE_REACT_NONE;
                 out->loop = r->end == PE_RE_REACT_END_LOOP && last && !k->from && !k->to && !k->pause;
                 if (out->loop) out->frame = f % (unsigned)len;

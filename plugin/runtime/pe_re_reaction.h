@@ -24,8 +24,9 @@ enum { PE_RE_REACT_END_NONE, PE_RE_REACT_END_HOLD, PE_RE_REACT_END_LOOP };
 /* A step's flags: from the player's own moves whatever the rule's set; she lies in it (over and over)
  * until she gets up (the game's down time, less for each struggle press); played at twice the speed; at
  * half the speed; from the room's own moves for the player (PeReReactFoe.room_moves), whatever the rule's
- * set. */
-enum { PE_RE_STEP_OWN = 1, PE_RE_STEP_LIE = 2, PE_RE_STEP_FAST = 4, PE_RE_STEP_SLOW = 8, PE_RE_STEP_ROOM = 16 };
+ * set; played backwards, from its last frame to its first (32 is taken by a branch not merged yet). */
+enum { PE_RE_STEP_OWN = 1, PE_RE_STEP_LIE = 2, PE_RE_STEP_FAST = 4, PE_RE_STEP_SLOW = 8, PE_RE_STEP_ROOM = 16,
+       PE_RE_STEP_BACK = 64 };
 
 /* One clip of a rule: its move, from frame `from` up to (not taking in) frame `to` (0: to its end), then
  * its last frame held `pause` frames more before the next step. A lying step plays the whole move. */

@@ -128,6 +128,8 @@ static void mark_blows(const uint8_t *b, uint32_t size, uint32_t edd, PeImpAnima
     }
 }
 
+#define PLAYER_BONES 15              /* a player's skeleton (pe_src_re2_pld.c's) */
+
 /* set s's moves (0 own, 1 sub bank 0, 2 sub bank 1), else NULL (empty, or not `bones` bones); the own
  * set's blows marked for enemy `em` (0: not known) */
 static PeImpAnimation *set_moves(const uint8_t *b, uint32_t size, const uint32_t sec[9], uint32_t bones, int s,
@@ -294,8 +296,11 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
         }
         static const char *const k_set[3] = {"own", "sub0", "sub1"};
         for (int s = 0; s < 3; s++) {
+            /* sub bank 1 is the player's: what she plays while this enemy holds, strikes or kills her (each
+             * EMxx.C hands her pSub1_kan_t_ptr), so it has her bones, whatever the enemy's own skeleton is */
             PeImpAnimation *one = set_moves(data, size, sec, skeleton, s, em);
-            if (one && widen_moves(one, joints, em)) { pe_imp_animation_free(one), free(one), one = NULL; }
+            if (!one && s == 2) one = set_moves(data, size, sec, PLAYER_BONES, s, em);
+            if (one && one->bones == skeleton && widen_moves(one, joints, em)) { pe_imp_animation_free(one), free(one), one = NULL; }
             if (!one) continue;
             char set_name[64];
             snprintf(mid, sizeof mid, "%s/%s", id, k_set[s]);
@@ -313,7 +318,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
 const PeImpReader g_re2_emd_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "ems",
-    .version = 8, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues */
+    .version = 9, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues; 9: the player's clips of every enemy */
     .tags = "enemy", .read_pair = read_ems, .find_companion = find_exe
 };
 

@@ -31,7 +31,8 @@
  *   speed, then her own 6 (getting up).
  * - the Super Tyrant's two-handed blow and its dash (moves 4 and 8, Pl_dm_set_push: Em2b_pl_dm_f and
  *   pl_dm_b): from the front its 3 then 4 at twice the speed; from behind 6, then 2 at twice the speed,
- *   then her own 6.
+ *   then her own 6, twice as fast too.
+ * Getting up, her own 6 plays backwards, and so does the clip she lies in (Joint_move with 0x10000).
  * - G's first form (EM30, Routine_1 4 + Cdir_ck on its sub set): from the front knocked back (pl_dm02):
  *   2, 3, lying in 4, 1 getting up, her own 6; from behind knocked forward (pl_dm03): 5, lying in 4, 1,
  *   her own 6. She lies (Timer0) 30 frames, 60 below 150 of her 200, 50 more below 70, 50 more below 30,
@@ -89,7 +90,10 @@
 #define N PE_RE_REACT_NONE
 #define S(m) {m, 0}
 #define O(m) {m, PE_RE_STEP_OWN}
-#define L(m) {m, PE_RE_STEP_LIE}
+#define L(m) {m, PE_RE_STEP_LIE | PE_RE_STEP_BACK}
+/* getting up: her own 6, which goes from standing to a crouch, played backwards (Joint_move's 0x10000) */
+#define UP {6, PE_RE_STEP_OWN | PE_RE_STEP_BACK}
+#define UP_FAST {6, PE_RE_STEP_OWN | PE_RE_STEP_BACK | PE_RE_STEP_FAST}
 #define F(m) {m, PE_RE_STEP_FAST}
 #define E {N, 0}
 #define RG(m, fl, a, b, p) {m, fl, a, b, p}   /* frames a..b-1 (b 0: to its end), then held p frames */
@@ -108,12 +112,12 @@
 #define STAGGER(lo, hi, blow) {PE_RE_PLAYER_STRUCK, lo, hi, 0, 0, blow, OWN, {{S(5), E}, {S(5), E}}, PE_RE_REACT_END_NONE, {0, 0}}
 #define PUSH(lo, hi, blow) {PE_RE_PLAYER_STRUCK, lo, hi, 0, 0, blow, OWN, {{S(3), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0}, \
                            {SL(-200, 0, 0, 0, 1, 3), SL(200, 0, 0, 0, 1, 3)}}
-#define MR_X(blow) {PE_RE_PLAYER_STRUCK, 0x2A, 0x2A, 0, 0, blow, SUB1, {{RG(2, 0, 0, 4, 0), F(3), E}, {S(4), F(1), O(6), E}}, \
+#define MR_X(blow) {PE_RE_PLAYER_STRUCK, 0x2A, 0x2A, 0, 0, blow, SUB1, {{RG(2, 0, 0, 4, 0), F(3), E}, {S(4), F(1), UP, E}}, \
                     PE_RE_REACT_END_NONE, {0, 0}, {SL(-600, 112, 15, 4, 2, 0), SL(500, -30, -60, 2, 1, 0)}}
 #define TYRANT(blow) {PE_RE_PLAYER_STRUCK, 0x2B, 0x2B, 0, 0, blow, SUB1, {{RG(3, PE_RE_STEP_FAST, 0, 10, 0), F(4), E}, \
-                      {S(6), F(2), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0}, \
+                      {S(6), F(2), UP_FAST, E}}, PE_RE_REACT_END_NONE, {0, 0}, \
                       {SLF(700, -100, -10, 5, 2), SLF(300, -15, -25, 2, 1)}, {1, 0}, \
-                      {{F(1), RG(5, 0, 0, 1, 0), S(2), O(6), E}, {E}}}
+                      {{F(1), RG(5, 0, 0, 1, 0), S(2), UP_FAST, E}, {E}}}
 static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 0, ANY, SUB1, {{S(0), S(1), E}, {S(3), S(4), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
     {PE_RE_PLAYER_HELD, 0x10, 0x1F, 1, 1, ANY, SUB1, {{S(6), S(7), E}, {S(10), S(11), E}}, PE_RE_REACT_END_LOOP, {0, 0}},
@@ -142,10 +146,10 @@ static const PeReReactRule k_re2[] = {
     KILL(0x36, ANY, S(0), E),
     {PE_RE_PLAYER_DIED, 0x00, 0xFF, 0, 0, ANY, OWN, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
     {PE_RE_PLAYER_STRUCK, 0x23, 0x23, 0, 0, ANY, SUB1, {{RG(0x12, PE_RE_STEP_ROOM, 0, 4, 0), RF(0x13), E},
-                                                        {R(0x14), RF(0x11), O(6), E}}, PE_RE_REACT_END_NONE, {0, 0},
+                                                        {R(0x14), RF(0x11), UP, E}}, PE_RE_REACT_END_NONE, {0, 0},
      {SL(-800, 150, 15, 4, 2, 0), SL(800, -120, -120, 0, 1, 0)}},
     {PE_RE_PLAYER_STRUCK, 0x28, 0x28, 0, 0, ANY, SUB1, {{S(0), E}, {S(0), E}}, PE_RE_REACT_END_NONE, {0, 0}},
-    {PE_RE_PLAYER_STRUCK, 0x34, 0x34, 0, 0, 27, SUB1, {{S(1), S(2), O(6), E}, {S(1), S(2), O(6), E}},
+    {PE_RE_PLAYER_STRUCK, 0x34, 0x34, 0, 0, 27, SUB1, {{S(1), S(2), UP, E}, {S(1), S(2), UP, E}},
      PE_RE_REACT_END_NONE, {0, 0}},
     STAGGER(0x26, 0x26, ANY),
     STAGGER(0x22, 0x22, 7), STAGGER(0x24, 0x24, 7),
@@ -154,9 +158,9 @@ static const PeReReactRule k_re2[] = {
     PUSH(0x31, 0x31, ANY), PUSH(0x33, 0x34, ANY), PUSH(0x36, 0x37, ANY),
     STAGGER(0x2A, 0x2A, 12), MR_X(6), MR_X(7), MR_X(3), MR_X(2),
     STAGGER(0x2B, 0x2B, 2), STAGGER(0x2B, 0x2B, 9), TYRANT(4), TYRANT(8),
-    {PE_RE_PLAYER_STRUCK, 0x30, 0x30, 0, 0, ANY, SUB1, {{RG(2, 0, 0, 4, 0), S(3), E}, {S(5), L(4), S(1), O(6), E}},
+    {PE_RE_PLAYER_STRUCK, 0x30, 0x30, 0, 0, ANY, SUB1, {{RG(2, 0, 0, 4, 0), S(3), E}, {S(5), L(4), S(1), UP, E}},
      PE_RE_REACT_END_NONE, {5, 3}, {SL(-800, 150, 15, 4, 2, 0), SL(400, -20, -50, 2, 1, 0)}, {1, 0},
-     {{S(0), L(4), S(1), O(6), E}, {E}}},
+     {{S(0), L(4), S(1), UP, E}, {E}}},
 };
 #undef MR_X
 #undef SL
@@ -174,6 +178,8 @@ static const PeReReactRule k_re2[] = {
 #undef E
 #undef F
 #undef L
+#undef UP
+#undef UP_FAST
 #undef O
 #undef S
 #undef N
@@ -189,7 +195,9 @@ static int re2_asset(int bank, unsigned model, unsigned player, char *out, size_
     int n;
     if (bank == PE_RE_REACT_FOE_SUB1) {
         if (model < 0x10 || model > 0xFF) return -1;
-        n = snprintf(out, size, "re2:enemy/em%02x/sub1", model);
+        /* Claire's enemies come from her disc's archive, whose clips for her are her own height and length */
+        const char *archive = pe_re_game_pack("re2")->enemy_archive(player);
+        n = snprintf(out, size, player == 1 ? "re2:enemy/em%02x-%s/sub1" : "re2:enemy/em%02x/sub1", model, archive);
     } else {
         return pe_re2_player_moves(player, out, size);
     }
