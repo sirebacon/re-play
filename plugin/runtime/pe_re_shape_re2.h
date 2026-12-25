@@ -53,6 +53,13 @@ void pe_re2_shape_licker(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_licker_tongue(PeReShapeMotion *m);
 int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m);
 
+/* Adult G (EM28.C): its body breathes (part 1's first shape, by a 64-frame breath) and its eye looks about,
+ * somewhere new each time its move makes a sound (`sounded`), within 3 texels down and 15 across. `data` gives
+ * the first shape's weight as the file has it, which the breath takes from. A frame of each. */
+void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
+                               int sounded);
+
 /* G's last form (EM36.C): its mouth, which sways (Em37_K_mv00) until it bites (Em37_K_mv01). */
 void pe_re2_shape_g5(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g5_bite(PeReShapeMotion *m);

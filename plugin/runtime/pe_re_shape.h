@@ -6,11 +6,12 @@
  * how one actor's body stands now, which its game's own code moves (pe_re_shape_re2.h). No game is named here. */
 #include <stdint.h>
 
-enum { PE_RE_SHAPE_PARTS = 32, PE_RE_SHAPE_BLOCKS = 9, PE_RE_SHAPE_SLIDES = 4, PE_RE_SHAPE_SLIDE_FACES = 16 };
+enum { PE_RE_SHAPE_PARTS = 32, PE_RE_SHAPE_BLOCKS = 9, PE_RE_SHAPE_SLIDES = 4, PE_RE_SHAPE_SLIDE_FACES = 32 };
 
 typedef struct {
     uint16_t verts, blocks;                        /* blocks: the shapes that blend into the first; 0: it has none */
     uint16_t place[PE_RE_SHAPE_BLOCKS];            /* the set of parts' places each block goes with */
+    int16_t rest[PE_RE_SHAPE_BLOCKS];              /* each block's weight as the file gives it */
     int16_t (*base)[3];                            /* verts: as the model has them */
     int16_t (*frame)[3];                           /* (1 + blocks) * verts */
     /* the vertices as the part's faces first use them (triangles, then quads), each place once: a model built

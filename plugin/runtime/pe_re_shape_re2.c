@@ -6,7 +6,7 @@
 
 #include "pe_bytes.h"
 
-int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x30 || kind == 0x34 || kind == 0x36; }
+int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x30 || kind == 0x34 || kind == 0x36; }
 
 /* The tongue's shapes as RE2 blends them (Tongue_Rno 1 to 6): 17 frames' wait, the first shape in two frames,
  * the second in four, the last seven one a frame, then all but the last cleared, and that one out in a frame */
@@ -287,6 +287,31 @@ void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost
     pe_re_shape_move(s, G4_NEW_HEAD);
 }
 
+/* ---- adult G ---- */
+
+enum { ADULT_G_BODY = 1 };
+/* Its eye slides its picture 3 texels down or up and 15 across; a turn keeps two thirds of its pace */
+static const PeReDriftRule k_adult_g_down = {-3, 3, 3, 2, 3}, k_adult_g_across = {-15, 15, 3, 2, 3};
+
+void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
+}
+
+void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
+                               int sounded) {
+    if (sounded) {   /* it looks somewhere new as its move makes a sound */
+        const int down = 3 - (int)(rnd(h) % 6), across = 15 - (int)(rnd(h) % 30);
+        m->look[0][0].to = (int8_t)down, m->look[0][1].to = (int8_t)across;
+    }
+    pe_re_drift_step(&k_adult_g_down, &m->look[0][0]), pe_re_drift_step(&k_adult_g_across, &m->look[0][1]);
+    s->slide[0][0] = m->look[0][1].at, s->slide[0][1] = m->look[0][0].at;
+    /* it breathes: its body's first shape a little less than the file's, by the breath, five times over */
+    const int rest = data ? data->part[ADULT_G_BODY].rest[0] : 0, w = rest - breath(m) * 5;
+    s->weight[ADULT_G_BODY][0] = (int16_t)(w < -32768 ? -32768 : w > 32767 ? 32767 : w);
+    breathe(m);
+    pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+}
+
 /* ---- G's last form ---- */
 
 enum { G5_MOUTH = 2 };
@@ -544,7 +569,10 @@ int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t l
         const uint32_t verts = pe_le32(b + mesh + 12 + 56 * part + 4);
         if (!verts || verts > 4096 || 6 * verts > step) goto bad;
         p->verts = (uint16_t)verts, p->blocks = (uint16_t)blocks;
-        for (uint32_t k = 0; k < blocks; k++) p->place[k] = (uint16_t)(pe_le32(s + head + 12 + 4 * k) >> 16);
+        for (uint32_t k = 0; k < blocks; k++) {
+            const uint32_t word = pe_le32(s + head + 12 + 4 * k);
+            p->place[k] = (uint16_t)(word >> 16), p->rest[k] = (int16_t)(word & 0xFFFF);
+        }
         if (!(p->frame = malloc((size_t)verts * (blocks + 1) * sizeof *p->frame))) goto bad;
         for (uint32_t f = 0; f <= blocks; f++)
             for (uint32_t i = 0; i < verts; i++)
@@ -565,27 +593,34 @@ bad:
     return -1;
 }
 
-/* Em36's MEDAMA: the faces of its two eyes, on its mouth (Texture_Move_GT3 and _GT4 over them). RE-Play's own
- * table of the face numbers EM36.C names. */
-typedef struct { uint8_t tris, quads; uint16_t tri[9], quad[4]; } SlideFaces;
-static const SlideFaces k_g5_eye_faces[2] = {
-    {9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
-    {8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}},
+/* The faces whose picture slides (Texture_Move_GT3 and _GT4 over them), by the numbers each kind's code names:
+ * G's last form's two eyes on its mouth (Em36's MEDAMA), adult G's eye on its body (Em28_core_me_mv's lists).
+ * RE-Play's own table of those numbers. */
+typedef struct { uint8_t tris, quads; uint16_t tri[16], quad[12]; } SlideFaces;
+typedef struct { unsigned kind, part, eyes; SlideFaces face[2]; } SlideSet;
+static const SlideSet k_slide_sets[] = {
+    {0x36, G5_MOUTH, 2, {{9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
+                         {8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}}}},
+    {0x28, 1, 1, {{16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
+                   {1, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}}}},
 };
 
 unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uint32_t mesh, PeReShapes *out) {
     out->slides = 0;
-    if (kind != 0x36) return 0;
-    const unsigned part = G5_MOUTH;
+    const SlideSet *set = NULL;
+    for (size_t k = 0; k < sizeof k_slide_sets / sizeof *k_slide_sets; k++)
+        if (k_slide_sets[k].kind == kind) set = &k_slide_sets[k];
+    if (!set) return 0;
+    const unsigned part = set->part;
     const PeReShapePart *p = &out->part[part];
     const uint64_t base = (uint64_t)mesh + 12;
     if (!p->blocks || !p->order || !inside(mesh, 12, size) || part >= pe_le32(b + mesh + 8) / 2 ||
         !inside(base + 56ull * part, 56, size))
         return 0;
     const uint8_t *o = b + base + 56 * part;
-    for (unsigned e = 0; e < 2; e++) {
+    for (unsigned e = 0; e < set->eyes; e++) {
         PeReShapeSlide *sl = &out->slide[e];
-        const SlideFaces *want = &k_g5_eye_faces[e];
+        const SlideFaces *want = &set->face[e];
         memset(sl, 0, sizeof *sl);
         sl->part = (uint8_t)part, sl->ordered = p->ordered;
         for (int quad = 0; quad < 2; quad++) {
@@ -611,7 +646,7 @@ unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uin
             }
         }
     }
-    return out->slides = 2;
+    return out->slides = set->eyes;
 none:
     memset(out->slide, 0, sizeof out->slide);
     return out->slides = 0;

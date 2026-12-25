@@ -252,6 +252,35 @@ static void test_licker_tongue(void) {
     assert(frames == 31 && (s.hidden >> t & 1));
 }
 
+static unsigned s_dice;
+static unsigned dice(void *ctx) { (void)ctx; return s_dice = s_dice * 1103515245u + 12345u, s_dice >> 16 & 0xFF; }
+
+/* Adult G (EM28.C): its body breathes from the file's own weight, and its eye looks about only as its move sounds */
+static void test_adult_g(void) {
+    static PeReShapes made;
+    const PeReShapeHost h = {NULL, dice, NULL, NULL};
+    PeReShape s;
+    PeReShapeMotion m;
+    made.part[1].blocks = 1, made.part[1].rest[0] = 1000;
+    assert(pe_re2_shape_kind(0x28));
+    pe_re2_shape_adult_g(&s, &m);
+    int lo = 99999, hi = -99999;
+    for (int f = 0; f < 64; f++) {
+        pe_re2_shape_adult_g_step(&s, &m, &h, &made, 0);
+        if (s.weight[1][0] < lo) lo = s.weight[1][0];
+        if (s.weight[1][0] > hi) hi = s.weight[1][0];
+        assert(!s.slide[0][0] && !s.slide[0][1]);          /* no sound: its eye stays */
+    }
+    assert(lo == 1000 - 100 * 5 && hi == 1000 + 35 * 5 && (s.shown >> 1 & 1) && s.placed_by == 2);
+    int moved = 0;
+    for (int f = 0; f < 400; f++) {
+        pe_re2_shape_adult_g_step(&s, &m, &h, &made, f % 30 == 0);
+        assert(s.slide[0][0] >= -15 && s.slide[0][0] <= 15 && s.slide[0][1] >= -3 && s.slide[0][1] <= 3);
+        moved |= s.slide[0][0] != 0;
+    }
+    assert(moved);
+}
+
 /* A part whose shapes can't be read lies at its joint */
 static void test_pack_fold(void) {
     PeEnemyVertex vertex[3] = {{0, 50, 0, 0, 0}, {10, 20, 30, 1, 1}, {-5, 5, 5, 1, 1}};
@@ -375,6 +404,7 @@ int main(void) {
     test_g5();
     test_g5_scenes();
     test_licker_tongue();
+    test_adult_g();
     test_pack();
     test_pack_fold();
     test_slide_pack();

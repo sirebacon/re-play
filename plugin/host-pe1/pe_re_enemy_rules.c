@@ -2598,11 +2598,26 @@ static void begin_shape(Foe *f) {
     }
     f->shaped_attacks = f->attacks_started;
     if (licker) pe_re2_shape_licker(&f->shape, &f->shaping);
+    else if (f->kind == 0x28) pe_re2_shape_adult_g(&f->shape, &f->shaping);
     else if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
     else if (f->habit == &k_g4_upright) pe_re2_shape_g4_upright(&f->shape, &f->shaping);
     else if (f->kind == 0x34) pe_re2_shape_g4_beast(&f->shape, &f->shaping);
     else return;
     wear_shape(f, &f->shape);
+}
+
+/* Its move made a sound in the frames it played since the last: a frame the clip marks with one */
+static int move_sounded(const Foe *f) {
+    const PeEnemyPack *p = f->pack;
+    if (!p || f->anim < 0 || f->anim >= p->anims || !p->anim[f->anim].event || p->anim[f->anim].frames <= 0) return 0;
+    const int n = p->anim[f->anim].frames, to = (int)f->frame, from = (int)f->prev_frame;
+    if (to == from) return 0;
+    for (int i = from + 1, k = 0; k < n; i++, k++) {
+        const int at = ((i % n) + n) % n;
+        if (p->anim[f->anim].event[at] & PE_ENEMY_EVENT_SOUND) return 1;
+        if (at == ((to % n) + n) % n) break;
+    }
+    return 0;
 }
 
 static unsigned shape_rnd(void *ctx) { (void)ctx; return (unsigned)(rnd() * 256); }
@@ -2619,6 +2634,8 @@ static void step_shape(Foe *f) {
         f->bite = pe_re2_shape_g5_step(&f->shape, &f->shaping, &g5, mouth_from_aya(f) < 3000);
         pe_re2_shape_g5_eyes(&f->shape, &f->shaping, &g5, (unsigned)f->frames);
         if (was != PE_RE2_G5_SWAYS && f->bite == PE_RE2_G5_SWAYS) f->mouth_rest = 5;
+    } else if (f->kind == 0x28) {                       /* its breath, and its eye as its move makes a sound */
+        pe_re2_shape_adult_g_step(&f->shape, &f->shaping, &h, shapes_of(f), move_sounded(f));
     } else if (f->kind == 0x22 || f->kind == 0x24) {   /* the tongue lashes out as its tongue attack starts */
         if (f->attacks_started != f->shaped_attacks && f->state == ST_ATTACK && f->move == 7)
             pe_re2_shape_licker_tongue(&f->shaping);
