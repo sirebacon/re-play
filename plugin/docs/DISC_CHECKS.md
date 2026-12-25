@@ -195,6 +195,8 @@ own; nothing from it goes in the repository.
 | --- | --- | --- | --- | --- |
 | [ ] | Windows | Build the game with the kit and take `re_play.dll` from CI; install it with the add-on; play a few rooms and a fight | The plugin loads (`pe_mods.log` says so), and rooms, a fight, music and a save work as on Linux | plugin/README.md, "Not in this build yet" |
 | [ ] | macOS | The same with `re_play.dylib` | The same | plugin/README.md, "Not in this build yet" |
+| [ ] | The audits on your store | After scanning both discs: `<plugin build>/tests/pe-re-audio-audit <import store> re2`, then `python3 plugin/tools/audit/re_play_animation_audit.py --build-dir <plugin build> --catalog <import store>` | The sound audit prints its counts and ends clean as it did on 2026-12-22 (the end bursts were fixed in `b1443d8`); the animation audit's high rows are the ones the old run explained. This layout's import has no rider seats, so G's arms get no seat rows | `feat/sims`: the audits brought over |
+| [ ] | The RE2 trace diff | Record Leon A with the route test and compare with the RE2 port, as [RE_PLAY_RE2_TRACE.md](RE_PLAY_RE2_TRACE.md) says | Exit code 0: every difference has a known reason | `feat/sims`: the trace diff brought over |
 
 ## Dropped from the old list
 
@@ -203,12 +205,12 @@ sometimes several in one.
 
 | Old row or section | What became of it | Why |
 | --- | --- | --- |
-| Sound audit (T0-4) | Dropped | Done on 2026-12-22. The end bursts it found are fixed here in `b1443d8`, and `re-audio` checks that without a disc. The audit tool didn't come over: [PLAN.md](PLAN.md) |
+| Sound audit (T0-4) | Dropped | Done on 2026-12-22. The end bursts it found are fixed here in `b1443d8`, and `re-audio` checks that without a disc. The tool is back as `pe-re-audio-audit` (plugin/tools/audit), with a row under Other systems |
 | RE2 tables found in the player's program | In "The disc tests pass here" | Done on 2026-12-22; `re-session` checks it with a disc |
 | Every room's scripts run until they yield (T0-6) | Dropped | Done on 2026-12-22, and the in-game run loaded every Leon room with no script instruction skipped |
 | Every skipped command named (T0-18); the Scripts line | In "The disc tests pass here" | Done on 2026-12-22, and seen in the game as above |
 | Story route and session test go on past messages | In "The disc tests pass here" | Done on 2026-12-22 |
-| Attack-clip audits after T0-1, T0-2 and T0-8 | Dropped | Done on 2026-12-22. The audit script didn't come over: [PLAN.md](PLAN.md) |
+| Attack-clip audits after T0-1, T0-2 and T0-8 | Dropped | Done on 2026-12-22. The audit is back in plugin/tools/audit, with a row under Other systems |
 | Battle texture map (T0-7); every mod's texture memory writes; custom font with a glyph cache (T0-12) | Dropped | The release of the game has no `game_vram` service, so the plugin's claims go nowhere and nothing logs a map. Whether to offer the ledger to the game is in [PLAN.md](PLAN.md) |
 | Frame cost in heavy rooms; scripted run's frame cost (T0-5) | Dropped | Done on 2026-12-22. The release keeps no frame cost log (`plugin/shim/re_plugin_misc.c`); `re-route` keeps its own meter |
 | Aya behind and in front of the foreground (T0-7) | Dropped | Done on 2026-12-22, standing and moving, in battle and in the field |
