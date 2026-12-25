@@ -1,3 +1,4 @@
+#include <string.h>
 #include "pe_re_play_runtime.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_skin.h"
@@ -38,15 +39,29 @@ static const char *scenario_name(unsigned i) {
     return pe_re_player_name(pack, i);
 }
 
-/* Register any game-specific toggled/choice options declared by a PeReGamePack on its own F1 subpage. */
-static void register_game_pack_menus(void) {
+/* Return 1 if `game` (e.g. "re2") is currently present in the imported games list. */
+static int game_is_imported(const PeRePlayControls *ctl, const char *game) {
+    if (!ctl || !ctl->game_count || !ctl->game_name || !game || !game[0]) return 0;
+    const unsigned n = ctl->game_count();
+    for (unsigned i = 0; i < n; i++) {
+        const char *id = ctl->game_name(i);
+        if (id && !strcmp(id, game)) return 1;
+    }
+    return 0;
+}
+
+/* Register any game-specific toggled/choice options declared by an imported PeReGamePack on its own F1 subpage. */
+static void register_game_pack_menus(const PeRePlayControls *ctl) {
     static const char *const k_off_on[] = {"Off", "On"};
+    static uint32_t s_registered;
     const int n = pe_re_game_pack_count();
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n && i < 32; i++) {
+        if (s_registered & (1u << (unsigned)i)) continue;
         const PeReGamePack *pack = pe_re_game_pack_at(i);
-        if (!pack || !pack->options || !pack->option_count) continue;
+        if (!pack || !pack->options || !pack->option_count || !game_is_imported(ctl, pack->game)) continue;
         const char *sub = pack->menu_title && pack->menu_title[0] ? pack->menu_title : pack->game;
         if (!sub || !sub[0]) continue;
+        s_registered |= 1u << (unsigned)i;
         pe_menu_page(sub, "Game-specific options for this imported game.", 20 + i);
         for (unsigned k = 0; k < pack->option_count; k++) {
             const PeReGameOption *o = &pack->options[k];
@@ -69,10 +84,12 @@ static void open_title(void)
     pe_re_play_controls()->open_title();
 }
 
-/* A scan finished: its games are listed at once, without a restart. */
+/* A scan finished: its games and any game-specific option subpages appear at once, without a restart. */
 static int on_imported(void *event, void *user) {
     (void)event;
-    ((const PeRePlayControls *)user)->refresh();
+    const PeRePlayControls *ctl = (const PeRePlayControls *)user;
+    ctl->refresh();
+    register_game_pack_menus(ctl);
     return 0;
 }
 
@@ -167,8 +184,8 @@ static int init(void)
                             pe_re_story_files_names);
     pe_menu_register_action(PACKS, "Open the packs folder", "Opens re_story. A pack is a folder inside it.", pe_re_story_files_open);
 
-    /* Per-game custom option subpages (auto-registered from every PeReGamePack that declares options) */
-    register_game_pack_menus();
+    /* Per-game custom option subpages (auto-registered only for imported PeReGamePacks that declare options) */
+    register_game_pack_menus(controls);
 
     /* Extras & Cheats subpage */
     pe_menu_page(EXTRAS, "Optional cheats and bonus modes.", 30);
