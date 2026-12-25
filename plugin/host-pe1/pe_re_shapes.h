@@ -25,6 +25,9 @@ PeReShaped *pe_re_shaped_new(const PeImpModel *model, const PeReShapes *shapes);
 const PeImpModel *pe_re_shaped_model(PeReShaped *m, const PeReShape *shape);
 void pe_re_shaped_free(PeReShaped *m);
 
+/* Parts (a bit each) of a fight's pack drawn as nothing, their vertices at their joints: for a part a body
+ * shows only while its shapes move it, when its shapes can't be read. It stays so for that pack. */
+void pe_re_shape_pack_fold(PeEnemyPack *pack, uint32_t parts);
 /* The shape on a fight's pack, in place; NULL puts it back as it was built. */
 void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape);
 #endif

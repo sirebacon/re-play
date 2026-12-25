@@ -64,6 +64,29 @@ void pe_re_shape_places(const PeReShapes *data, const PeReShape *s, const int16_
     }
 }
 
+void pe_re_ramp_start(PeReRamp *r) { *r = (PeReRamp){.on = 1}; }
+
+int pe_re_ramp_step(PeReShape *s, unsigned part, const PeReShapeRamp *steps, unsigned n, PeReRamp *r) {
+    if (!r->on || part >= PE_RE_SHAPE_PARTS) return 0;
+    if (r->step >= n) { r->on = 0; return 0; }
+    const PeReShapeRamp *st = &steps[r->step];
+    if (r->waited < st->wait) { r->waited++; return 1; }
+    if (r->block < st->first) r->block = st->first;
+    if (st->then & PE_RE_RAMP_SHOWS) s->hidden &= ~(1u << part);
+    int16_t *w = &s->weight[part][r->block < PE_RE_SHAPE_BLOCKS ? r->block : PE_RE_SHAPE_BLOCKS - 1];
+    const int now = *w + st->by;
+    *w = (int16_t)(now > 32767 ? 32767 : now < -32768 ? -32768 : now);
+    pe_re_shape_move(s, part);
+    if (st->by >= 0 ? *w < 0x1000 : *w > 0) return 1;
+    if (r->block < st->last) { r->block++; return 1; }
+    if (st->then & PE_RE_RAMP_CLEARS)
+        for (unsigned b = 0; b < st->last && b < PE_RE_SHAPE_BLOCKS; b++) s->weight[part][b] = 0;
+    if (st->then & PE_RE_RAMP_HIDES) s->hidden |= 1u << part;
+    r->step++, r->block = 0, r->waited = 0;
+    if (r->step >= n) r->on = 0;
+    return 1;
+}
+
 void pe_re_drift_step(const PeReDriftRule *r, PeReDrift *d) {
     const int was = d->push;
     if (d->at > d->to) d->push = -1;

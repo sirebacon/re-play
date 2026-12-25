@@ -217,6 +217,21 @@ static void slide_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReSh
 
 /* A pack keeps a part's vertices in the order its faces first use them, in the rest pose. A part's own shape is
  * written from the disc's numbers each time, so nothing adds up; what has no shapes only follows its place. */
+void pe_re_shape_pack_fold(PeEnemyPack *pack, uint32_t parts) {
+    int32_t at[PE_ENEMY_MAX_BONES][3];
+    if (!pack || pack->bones > PE_ENEMY_MAX_BONES) return;
+    for (int b = 0; b < pack->bones; b++) {
+        const PeEnemyBone *bone = &pack->bone[b];
+        at[b][0] = bone->x, at[b][1] = bone->y, at[b][2] = bone->z;
+        for (int c = 0; c < 3 && bone->parent >= 0; c++) at[b][c] += at[bone->parent][c];
+    }
+    for (int i = 0; i < pack->vertices; i++) {
+        PeEnemyVertex *v = &pack->vertex[i];
+        if (v->bone >= pack->bones || v->bone >= 32 || !(parts >> v->bone & 1)) continue;
+        v->x = (int16_t)at[v->bone][0], v->y = (int16_t)at[v->bone][1], v->z = (int16_t)at[v->bone][2];
+    }
+}
+
 void pe_re_shape_pack(PeEnemyPack *pack, const PeReShapes *shapes, const PeReShape *shape) {
     static int16_t verts[4096][3];
     int32_t rel[PE_ENEMY_MAX_BONES][3], was[PE_ENEMY_MAX_BONES][3], now[PE_ENEMY_MAX_BONES][3];

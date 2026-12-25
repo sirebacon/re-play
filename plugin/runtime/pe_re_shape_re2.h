@@ -24,6 +24,7 @@ typedef struct {
     int16_t facing;                                /* which way it faces (Cdir_y), for its blood; the caller keeps it */
     uint8_t looks_still;                           /* its eyes go to the places they were given and stay */
     PeReDrift look[PE_RE_SHAPE_SLIDES][2];         /* its eyes, down (v) and across (u) */
+    PeReRamp ramp;                                 /* a part it grows and draws back (a licker's tongue) */
 } PeReShapeMotion;
 
 /* Whether an enemy's body changes shape in RE-Play: its shapes are worth reading. */
@@ -44,6 +45,13 @@ void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int left, int frame_after);
 void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
 void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the jaws close and then breathe */
+
+/* Both lickers (EM22.C, EM24.C): the tongue (part 22) isn't drawn until it lashes out. It starts as the tongue
+ * attack (move 7) does; a frame of it after each of the licker's own, 1 while it is out (Em2x_tongue_move). */
+enum { PE_RE2_LICKER_TONGUE = 22 };
+void pe_re2_shape_licker(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_licker_tongue(PeReShapeMotion *m);
+int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m);
 
 /* G's last form (EM36.C): its mouth, which sways (Em37_K_mv00) until it bites (Em37_K_mv01). */
 void pe_re2_shape_g5(PeReShape *s, PeReShapeMotion *m);

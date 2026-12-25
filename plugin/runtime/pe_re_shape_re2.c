@@ -6,7 +6,29 @@
 
 #include "pe_bytes.h"
 
-int pe_re2_shape_kind(unsigned kind) { return kind == 0x30 || kind == 0x34 || kind == 0x36; }
+int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x30 || kind == 0x34 || kind == 0x36; }
+
+/* The tongue's shapes as RE2 blends them (Tongue_Rno 1 to 6): 17 frames' wait, the first shape in two frames,
+ * the second in four, the last seven one a frame, then all but the last cleared, and that one out in a frame */
+static const PeReShapeRamp k_tongue[] = {
+    {17, 0, 0, PE_RE_RAMP_SHOWS, 2048},
+    {0, 1, 1, 0, 1024},
+    {0, 2, 8, PE_RE_RAMP_CLEARS, 4096},
+    {0, 8, 8, PE_RE_RAMP_HIDES, -4096},
+};
+
+void pe_re2_shape_licker(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
+    s->hidden |= 1u << PE_RE2_LICKER_TONGUE;
+}
+
+void pe_re2_shape_licker_tongue(PeReShapeMotion *m) {
+    if (!m->ramp.on) pe_re_ramp_start(&m->ramp);
+}
+
+int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m) {
+    return pe_re_ramp_step(s, PE_RE2_LICKER_TONGUE, k_tongue, sizeof k_tongue / sizeof *k_tongue, &m->ramp);
+}
 
 /* Em30_iki and Em34_iki: a breath, 64 frames */
 static const int8_t k_breath[64] = {

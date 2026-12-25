@@ -42,11 +42,15 @@ static int emd_at(const uint8_t *b, uint32_t size, uint32_t at, uint32_t sec[9])
  * PartsWork_set counts parts from the mesh), and parts past the EMR's links hang free until the
  * enemy's own code links them. G5 (EM36.C Em36_init) hangs parts 2 and 3 on part 0 and parts 4 to 6
  * on part 2; part 2 is where G's arms sit (EM37.C), so without these joints its arms have no seat
- * and those parts don't follow its body. Offsets are the source's units, as an EMR's. */
-typedef struct { uint32_t em, part; int16_t parent; int32_t rel[3]; } LoosePart;
+ * and those parts don't follow its body. Both lickers (EM22.C, EM24.C Em*_init) hang their tongue, part 22,
+ * on their head (part 8), turned a quarter about x and a quarter about z; it is drawn only while it is out
+ * (pe_re_shape_re2.h). Offsets are the source's units, as an EMR's; a turn is the joint's angles in every
+ * frame (4096 a full turn), as the enemy's code sets them once and its moves don't turn it. */
+typedef struct { uint32_t em, part; int16_t parent; int32_t rel[3]; int16_t turn[3]; } LoosePart;
 static const LoosePart k_loose_parts[] = {
-    {0x36, 2, 0, {1800, 4500, 0}},    {0x36, 3, 0, {800, 500, 0}},
-    {0x36, 4, 2, {1698, -1398, 0}},   {0x36, 5, 2, {1432, -2691, 1023}}, {0x36, 6, 2, {1430, -2284, -2078}},
+    {0x36, 2, 0, {1800, 4500, 0}, {0}},    {0x36, 3, 0, {800, 500, 0}, {0}},
+    {0x36, 4, 2, {1698, -1398, 0}, {0}},   {0x36, 5, 2, {1432, -2691, 1023}, {0}}, {0x36, 6, 2, {1430, -2284, -2078}, {0}},
+    {0x22, 22, 8, {0, 0, 0}, {1024, 0, 1024}}, {0x24, 22, 8, {0, 0, 0}, {1024, 0, 1024}},
 };
 
 /* Joints for `em`'s loose parts (above), so every part has one: the new bone count, or the old one
@@ -75,9 +79,9 @@ static uint32_t link_loose_parts(PeImpModel *m, uint32_t em) {
     return bones;
 }
 
-/* `a` widened to `bones` bones: the added ones keep their rest angles (0) in every frame, as the
- * enemy's code, not its moves, turns them. 0, or -1 (out of memory: `a` unchanged). */
-static int widen_moves(PeImpAnimation *a, uint32_t bones) {
+/* `a` widened to `bones` bones: the added ones keep their rest angles (0, or the loose part's turn) in
+ * every frame, as `em`'s code, not its moves, turns them. 0, or -1 (out of memory: `a` unchanged). */
+static int widen_moves(PeImpAnimation *a, uint32_t bones, uint32_t em) {
     if (!a || a->bones >= bones) return 0;
     const size_t was = 3 + 3 * (size_t)a->bones, now = 3 + 3 * (size_t)bones;
     for (uint32_t i = 0; i < a->moves; i++) {
@@ -85,7 +89,14 @@ static int widen_moves(PeImpAnimation *a, uint32_t bones) {
         if (!mv->frames) continue;
         int16_t *data = calloc((size_t)mv->frames * now, sizeof *data);
         if (!data) return -1;
-        for (uint32_t f = 0; f < mv->frames; f++) memcpy(data + f * now, mv->data + f * was, was * sizeof *data);
+        for (uint32_t f = 0; f < mv->frames; f++) {
+            memcpy(data + f * now, mv->data + f * was, was * sizeof *data);
+            for (size_t k = 0; k < sizeof k_loose_parts / sizeof *k_loose_parts; k++) {
+                const LoosePart *l = &k_loose_parts[k];
+                if (l->em == em && l->part >= a->bones && l->part < bones)
+                    memcpy(data + f * now + 3 + 3 * l->part, l->turn, sizeof l->turn);
+            }
+        }
         free(mv->data);
         mv->data = data;
     }
@@ -262,7 +273,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
         }
         made++;
         const uint32_t skeleton = bones, joints = em ? link_loose_parts(m, em) : bones;
-        if (widen_moves(a, joints)) { pe_imp_animation_free(a), free(a), a = NULL; }
+        if (widen_moves(a, joints, em)) { pe_imp_animation_free(a), free(a), a = NULL; }
         if (pe_imp_emit(sink, PE_IMP_MODEL, id, name, m)) {
             if (a) pe_imp_animation_free(a), free(a);
             snprintf(why, n, "could not catalog %s", id);
@@ -284,7 +295,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
         static const char *const k_set[3] = {"own", "sub0", "sub1"};
         for (int s = 0; s < 3; s++) {
             PeImpAnimation *one = set_moves(data, size, sec, skeleton, s, em);
-            if (one && widen_moves(one, joints)) { pe_imp_animation_free(one), free(one), one = NULL; }
+            if (one && widen_moves(one, joints, em)) { pe_imp_animation_free(one), free(one), one = NULL; }
             if (!one) continue;
             char set_name[64];
             snprintf(mid, sizeof mid, "%s/%s", id, k_set[s]);
@@ -302,7 +313,7 @@ static int read_ems(const uint8_t *data, uint32_t size, const uint8_t *exe, uint
 const PeImpReader g_re2_emd_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "ems",
-    .version = 7, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints */
+    .version = 8, .produces = PE_IMP_MODEL | PE_IMP_ANIMATION, .match = "PL?/PLD/CDEMD?.EMS",   /* 5: sets apart; 6: scans number them as loads do; 7: loose parts' joints; 8: the lickers' tongues */
     .tags = "enemy", .read_pair = read_ems, .find_companion = find_exe
 };
 

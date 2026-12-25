@@ -392,6 +392,7 @@ struct Foe {
     const PeBlow *blow;              /* the habit's numbers for the attack under way, or NULL */
     PeReShape shape;                 /* its body now, and what moves it (pe_re_shape_re2.h) */
     PeReShapeMotion shaping;
+    int shaped_attacks;              /* attacks_started as its shape last saw it: a new attack can move it */
     int cried, bite, mouth_rest;     /* its mouth's step (PE_RE2_G5_*), and frames before it bites again */
     int lane, lane_left, lane_quiet, lane_at, lane_speed;   /* what it does in its tunnel (step_lane) */
     int reach_out;                   /* how far ahead of it its mouth is (Atd[1].Ofs_x) */
@@ -2590,8 +2591,14 @@ static void fit_size(const Foe *f) {
 
 /* Its body as the fight begins: G's fourth form upright or on all fours, its last form's mouth */
 static void begin_shape(Foe *f) {
-    if (!shapes_of(f)) return;
-    if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
+    const int licker = f->kind == 0x22 || f->kind == 0x24;
+    if (!shapes_of(f)) {   /* nothing to grow it with: its tongue stays in, as when it isn't out */
+        if (licker) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, 1u << PE_RE2_LICKER_TONGUE);
+        return;
+    }
+    f->shaped_attacks = f->attacks_started;
+    if (licker) pe_re2_shape_licker(&f->shape, &f->shaping);
+    else if (f->kind == 0x36) pe_re2_shape_g5(&f->shape, &f->shaping), f->reach_out = 2200;
     else if (f->habit == &k_g4_upright) pe_re2_shape_g4_upright(&f->shape, &f->shaping);
     else if (f->kind == 0x34) pe_re2_shape_g4_beast(&f->shape, &f->shaping);
     else return;
@@ -2612,6 +2619,11 @@ static void step_shape(Foe *f) {
         f->bite = pe_re2_shape_g5_step(&f->shape, &f->shaping, &g5, mouth_from_aya(f) < 3000);
         pe_re2_shape_g5_eyes(&f->shape, &f->shaping, &g5, (unsigned)f->frames);
         if (was != PE_RE2_G5_SWAYS && f->bite == PE_RE2_G5_SWAYS) f->mouth_rest = 5;
+    } else if (f->kind == 0x22 || f->kind == 0x24) {   /* the tongue lashes out as its tongue attack starts */
+        if (f->attacks_started != f->shaped_attacks && f->state == ST_ATTACK && f->move == 7)
+            pe_re2_shape_licker_tongue(&f->shaping);
+        f->shaped_attacks = f->attacks_started;
+        if (!pe_re2_shape_licker_step(&f->shape, &f->shaping)) return;
     } else if (f->shaping.mouth) pe_re2_shape_g4_mouth(&f->shape, &f->shaping, &h);
     else return;
     wear_shape(f, &f->shape);

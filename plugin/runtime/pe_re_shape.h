@@ -58,6 +58,18 @@ typedef struct { int8_t lo, hi, settle, keep_num, keep_den; } PeReDriftRule;
 typedef struct { int8_t at, to, push; int16_t pace; } PeReDrift;
 void pe_re_drift_step(const PeReDriftRule *r, PeReDrift *d);
 
+/* A part's shapes blended in one after another, as some bodies grow a part and draw it back (a tongue that
+ * lashes out). A step waits `wait` frames, then each frame adds `by` to block `first`'s weight (a negative `by`
+ * takes it away) until it is full (4096, or 0), then goes on to the next block up to `last`. PE_RE_RAMP_SHOWS:
+ * the part is drawn from this step; PE_RE_RAMP_CLEARS: once the step is done, the blocks below `last` go to 0;
+ * PE_RE_RAMP_HIDES: once it is done, the part isn't drawn. */
+enum { PE_RE_RAMP_SHOWS = 1, PE_RE_RAMP_CLEARS = 2, PE_RE_RAMP_HIDES = 4 };
+typedef struct { uint8_t wait, first, last, then; int16_t by; } PeReShapeRamp;
+typedef struct { uint8_t on, step, block, waited; } PeReRamp;
+void pe_re_ramp_start(PeReRamp *r);
+/* A frame of `steps` on `part`: 1 while it runs (this frame included), 0 once it is over or not started */
+int pe_re_ramp_step(PeReShape *s, unsigned part, const PeReShapeRamp *steps, unsigned n, PeReRamp *r);
+
 void pe_re_shape_begin(PeReShape *s);              /* on, with nothing blended */
 void pe_re_shape_move(PeReShape *s, unsigned part);       /* the part takes its weights */
 void pe_re_shape_place(PeReShape *s, unsigned part);      /* every part's place is blended by this part's weights */

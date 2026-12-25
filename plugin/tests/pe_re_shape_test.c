@@ -220,6 +220,46 @@ static void test_g5_scenes(void) {
 }
 
 /* A slide moves its faces' picture in a pack, no further than their column of the picture, and back */
+/* The lickers' tongue (Em22_tongue_move, Em24_tongue_move): not drawn until it lashes out, 17 frames' wait, its
+ * shapes in 2, 4 and 7 frames, then drawn back in one and not drawn again */
+static void test_licker_tongue(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    const unsigned t = PE_RE2_LICKER_TONGUE;
+    assert(pe_re2_shape_kind(0x22) && pe_re2_shape_kind(0x24) && !pe_re2_shape_kind(0x20));
+    pe_re2_shape_licker(&s, &m);
+    assert(s.on && (s.hidden >> t & 1) && !pe_re2_shape_licker_step(&s, &m));   /* nothing until it is sent */
+    pe_re2_shape_licker_tongue(&m);
+    unsigned frames = 0, shown_at = 0, full[PE_RE_SHAPE_BLOCKS] = {0};
+    while (pe_re2_shape_licker_step(&s, &m)) {
+        frames++;
+        if (frames == 10) pe_re2_shape_licker_tongue(&m);   /* sent again while out: it goes on as it was */
+        if (!shown_at && !(s.hidden >> t & 1)) shown_at = frames;
+        for (unsigned b = 0; b < PE_RE_SHAPE_BLOCKS; b++)
+            if (!full[b] && s.weight[t][b] >= 0x1000) full[b] = frames;
+        if (frames == 18) assert(s.weight[t][0] == 2048 && (s.shown >> t & 1));
+        if (frames == 22) assert(s.weight[t][1] == 3072);
+        if (frames == 30) {                                /* all out: only the last shape left */
+            for (unsigned b = 0; b < 8; b++) assert(!s.weight[t][b]);
+            assert(s.weight[t][8] == 0x1000 && !(s.hidden >> t & 1));
+        }
+        assert(frames <= 31);
+    }
+    assert(frames == 31 && shown_at == 18 && full[0] == 19 && full[1] == 23 && full[2] == 24 && full[8] == 30);
+    assert((s.hidden >> t & 1) && s.weight[t][8] == 0 && !pe_re2_shape_licker_step(&s, &m));
+    pe_re2_shape_licker_tongue(&m);                        /* and again */
+    for (frames = 0; pe_re2_shape_licker_step(&s, &m); frames++) {}
+    assert(frames == 31 && (s.hidden >> t & 1));
+}
+
+/* A part whose shapes can't be read lies at its joint */
+static void test_pack_fold(void) {
+    PeEnemyVertex vertex[3] = {{0, 50, 0, 0, 0}, {10, 20, 30, 1, 1}, {-5, 5, 5, 1, 1}};
+    PeEnemyPack p = {.bones = 2, .bone = {{-1, 0, 0, 0}, {0, 0, 50, 7}}, .vertices = 3, .vertex = vertex};
+    pe_re_shape_pack_fold(&p, 1u << 1);
+    assert(vertex[0].y == 50 && vertex[1].x == 0 && vertex[1].y == 50 && vertex[1].z == 7 && vertex[2].y == 50);
+}
+
 static void test_slide_pack(void) {
     PeEnemyVertex vertex[4] = {{0, 50, 0, 0, 0}, {0, 0, 0, 0, 0}, {50, 0, 0, 0, 0}, {5, 60, 0, 1, 1}};
     PeEnemyTriangle tri[2] = {{.v = {1, 2, 0}, .u = {130, 140, 135}, .t = {10, 10, 20}},
@@ -334,7 +374,9 @@ int main(void) {
     test_g4();
     test_g5();
     test_g5_scenes();
+    test_licker_tongue();
     test_pack();
+    test_pack_fold();
     test_slide_pack();
     const char *store = getenv("PE_TEST_RE_STORE");
     if (store && *store) test_disc(store), test_sizes(store);
