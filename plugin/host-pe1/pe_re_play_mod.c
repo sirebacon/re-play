@@ -34,8 +34,6 @@ static int on_imported(void *event, void *user) {
 }
 
 /* F1 > Menu style: its two names (pe_re_skin.h) */
-static unsigned menu_style_count(void) { return PE_RE_MENU_STYLES; }
-static const char *menu_style_name(unsigned i) { return i < PE_RE_MENU_STYLES ? pe_re_menu_style_names[i] : ""; }
 
 static int init(void)
 {
@@ -59,11 +57,15 @@ static int init(void)
     pe_menu_register_dynamic_choice(0, "Game", "A game imported from your own disc (F1 > Import).", controls->pick,
                                     PE_RE_GAMES, controls->game_count, controls->game_name);
     pe_menu_register_int(0, "Scenario", "RE2: 0 Leon, 1 Claire.", controls->player, 0, 1, 1);
-    pe_menu_register_dynamic_choice(0, "Combat preset",
+    /* a plain choice: the game saves and restores one, never a dynamic one (it went back to Classic) */
+    static const char *presets[8];
+    const unsigned preset_count = controls->tuning_preset_count() < 8 ? controls->tuning_preset_count() : 8;
+    for (unsigned i = 0; i < preset_count; i++) presets[i] = controls->tuning_preset_name(i);
+    pe_menu_register_choice(0, "Combat preset",
                                     "Classic RE2 (vanilla life/EXP), Parasite Eve RPG (Lv 1-34 + Liberate + Headshots), or Survival Hard.",
-                                    controls->tuning_preset, 8, controls->tuning_preset_count, controls->tuning_preset_name);
-    pe_menu_register_dynamic_choice(0, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
-                                    pe_re_menu_style(), PE_RE_MENU_STYLES, menu_style_count, menu_style_name);
+                                    controls->tuning_preset, presets, preset_count);
+    pe_menu_register_choice(0, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
+                            pe_re_menu_style(), pe_re_menu_style_names, PE_RE_MENU_STYLES);
     pe_menu_register_toggle(0, "Foreground", "Let the room's foreground cover Aya.", controls->masks, NULL);
     pe_menu_register_toggle(0, "RE2's knife", "Show RE2's knife in Aya's hand when a script gives it to her. Off keeps her own weapon there.",
                             controls->melee_look, NULL);

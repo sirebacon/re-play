@@ -144,6 +144,7 @@ typedef struct PeReSession {
     PeReEnemyState enemy_state[16];   /* last field update, indexed by room enemy slot */
     PeReRoute route[16];              /* the same slots; not saved */
     unsigned route_searches;          /* searches left this update */
+    int chase_pace;                   /* percent added to a chasing enemy's step (0: the game's own) */
     char said[200];                   /* the last thing to tell the player ("" if nothing) */
     int type_max;                     /* with PE_RE_COMPUTER_TYPE: the longest word the computer takes */
     PeReQuestion question;            /* with PE_RE_SAID: `said` asks this, and the scripts wait for the answer */

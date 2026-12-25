@@ -23,6 +23,7 @@ typedef struct {
 typedef struct {
     double seconds, distance;
     int halve_on_repeat;
+    int outside_pace; /* percent added to the field pace of whoever isn't in the fight; -100: they stand */
 } PeReBattleSettings;
 
 typedef struct {

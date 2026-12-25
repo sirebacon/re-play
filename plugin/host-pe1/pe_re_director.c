@@ -50,6 +50,7 @@ static const PeEnemyBattleApi *s_eb;
 enum { ZONES_MAX = 8 };
 static int s_zone_on[ZONES_MAX] = {1, 1, 1, 1, 1, 1, 1, 1};
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
+static int s_outside_pace = 100;    /* percent of their field pace, for the enemies outside a fight */
 static int s_join_sound;
 static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
 enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
@@ -59,6 +60,7 @@ static struct {
     int paused;                     /* the imported room paused for the battle */
     int readied;                    /* Aya's AT bar has been full once: she could act */
     int directed;                   /* RE-Play's director runs it */
+    int confirmed;                  /* its first foes handed over from the room */
     int entering;                   /* the game's steps into the battle aren't done, though it may be on */
     int move_lock;                  /* the field's movement lock bit 1 before it */
     int anchored, floorless;        /* Aya moved off the host room's map (D14) */
@@ -418,7 +420,7 @@ static int roster(const PeRePlayApi *api) {
     room.count = s.kind == SCRIPTED ? pe_trip_select_boss(api, &room, close) : available_approach(api, &room, x, z, floor, close);
     room.enemies = close;
     if (!room.count) return 0;
-    s.directed = 0, s.dead = 0, s.reported = 0;
+    s.directed = 0, s.dead = 0, s.reported = 0, s.confirmed = 0;
     if (director(api)) {
         uint8_t slots[FOES];
         if (api->battle_settings) api->battle_settings(s_grace_seconds, s_grace_distance, s_grace_halve);
@@ -520,6 +522,17 @@ static int live_foes(void) {
  * won or lost. */
 static int clock_runs(void) { return g_BattleModeState == 0 && !(g_GameStateFlags & (4 | 0x100)); }
 
+/* The roster's bodies are up (the host spawns them all at once): from here the battle draws each one, and
+ * RE-Play counts it, instead of the room's copy. One that didn't make it goes back to the room. */
+static void confirm_roster(const PeRePlayApi *api, const PeEnemyBattleFoe *foes, int n) {
+    for (int i = 0; i < s_trip.count; i++) {
+        int k = 0;
+        while (k < n && foes[k].slot != s_trip.slot[i]) k++;
+        if (k < n) handoff(api, s_trip.slot[i], 1);
+        else reject(api, s_trip.slot[i]);
+    }
+}
+
 /* One battle frame: the foes' room positions and deaths to the director, its step (pursuit and
  * proximity while the clock runs), and the joiners into the battle */
 static void direct(const PeRePlayApi *api) {
@@ -528,6 +541,8 @@ static void direct(const PeRePlayApi *api) {
     if (!api || !aya || api->battle_point(1, aya->pos_x / 65536.0, aya->pos_z / 65536.0, &ax, &az)) return;
     PeEnemyBattleFoe foes[PE_ENEMY_BATTLE_FOES];
     const int nf = s_eb->foes(foes, PE_ENEMY_BATTLE_FOES);
+    if (!s.confirmed) confirm_roster(api, foes, nf), s.confirmed = 1;
+    if (HAS(api, battle_outside_pace)) api->battle_outside_pace(s_outside_pace);
     for (int i = 0; i < nf; i++) {
         const unsigned slot = (unsigned)foes[i].slot;
         if (slot >= 32) continue;
@@ -805,6 +820,8 @@ void pe_re_director_menu(const char *sub) {
     static const char *const k_clock[] = {"Half speed", "Full speed", "Stopped"};
     pe_menu_register_choice(sub, "Escape clock in battles", "How fast RE2's countdown runs in a battle. It always waits until your first AT bar is full, and while a menu is open. The play time your rank is judged by goes the same way.",
                             &s_clock_fight, k_clock, 3);
+    pe_menu_register_int(sub, "Pace outside a fight (%)", "How fast the room's other enemies come for you while you fight: 100 as before it, 0 they stand still.",
+                         &s_outside_pace, 0, 200, 25);
     pe_menu_register_toggle(sub, "Sound when one joins", "A chime when another of the room's enemies joins the battle.", &s_join_sound, NULL);
 }
 

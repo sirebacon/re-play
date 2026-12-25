@@ -233,6 +233,11 @@ int pe_menu_register_toggle(const char *sub, const char *label, const char *desc
 int pe_menu_register_info(const char *sub, const char *label, const char *desc, PeMenuText fn) {
     (void)sub; (void)label; (void)desc; (void)fn; return 0;
 }
+int pe_menu_register_choice(const char *sub, const char *label, const char *desc, int *index, const char *const *names,
+                            unsigned count) {
+    (void)sub, (void)label, (void)desc, (void)index, (void)names, (void)count;
+    return 0;
+}
 int pe_menu_register_dynamic_choice(const char *sub, const char *label, const char *desc, int *value,
                                     unsigned max, PeMenuChoiceCount count, PeMenuChoiceName name) {
     (void)sub; (void)label; (void)desc; (void)value; (void)max; (void)count; (void)name; return 0;

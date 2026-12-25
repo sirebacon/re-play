@@ -367,6 +367,7 @@ static void test_noise_and_rejection(void) {
     battle_room(&s);
     PeReBattleRules rules = *pe_re_battle_rules("re2");
     rules.chase_step = investigate;
+    rules.pursuit_radius = 4000;   /* a game's own limit: beyond it only a listener walks */
     rules.investigate_ticks = 3;
     s.run.works[3][PE_RE_MEMBER_POS_X] = 4100; /* exactly at the hearing limit */
     s.run.works[4][PE_RE_MEMBER_POS_X] = 4101;
@@ -495,13 +496,45 @@ static void test_live_bystander_pursuit(void) {
     CHECK(!pe_re_battle_step(&b, &s, 0, 0, 1, view, ev, PE_RE_ENEMIES_MAX));
     CHECK(s.run.works[3][PE_RE_MEMBER_POS_X] < 3200);
     CHECK(b.foe[1].state == PE_RE_BATTLE_FOE_NONE);
-    CHECK(s.run.works[4][PE_RE_MEMBER_POS_X] == 4500);
+    CHECK(s.run.works[4][PE_RE_MEMBER_POS_X] == 4500);   /* faces away, not noticed her yet: as in the field */
     CHECK(s.run.works[5][PE_RE_MEMBER_POS_X] == 310);
     CHECK(s.run.works[2][PE_RE_MEMBER_POS_X] == 10);
     for (int tick = 0; tick < 120 && b.joined == 1; ++tick)
         pe_re_battle_step(&b, &s, 0, 0, 1, view, ev, PE_RE_ENEMIES_MAX);
     CHECK(b.joined == 2 && b.foe[1].state == PE_RE_BATTLE_FOE_JOINED);
     free(s.logic);
+}
+
+/* A fight doesn't freeze the room: one that would walk to her in the field, however far, does it at the same
+ * pace during a fight (or at the pace the player set). */
+static void test_bystanders_move_as_in_the_field(void) {
+    static const struct { int change, step; } k_pace[] = {{0, 22}, {100, 44}, {-50, 11}, {-100, 0}};
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    const PeReEnemyPlacement lead = lead_at(0, 10);
+    for (size_t i = 0; i < sizeof k_pace / sizeof *k_pace; ++i) {
+        PeReSession s;
+        battle_room(&s);
+        s.collision = open_room_collision;
+        int16_t *far = s.run.works[3];
+        far[PE_RE_MEMBER_POS_X] = 20000;
+        far[PE_RE_MEMBER_CDIR_Y] = 2048;
+        s.run.em_alerted[1] = 1;                            /* after her already */
+        PeReEnemyPlacement field[PE_RE_ENEMIES_MAX];
+        const int n = pe_re_session_enemies(&s, field, PE_RE_ENEMIES_MAX);
+        pe_re_session_chase(&s, open_room_collision(), field, n, 0, 0, 0);
+        const int in_field = 20000 - far[PE_RE_MEMBER_POS_X];
+        CHECK(in_field == 22);
+        far[PE_RE_MEMBER_POS_X] = 20000;
+        PeReBattle b = {0};
+        b.settings.outside_pace = k_pace[i].change;
+        PeReBattleEvent ev[PE_RE_ENEMIES_MAX];
+        CHECK(!pe_re_battle_begin(&b, &s, rules, &lead, view));
+        pe_re_battle_step(&b, &s, 0, 0, 0, view, ev, PE_RE_ENEMIES_MAX);
+        CHECK(far[PE_RE_MEMBER_POS_X] == 20000);            /* the fight's clock stands */
+        pe_re_battle_step(&b, &s, 0, 0, 1, view, ev, PE_RE_ENEMIES_MAX);
+        CHECK(20000 - far[PE_RE_MEMBER_POS_X] == k_pace[i].step && !s.chase_pace);
+        free(s.logic);
+    }
 }
 
 static int chase_calls;
@@ -873,6 +906,12 @@ static void test_combat_tuning(void) {
     CHECK(pe_re_tuning_ammo_count(hard, 15) == 12 && pe_re_tuning_ammo_count(hard, 1) == 1);
     CHECK(hard->attack_gap_ticks == 30);
 
+    /* one foe attacks as before; each more in the fight slows the lot of them */
+    CHECK(pe_re_tuning_attack_gap(classic, 24, 1) == 24 && pe_re_tuning_attack_gap(classic, 24, 0) == 24);
+    CHECK(pe_re_tuning_attack_gap(classic, 24, 5) == 24 + 4 * 45 && pe_re_tuning_attack_gap(rpg, 24, 3) == 42 + 2 * 45);
+    CHECK(pe_re_tuning_attack_gap(hard, 24, 5) == 30 + 4 * 36 && pe_re_tuning_attack_gap(other, 24, 5) == 24);
+    CHECK(pe_re_tuning_attack_gap(NULL, 24, 5) == 24);
+
     /* Ammo carry cap (inventory doc 5.3): RE2's one case slot (Item_max: 250 handgun bullets, 240 bolts) times
      * the preset, never above PE's 999; a pickup that doesn't fit stays whole. */
     static const struct { int preset, bullets, bolts; } k_caps[] = {
@@ -905,6 +944,7 @@ int main(void) {
     test_noise_and_rejection();
     test_pursuit_and_grace();
     test_live_bystander_pursuit();
+    test_bystanders_move_as_in_the_field();
     test_boss_rules();
     test_boss_riders();
     test_combat_tuning();

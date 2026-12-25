@@ -211,6 +211,9 @@ typedef struct PeRePlayApi {
     /* Optional. One frame of a battle for the game's escape clock (RE2's), which it takes `half_frames` of:
      * 2 a whole frame, 1 half of one, 0 none (it is still shown). It never runs out in a battle. */
     void (*battle_clock)(int half_frames);
+    /* How fast the room's enemies outside the fight walk while its clock runs, in percent of their field
+     * pace: 100 as before the fight (the default), 0 they stand still. */
+    void (*battle_outside_pace)(int percent);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1
