@@ -77,7 +77,11 @@ target_include_directories(test-re-hd-models PRIVATE $<TARGET_PROPERTY:re-play-c
 add_executable(test-re-key-pocket pe_re_key_pocket_test.c ../host-pe1/pe_re_key_pocket.c)
 target_link_libraries(test-re-key-pocket PRIVATE re-play-core)
 target_include_directories(test-re-key-pocket PRIVATE ../host-pe1 ../compat)
-foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket)
+# Battle recovery as PE's own menu, on a made-up fight and font
+add_executable(test-re-recovery pe_re_recovery_test.c ../host-pe1/pe_re_recovery_pe1.c)
+target_link_libraries(test-re-recovery PRIVATE re-play-core)
+target_include_directories(test-re-recovery PRIVATE ../host-pe1)
+foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()

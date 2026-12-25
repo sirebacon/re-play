@@ -33,8 +33,6 @@ static int on_imported(void *event, void *user) {
     return 0;
 }
 
-/* F1 > Menu style: its two names (pe_re_skin.h) */
-
 static int init(void)
 {
     char store[1100];
