@@ -23,6 +23,8 @@
 #include "pe_enemy_damage.h"
 #include "pe_enemy_damage_re2.h"
 #include "pe_enemy_jump_re2.h"
+#include "pe_enemy_perch.h"
+#include "pe_enemy_perch_re2.h"
 #include "pe_mod_api.h"
 #include "pe_game.h"
 #include "re_play_api.h"
@@ -277,8 +279,10 @@ static const PeLeap k_g4_leap[] = {{3000, 1 << 30, 0, 712, 8, 8, 0}, {0}};
 static const PeHabit k_g4 = {"G fourth form", .blows = pe_re2_g4_blows, .bleed = 14, .blood = 0x17D0, .flinch = PE_FLINCH_NONE,
                              .leap = k_g4_leap, .jump = &pe_re2_g4_jump};
 /* Upright, before it changes (Type 0), Em34_mv01_br has only its claws; the rest are Em34_mv03_br's, after. */
+static int pe_g4_upright_during(Foe *f, int move, int count, int dist, int bearing, int life);
+static void pe_g4_upright_ended(Foe *f, int move);
 static const PeHabit k_g4_upright = {"G fourth form, upright", .blows = pe_re2_g4_upright_blows, .bleed = 14, .blood = 0x17D0,
-                                     .flinch = PE_FLINCH_NONE};
+                                     .flinch = PE_FLINCH_NONE, .during = pe_g4_upright_during, .ended = pe_g4_upright_ended};
 /* EM36.C: its mouth reaches out (a morph, no clip) when Aya is within 6000 and 0x80 of its facing, and
  * takes 40 within 1500 of the mouth, which reaches 3700 out (Em37_K_mv01); its swallow is a death scene */
 /* EM36.C: a hit adds Em36_Dm_cnt[weapon - 1], falling 1 every 15 frames; at 15 it recoils (move 8). Its
@@ -434,6 +438,9 @@ struct Foe {
     double box[BODIES][3];           /* its bodies' centres after its last think (field x, height, field z) */
     const PeDamageProfile *dmg_prof; /* fire/acid/spark & limb-loss profile for this kind (NULL for bosses) */
     PeDamageState dmg;               /* active elemental reaction & severed body parts */
+    const PePerchProfile *perch_prof; /* wall/ceiling/ledge & sound-hunting profile (NULL for floor-only) */
+    PePerchState perch;
+    uint8_t perch_walk_pct, perch_no_leap;
 };
 
 /* Blood from a hit where RE2's own effect can't run: small red flecks thrown from the wound that fall
@@ -465,6 +472,7 @@ static struct {
     int slide_x, slide_z;            /* the slide's last step (16.16), 0 0: none */
     int wall;                        /* a wall stopped that step short */
     int poisoned, poison_frames;     /* RE2's poison on her */
+    unsigned loud_until;             /* battle frame until which gunfire alerts sound-hunters */
 } s_re;
 
 /* RE2's finishing moves, once Aya is down: the crows (EM21) land on her and feed, the Alligator (EM23),
@@ -1029,7 +1037,7 @@ static void step_flinch_count(Foe *f) {
 static int leap_start(Foe *f) {
     const PeLeap *l = f->habit->leap;
     const PeJump *j = f->habit->jump;
-    if (!l || !j || f->leap_rest > 0) return 0;
+    if (!l || !j || f->leap_rest > 0 || f->perch_no_leap) return 0;
     const double re2 = s_v->aya_dist * f->per;
     const int off = abs(s_v->aya_bearing);
     int k = 0;
@@ -1093,6 +1101,16 @@ static void step_leap(Foe *f) {
         idle(f);
     }
 }
+
+/* EM34.C Em34_mv02: upright G4 can switch to the opposite claw mid-swing when Aya shifts side. */
+static int pe_g4_upright_during(Foe *f, int move, int count, int dist, int bearing, int life) {
+    (void)life;
+    if (f->memo || count < 12 || count > 22 || dist > 4000 || abs(bearing) > 0x200) return PE_GO_ON;
+    if (move == 3 && (bearing < -0x40 || dist < 2500)) { f->memo = 1; return 4; }
+    if (move == 4 && bearing > 0x40) { f->memo = 1; return 3; }
+    return PE_GO_ON;
+}
+static void pe_g4_upright_ended(Foe *f, int move) { (void)move; f->memo = 0; }
 
 /* ---- RE2's own choices: Mr. X and the Super Tyrant ---- */
 
@@ -1454,7 +1472,8 @@ static void walk(Foe *f) {
         const PeRePlayApi *api = re_api();
         const double own = s_v->slot >= 0 && api && api->enemy_walk_speed ? api->enemy_walk_speed((uint8_t)s_v->slot) / f->per : 0;
         const double scale = f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0;
-        const double speed = (own > 0 ? own : pack->speed) * scale;
+        const double pscale = f->perch_walk_pct && f->perch_walk_pct < 100 ? f->perch_walk_pct / 100.0 : 1.0;
+        const double speed = (own > 0 ? own : pack->speed) * scale * pscale;
         const double left = dist - reach * 0.8;
         if (speed > 0 && walk_clear(f, speed < left ? speed : left, reach * 0.8)) {
             f->state = ST_WALK;
@@ -2407,7 +2426,10 @@ static int on_weapon_shot(void *ctx, void *user) {
 
 static int on_weapon_fired(void *ctx, void *user) {
     (void)ctx, (void)user;
-    if (s_re.active && flames_in_hand(re_api(), Inv_EquippedWeaponRecord())) s_flames.left += PE_RE_FUEL_FRAMES;
+    if (s_re.active) {
+        s_re.loud_until = (unsigned)g_BattleFrameCounter + 150u;
+        if (flames_in_hand(re_api(), Inv_EquippedWeaponRecord())) s_flames.left += PE_RE_FUEL_FRAMES;
+    }
     return 0;
 }
 
@@ -2944,6 +2966,9 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     f->mount = pe_re_mount_of("re2", (unsigned)kind);
     pe_enemy_damage_init(&f->dmg);
     f->dmg_prof = pe_re2_damage_profile(kind);
+    f->perch_prof = pe_re2_perch_profile(kind);
+    pe_enemy_perch_init(&f->perch, f->perch_prof);
+    f->perch_walk_pct = 100;
     fit_size(f);
     if (f->habit == &k_g_arm) pe_g_arm_begin(&f->limb, 0), arm_skin_on(pack);
     seat_clips(f);
@@ -3016,6 +3041,58 @@ static void step_arm(Foe *f) {
     s_ctl->set_lift(s_cur, f->lift);
 }
 
+/* Wall, ceiling, and ledge combat (lickers, giant spider, giant moth, G fourth form).
+ * Returns 1 while the enemy is off the ground and handled by the vertical surface state machine. */
+static int step_perch(Foe *f, int may) {
+    if (!f->perch_prof) return 0;
+    const int loud = pe_re_stage_player_running() || s_re.loud_until > (unsigned)g_BattleFrameCounter;
+    const int base_speed = (int)lround(f->pack->speed * f->per);
+    const int can_climb = may && f->state != ST_ATTACK && f->state != ST_LEAP && f->state != ST_STAGGER && !f->holding;
+    PePerchOut out;
+    const int aloft = pe_enemy_perch_step(f->perch_prof, &f->perch, (int)(s_v->aya_dist * f->per), base_speed, loud,
+                                          s_v->hurt != 0, can_climb, (unsigned)(rnd() * 100), &out);
+    f->perch_walk_pct = out.walk_speed_pct;
+    f->perch_no_leap = out.suppress_leap;
+    if (out.events & PE_PERCH_EVT_CLIMBED) {
+        s_ctl->spend_turn(s_cur);
+        pe_mod_log(MOD_ID, "battle: %s climbs to surface %d", f->pack->name, f->perch_prof->surface);
+    }
+    if (out.events & PE_PERCH_EVT_HOPPED) pe_mod_log(MOD_ID, "battle: %s leaps to another ledge", f->pack->name);
+    if (out.events & PE_PERCH_EVT_DRIP) {
+        f->own_blow = (PeBlow){11, 0, 1, 0, 0};
+        f->blow = &f->own_blow;
+        hit_with(f, 1);
+        pe_mod_log(MOD_ID, "battle: %s drips poison from above", f->pack->name);
+    }
+    if (out.events & PE_PERCH_EVT_DROP_HIT) {
+        land(f, out.damage, 0, 1);
+        pe_mod_log(MOD_ID, "battle: %s drops on Aya for %d", f->pack->name, out.damage);
+    }
+    if (out.events & PE_PERCH_EVT_LANDED) {
+        s_ctl->set_lift(s_cur, 0);
+        const int land_clip = pack_anim(f->pack, "leap_land");
+        if (land_clip >= 0) restart(f, land_clip, 0);
+        else idle(f);
+    }
+    if (!aloft) return 0;
+    turn_by(f, want_facing(), TURN_STEP);
+    s_ctl->set_lift(s_cur, out.lift > 0 ? (int)lround(out.lift / f->per) : 0);
+    if (out.move_fwd) step_along(f, out.move_fwd / f->per);
+    if (out.move_side) {
+        const double ang = f->facing * 2 * PE_PI / 4096.0;
+        go(cos(ang) * out.move_side / f->per, -sin(ang) * out.move_side / f->per);
+    }
+    int clip = -1;
+    if (f->perch.phase == PE_PERCH_LEAP_LEDGE) clip = pack_anim(f->pack, "leap");
+    else if (f->perch.phase == PE_PERCH_DROP) clip = pack_anim(f->pack, "leap_fall");
+    if (clip < 0) {
+        const int walk_c = f->pack->role[PE_ANIM_WALK], idle_c = f->pack->role[PE_ANIM_IDLE];
+        clip = (out.move_fwd || f->perch.phase == PE_PERCH_CLIMB) && walk_c >= 0 ? walk_c : idle_c;
+    }
+    if (clip >= 0) play(f, clip, 1);
+    return 1;
+}
+
 static int step(void *user, int foe, const PeEnemyFoeView *v) {
     (void)user;
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
@@ -3029,6 +3106,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->dmg_prof = pe_re2_damage_profile(f->kind);
         const PeReEnemyPlacement *e = kind == 0x34 ? placed_at(v->slot) : NULL;
         if (e && !(e->behaviour & 0x3f)) f->habit = &k_g4_upright;
+        f->perch_prof = f->habit == &k_g4_upright ? NULL : pe_re2_perch_profile(f->kind);
+        pe_enemy_perch_init(&f->perch, f->perch_prof);
     }
     f->frames++;
     f->prev_frame = f->frame;
@@ -3143,6 +3222,15 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int busy = grab_busy(f);
     if (busy) pe_attack_started(&s_pace, now);   /* the others' gap runs from when she's let go, not from the grab */
     const int may = v->ready && !busy && pe_attack_ready(&s_pace, now);
+    if (f->perch.phase != PE_PERCH_GROUND || (may && f->perch_prof)) {
+        if (step_perch(f, may)) {
+            if (f->perch.phase == PE_PERCH_CLIMB) pe_attack_started(&s_pace, now);
+            return PE_CONTROL_DONE;
+        }
+    } else if (f->perch_prof) {
+        /* Still tick sound-hunter and ground cooldown while on the floor. */
+        step_perch(f, 0);
+    }
     const int adult = f->habit == &k_g_adult && v->aya_hp > 0, back = adult ? g_adult_back_off(f, may) : 0;
     if (back == 2) pe_attack_started(&s_pace, now);
     if (back) return PE_CONTROL_DONE;
