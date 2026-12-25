@@ -147,4 +147,6 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .zone_help = k_zone_help,
     .nzones = sizeof k_zone_names / sizeof *k_zone_names,
     .zone = zone,
+    .shot_walls = 0x80,   /* SCA.H SCA_WEP: weapon fire and aim lines (PL_WEP.C Weapon_at_ck) */
+    .round_walls = 0x2000, /* SCA_ESP: effects in flight (ESP_R.C Esp_0f, Esp_18) */
 };
