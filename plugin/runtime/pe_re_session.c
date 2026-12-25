@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "pe_re_assist.h"
 #include "pe_re_session.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_item_rules.h"
@@ -1143,7 +1144,7 @@ static int16_t zone_word(const uint8_t *d) { return (int16_t)(d[0] | d[1] << 8);
 static void zone_hurt(PeReSession *s, const PeReZoneHit *h) {
     if (s->hurt_left > 0) return;
     if (s->hurt_skip) { s->hurt_skip = 0; return; }
-    const int amount = (uint16_t)zone_word(h->data + 2), kind = (uint16_t)zone_word(h->data);
+    const int amount = pe_re_assist_hurt((uint16_t)zone_word(h->data + 2)), kind = (uint16_t)zone_word(h->data);
     const double dx = s->x - h->centre_x, dz = s->z - h->centre_z;
     const int heading = dx == 0.0 && dz == 0.0 ? s->facing
                         : (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0))) & 4095;

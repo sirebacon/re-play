@@ -6,6 +6,7 @@
 #include "pe_re_battle.h"
 #include "pe_re_mount.h"
 #include "pe_re_tuning.h"
+#include "pe_re_assist.h"
 #include "pe_re_melee.h"
 #include "pe_re_shop.h"
 #include "pe_re_drops.h"
@@ -862,6 +863,40 @@ static void test_rare_drop(void) {
     pe_re_tuning_set_preset(saved);
 }
 
+/* Assist: shares of what the game and the preset give, never nothing, and Off as before */
+static void test_assist(void) {
+    const int saved = pe_re_tuning_get_preset();
+    int *level = pe_re_assist_level();
+    CHECK(*level == PE_RE_ASSIST_OFF && !strcmp(pe_re_assist_name(0), "Off") && !strcmp(pe_re_assist_name(1), "Easier") &&
+          !strcmp(pe_re_assist_name(2), "Very easy"));
+    pe_re_tuning_set_preset(PE_RE_TUNING_CLASSIC);
+    for (int i = 0; i < 300; i++) CHECK(pe_re_assist_hurt(i) == i && pe_re_assist_foe_life(i) == i && pe_re_assist_gap((unsigned)i) == (unsigned)i);
+    CHECK(pe_re_assist_clock(2, 0) == 2 && pe_re_assist_clock(1, 1) == 1 && pe_re_ammo_found("re2", 15) == 15);
+    int hurt = 100, life = 100, ammo = 100, cap = 250;
+    unsigned gap = 100;
+    for (*level = 1; *level < PE_RE_ASSIST_LEVELS; ++*level) {      /* each level helps more than the one before */
+        CHECK(pe_re_assist_hurt(100) < hurt && pe_re_assist_foe_life(100) < life && pe_re_assist_gap(100) > gap);
+        CHECK(pe_re_assist_ammo(100) > ammo && pe_re_ammo_carry_cap("re2", 0x14) > cap);
+        hurt = pe_re_assist_hurt(100), life = pe_re_assist_foe_life(100), gap = pe_re_assist_gap(100);
+        ammo = pe_re_assist_ammo(100), cap = pe_re_ammo_carry_cap("re2", 0x14);
+        CHECK(pe_re_assist_hurt(1) == 1 && !pe_re_assist_hurt(0) && pe_re_assist_hurt(-1) == -1 && pe_re_assist_foe_life(1) == 1);
+        CHECK(pe_re_assist_hurt(30000) < 30000 && !pe_re_assist_gap(0) && !pe_re_ammo_found("re2", 0));
+        CHECK(!pe_re_assist_clock(1, 1) && !pe_re_assist_clock(0, 0));
+        /* a pickup that fit when it held less still fits an empty pocket */
+        CHECK(pe_re_ammo_fits("re2", 0x14, 0, pe_re_ammo_found("re2", 250)));
+        CHECK(pe_re_ammo_carry_cap("re3", 0x14) == PE_RE_AMMO_CEILING);
+    }
+    *level = PE_RE_ASSIST_VERY_EASY;
+    CHECK(pe_re_assist_clock(2, 0) == 1);
+    static const int k_bad[] = {-1, PE_RE_ASSIST_LEVELS, 99};           /* an unknown level helps with nothing */
+    for (int i = 0; i < 3; i++) {
+        *level = k_bad[i];
+        CHECK(pe_re_assist_hurt(50) == 50 && !strcmp(pe_re_assist_name(*level), "Off"));
+    }
+    *level = PE_RE_ASSIST_OFF;
+    pe_re_tuning_set_preset(saved);
+}
+
 static void test_combat_tuning(void) {
     const int saved = pe_re_tuning_get_preset();
     CHECK(pe_re_tuning_preset_count() == PE_RE_TUNING_PRESETS);
@@ -948,6 +983,7 @@ int main(void) {
     test_boss_rules();
     test_boss_riders();
     test_combat_tuning();
+    test_assist();
     test_melee_slot();
     test_bp_shop();
     test_level_band();

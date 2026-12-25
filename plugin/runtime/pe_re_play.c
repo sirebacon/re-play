@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "pe_mod_api.h"
+#include "pe_re_assist.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_door.h"
 #include "pe_re_tank.h"
@@ -769,8 +770,8 @@ static double api_battle_player_slide(int *by_foe) {
 static int api_battle_foe_life_percent(uint8_t slot) {
     const int kind = api_battle_foe_kind(slot);
     PeReBossPart part;
-    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return 100;   /* its tuning has it */
-    return kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind);
+    if (kind >= 0 && pe_re_session_boss_part(&s_session, slot, &part)) return pe_re_assist_foe_life(100);   /* its tuning has it */
+    return pe_re_assist_foe_life(kind < 0 ? 100 : pe_re_session_life_percent(&s_session, (unsigned)kind));
 }
 
 static void refresh_battle_actors(void) {
@@ -794,7 +795,15 @@ static void api_battle_noise(double x, double z) {
 static unsigned api_attack_gap(void) {
     const PeReBattle *b = battle();
     if (!b->rules || b->boss_fight) return 0;
-    return pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined);
+    return pe_re_assist_gap(pe_re_tuning_attack_gap(pe_re_tuning_active(b->rules->game), b->rules->attack_gap, b->joined));
+}
+
+static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
+
+/* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
+static int clock_takes(int half_frames, int fight) {
+    return pe_re_flag(&s_session.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_TIMER) ? half_frames
+                                                                                 : pe_re_assist_clock(half_frames, fight);
 }
 
 static int foe_is_boss_kind(const char *game, int kind) {
@@ -873,7 +882,7 @@ static void show_clock(int on) {
 static void api_battle_clock(int half_frames) {
     if (!battle_current() || !s_battle_paused) return;
     pe_re_run_add(&s_session.progress, (unsigned)half_frames);
-    pe_re_clock_step(&s_clock, &s_session.progress.flags, half_frames, 1);
+    pe_re_clock_step(&s_clock, &s_session.progress.flags, clock_takes(half_frames, 1), 1);
     show_clock(1);
 }
 
@@ -894,7 +903,7 @@ static const PeRePlayApi s_api = {
     api_battle_bolt, api_battle_foe_life_percent, api_battle_effect, api_weapon_item, api_battle_player_state, api_battle_reject, api_battle_noise, api_field_ready, api_attack_gap, api_battle_handoff,
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
-    api_battle_player_slide
+    api_battle_player_slide, api_battle_player_loss
 };
 
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
@@ -2906,7 +2915,7 @@ static int on_frame(void *ctx, void *user) {
         const int waits = pe_re_scd_fade(&s_session.run, 0, NULL, NULL) || s_ui_rich || s_pick != PICK_NONE ||
                           s_movie_playing || s_session.run.movie_request;
         const int was_on = s_clock.was_on;
-        const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : 2, 0);
+        const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : clock_takes(2, 0), 0);
         if (clock == PE_RE_CLOCK_OUT) {
             s_time_up = 1;
             tick_time_up();
@@ -3500,6 +3509,7 @@ const PeRePlayControls *pe_re_play_controls(void)
         .tuning_preset_name = tuning_preset_name,
     };
     controls.tuning_preset = pe_re_tuning_preset_ptr();
+    controls.assist = pe_re_assist_level();
     controls.story = pe_re_story_switch();
     return &controls;
 }

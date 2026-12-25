@@ -1,5 +1,6 @@
 /* Portable combat tuning profiles for RE-Play (see pe_re_tuning.h). */
 #include "pe_re_tuning.h"
+#include "pe_re_assist.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_game_pack.h"
 
@@ -123,9 +124,14 @@ int pe_re_tuning_ammo_cap(const PeReCombatTuning *t, int stack_max) {
     return cap < PE_RE_AMMO_CEILING ? cap : PE_RE_AMMO_CEILING;
 }
 
+unsigned pe_re_ammo_found(const char *game, unsigned count) {
+    return (unsigned)pe_re_assist_ammo((int)pe_re_tuning_ammo_count(pe_re_tuning_active(game), count));
+}
+
 int pe_re_ammo_carry_cap(const char *game, uint16_t item) {
     const PeReItemRules *r = game ? pe_re_item_rules(game) : NULL;
-    return pe_re_tuning_ammo_cap(pe_re_tuning_active(game), r && r->stack_max ? r->stack_max(item) : 0);
+    const int cap = pe_re_assist_ammo(pe_re_tuning_ammo_cap(pe_re_tuning_active(game), r && r->stack_max ? r->stack_max(item) : 0));
+    return cap < PE_RE_AMMO_CEILING ? cap : PE_RE_AMMO_CEILING;
 }
 
 int pe_re_ammo_fits(const char *game, uint16_t item, int carried, unsigned count) {

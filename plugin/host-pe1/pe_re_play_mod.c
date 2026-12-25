@@ -1,5 +1,6 @@
 #include "pe_re_play_runtime.h"
 #include "pe_re_skin.h"
+#include "pe_re_assist.h"
 #include "pe_re_session.h"
 #include "pe_re_story_files.h"
 #include "pe_re_hd_menu.h"
@@ -62,6 +63,11 @@ static int init(void)
     pe_menu_register_choice(0, "Combat preset",
                                     "Classic RE2 (vanilla life/EXP), Parasite Eve RPG (Lv 1-34 + Liberate + Headshots), or Survival Hard.",
                                     controls->tuning_preset, presets, preset_count);
+    static const char *assist[PE_RE_ASSIST_LEVELS];
+    for (int i = 0; i < PE_RE_ASSIST_LEVELS; i++) assist[i] = pe_re_assist_name(i);
+    pe_menu_register_choice(0, "Assist",
+                            "Help in any preset, changed whenever you like. Easier: weaker enemies, less damage, more ammo. Very easy: much more of each, for the story.",
+                            controls->assist, assist, PE_RE_ASSIST_LEVELS);
     pe_menu_register_choice(0, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
                             pe_re_menu_style(), pe_re_menu_style_names, PE_RE_MENU_STYLES);
     pe_menu_register_toggle(0, "Foreground", "Let the room's foreground cover Aya.", controls->masks, NULL);
