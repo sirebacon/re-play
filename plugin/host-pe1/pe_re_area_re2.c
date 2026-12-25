@@ -3,6 +3,7 @@
  * CORE00.ESP's effect 2, types 4 and 5). */
 #include "pe_re_area_re2.h"
 #include <stddef.h>
+#include <math.h>
 
 enum { PELLETS = 5, MOST_LIFE = 143 };
 
@@ -24,10 +25,12 @@ typedef struct { double back, front, side; } Box;   /* around a point, along the
 /* Pos_em_at_ck: each foe not hit yet, in slot order, with its centre in the box widened by its own width
  * (ahead and to both sides). RE2 leaves the box widened once a foe is in it, for the foes after it and
  * the caller's next check. `one`: it stops at the first. */
-static int box_hits(Box *box, double ahead, double side, PeReAreaFoe *foes, int count, int hit, int one) {
+static int box_hits_at(Box *box, double ahead, double side, double up, PeReAreaFoe *foes, int count, int hit, int one) {
     int hits = 0;
     for (int i = 0; i < count; i++) {
         if (foes[i].hit) continue;
+        /* its height: the point within its hit body's centre and half height, 100 more */
+        if (!isnan(up) && foes[i].half > 0 && fabs(up - foes[i].centre) > foes[i].half + 100) continue;
         const double w = width_of(foes[i].kind), a = foes[i].ahead - ahead, s = foes[i].side - side;
         if (a < -box->back || a > box->front + w || s < -box->side - w || s > box->side + w) continue;
         foes[i].hit = hit, hits++;
@@ -36,14 +39,20 @@ static int box_hits(Box *box, double ahead, double side, PeReAreaFoe *foes, int 
     }
     return hits;
 }
+/* ... at any height */
+static int box_hits(Box *box, double ahead, double side, PeReAreaFoe *foes, int count, int hit, int one) {
+    return box_hits_at(box, ahead, side, NAN, foes, count, hit, one);
+}
 
-/* The burst where a round stops: RE2 checks its box twice. Esp_2f (explosive) takes all in it at the
- * tables' middle damage; Esp_30 (flame) and Esp_31 (acid) one foe a check, flame at the direct damage. */
-static void burst(int shot, double ahead, double side, PeReAreaFoe *foes, int count) {
+/* The burst where a round stops, `up` above the floor: RE2 checks its box twice. Esp_2f (explosive) takes
+ * all in it at the tables' middle damage, at its height and 900 below; Esp_30 (flame) and Esp_31 (acid) one
+ * foe a check, flame at the direct damage at its height both times, acid at its height and 1800 below. */
+static void burst(int shot, double ahead, double side, double up, PeReAreaFoe *foes, int count) {
     Box box = shot == PE_RE_SHOT_EXPLOSIVE ? (Box){2000, 2000, 2000} : (Box){1200, 1200, 1200};
+    const double below = shot == PE_RE_SHOT_EXPLOSIVE ? 900 : shot == PE_RE_SHOT_ACID ? 1800 : 0;
     for (int check = 0; check < 2; check++)
-        box_hits(&box, ahead, side, foes, count, shot == PE_RE_SHOT_FLAME ? PE_RE_AREA_DIRECT : PE_RE_AREA_BLAST,
-                 shot != PE_RE_SHOT_EXPLOSIVE);
+        box_hits_at(&box, ahead, side, up - (check ? below : 0), foes, count,
+                    shot == PE_RE_SHOT_FLAME ? PE_RE_AREA_DIRECT : PE_RE_AREA_BLAST, shot != PE_RE_SHOT_EXPLOSIVE);
 }
 
 /* The boxes of a level shot (PL_WEP.C *_W[1]): near, middle and far, from the player. A foe widens them by its
@@ -58,7 +67,14 @@ static int in_reach(const Reach reach[3], const PeReAreaFoe *f) {
 }
 
 /* Weapon_at_ck takes the nearest foe not hit just before. A handgun checks once a shot; these check again
- * every other frame (PLW07_S three times, PLW08_S four) or on three frames running (PLW13_S). */
+ * every other frame (PLW07_S three times, PLW08_S four) or on three frames running (PLW13_S). It passes
+ * over a foe behind a wall in the line from the player's neck to its own (Sca_ck_line, SCA_WEP), and one
+ * whose feet are outside its damage row's band for the shot (a level one: the middle band). */
+static int seen(int shot, const PeReAreaFoe *f) {
+    double low, high;
+    if (f->walled) return 0;
+    return !pe_re_area_band(shot, f->kind, &low, &high) || (f->up >= low && f->up <= high);
+}
 static void gun(int shot, PeReAreaFoe *foes, int count, int aimed) {
     static const Reach k_shotgun[3] = {{200, 4200, 2500}, {4200, 8200, 3500}, {8200, 38200, 4500}},
                        k_custom[3] = {{200, 4200, 2500}, {4200, 8200, 4000}, {8200, 38200, 5000}},
@@ -70,7 +86,7 @@ static void gun(int shot, PeReAreaFoe *foes, int count, int aimed) {
         int best = -1, band = 0;
         double near2 = 0;
         for (int i = 0; i < count; i++) {
-            const int in = foes[i].hit ? 0 : in_reach(reach, &foes[i]);
+            const int in = foes[i].hit || !seen(shot, &foes[i]) ? 0 : in_reach(reach, &foes[i]);
             const double d2 = foes[i].ahead * foes[i].ahead + foes[i].side * foes[i].side;
             if (in && (best < 0 || d2 < near2)) best = i, band = in, near2 = d2;
         }
@@ -80,11 +96,15 @@ static void gun(int shot, PeReAreaFoe *foes, int count, int aimed) {
 }
 
 /* Esp_18: the rocket, 768 a frame from Leon's level firing pose (PL00W11.PLW's clip 10; 0, 1100, 0 from his
- * hand), hits all within 800 of it where it first meets one */
+ * hand), hits all within 800 of it where it first meets one, checking at its own height and then at the
+ * ground's. Its height there isn't measured: the launcher's muzzle (MUZZLE_UP) stands in. */
+enum { MUZZLE_AHEAD = 1211, MUZZLE_SIDE = -245, MUZZLE_UP = 1899 };
 static void rocket(PeReAreaFoe *foes, int count, int aimed) {
     for (double ahead = 1480; ahead < 40000; ahead += 768) {
         Box box = {800, 800, 800};
-        if (box_hits(&box, ahead, -388, foes, count, PE_RE_AREA_DIRECT, 0)) break;
+        int hits = box_hits_at(&box, ahead, -388, MUZZLE_UP, foes, count, PE_RE_AREA_DIRECT, 0);
+        hits += box_hits_at(&box, ahead, -388, 0, foes, count, PE_RE_AREA_DIRECT, 0);
+        if (hits) break;
         if (ahead > foes[aimed].ahead) {   /* the game has landed it on the aimed one */
             foes[aimed].hit = PE_RE_AREA_DIRECT;
             box_hits(&box, foes[aimed].ahead, foes[aimed].side, foes, count, PE_RE_AREA_DIRECT, 0);
@@ -94,6 +114,11 @@ static void rocket(PeReAreaFoe *foes, int count, int aimed) {
 }
 
 void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void), PeReAreaBurst *at) {
+    pe_re_area_shot_walls(shot, foes, count, aimed, random, at, NULL, NULL);
+}
+
+void pe_re_area_shot_walls(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void),
+                           PeReAreaBurst *at, PeReAreaWall wall, void *ctx) {
     for (int i = 0; i < count; i++) foes[i].hit = PE_RE_AREA_MISS;
     if (aimed < 0 || aimed >= count) return;
     if (shot >= PE_RE_SHOT_SHOTGUN) {
@@ -116,9 +141,8 @@ void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (
     static const struct { double ahead, side, up, fall; } k_pellets[PELLETS] = {
         {250, -50, -240, -40}, {250, 50, -240, -40}, {400, -100, -120, -20}, {400, 100, -120, -20}, {600, 0, 0, -10},
     };
-    /* The muzzle in Claire's level firing pose (PL01W09.PLW's clip 10, its first frame, on PL01.PLD's
-     * skeleton): the round starts 120, 1200, 0 from her hand (part 11). */
-    enum { MUZZLE_AHEAD = 1211, MUZZLE_SIDE = -245, MUZZLE_UP = 1899 };
+    /* The muzzle (MUZZLE_*) in Claire's level firing pose (PL01W09.PLW's clip 10, its first frame, on
+     * PL01.PLD's skeleton): the round starts 120, 1200, 0 from her hand (part 11). */
     struct { double ahead, side, up, rise; int life; } p[PELLETS];
     const int first = shot == PE_RE_SHOT_EXPLOSIVE ? 0 : PELLETS - 1;
     for (int i = first; i < PELLETS; i++) {
@@ -134,19 +158,21 @@ void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (
              * round flies on to it. */
             const int reaches = i == PELLETS - 1 && p[i].ahead < foes[aimed].ahead;
             if (p[i].life > 1 || !reaches) p[i].life--;
-            /* Esp_0f: two checks, 1000 above and below */
+            /* Esp_0f: two checks, 1000 below it and 1000 above */
             Box box = {1400, 0, 1000};
-            int hits = box_hits(&box, p[i].ahead, p[i].side, foes, count, PE_RE_AREA_DIRECT, 0);
-            hits += box_hits(&box, p[i].ahead, p[i].side, foes, count, PE_RE_AREA_DIRECT, 0);
-            const int landed = p[i].up < 0 && !reaches;
+            int hits = box_hits_at(&box, p[i].ahead, p[i].side, p[i].up - 1000, foes, count, PE_RE_AREA_DIRECT, 0);
+            hits += box_hits_at(&box, p[i].ahead, p[i].side, p[i].up + 1000, foes, count, PE_RE_AREA_DIRECT, 0);
+            /* Sca_get_ground (2 wide, SCA_ESP): below the floor, or inside a wall it bursts in */
+            const int landed = !reaches && (p[i].up < 0 || (wall && wall(ctx, p[i].ahead, p[i].side, p[i].up)));
             if (!hits && p[i].life > 0 && !landed) {
                 p[i].ahead += speed, p[i].side += k_pellets[i].side, p[i].up += p[i].rise, p[i].rise += k_pellets[i].fall;
                 continue;
             }
-            if (!hits && p[i].life > 0)   /* into the floor: it bursts a step and a third back */
+            if (!hits && p[i].life > 0)   /* into the floor or a wall: it bursts a step and a third back */
                 p[i].ahead -= speed * 4 / 3, p[i].side -= k_pellets[i].side * 4 / 3;
-            burst(shot, p[i].ahead, p[i].side, foes, count);
-            if (at) *at = (PeReAreaBurst){p[i].ahead, p[i].side, p[i].up > 0 ? p[i].up : 0};
+            const double up = p[i].up > 0 ? p[i].up : 0;
+            burst(shot, p[i].ahead, p[i].side, up, foes, count);
+            if (at) *at = (PeReAreaBurst){p[i].ahead, p[i].side, up};
             p[i].life = -1, left--;
         }
     }
@@ -183,6 +209,32 @@ static const unsigned char k_table[48] = {
     2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11, 12, 0, 13, 14, 14,
     15, 16, 15, 17, 18, 15, 19, 0, 0, 14, 20, 21, 0, 0, 0, 0,
 };
+/* Each table's middle band for the three guns' rows (Tyu_ue, Tyu_ge: y down from the player's feet), in
+ * k_damage's order. G4 (0x34) has the table it starts with (EM34.C swaps it later). */
+static const short k_band[][3][2] = {
+    {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}}, {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}}, {{-4000, -500}, {-4000, -500}, {-4000, -500}},
+    {{-3500, 500}, {-3500, 500}, {-3500, 500}},    {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-3500, 500}, {-3500, 500}, {-3500, 500}},    {{-4200, 500}, {-4200, 500}, {-4200, 500}},
+    {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}}, {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-3200, -700}, {-3400, -600}, {-3100, -1200}}, {{-3000, 2400}, {-3000, 2400}, {-3000, 2400}},
+    {{-3000, 2400}, {-3000, 2400}, {-3000, 2400}}, {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}}, {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-6000, 2000}, {-6000, 2000}, {-6000, 2000}}, {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}}, {{-3000, 2000}, {-3000, 2000}, {-3000, 2000}},
+    {{-4000, 500}, {-4000, 500}, {-4000, 500}},    {{-3500, 500}, {-3500, 500}, {-3500, 500}},
+};
+
+_Static_assert(sizeof k_band / sizeof *k_band == sizeof k_damage / sizeof *k_damage, "a band for each table");
+
+int pe_re_area_band(int shot, int kind, double *low, double *high) {
+    if (shot < PE_RE_SHOT_SHOTGUN || shot > PE_RE_SHOT_CUSTOM_MAGNUM || kind < 0x10 || kind > 0x3F) return 0;
+    const short *b = k_band[k_table[kind - 0x10]][shot - PE_RE_SHOT_SHOTGUN];
+    /* Weapon_at_ck: Tyu_ue <= its feet - the player's <= Tyu_ge, y down; here up */
+    *low = -b[1], *high = -b[0];
+    return 1;
+}
+
 static const short *damage_row(int shot, int kind) {
     static const signed char k_row[] = {
         [PE_RE_SHOT_EXPLOSIVE] = 0, [PE_RE_SHOT_FLAME] = 1, [PE_RE_SHOT_ACID] = 2, [PE_RE_SHOT_SPARK] = -1,

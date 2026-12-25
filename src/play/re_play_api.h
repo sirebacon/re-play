@@ -214,6 +214,13 @@ typedef struct PeRePlayApi {
     /* How fast the room's enemies outside the fight walk while its clock runs, in percent of their field
      * pace: 100 as before the fight (the default), 0 they stand still. */
     void (*battle_outside_pace)(int percent);
+    /* Optional. Whether the held room's walls stop a shot from one host place to another, each `up` room
+     * units above the player's floor, by the game's own line test with heights (a wall in the plan that the
+     * line passes over or under lets it by). 1 stopped, 0 clear, -1 unknown (no battle or no walls). */
+    int (*battle_shot_blocked)(double x0, double z0, double up0, double x1, double z1, double up1);
+    /* Optional. Whether a round in flight at that host place is inside a wall it bursts in, by the game's
+     * own test (widened by `radius` room units). 1 inside, 0 not, -1 unknown. */
+    int (*battle_round_inside)(double x, double z, double up, int radius);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

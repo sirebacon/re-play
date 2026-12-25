@@ -14,13 +14,27 @@ typedef struct {
     double ahead, side;   /* its hit body's centre (Atd[0]) */
     double body;          /* ... and that body's half width (At_w), for the guns */
     int hit;              /* out: PE_RE_AREA_* */
+    /* Heights above the player's floor: its feet (Pos_y), its hit body's centre and that body's half
+     * height (At_h). A half height of 0: not known, and no height test is made. */
+    double up, centre, half;
+    int walled;           /* a wall the guns' fire stops at stands between the player and it */
 } PeReAreaFoe;
 
 typedef struct { double ahead, side, up; } PeReAreaBurst;   /* where a round burst */
 
+/* Whether a round in flight there (ahead, across, up above the player's floor) is inside a wall it bursts
+ * in. 1 inside. */
+typedef int (*PeReAreaWall)(void *ctx, double ahead, double side, double up);
+
 /* One shot at `aimed` (an index). `random` gives 0..1, for the explosive pellets' lives. `burst` (or NULL)
- * is set for a launcher's round. */
+ * is set for a launcher's round. `wall` (or NULL: none) is asked where each round flies. The aimed foe is
+ * the one the host's own shot hit: it is hit whatever stands in the way. */
 void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void), PeReAreaBurst *burst);
+void pe_re_area_shot_walls(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void),
+                           PeReAreaBurst *burst, PeReAreaWall wall, void *ctx);
+/* The height band (feet above the player's floor) in which a gun's level shot at a foe of this kind counts:
+ * Weapon_at_ck's middle band (Set_MinMax, the damage row's Tyu_ue and Tyu_ge). 0 and no band for others. */
+int pe_re_area_band(int shot, int kind, double *low, double *high);
 
 /* The damage a foe of this kind takes from hit `hit`, where one like `as` does `damage` */
 int pe_re_area_damage(int shot, int kind, int hit, int damage, int as);

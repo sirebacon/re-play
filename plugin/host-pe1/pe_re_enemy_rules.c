@@ -1857,6 +1857,25 @@ static int on_enemy_hit_end(void *ctx, void *user) {
     return 0;
 }
 
+/* The held room's walls for an area weapon, by the game's own tests (PeRePlayApi.battle_shot_blocked and
+ * battle_round_inside): 1 in the way, 0 not, -1 not known */
+static int walls_shot(const PeRePlayApi *api, const double me[2], const double at[2], double up) {
+    if (api->struct_size < offsetof(PeRePlayApi, battle_shot_blocked) + sizeof api->battle_shot_blocked ||
+        !api->battle_shot_blocked)
+        return -1;
+    const double from = -k_aya_body.y;   /* her body's middle */
+    return api->battle_shot_blocked(me[0], me[1], from, at[0], at[1], up);
+}
+typedef struct { const PeRePlayApi *api; double me[2], c, s, scale; } AreaWalls;
+static int round_walled(void *ctx, double ahead, double side, double up) {
+    const AreaWalls *w = ctx;
+    if (w->api->struct_size < offsetof(PeRePlayApi, battle_round_inside) + sizeof w->api->battle_round_inside ||
+        !w->api->battle_round_inside)
+        return 0;
+    const double x = w->me[0] + (ahead * w->c - side * w->s) / w->scale, z = w->me[1] + (ahead * w->s + side * w->c) / w->scale;
+    return w->api->battle_round_inside(x, z, up, 2) == 1;   /* Esp_0f's Sca_get_ground, 2 wide */
+}
+
 static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyCombatant *core) {
     const Foe *primary = struck;
     if (!hit->ordinary || !g_PlayerEntity || hit->source != g_PlayerEntity->state || !primary->actor) return;
@@ -1893,13 +1912,18 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const double x = (at[0] - me[0]) * scale, z = (at[1] - me[1]) * scale;
         const PeBody *body = body_of(foe->kind);
         if (foe == primary) aimed = count;
+        const double centre = -foe->box[0][1] * foe->per;   /* above her floor */
         foes[count] = (PeReAreaFoe){foe->kind, (x * dx + z * dz) / distance, (z * dx - x * dz) / distance,
-                                    body ? body->box[0].w : 0, 0};
+                                    body ? body->box[0].w : 0, 0, foe->lift * foe->per, centre,
+                                    body ? body->box[0].h : 0, 0};
+        /* the room's walls in the line of fire, from her body's middle to its (RE2 aims neck to neck) */
+        foes[count].walled = foe != primary && walls_shot(api, me, at, centre) == 1;
         index[count++] = i;
     }
     if (aimed < 0) return;
     PeReAreaBurst burst = {0, 0, 0};
-    pe_re_area_shot(shot, foes, count, aimed, rnd, &burst);
+    AreaWalls walls = {api, {me[0], me[1]}, dx / distance, dz / distance, scale};
+    pe_re_area_shot_walls(shot, foes, count, aimed, rnd, &burst, round_walled, &walls);
 
     /* The shotguns' near hit is death to RE2's zombies, which PE's shotgun isn't on its own */
     const int shell = shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN, base = *hit->damage;

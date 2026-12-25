@@ -96,6 +96,33 @@ subtitle = Barry: Hold it!
   original, as some scenes don't wait. Two minutes is the most.
 - `subtitle` shows words while the line plays. With only a `subtitle`, the original voice stays.
 
+### Different words for each scenario
+
+```ini
+format = 1
+game = re2
+
+[voice leon/1/3]
+scenario = a
+play = off
+subtitle = Kendo: Stay where you are!
+
+[voice leon/1/3]
+scenario = b
+play = off
+subtitle = Kendo: Another one? Come in, quick.
+
+[text 1-01/13]
+player = claire
+scenario = b
+say = Leon has already been through these.
+```
+
+- `scenario = a` or `scenario = b` keeps a message or spoken line to that scenario. Without it, it is used in both.
+- `player = leon` or `player = claire` does the same for a message. A spoken line has the player in its name already.
+- The same line can be there several times. The one that says most about who is playing and where is used. The 4th
+  Survivor is neither A nor B, so it only gets the ones without `scenario`.
+
 ### A note or a file
 
 ```ini
@@ -138,7 +165,25 @@ line. **Check the packs** also writes all of them to `check.txt` in `re_story`.
 | this file is saved as UTF-16 | Save it again and choose UTF-8 |
 | there is no such file in the pack's folder | Check the recording's name, and that it is beside `pack.txt` |
 
-## 6. Share it
+## 6. Write with others, in a spreadsheet
+
+People who don't want to touch `pack.txt` can write in a spreadsheet. The tool `tools/story/sheet_to_pack.py` turns the
+filled-in sheets into a pack. It needs Python 3 and nothing else:
+
+```
+python3 sheet_to_pack.py "Leon A.xlsx" "Claire B.xlsx" --name "Our script" --author "Us" --out "<your re_story folder>"
+```
+
+- Each writer can fill in a copy of their own; empty cells keep the original. If two wrote the same line, the first is used
+  and the tool says so. It also names every cell that is too long, or that the game never shows.
+- A new spoken line silences the old voice and shows the words. To have it spoken, put a WAV file in the pack's folder,
+  named after the line, and run the tool again: `leon_1_3_a.wav` is Leon's line 1/3 in scenario A, `leon_1_3.wav` is
+  for both.
+- Changes belong in the sheet: `pack.txt` is made again each time.
+
+What the sheet's columns are called is at the top of the tool.
+
+## 7. Share it
 
 Send your pack's folder as a ZIP file. Include only what you made yourself: your text and your recordings. Don't include
 the lists of names, or pictures, models or sounds taken from a game. Whoever uses it needs their own discs.

@@ -5,6 +5,11 @@
 
 static double low(void) { return 0; }
 static double high(void) { return 0.999; }
+/* a wall across the shot, 3000 ahead of the player, to the left of her line only */
+static int wall_at_3000(void *ctx, double ahead, double side, double up) {
+    (void)ctx, (void)up;
+    return ahead >= 3000 && ahead < 3600 && side < -200;
+}
 
 int main(void) {
     /* A zombie aimed at, one behind it in the pellets' box, one off to the side in the blast, one far off */
@@ -97,6 +102,49 @@ int main(void) {
            pe_re_area_flame_safe(0x30) == 2);
     assert(pe_re_area_flame_damage(0x10, 100) == 75 && pe_re_area_flame_damage(0x30, 100) == 38 &&
            pe_re_area_flame_damage(0x10, 1) == 1);
+
+    /* Walls and heights (Weapon_at_ck, Pos_em_at_ck, Esp_0f). The shotgun's second foe: behind a wall it
+     * isn't hit, the next nearest is; one with its feet outside the middle band isn't either. */
+    {
+        PeReAreaFoe g[3] = {{0x10, 3000, 0, 500, 0}, {0x10, 2000, 1000, 500, 0}, {0x10, 5000, 1500, 500, 0}};
+        g[1].walled = 1;
+        pe_re_area_shot(PE_RE_SHOT_SHOTGUN, g, 3, 0, low, NULL);
+        assert(g[0].hit && !g[1].hit && g[2].hit);
+        PeReAreaFoe a[2] = {{0x10, 3000, 0, 500, 0}, {0x10, 2000, 1000, 500, 0}};
+        a[0].walled = 1;   /* the aimed foe is the host's own hit, wall or not */
+        pe_re_area_shot(PE_RE_SHOT_SHOTGUN, a, 2, 0, low, NULL);
+        assert(a[0].hit && a[1].hit);
+        double lo, hi;
+        assert(pe_re_area_band(PE_RE_SHOT_SHOTGUN, 0x10, &lo, &hi) && lo == -2000 && hi == 3000);
+        assert(pe_re_area_band(PE_RE_SHOT_CUSTOM_MAGNUM, 0x29, &lo, &hi) && lo == 1200 && hi == 3100);
+        assert(!pe_re_area_band(PE_RE_SHOT_EXPLOSIVE, 0x10, &lo, &hi));
+        PeReAreaFoe h[3] = {{0x10, 3000, 0, 500, 0}, {0x10, 2000, 1000, 500, 0}, {0x10, 2000, -1000, 500, 0}};
+        h[1].up = 3500, h[2].up = -2500;   /* on a ledge above, and down below */
+        pe_re_area_shot(PE_RE_SHOT_CUSTOM_SHOTGUN, h, 3, 0, low, NULL);
+        assert(h[0].hit && !h[1].hit && !h[2].hit);
+        h[1].up = 2900, h[2].up = -1900;
+        pe_re_area_shot(PE_RE_SHOT_CUSTOM_SHOTGUN, h, 3, 0, low, NULL);
+        assert(h[1].hit && h[2].hit);
+    }
+    /* a burst takes only foes at its height: one on a ledge 4000 up is out of the explosive's reach */
+    {
+        PeReAreaFoe e[2] = {{0x10, 4000, 0, 0}, {0x10, 4400, 900, 0}};
+        e[1].centre = 5500, e[1].half = 1500;
+        pe_re_area_shot(PE_RE_SHOT_EXPLOSIVE, e, 2, 0, low, NULL);
+        assert(e[0].hit && !e[1].hit);
+        e[1].centre = 1500;
+        pe_re_area_shot(PE_RE_SHOT_EXPLOSIVE, e, 2, 0, low, NULL);
+        assert(e[1].hit);
+    }
+    /* an explosive pellet off to the side bursts at a wall, not on past it */
+    {
+        PeReAreaFoe w[2] = {{0x10, 20000, 0, 0}, {0x10, 7000, -3000, 0}};
+        pe_re_area_shot(PE_RE_SHOT_EXPLOSIVE, w, 2, 0, low, NULL);
+        const int open = w[1].hit;
+        pe_re_area_shot_walls(PE_RE_SHOT_EXPLOSIVE, w, 2, 0, low, NULL, wall_at_3000, NULL);
+        printf("walls: open %d, walled %d\n", open, w[1].hit);
+        assert(open && !w[1].hit && w[0].hit);
+    }
 
     puts("ok");
     return 0;

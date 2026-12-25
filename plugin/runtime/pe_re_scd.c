@@ -10,6 +10,7 @@
 #include "pe_re2_decomp.h"
 #include "pe_re_zone.h"
 #include "pe_re_reach.h"
+#include "pe_re_walls.h"
 #include "pe_imp_rdt.h"
 #include "pe_imp_room.h"
 #include "pe_imp_rig.h"
@@ -415,57 +416,6 @@ int pe_re_scd_direction(int32_t bx, int32_t bz, int32_t tx, int32_t tz) {
     return (int)(((dx < 0 ? 0x800 : 0x1000) - arc_tangent(slope)) & 0xFFF);
 }
 
-/* SCA.C Sca_ck_line, the ground plan: a wall of attribute `att` cuts the line from a to b (an end
- * inside its box, or the line across one of its diagonals). The checked shapes are Sca_no_ck_tbl's;
- * Flg's height pass (the line over or under a box) isn't modelled: with it, a box in the plan still
- * counts. No story script asks for the height pass (1-09's check passes 0). */
-/* The two sign tests SCA.C Sca_ck_line makes in one plane: the segment (a, b) crosses the box
- * (u0, v0) to (u0 + w, v0 + h) when it straddles a diagonal and the diagonal straddles it. 1 the
- * first diagonal crosses, 0 neither does (as its Ck_work < 0, then >= 0). */
-static int straddles(int64_t au, int64_t av, int64_t bu, int64_t bv, int64_t u0, int64_t v0, int64_t w, int64_t h) {
-    const int64_t lu = au - bu, lv = av - bv;
-    int64_t c = (w * (av - v0) - h * (au - u0)) ^ (w * (bv - v0) - h * (bu - u0));
-    c &= (lu * (v0 - av) - lv * (u0 - au)) ^ (lu * (v0 + h - av) - lv * (u0 + w - au));
-    if (c < 0) return 1;
-    c = (w * (v0 + h - av) - h * (au - u0)) ^ (w * (v0 + h - bv) - h * (bu - u0));
-    c &= (lu * (v0 + h - av) - lv * (u0 - au)) ^ (lu * (v0 - av) - lv * (u0 + w - au));
-    return c < 0;
-}
-
-/* SCA.C Sca_ck_line: whether a wall of attribute att lies between a and b. Flg (ins[3] of
- * Sce_em_pos_ck) also asks that it reach their height: its box from the lowest of its floors up
- * by Type's levels (1800 each, SCA_LEVEL_H) and steps (100 each), crossed in z-y and then x-y. */
-static int line_blocked(const PeRe2RoomCollision *room, const int a[3], const int b[3], unsigned att, unsigned flg) {
-    static const uint8_t no_ck[16] = { 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0 };
-    if (!room) return 0;
-    for (unsigned i = 0; i < room->count; i++) {
-        const PeRe2Collider *c = &room->entries[i];
-        if (!(c->id & att) || no_ck[c->id & 15]) continue;
-        const int64_t x0 = c->x0, z0 = c->z0, w = c->x1 - c->x0, d = c->z1 - c->z0;
-        const int in1 = (uint64_t)(a[0] - x0) < (uint64_t)w && (uint64_t)(a[2] - z0) < (uint64_t)d;
-        const int in2 = (uint64_t)(b[0] - x0) < (uint64_t)w && (uint64_t)(b[2] - z0) < (uint64_t)d;
-        int in_flg = in1 ? 2 : in2 ? 2 : 3;
-        if (!in1 && !in2 && !straddles(a[0], a[2], b[0], b[2], x0, z0, w, d)) continue;
-        if (!flg) return 1;
-        if (!c->floors) continue;
-        int64_t low = 0;
-        for (uint32_t f = c->floors; !(f & 1); f >>= 1) low -= 0x708;
-        const int64_t high = -(int64_t)((c->type >> 6) & 0x1F) * 0x708 + (int64_t)(c->type >> 11) * -100, h = low - high;
-        if (((uint64_t)(a[1] - high) < (uint64_t)h && (uint64_t)(a[2] - z0) < (uint64_t)d) ||
-            ((uint64_t)(b[1] - high) < (uint64_t)h && (uint64_t)(b[2] - z0) < (uint64_t)d))
-            in_flg ^= 2;
-        else if (!straddles(a[2], a[1], b[2], b[1], z0, high, d, h))
-            continue;
-        if (((uint64_t)(a[1] - high) < (uint64_t)h && (uint64_t)(a[0] - x0) < (uint64_t)w) ||
-            ((uint64_t)(b[1] - high) < (uint64_t)h && (uint64_t)(b[0] - x0) < (uint64_t)w)) {
-            if (in_flg) return 1;
-            continue;
-        }
-        if (straddles(a[0], a[1], b[0], b[1], x0, high, w, h)) return 1;
-    }
-    return 0;
-}
-
 static uint32_t isqrt64(uint64_t v) {                  /* the whole part of the square root */
     uint64_t r = (uint64_t)sqrt((double)v);
     while (r * r > v) r--;
@@ -497,7 +447,7 @@ void pe_re_scd_sound_3d(const PeReExeTables *t, const PeRe2RoomCollision *room, 
     if (l > t->panvt[far]) l -= t->panvt[far];
     if (r > t->panvt[far]) r -= t->panvt[far];
     const int above[3] = {pos[0], pos[1] - 1500, pos[2]}, from[3] = {eye[0], eye[1], eye[2]};
-    if (flag != 2 && line_blocked(room, from, above, 0x8400, 1)) l = l * 65 / 100, r = r * 65 / 100;
+    if (flag != 2 && pe_re_walls_between(room, from, above, 0x8400, 1)) l = l * 65 / 100, r = r * 65 / 100;
     *left = (uint8_t)(l > 0x7F ? 0x7F : l);
     *right = (uint8_t)(r > 0x7F ? 0x7F : r);
 }
@@ -1362,7 +1312,7 @@ static int sce_line_blocked(void *ctx, unsigned a, unsigned b, uint16_t dist, ui
     const int16_t *p = vm->run->works[a], *q = vm->run->works[b];
     const int pa[3] = {p[PE_RE_MEMBER_POS_X], p[PE_RE_MEMBER_POS_Y], p[PE_RE_MEMBER_POS_Z]};
     const int pb[3] = {q[PE_RE_MEMBER_POS_X], q[PE_RE_MEMBER_POS_Y], q[PE_RE_MEMBER_POS_Z]};
-    return line_blocked(room, pa, pb, dist, flg);
+    return pe_re_walls_between(room, pa, pb, dist, flg);
 }
 
 static PeReSce sce_of(Vm *vm, PeReSceHost *h, PeReEspHost *esp) {
