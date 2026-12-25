@@ -7,8 +7,11 @@ kit's services (`pe1.*` and `pe.*`, `mods/host/pe_kit_pe1.h` and `pe_kit_host.h`
 
 ## Building
 
-You need a checkout of the game that has the kit (its `main` since khasinski/parasite-eve-pc#426).
-`tools/pe_kit_checkout.sh` makes the one CI uses.
+You need the game's source: 0.18 and two changes that aren't in the game yet. Plain 0.18, or the game's `main`
+without them, doesn't compile it (`pe_model_hd.h` and `PE_HOOK_WEAPON_SHOT` are missing).
+`tools/pe_kit_checkout.sh` makes the checkout CI uses, from sirebacon/parasite-eve-pc `feat/weapon-shot-0.18`. The
+plugin built that way is meant to load into 0.18 itself too: see
+[What works on Parasite Eve PC 0.18](#what-works-on-parasite-eve-pc-018).
 
 ```bash
 plugin/tools/pe_kit_checkout.sh ../pe-kit
@@ -17,8 +20,8 @@ cmake --build build/plugin
 ctest --test-dir build/plugin
 ```
 
-It builds as `re_play.so` on Linux, `re_play.dll` on Windows (CI cross-builds it with zig) and `re_play.dylib`
-on macOS.
+It builds as `re_play.so` on Linux (x86-64 and arm64), `re_play.dll` on Windows (CI cross-builds it with zig) and
+`re_play.dylib` on macOS. A plugin loads only into a game for the same processor.
 
 ## Tests
 
@@ -78,10 +81,23 @@ Allow native mods. The setting takes effect at the next start.
 longer has. RE-Play's save provider is
 `host-pe1/pe_re_card_saves.c`, on `imported_saves`.
 
-## Needs PE pull requests not yet merged
+## What works on Parasite Eve PC 0.18
 
-The plugin uses these, so it builds only against a game that has them (the kit integration branch
-merges them all):
+Players need 0.18 or newer. It has the whole mod kit: khasinski/parasite-eve-pc#417 to #420 and #422 to #425 are in
+the 0.18 tag, and so is everything in #415 (K3), which was closed because #426 brought its changes in.
+
+**Needs a later game.** None of these three is in 0.18, nor offered to the game yet. RE-Play is written to run
+without them, but that hasn't been tried in the running game:
+
+| What | On 0.18 | Uses | Where the change is |
+|---|---|---|---|
+| HD pictures for models: people, enemies, doors, objects, weapons | The original pictures show; HD room pictures work | `texture_memory` (`hd`), `model_pictures` | sirebacon/parasite-eve-pc `feat/weapon-shot-0.18` |
+| The Flamethrower without PE's own shot | PE's flash, gunfire and impact are seen and heard with the flames | `PE_HOOK_WEAPON_SHOT` | the same branch |
+| RE2's own names on RE2's guns in Aya's equipment list and compare panel | PE's names show | `pe1.inventory` (`named_record`) | sirebacon/parasite-eve-pc `feat/weapon-item-names` |
+
+The plugin builds only against a game with the first two (see [Building](#building)); it builds without the third.
+
+**In 0.18.** What the plugin uses from those pull requests:
 
 | What | Uses | PE PR |
 |---|---|---|
@@ -91,8 +107,7 @@ merges them all):
 | The shotguns, Custom Magnum, launcher, Sparkshot and rocket hitting RE2's foes, not only the aimed one | `PE_HOOK_ENEMY_DAMAGE` | #415 (K3) |
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
-| A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
-| RE2's own names on RE2's guns in Aya's equipment list and compare panel; a game without it shows PE's names | `pe1.inventory` (`named_record`) | not yet opened (fork branch `feat/weapon-item-names`) |
+| A story pack's subtitles | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
 
 ## Seen in the running game
 
@@ -123,11 +138,10 @@ in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
   death in its mouth, and the page and palette RE2 gives its eyes.
 - The guns that hit by RE2's own boxes and damage (`host-pe1/pe_re_area_re2.c`) do so as for a level shot (the
   Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
-- The Flamethrower sits on a PE machine gun, so PE's own shot is seen and heard along with its flames.
 - Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
   takes RE2's lights as RE2 does, side by side.
-- **HD packs** (`docs/HD_PACKS.md`): room pictures only. Models, items and pictures drawn over the game aren't in
-  HD yet, nor is a room picture while it scrolls or its lines move.
+- **HD packs** (`docs/HD_PACKS.md`): room pictures and, on a game later than 0.18, models. Items and pictures drawn
+  over the game aren't in HD yet, nor is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds
   into it itself (`src/pe_src_re2/`, as the add-on does into the game's).
-- Run on Linux only so far. The Windows and macOS builds haven't been tried in the game.
+- Run on Linux x86-64 only so far. The Linux arm64, Windows and macOS builds haven't been tried in the game.

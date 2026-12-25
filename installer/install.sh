@@ -41,6 +41,16 @@ program() {
     done
 }
 
+# The processor a Linux program or library is for, from its ELF header; nothing for any other file
+processor() {
+    [ "$(od -An -tx1 -N4 "$1" | tr -d ' \n')" = 7f454c46 ] || return 0
+    case $(od -An -tx1 -j18 -N2 "$1" | tr -d ' \n') in
+        3e00) echo x86-64 ;;
+        b700) echo arm64 ;;
+        *) echo "another processor" ;;
+    esac
+}
+
 echo "RE-Play: Resident Evil 2 in Parasite Eve PC"
 echo
 for f in "$plugin" resident-evil.pemod; do
@@ -63,10 +73,17 @@ case $game in *.app|*.app/) game=$(dirname "$game") ;; esac       # the applicat
 exe=$(program "$game")
 [ -n "$exe" ] || fail "Parasite Eve PC isn't in \"$game\"."
 game=$(cd "$game" && pwd)
-case "$(uname) $(uname -m)" in
-"Darwin "*|"Linux x86_64"|"Linux amd64") ;;
-*) fail "there is no RE-Play for this computer's processor ($(uname -m)) yet." ;;
-esac
+# The game loads only a plugin for its own processor, whatever the computer's
+if [ "$(uname)" != Darwin ]; then
+    ours=$(processor "$here/$plugin") theirs=$(processor "$exe")
+    if [ -n "$ours" ] && [ -n "$theirs" ] && [ "$ours" != "$theirs" ]; then
+        case $theirs in
+            x86-64) fail "this RE-Play is for $ours, and your game is for x86-64. Download the zip that ends in -linux." ;;
+            arm64) fail "this RE-Play is for $ours, and your game is for arm64. Download the zip that ends in -linux-arm64." ;;
+            *) fail "there is no RE-Play for your game's processor yet." ;;
+        esac
+    fi
+fi
 # Its own name for the switch below: a game without it can't load RE-Play
 LC_ALL=C grep -q "Allow native mods" "$exe" ||
     fail "this version of Parasite Eve PC can't load RE-Play. It needs 0.18 or newer."
