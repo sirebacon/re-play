@@ -344,4 +344,5 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .is_extra_run = re2_is_extra_run,
     .pursuer = pe_re2_pursuer,
     .list_enemy = pe_re2_list_enemy,
+    .menu_title = "Resident Evil 2",
 };
