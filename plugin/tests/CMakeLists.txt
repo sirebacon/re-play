@@ -151,3 +151,33 @@ if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     add_test(NAME re-ui-draw COMMAND test-re-ui-draw)
 endif()
 add_test(NAME menu-names COMMAND ${CMAKE_COMMAND} -DPLUGIN=${CMAKE_CURRENT_SOURCE_DIR}/.. -P ${CMAKE_CURRENT_SOURCE_DIR}/check_menu_names.cmake)
+
+# Code checks (no compiler needed): each check on the tree, then the check itself on a made-up tree, so a
+# check that stops seeing what it refuses fails too. game-names: shared code never asks which game by name.
+set(code_checks_dir ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
+function(re_code_check name check guard_test)
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -P ${code_checks_dir}/${check})
+    add_test(NAME ${name}-guard COMMAND ${CMAKE_COMMAND} -Dguard=${code_checks_dir}/${check}
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/${guard_test})
+    set_tests_properties(${name}-guard PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endfunction()
+re_code_check(re-game-names CheckGameNames.cmake pe_game_names_guard_test.cmake)
+re_code_check(re-raw-reads CheckRawReads.cmake pe_raw_reads_guard_test.cmake)
+re_code_check(re-portability CheckRePortability.cmake pe_re_portability_guard_test.cmake)
+re_code_check(re-host-tail CheckReHostTail.cmake pe_re_host_tail_guard_test.cmake)
+re_code_check(re-vram-writes CheckVramWrites.cmake pe_vram_writes_guard_test.cmake)
+# known crash patterns, by grep: its self-test names the check and a folder of its own
+add_test(NAME re-hazards COMMAND ${CMAKE_COMMAND} -P ${code_checks_dir}/CheckReHazards.cmake)
+add_test(NAME re-hazards-guard COMMAND ${CMAKE_COMMAND} -Dcheck=${code_checks_dir}/CheckReHazards.cmake
+         -Dwork=${CMAKE_CURRENT_BINARY_DIR}/re-hazards-guard -P ${CMAKE_CURRENT_SOURCE_DIR}/pe_re_hazards_guard_test.cmake)
+
+# A second ReHost adapter (host-stub/re_host_stub.c) with no PE1 headers, globals or libraries: the whole
+# runtime runs on it, and its cut-host sweep answers every member of the adapter's table, so a host built
+# before a member was appended still works (the build-time side is the re-host-tail check above).
+add_executable(test-re-host-stub pe_re_host_stub_test.c ../host-stub/re_host_stub.c ../host-pe1/pe_trip_result.c
+    ${PE_SOURCE}/mods/host/pe_mod_core.c ${PE_SOURCE}/mods/host/pe_mod_menu.c)
+target_link_libraries(test-re-host-stub PRIVATE re-play-core SDL3::SDL3-static)
+target_include_directories(test-re-host-stub PRIVATE ../host-stub ../host-pe1 ../../src/pe_src_re2)
+target_compile_definitions(test-re-host-stub PRIVATE PE_RE_STUB_DIR="${CMAKE_CURRENT_BINARY_DIR}/re-host-stub")
+target_compile_options(test-re-host-stub PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-host-stub COMMAND test-re-host-stub)

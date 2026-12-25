@@ -149,7 +149,7 @@ static void consume_native_interact(void) {
 static void room_ahead(const char *game, const PeReEnemyPlacement *placements, int count,
                        const struct PeReSceneActor *actors, int scenes, const uint8_t *kinds, int others) {
     pe_re_stage_room_ahead(game, placements, count, actors, scenes, kinds, others);     /* what is seen first, then what fights */
-    pe_re_director_room_ahead(placements, count);
+    pe_re_director_room_ahead(game, placements, count);
 }
 
 static void open_save_screen(int arrange) {

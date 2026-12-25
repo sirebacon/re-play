@@ -3,7 +3,8 @@
 #include <string.h>
 
 #include "pe_imp_enemy.h"
-#include "re_encounter_rooms.h"
+#include "re_play_api.h"
+#include "pe_re_battle_rules.h"
 #include "pe_trip_result.h"
 #include "pe_re_enemy_rules.h"
 
@@ -34,22 +35,22 @@ int pe_trip_arm(PeTripResult *t, const PeReRoomEvent *room,
     strcpy(t->game, room->game);
     t->stage = room->stage, t->room = room->room;
     uint8_t kinds[PE_TRIP_FOES_MAX];
-    const int re2 = !strcmp(room->game, "re2");
+    const PeReBattleRules *rules = pe_re_battle_rules(room->game);
     for (int i = 0; i < room->count && t->count < PE_TRIP_FOES_MAX; i++) {
         const PeReEnemyPlacement *e = &room->enemies[i];
         char asset[96];
-        if (re2 && pe_re2_scene_only_enemy(e) && !rides_on_kept(room, e, t, kinds)) continue;
+        if (rules && rules->scene_only && rules->scene_only(e) && !rides_on_kept(room, e, t, kinds)) continue;
         if (e->kind >= 0x40 || pe_imp_enemy_kind_asset(room->game, e->kind, asset, sizeof asset)) continue;
         if (pe_imp_enemy_body(asset) == PE_IMP_ENEMY_SCENE) continue;
-        int duplicate = 0, already_selected = 0, adult_g_selected = 0;
+        int duplicate = 0, already_selected = 0, beside_lead = 0;
         for (int j = 0; j < t->count; j++) {
             duplicate |= t->slot[j] == e->slot;
             already_selected |= kinds[j] == e->kind;
-            adult_g_selected |= kinds[j] == 0x28 && t->slot[j] == 0;
+            const PeReEnemyPlacement lead = {.kind = kinds[j], .slot = t->slot[j]};
+            beside_lead |= rules && rules->at_side && rules->at_side(room->stage, room->room, &lead, e);
         }
         if (duplicate) continue;
-        if (re2 && e->kind == 0x27 && e->killed_flag == 0xff &&
-            (!adult_g_selected || !pe_re2_g_attached_embryo(room->stage, room->room, e))) continue;
+        if (rules && rules->at_side && rules->at_side(room->stage, room->room, NULL, e) && !beside_lead) continue;
         const PeImpEnemyStart *start = pe_imp_enemy_starts(asset);
         while (start && start->name && (e->behaviour & start->mask) != start->value) start++;
         if (prepare && !prepare(asset, already_selected, start ? start->name : NULL, e, ctx)) continue;
@@ -76,13 +77,18 @@ void pe_trip_defeated(PeTripResult *t, unsigned defeated) {
     if (t->armed) t->defeated = defeated & ((1u << t->count) - 1);
 }
 
-static const PeReEnemyPlacement *nearest_enemy(const PeReRoomEvent *room, double x, double z, int floor,
-                                                double limit, unsigned selected,
+/* whether the room's game has this foe walk up to her and start a fight */
+static int approaches(const PeReBattleRules *rules, const PeReRoomEvent *room, const PeReEnemyPlacement *e) {
+    return rules && rules->approaches && rules->approaches(room->stage, room->room, e);
+}
+
+static const PeReEnemyPlacement *nearest_enemy(const PeReBattleRules *rules, const PeReRoomEvent *room, double x,
+                                                double z, int floor, double limit, unsigned selected,
                                                 int (*reachable)(double, double, double, double)) {
     const PeReEnemyPlacement *nearest = NULL;
     for (int i = 0; i < room->count; i++) {
         const PeReEnemyPlacement *e = &room->enemies[i];
-        if (!pe_re2_proximity_enemy(e, pe_re2_opening_street(room->stage, room->room)) || e->floor != floor ||
+        if (!approaches(rules, room, e) || e->floor != floor ||
             (selected & (1u << e->slot))) continue;
         const double dx = e->x - x, dz = e->z - z, distance = dx * dx + dz * dz;
         if (distance > limit || (nearest && distance == limit)) continue;
@@ -95,27 +101,27 @@ static const PeReEnemyPlacement *nearest_enemy(const PeReRoomEvent *room, double
 
 int pe_trip_approach(const PeReRoomEvent *room, double x, double z, int floor,
                      int (*reachable)(double, double, double, double), PeReEnemyPlacement *out) {
-    if (strcmp(room->game, "re2")) return 0;
-    const int street = pe_re2_opening_street(room->stage, room->room);
-    if (!street && !reachable) return 0;
-    const double radius = street ? 1600 : 1400;
-    const double group_radius = street ? 6500 : 3900;
-    const PeReEnemyPlacement *lead = nearest_enemy(room, x, z, floor, radius * radius, 0, reachable);
+    const PeReBattleRules *rules = pe_re_battle_rules(room->game);
+    double radius, group_radius;
+    if (!rules || !rules->approach_reach ||
+        !rules->approach_reach(room->stage, room->room, reachable != NULL, &radius, &group_radius))
+        return 0;
+    const PeReEnemyPlacement *lead = nearest_enemy(rules, room, x, z, floor, radius * radius, 0, reachable);
     if (!lead) return 0;
     out[0] = *lead;
     int count = 1;
     unsigned selected = 1u << lead->slot;
     while (count < PE_TRIP_GROUP_MAX) {
-        const PeReEnemyPlacement *neighbor = nearest_enemy(room, lead->x, lead->z, floor,
+        const PeReEnemyPlacement *neighbor = nearest_enemy(rules, room, lead->x, lead->z, floor,
                                                             group_radius * group_radius, selected, reachable);
         if (!neighbor) break;
         out[count++] = *neighbor;
         selected |= 1u << neighbor->slot;
     }
-    if (count < PE_TRIP_GROUP_MAX && lead->kind == 0x28 && lead->slot == 0) {
+    if (count < PE_TRIP_GROUP_MAX && rules->at_side) {   /* and the one born at its side */
         for (int i = 0; i < room->count; i++) {
             const PeReEnemyPlacement *e = &room->enemies[i];
-            if (e->floor != floor || !pe_re2_g_attached_embryo(room->stage, room->room, e)) continue;
+            if (e->floor != floor || !rules->at_side(room->stage, room->room, lead, e)) continue;
             out[count++] = *e;
             break;
         }
@@ -167,6 +173,7 @@ int pe_trip_select_approach(const PeRePlayApi *api, const PeReRoomEvent *room, d
     /* the one that reached her starts it; the battle takes in every enemy she can see (on her
      * floor, in the camera's picture), nearest to it first, as RE's own fights are what's on screen */
     const PeReEnemyPlacement lead = close[0];
+    const PeReBattleRules *rules = pe_re_battle_rules(room->game);
     unsigned selected = 1u << lead.slot;
     count = 1;
     while (count < PE_TRIP_FOES_MAX) {
@@ -175,7 +182,7 @@ int pe_trip_select_approach(const PeRePlayApi *api, const PeReRoomEvent *room, d
         for (int i = 0; i < room->count; i++) {
             const PeReEnemyPlacement *e = &room->enemies[i];
             if ((selected & (1u << e->slot)) || e->floor != floor ||
-                !pe_re2_proximity_enemy(e, pe_re2_opening_street(room->stage, room->room)) || api->in_view(e) != 1)
+                !approaches(rules, room, e) || api->in_view(e) != 1)
                 continue;
             const double dx = e->x - lead.x, dz = e->z - lead.z, d = dx * dx + dz * dz;
             if (!next || d < best) next = e, best = d;

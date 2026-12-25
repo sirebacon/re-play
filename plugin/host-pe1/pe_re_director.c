@@ -19,7 +19,8 @@
 #include "pe_re_enemy_packs.h"
 #include "pe_battle_space.h"
 #include "pe_trip_result.h"
-#include "re_encounter_rooms.h"
+#include "pe_re_battle_rules.h"
+#include "pe_re_game_pack.h"
 #include "re_play_api.h"
 #include "pe_enemy_battle_api.h"
 #include "pe_hooks.h"
@@ -45,7 +46,9 @@ enum { PROXIMITY = 1, SCRIPTED };
 static const PeEnemyBattleApi *s_eb;
 
 /* Options (RE-Play's page) */
-static int s_street = 1, s_rpd = 1, s_re2 = 1;
+/* battles on or off by part of the game (the first pack's battle zones: RE2's streets, police station, the rest) */
+enum { ZONES_MAX = 8 };
+static int s_zone_on[ZONES_MAX] = {1, 1, 1, 1, 1, 1, 1, 1};
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_join_sound;
 static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
@@ -223,15 +226,25 @@ static const char *archive_name(const char *own, int i) {
     return !i ? own : !strcmp(own, "cdemd1") ? "cdemd3" : "cdemd2";
 }
 
+/* The game an asset is from: what comes before its ":" ("re2:enemy/em10" is RE2's) */
+static const char *asset_game(const char *asset, char out[PE_IMP_ID_MAX]) {
+    const char *colon = asset ? strchr(asset, ':') : NULL;
+    if (!colon || colon == asset || colon - asset >= PE_IMP_ID_MAX) return NULL;
+    memcpy(out, asset, (size_t)(colon - asset));
+    out[colon - asset] = 0;
+    return out;
+}
+
 /* While the importer works the packs and the catalog are its own: it refuses any enemy, and says so */
-static int importer_free(const PeEnemyBuildApi *b) {
-    char why[200] = "";
-    return b && b->struct_size >= sizeof *b && b->ensure("re2:", why, sizeof why) && !strstr(why, "busy");
+static int importer_free(const PeEnemyBuildApi *b, const char *game) {
+    char why[200] = "", store[PE_IMP_ID_MAX];
+    if (!game || snprintf(store, sizeof store, "%s:", game) >= (int)sizeof store) return 0;
+    return b && b->struct_size >= sizeof *b && b->ensure(store, why, sizeof why) && !strstr(why, "busy");
 }
 
 /* The packs these enemies would fight with, made in the background as she comes in rather than as a battle
  * starts (the first of each kind takes a moment). add_room_pack picks among the same names. */
-void pe_re_director_room_ahead(const PeReEnemyPlacement *enemies, int count) {
+void pe_re_director_room_ahead(const char *game, const PeReEnemyPlacement *enemies, int count) {
     static uint64_t asked;             /* the kinds seen to, one bit each */
     static const char *asked_archive;  /* for this player's archive */
     const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
@@ -244,10 +257,11 @@ void pe_re_director_room_ahead(const PeReEnemyPlacement *enemies, int count) {
         const char *names[3] = {name[0], name[1], name[2]};
         int n = 0;
         if (kind >= 0x40 || (asked >> kind & 1)) continue;
-        if (free_now < 0) free_now = importer_free(pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION));
+        if (free_now < 0)
+            free_now = importer_free(pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION), game);
         if (!free_now) return;
         asked |= 1ull << kind;
-        if (pe_imp_enemy_kind_asset("re2", kind, asset, sizeof asset) || pe_imp_enemy_body(asset) == PE_IMP_ENEMY_SCENE) continue;
+        if (pe_imp_enemy_kind_asset(game, kind, asset, sizeof asset) || pe_imp_enemy_body(asset) == PE_IMP_ENEMY_SCENE) continue;
         for (int a = 0; archive && a < 2; a++)
             if (snprintf(name[n], sizeof name[n], "%s-%s", asset, archive_name(archive, a)) < (int)sizeof name[n]) n++;
         snprintf(name[n++], sizeof name[0], "%s", asset);
@@ -262,7 +276,8 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
     if (pack_name(asset, pack, 64)) return 0;
     if (quiet && (!b || b->struct_size < sizeof *b)) return 0;
     pe_re_ahead_packs(1);                  /* the room's, made since she came in: never two makers of one pack */
-    if (importer_free(b)) {
+    char game[PE_IMP_ID_MAX];
+    if (importer_free(b, asset_game(asset, game))) {
         char said[256] = "";
         pe_re_enemy_pack_prepare(asset, said, sizeof said);
         if (said[0]) pe_mod_log(MOD_ID, "%s", said);
@@ -281,7 +296,9 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
  * move's animation, loaded into its pack as "feeding_<name>" for the enemy rules to play */
 static void room_move(const RoomPacks *p, const char *asset, const PeReEnemyPlacement *e) {
     char move[PE_IMP_ID_MAX], name[24];
-    if (strncmp(asset, "re2:enemy/em1", 13) || (e->behaviour & 0x3f) != 10 || !HAS(p->play, enemy_room_move) ||
+    char game[PE_IMP_ID_MAX];
+    const PeReBattleRules *rules = pe_re_battle_rules(asset_game(asset, game));
+    if (!rules || !rules->keeps_room_move || !rules->keeps_room_move(e) || !HAS(p->play, enemy_room_move) ||
         p->play->enemy_room_move(e->slot, move, sizeof move) || !strrchr(move, '/'))
         return;
     snprintf(name, sizeof name, "feeding_%s", strrchr(move, '/') + 1);
@@ -327,7 +344,7 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
  * asset names (the room's archive variant first). No build mid-battle: a pack that isn't there refuses it. */
 static int pack_for(const PeRePlayApi *api, const PeReEnemyPlacement *e, char pack[64]) {
     char asset[PE_IMP_ID_MAX], variant[PE_IMP_ID_MAX];
-    if (pe_imp_enemy_kind_asset("re2", e->kind, asset, sizeof asset)) return 0;
+    if (!s_trip.game[0] || pe_imp_enemy_kind_asset(s_trip.game, e->kind, asset, sizeof asset)) return 0;
     for (int i = 0; i < s_pack_count; i++)
         if (!strcmp(s_packs[i].asset, asset)) {
             snprintf(pack, 64, "%s", s_packs[i].pack);
@@ -649,6 +666,17 @@ static void begin(int kind) {
     s.state = D_LEAVE;
 }
 
+/* Whether the room's game fights in the field at all, and its part of the game has battles on: only the first
+ * pack's parts have switches, another game's are all on */
+static int battles_on(const PeReRoomEvent *room) {
+    const PeReBattleRules *rules = pe_re_battle_rules(room->game);
+    const PeReGamePack *first = pe_re_game_pack_first();
+    if (!rules || !rules->approach_reach) return 0;
+    if (!first || first->battle != rules || !rules->zone || !rules->nzones) return 1;
+    const unsigned zone = rules->zone(room->stage, room->room);
+    return zone >= ZONES_MAX || s_zone_on[zone];
+}
+
 static void check_approach(void) {
     if (s.state != D_IDLE || s_trip.armed || !field_ready() || (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES))
         return;
@@ -656,13 +684,12 @@ static void check_approach(void) {
     if (!api || !HAS(api, encounter_position) || !api->room) return;
     PeReRoomEvent room = {sizeof room};
     if (api->room(&room)) return;
-    const int enabled = pe_re2_opening_street(room.stage, room.room) ? s_street : room.stage == 1 ? s_rpd : s_re2;
-    if (strcmp(room.game, "re2") || !enabled) {
+    if (!battles_on(&room)) {
         s_ap.latched = 0;
         return;
     }
     pe_re_ahead_packs(0);
-    pe_re_director_room_ahead(room.enemies, room.count);   /* those a door didn't bring */
+    pe_re_director_room_ahead(room.game, room.enemies, room.count);   /* those a door didn't bring */
     double x, z;
     int floor;
     if (api->encounter_position(&x, &z, &floor)) return;
@@ -767,9 +794,10 @@ int pe_re_director_busy(void) { return s.state != D_IDLE; }
 int pe_re_director_boss_effect(void) { return s.state != D_IDLE && s.kind == SCRIPTED ? s_ap.effect : PE_RE_BOSS_STANDARD; }
 
 void pe_re_director_menu(const char *sub) {
-    pe_menu_register_toggle(sub, "Street battles", "Battles with the enemies on the opening streets.", &s_street, NULL);
-    pe_menu_register_toggle(sub, "Police station battles", "Battles with the enemies in the police station.", &s_rpd, NULL);
-    pe_menu_register_toggle(sub, "Other battles", "Battles with the enemies everywhere else.", &s_re2, NULL);
+    const PeReGamePack *first = pe_re_game_pack_first();
+    const PeReBattleRules *rules = first ? first->battle : NULL;
+    for (unsigned i = 0; rules && rules->zone_names && i < rules->nzones && i < ZONES_MAX; i++)
+        pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
     pe_menu_register_int(sub, "Grace after running (s)", "After you run from a battle its survivors can't start another for this long...",
                          &s_grace_seconds, 0, 30, 1);
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);

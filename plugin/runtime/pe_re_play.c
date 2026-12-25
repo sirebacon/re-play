@@ -2417,7 +2417,7 @@ static uint8_t *results_picture(const char *name, unsigned palette, unsigned *w,
     char id[64];
     uint8_t *rgba = NULL;
     snprintf(id, sizeof id, "%s:%s", s_session.game->game, name);
-    return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;
+    return re_host()->title_picture(id, palette, &rgba, w, h) ? rgba : NULL;   /* host: title_picture checked in open_results */
 }
 
 /* The picture behind the page now: black when the import has none (the 1998 discs have no HUNK's). */
@@ -2437,7 +2437,7 @@ static int show_results(void) {
     results_backdrop();
     s_screen->rules->draw(&s_screen->view, &s_screen->art, s_screen->rgb);
     s_screen->drawn = s_screen->view;
-    return re_host()->show_picture(s_screen->rgb);
+    return re_host()->show_picture(s_screen->rgb);   /* host: show_picture checked in open_results */
 }
 
 static void play_results_song(void) {
@@ -2481,7 +2481,7 @@ static int tick_results(void) {
     const ReHost *host = re_host();
     PeReResults *v = &s_screen->view;
     const int skip = (host->held_buttons() & (RE_HOST_START | RE_HOST_CROSS)) != 0;
-    const uint32_t now = host->vblanks(), since = now - s_screen->last;
+    const uint32_t now = host->vblanks(), since = now - s_screen->last;   /* host: vblanks checked in open_results */
     if (RE_HOST_HAS(host, scene_controls)) host->scene_controls(1, 0);      /* the buttons are this screen's */
     s_screen->last = now;
     for (uint32_t i = 0; i < (since > MOST ? MOST : since); i++)
