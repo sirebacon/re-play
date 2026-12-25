@@ -111,6 +111,9 @@ void pe_re_item_name(const PeImpRoomLogic *items, uint16_t item, char *out, size
  * name in out, or -1. NULL: nobody. */
 void pe_re_item_own_name(const PeImpRoomLogic *items, uint16_t item, char *out, size_t n);
 void pe_re_item_renamer(int (*fn)(uint16_t item, char *out, size_t n));
+/* The game's own name for an item, only when its ItemTable has one: 0 with the name in out, or -1 (no
+ * table, no name: nothing written). */
+int pe_re_item_find_name(const PeImpRoomLogic *items, uint16_t item, char *out, size_t n);
 /* Message `index` of a room's TEXT, on one line (line breaks and page marks become spaces).
  * 0, or -1 if there is no such message or it's empty. */
 int pe_re_message(const PeImpRoomLogic *room, uint32_t index, char *out, size_t n);

@@ -6510,6 +6510,7 @@ static void test_game_packs(void) {
     CHECK(!fixture.pursuer && !fixture.list_enemy && pe_re_session_chase_field(&s, NULL, NULL, 0, 0, 0, 0, NULL, 0, 0, 0) == 0);
     /* RE2's pack carries each of them */
     CHECK(re2->music && re2->movies && re2->title && re2->pursuer && re2->list_enemy && re2->music_room);
+    CHECK(re2->weapon_names && !fixture.weapon_names);   /* RE2's guns keep RE2's names in Aya's menu */
     CHECK(!strcmp(pe_re_player_name(re2, 1), "Claire") && re2->player_assets[0] && re2->extra_player_asset);
     CHECK(pe_re_item_rules("re2")->save_token_name && !k_fixture_items.save_token_name);
     /* RE2's keys sit in the item slots, so the host sets PE's key pocket aside; a pack that says nothing keeps it */

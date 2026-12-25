@@ -1222,6 +1222,11 @@ static void look_for_map(void) {
     pe_re_session_exe_tables(&s_session);
 }
 
+int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n) {
+    if (!game || !out || !n || item > 0xFFFFu || !s_session.game || strcmp(s_session.game->game, game)) return -1;
+    return pe_re_item_find_name(s_session.items, (uint16_t)item, out, n);
+}
+
 static int renamed_item(uint16_t item, char *out, size_t n) {
     return s_session.game ? pe_re_story_note_title(s_session.game->game, item, out, n) : -1;
 }

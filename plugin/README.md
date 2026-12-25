@@ -74,6 +74,7 @@ merges them all):
 | PE's extra battle Junk and Requisition off while RE2 plays | `reward_rules` (RE-Play publishes it) | #422 |
 | RE2's own weapon in Aya's hand, or none | `weapon_look` | #423 |
 | A story pack's subtitles; a game without it plays the rest | `pe.draw` (`gpu_show_caption`) | #425 (K10) |
+| RE2's own names on RE2's guns in Aya's equipment list and compare panel; a game without it shows PE's names | `pe1.inventory` (`named_record`) | not yet opened (fork branch `feat/weapon-item-names`) |
 
 ## Seen in the running game
 

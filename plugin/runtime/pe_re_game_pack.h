@@ -69,6 +69,7 @@ typedef struct PeReGamePack {
     /* key items take the inventory's ordinary slots, with no separate place for them: the host sets its own
      * key pocket aside while the game is played (host-pe1/pe_re_key_pocket.h) */
     int keys_in_bag;
+    int weapon_names;                              /* its weapons the host carries keep the game's names in the host's menus */
     const char *player_names[2];                   /* the two players' names ("Leon", "Claire") */
     /* the players' model assets, without the game's "<game>:" prefix (and the extra player's) */
     const char *player_assets[2];
