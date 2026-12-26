@@ -2,6 +2,29 @@
 # Valid statuses: todo | invented | done | covered | na | psx-only | bonus-mode
 # invented: built and working, but on numbers that are not RE2's. It stays open whatever comments name it.
 # Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.
+audio	Snd_bgm_ck	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_data	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_fade	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_main	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_pause	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_play_ck	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_set	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_sub	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_tbl_set	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_cd_watchdog	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_key_off_all	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_se_pri_ck	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_Allvoff	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_enem_set	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_init	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_init2	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_init_sub	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_init_sub2	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_pset	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_room_set	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_start	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_sys_stereo	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
+audio	Snd_vab_close	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
 diedemo	Die_blood_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_blood_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_demo	done	pe_re_diedemo_start, _tick and _end
