@@ -81,7 +81,7 @@ static void re2_part_cell(PeReObjectFrame *f, int index, const PeReSurfaceCells 
     }
 }
 
-/* OM.C Tex_ctr's change, as the copy it makes each frame reads. A colour change copies 16 colours,
+/* OM.C Tex_ctr / Col_chg_init / Col_chg / Tex_chg's change, as the copy it makes each frame reads. A colour change copies 16 colours,
  * from VRAM x 16 * block on the row of the object's first quad (its first triangle with no quads),
  * over a row of its own that every face then uses: so only that object changes, and a block left of
  * where its palette starts on the row (or past the row's 256 colours) is in no picture of the model,

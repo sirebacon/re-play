@@ -131,8 +131,8 @@ static void ahead_of(double x, double z, int dir, double ahead, double *ox, doub
 }
 static int dir_of(int facing) { return (facing + 1024) & 4095; }
 
-/* Is the thing in front of her: she faces its middle's band, and a point `share` hundredths of her width and
- * 128 ahead is in it (`side`: widened to her sides by her own width) */
+/* Is the thing in front of her (OMA.C Oma_front_ck / Oma_ck_front / Oma_ck_oba): she faces its middle's
+ * band, and a point `share` hundredths of her width and 128 ahead is in it (`side`: widened to her sides) */
 static int in_front(const PeReSolidPlayer *p, const int16_t *w, int half, int share, int side) {
     const Box o = box_of(w);
     const int32_t px = (int32_t)lround(p->x), pz = (int32_t)lround(p->z);
@@ -171,7 +171,8 @@ static int on_bridge(const Box *a, const Box *b, const PeRePushRule *r, double x
     return near_x || near_z;
 }
 
-/* She walked on the top of thing `at`: on it still, over to the next one, or held at the edge */
+/* She walked on the top of thing `at` (OMA.C Oma_pull / Oma_get_on_om / Oma_on_check / Oma_pull_hosei_x /
+ * Oma_pull_hosei_z): on it still, over to the next one, or held at the edge */
 static void keep_on_top(PeReScdRun *run, const PeRePushRule *r, PeReSolidPlayer *p, int at) {
     const Box here = box_of(thing_c(run, at));
     if (on_top(&here, r, p->x, p->z)) return;
@@ -217,6 +218,7 @@ static void push_thing(PeReScdRun *run, PeReFlags *flags, const PeRePushRule *r,
     w[PE_RE_MEMBER_POS_X] = was_x, w[PE_RE_MEMBER_POS_Z] = was_z;
 }
 
+/* OM.C Om_set_fall_dir: pick the cardinal axis away from the player when a crate tips over a drop. */
 static void start_fall(PeReScdRun *run, int n, const PeReSolidPlayer *p) {
     int16_t *w = thing(run, n);
     const int dx = w[PE_RE_MEMBER_POS_X] - (int)lround(p->x), dz = w[PE_RE_MEMBER_POS_Z] - (int)lround(p->z);
@@ -351,6 +353,7 @@ static void tilt(int16_t *w, int ax, int az) {
     w[PE_RE_MEMBER_CDIR_Y + 1] = (int16_t)lround(z * k);
 }
 
+/* OM.C Om_move_box: tip a pushed crate over a drop, fall to the ground below, and bounce once. */
 void pe_re_solid_fall(PeReScdRun *run, const PeReFlags *flags, const PeRe2RoomCollision *walls) {
     if (pe_re_flag(flags, PE_RE_FG_STOP, PE_RE_STOP_OM)) return;
     for (int n = 0; n < THINGS; n++) {
@@ -405,7 +408,7 @@ void pe_re_solid_fall(PeReScdRun *run, const PeReFlags *flags, const PeRe2RoomCo
     }
 }
 
-/* ---- climbing ---- */
+/* ---- climbing (OMA.C Oma_pl_updown_ck) ---- */
 
 static int over(const Box *b, double x, double z, int32_t r) {
     return !outside((int32_t)lround(x) - b->x, b->hw + r) && !outside((int32_t)lround(z) - b->z, b->hd + r);

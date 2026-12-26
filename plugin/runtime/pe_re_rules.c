@@ -232,7 +232,12 @@ PeReDoorAnswer pe_re_door_try(PeReProgress *p, const PeImpDoor *d, const PeImpRo
     pe_re_item_name(items, d->lock_type, key, sizeof key);
     if (pe_re_has(p, d->lock_type)) {
         unlock(p, d->lock_id);
-        snprintf(say, n, "Used the %s.", key);
+        /* SCE_AT.C Key_lost: each unlock decrements the key's remaining uses and discards it at 0. */
+        pe_re_lose(p, d->lock_type, 1);
+        if (!pe_re_has(p, d->lock_type))
+            snprintf(say, n, "Used the %s. You don't need it anymore.", key);
+        else
+            snprintf(say, n, "Used the %s.", key);
         return PE_RE_DOOR_UNLOCKED;
     }
     snprintf(say, n, "It's locked. It needs the %s.", key);
