@@ -3100,13 +3100,15 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                     unsigned frame = (scene->field_pose && !scene->direct) || (scene->direct && scene->loop) ?
                         step % move->frames : step < move->frames ? step : move->frames - 1;
                     if (scene->reverse) frame = move->frames - 1 - frame;
-                    static uint16_t traced[PE_RE_ENEMIES_MAX];
+                    static uint16_t traced[PE_RE_ENEMIES_MAX + 1];    /* the partner's last */
+                    const unsigned who = p->slot == 0xFF ? PE_RE_ENEMIES_MAX : p->slot;
                     const uint16_t key = (uint16_t)(scene->move << 8 | (frame & 0xff));
-                    if (s_trace_scene && scene->direct && slot == 0 && p->slot < PE_RE_ENEMIES_MAX && traced[p->slot] != key) {
-                        traced[p->slot] = key;
-                        pe_mod_log("pe_re_play", "clip: EM%02x slot %u move %u frame %u of %u%s%s", p->kind, p->slot,
+                    if (s_trace_scene && scene->direct && slot == 0 && who <= PE_RE_ENEMIES_MAX && traced[who] != key) {
+                        traced[who] = key;
+                        pe_mod_log("pe_re_play", "clip: EM%02x slot %u move %u frame %u of %u%s%s in %s%s", p->kind, p->slot,
                                    scene->move, frame, (unsigned)move->frames, scene->loop ? ", loops" : "",
-                                   scene->reverse ? ", reversed" : "");
+                                   scene->reverse ? ", reversed" : "", scene->bank[0] ? scene->bank : "its own list",
+                                   scene->bank[0] && moves == &s_field_mesh[p->kind].moves ? ", NOT FOUND: from the model's list" : "");
                     }
                     world_y = scene->y;
                     const int16_t *now = eased_frame(scene, move->data + frame * (3u + 3u * model->bones), model->bones);

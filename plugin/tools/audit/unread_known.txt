@@ -1,0 +1,47 @@
+# What re_play_unread.py finds and why it stays: name<TAB>why. "TODO" is a real gap nobody has built yet.
+field PeReAudioSummary.effects	the sound audit's own count (tools/audit prints it)
+field PeReAudioSummary.empty	the sound audit's own count (tools/audit prints it)
+field PeReAudioSummary.unplayed_silent	the sound audit's own count (tools/audit prints it)
+field PeReAudioSummary.waves	the sound audit's own count (tools/audit prints it)
+field PeReBattleRules.floor_height	a rule of the game's that no battle step needs yet
+field PeReCombatTuning.preset	the preset's name, for the tuning file's reader
+field PeReConfig.changed	tests read it
+field PeReDoorModel.be	its work (works 50-63) holds the live copy, which is what decides whether it is drawn
+field PeReEffect.tagged	the handle itself is what the host tells effects apart by
+field PeReEspWork.Clut	the PS1's palette address; the host takes the palette from the asset
+field PeReEspr3d.d0	the effect runs from ESP.C's own work; this list is for kills and tests
+field PeReEspr3d.on2	the effect runs from ESP.C's own work; this list is for kills and tests
+field PeReEspr3d.pos2	the effect runs from ESP.C's own work; this list is for kills and tests
+field PeReFieldPrompt.zone_id	for a host that keeps a prompt up; none does
+field PeReLooks.espr_ctrls	a count for tests
+field PeReLooks.item_action	bit 2 (no model until it is there) is acted on as the command runs; the rest not looked into
+field PeReLooks.line_on	every frame's line moves are gathered whether or not a start came first
+field PeReLooks.line_ot	TODO Sce_line_start's drawing order is not used: the lines move over the whole picture
+field PeReLooks.line_prio	TODO Sce_line_start's drawing order is not used: the lines move over the whole picture
+field PeReLooks.map_hints	a count for tests
+field PeReLooks.rbj_resets	a count for tests
+field PeRePlayerClip.wall_counts	tests read it
+field PeReScdRun.heals	a count for tests
+field PeReScdRun.hung_level	the disc test prints it when a script never yields
+field PeReScdRun.messages	the route test counts answers by it
+field PeReScdRun.object_bursts_done	a count for tests
+field PeReSceneObject.burst_frame	the push and scale worked out from it are what is drawn
+field PeReSession.zone_hurts	a count for tests
+field PeReSession.zone_moves	a count for tests
+field PeReSkinColours.backing	the menus' plain skin; no page draws a backing yet
+field PeReSkinColours.column	the menus' plain skin; the item box is drawn without panes
+field PeReSkinColours.select_idle	the menus' plain skin; the item box is drawn without panes
+field PeReSkinColours.select_text	the menus' plain skin; the chosen row keeps the text colour
+field PeReWindowReachRule.reached	a bit the scripts set and nothing here waits for
+operand CASE+1	a spare byte (SCE0.C)
+operand CASE+2	Switch walks the cases and reads it; run into, it is stepped over (SCE0.C Case)
+operand CASE+3	Switch walks the cases and reads it; run into, it is stepped over (SCE0.C Case)
+operand CASE+4	Switch walks the cases and reads it; run into, it is stepped over (SCE0.C Case)
+operand CASE+5	Switch walks the cases and reads it; run into, it is stepped over (SCE0.C Case)
+operand DEFAULT+1	a spare byte (SCE0.C)
+operand DIR_CK+1	a spare byte (SCE1.C SCE_DIR_CK_REC)
+operand ENDIF+1	a spare byte (SCE0.C)
+operand ESWITCH+1	a spare byte (SCE0.C)
+operand SCE_BGMTBL_SET+1	a spare byte (SCE2.C reads from byte 2)
+operand SLEEPING+1	Sleep read the count as it began (SCE0.C)
+operand SLEEPING+2	Sleep read the count as it began (SCE0.C)

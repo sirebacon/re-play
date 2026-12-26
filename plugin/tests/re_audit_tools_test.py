@@ -7,6 +7,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "audit"))
 from re_play_bio2_audit import LedgerEntry, RoutineInfo, load_ledger, write_ledger_file  # noqa: E402
 from re_play_chunks import chunks  # noqa: E402
 from re_play_compare import compare  # noqa: E402
+import re_play_proof as proof  # noqa: E402
+import re_play_rooms as rooms  # noqa: E402
+from re_play_bio2_audit import refuse_unproven  # noqa: E402
+from re_play_unread import fields, operands_read  # noqa: E402
 from re_play_suspects import invented, known, suspects  # noqa: E402
 
 THEIRS = """
@@ -37,6 +41,55 @@ static int bare(int d) {
 }
 int by_code(int roll) { return Em99_hit(roll < 30); }
 """
+
+
+def unread_tools():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "runtime").mkdir()
+        (root / "runtime" / "a.h").write_text("typedef struct { int pose, used; /* pose */ short left; } Start;\n")
+        (root / "runtime" / "a.c").write_text("void in(Start *s) { s->pose = 1; s->used = 2; s->left--; }\n"
+                                              "int out(Start *s) { return s->used; } /* s->pose */\n")
+        assert sorted(fields(root)) == ["Start.left", "Start.pose"], fields(root)
+    got, whole = operands_read("int f(T *task) { UCHAR *p = task->Data; g(p[1], S16(p + 2)); task->Data += 6; }")
+    assert got == {1, 2, 3} and not whole, (got, whole)
+    assert operands_read("int f(T *task) { UCHAR *p = task->Data; g(p); }")[1]
+
+
+def proof_tools():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "enemy").mkdir(), (root / "tests").mkdir()
+        (root / "enemy" / "a.c").write_text("/* EM99.C Em99_hit */\nint hit(int d) { return d; }\n"
+                                            "/* EM99.C Em99_run */\nint run(int d) { return d; }\nint far_off(void) { return 1; }\n")
+        (root / "tests" / "t.c").write_text("int main(void) { return hit(1) + far_off(); } /* Em99_seen */\n")
+        built = [("EM99", "Em99_hit", ""), ("EM99", "Em99_run", ""), ("EM99", "em99_SEEN", ""), ("EM99", "Em99_far", "in far_off"), ("EM99", "Em99_say", "a hit"),
+                 ("EM99", "Em99_eye", "seen: 1-01, it falls"), ("EM99", "Em99_word", "all done")]
+        assert proof.unproven(built, root) == ["EM99:Em99_run", "EM99:Em99_say", "EM99:Em99_word"], proof.unproven(built, root)
+        refuse_unproven("EM99", ["Em99_hit"], "done", "", root)
+        refuse_unproven("EM99", ["Em99_run"], "todo", "", root)
+        try:
+            refuse_unproven("EM99", ["Em99_hit", "Em99_run"], "covered", "works", root)
+        except SystemExit as e:
+            assert "Em99_run" in str(e) and "Em99_hit" not in str(e), e
+        else:
+            raise AssertionError("a routine nothing shows was marked as built")
+
+
+def room_report():
+    log = ("pe_re_play: in room 1-01, player 0\n"
+           "pe_re_play: clip: EM48 slot 0 move 10 frame 3 of 20 in own:roomanim/101\n"
+           "pe_re_play: in room 1-02, player 0\n"
+           "pe_re_play: clip: EM45 slot 255 move 2 frame 0 of 9 in own:enemy/em45/sub0, NOT FOUND: from the model's list\n")
+    drew = rooms.drawn(log, "a.log")
+    assert [(r.room, r.status) for r in drew] == [("1-01", "ok"), ("1-02", "bad")], drew
+    data = rooms.parse("1-01\t1\tdata\tok\t\t\n1-01\t0\tdata\tok\t\t1 placed\n1-02\t0\tdata\tok\t\t\n1-03\t0\tdata\tok\t\t\n"
+                       "1-04\t0\tdata\tok\t\t\n1-04\t0\tx/1-04.resave\tbad\tpose\tEM48 has no clip\nnoise\n")
+    text = rooms.report(data, drew)
+    for part in ("5 rooms: 1 fine, 2 wrong, 2 checked by their data only", "- **1-04** pose: EM48 has no clip (1 way in)",
+                 "| 1-01 | A | fine | not checked | fine |", "| 1-01 | B | fine | not checked | not checked |", "| 1-02 | A | fine | not checked | **wrong** |",
+                 "| 1-04 | A | fine | **wrong** (1) | not checked |"):
+        assert part in text, (part, text)
 
 
 def main():
@@ -81,6 +134,9 @@ def main():
     assert routine.resolved
     routine.ledger_status = "invented"          # a comment that names it doesn't make it right
     assert not routine.resolved and routine.is_open_gameplay
+    unread_tools()
+    proof_tools()
+    room_report()
     print("audit tools ok")
 
 

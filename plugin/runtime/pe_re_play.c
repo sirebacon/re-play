@@ -264,26 +264,6 @@ static void sync_scene_controls(void) {
 static int encounter_boss(void) { return s_playing ? pe_re_session_ready_boss(&s_session) : -1; }
 static int prepare_boss(uint8_t slot);
 
-/* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
- * from one move set of its model, numbered as the game numbers it ("<enemy>/own", "/sub0", "/sub1",
- * pe_src_re2_emd.c), or for a Model_type 0x40 person's own bank the player's moves (EM_SET.C shares
- * the player's pKan_t_ptr). A sub bank may be another model's (clip_kind: Model_type 0x80, or a grab's
- * hand-over). Every other clip reads the room's moves (Rbj_set), as before. */
-static void scene_clip_asset(PeReSceneActor *a) {
-    static const char *const k_set[] = {"", "own", "sub0", "sub1"};
-    a->bank[0] = 0;
-    if (a->room_clip || a->clip_bank < PE_RE_CLIP_OWN || a->clip_bank > PE_RE_CLIP_SUB1) {
-        pe_re_session_enemy_room_move(&s_session, a->slot, a->bank, sizeof a->bank);
-    } else if (a->clip_bank == PE_RE_CLIP_OWN && a->own_from_player) {
-        const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
-        const PeReGamePack *pack = pe_re_session_pack(&s_session);
-        if (pack && pack->player_moves) pack->player_moves(player, a->bank, sizeof a->bank);
-    } else {
-        snprintf(a->bank, sizeof a->bank, "%s:enemy/em%02x/%s", s_session.game ? s_session.game->game : "",
-                 a->clip_kind ? a->clip_kind : a->kind, k_set[a->clip_bank]);
-    }
-}
-
 /* RE2 draws a character only in the shown camera's own area (Joint_trans2): the rest wait out of view. */
 static void hide_outside_camera(const ReHost *host, const PeReEnemyPlacement *placements, int n) {
     PeReSceneActor actors[17];                             /* the partner's comes after the enemies' */
@@ -309,7 +289,7 @@ static void report_scene_actors(const ReHost *host) {
     PeReSceneActor actors[17];                             /* the enemies' 16 and the partner */
     const int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
     for (int i = 0; i < count; i++)
-        if (actors[i].direct) scene_clip_asset(&actors[i]);
+        if (actors[i].direct) pe_re_session_actor_clip(&s_session, &actors[i]);
     host->set_scene_actors(actors, count);
 }
 
@@ -352,6 +332,9 @@ static void report_enemies(void) {
     if (api_room(&e)) return;
     e.fresh = fresh;
     pe_event_emit(fresh ? s_room_event : s_enemies_event, &e);
+    if (fresh)                                              /* tools/audit/re_play_rooms.py reads this one */
+        pe_mod_log(MOD_ID, "in room %x-%02X, player %u", (unsigned)s_session.stage + 1, (unsigned)s_session.room,
+                   (unsigned)s_session.player);
     if (n && roster_changed)
         pe_mod_log(MOD_ID, "%s %x-%02X: %d enemies placed (first: kind 0x%02X at %d,%d)", fresh ? "room" : "updated",
                    (unsigned)s_session.stage + 1, (unsigned)s_session.room, n, s_enemies[0].kind, s_enemies[0].x,
@@ -1159,7 +1142,7 @@ static void read_room_ahead(void) {
     const int scenes = pe_re_scd_scene_actors(&s_session.run, actors, 16);
     for (int i = 0; i < scenes; i++) {
         actors[i].bank[0] = 0;
-        if (actors[i].direct) scene_clip_asset(&actors[i]);
+        if (actors[i].direct) pe_re_session_actor_clip(&s_session, &actors[i]);
         else pe_re_session_enemy_room_move(&s_session, actors[i].slot, actors[i].bank, sizeof actors[i].bank);
     }
     re_host()->room_ahead(s_session.game->game, placements, n, actors, scenes, kinds,

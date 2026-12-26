@@ -11,6 +11,11 @@
 #   plugin/tools/audit/refresh.sh rdt [--strict]           # Scan all imported retail RE2 RDT rooms for unhandled opcodes/zones/IDs
 #   plugin/tools/audit/refresh.sh suspects [file]     # Our enemy numbers with no RE2 routine named beside them
 #   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status (supports globs like weapons:pl_w*_t2_move)
+#       (done and covered need a test that names the routine or calls ours, or "seen: <room, what>" in the note)
+#   plugin/tools/audit/refresh.sh proof                    # Rows marked as built that nothing shows (proof_known.txt)
+#   plugin/tools/audit/refresh.sh unread [--all]           # Room data we read and never use (unread_known.txt)
+#   plugin/tools/audit/refresh.sh rooms [1-01] [option...] # Every room against its own data -> build/room-report.md
+#       (RE_STORE: the imported store; RE_SAVES: folders of .resave files, with : between them)
 #   plugin/tools/audit/refresh.sh verify [target|--full]       # Fast targeted build+CTest (~1s) or full suite + refresh
 #       (todo | invented | done | covered | na | psx-only | bonus-mode; invented = works, on made-up numbers)
 set -euo pipefail
@@ -65,6 +70,19 @@ case "$cmd" in
         ;;
     triage)
         python3 "$TOOL" --bio2 "$BIO2_PROG" --triage "$@"
+        ;;
+    proof)
+        python3 "$REPO_ROOT/plugin/tools/audit/re_play_proof.py" "$@"
+        ;;
+    unread)
+        python3 "$REPO_ROOT/plugin/tools/audit/re_play_unread.py" "$@"
+        ;;
+    rooms)
+        store="${RE_STORE:-$HOME/.local/share/Parasite Eve/import/store}"
+        args=()
+        if [[ "${1:-}" =~ ^[1-7]-[0-9A-Fa-f]{2}$ ]]; then args+=(--room "$1"); shift; fi
+        if [ -n "${RE_SAVES:-}" ]; then IFS=: read -r -a folders <<< "$RE_SAVES"; args+=(--saves "${folders[@]}"); fi
+        python3 "$REPO_ROOT/plugin/tools/audit/re_play_rooms.py" "$store" "${args[@]}" "$@"
         ;;
     verify)
         exec "$REPO_ROOT/plugin/tools/audit/verify.sh" "$@"

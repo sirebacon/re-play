@@ -16,11 +16,14 @@ plugin/tools/audit/refresh.sh compare EM10:Em10_Damage   # One RE2 routine, its 
 plugin/tools/audit/refresh.sh audit-numbers EM10         # Batch-scan all cited routines in a group for constants not in RE2
 plugin/tools/audit/refresh.sh check                      # Verify ledger integrity, 0 open combat-critical, and 0 invented rows
 plugin/tools/audit/refresh.sh suspects           # Our enemy numbers with no RE2 routine named beside them
+plugin/tools/audit/refresh.sh unread             # Room data we read and never use
+plugin/tools/audit/refresh.sh rooms 1-01         # Rooms against their own data (all without a room; RE_STORE, RE_SAVES) -> build/room-report.md
+plugin/tools/audit/refresh.sh proof              # Rows marked as built that no test or "seen:" note stands behind
 plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c body_touches"
 plugin/tools/audit/refresh.sh triage "weapons:pl_w*_t2_move" psx-only "Aya uses PE1 combat"   # Glob/batch triage
 ```
 
-- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically.
+- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically. `done` and `covered` need proof: a test, or `seen: <room, what>` in the note.
 - **Made-up numbers**: code that works but not on RE2's numbers is `invented`, not `done`: it stays open whatever comments name the routine. Run `compare` before changing or closing a routine, and `suspects` after adding numbers.
 - **Full audit snapshot**: [`plugin/docs/BIO2_SYSTEMIC_AUDIT.md`](plugin/docs/BIO2_SYSTEMIC_AUDIT.md)
 - **Roadmap & disc checks**: [`plugin/docs/PLAN.md`](plugin/docs/PLAN.md) and [`plugin/docs/DISC_CHECKS.md`](plugin/docs/DISC_CHECKS.md)

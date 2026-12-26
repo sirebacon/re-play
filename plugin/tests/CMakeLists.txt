@@ -301,6 +301,8 @@ endfunction()
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)          # features written and never connected (tools/audit/unwired_known.txt)
     add_test(NAME re-unwired COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/audit/re_play_unwired.py)
+    add_test(NAME re-unread COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/audit/re_play_unread.py)
+    add_test(NAME re-proof COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/audit/re_play_proof.py)
     add_test(NAME re-audit-tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/re_audit_tools_test.py)
 endif()
 re_code_check(re-game-names CheckGameNames.cmake pe_game_names_guard_test.cmake)
@@ -342,6 +344,13 @@ add_test(NAME re-audio-audit COMMAND pe-re-audio-audit ${CMAKE_CURRENT_BINARY_DI
 set_tests_properties(re-audio-audit PROPERTIES PASS_REGULAR_EXPRESSION "can't read the re2 catalog|no clips found")
 add_test(NAME re-audio-audit-usage COMMAND pe-re-audio-audit)
 set_tests_properties(re-audio-audit-usage PROPERTIES WILL_FAIL TRUE)
+
+# The room audit (`pe-re-room-audit <store root> [checkpoint.resave ...]`, tools/audit/re_play_rooms.py): every room
+# as the player finds it against the room's own data. The test only checks that it says so when there is no store.
+add_executable(pe-re-room-audit ../tools/audit/re_play_room_audit.c)
+target_link_libraries(pe-re-room-audit PRIVATE re-play-headless)
+add_test(NAME re-room-audit COMMAND pe-re-room-audit ${CMAKE_CURRENT_BINARY_DIR}/empty-store)
+set_tests_properties(re-room-audit PROPERTIES PASS_REGULAR_EXPRESSION "no rooms in")
 
 # The enemy animation audit (`pe-re-enemy-audit`, sorted by tools/re_play_animation_audit.py) poses every
 # attack and named clip of an enemy pack with the game's own pack builder and loader (its files, compiled

@@ -10,6 +10,9 @@ Read-only checks over a player's imported store. None of them installs anything 
 | `re_play_bio2_audit.py --bio2 <Bio2/prog>` | Scans all `EM10.C`–`EM3F.C` enemies + 7 core subsystems against RE-Play, tracks triage in `re2_audit_status.tsv`, and generates compact AI task packets (`--brief <target>`, `--next N`, `--json`) to minimize AI token/exploration cost | manual (local Bio2 source) |
 | `refresh.sh compare <group:routine>` (re_play_compare.py) | One RE2 routine with its tables and calls, beside every piece of ours that names it and the rules those use, then the numbers in one and not the other | `re-audit-tools` |
 | `refresh.sh suspects [file]` (re_play_suspects.py) | Chances, shares and distances in our enemy code with no RE2 routine named beside them. A list to check, not a test; `suspects_known.txt` holds the ones that aren't RE2's to give | `re-audit-tools` |
+| `refresh.sh unread` (re_play_unread.py) | Room data we read and never use: fields nobody looks at, and bytes of a script command its handler steps over. `unread_known.txt` says why for each one that's meant | `re-unread` |
+| `refresh.sh rooms [1-01]` (re_play_rooms.py over `pe-re-room-audit`) | Every room in a new game and from every save given, against its own data: who is placed, the clip they start in, that each clip and model exists, doors, pickups, skipped commands. `--log` adds what a game drew (its log with `PE_TEST_RE_SCENE=1`). It doesn't look at the picture. The report goes to `build/` | `re-room-audit`, `re-audit-tools` |
+| `refresh.sh proof` (re_play_proof.py) | Ledger rows marked `done` or `covered` that no test and no "seen:" note stands behind. `triage` and `check` refuse new ones; `proof_known.txt` has the old ones. A test that names a routine counts, so it's a floor, not a guarantee | `re-proof` |
 
-Both programs are built with the plugin's tests (`cmake --build <plugin build>`), into `<plugin build>/tests/`.
+The programs are built with the plugin's tests (`cmake --build <plugin build>`), into `<plugin build>/tests/`.
 The games they read are a table at the top of each (RE2 today). The RE2 trace diff is in `../trace/`.

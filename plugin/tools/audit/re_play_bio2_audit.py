@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from re_play_compare import audit_numbers, compare
+import re_play_proof as proof
 
 ENEMY_NAMES: Dict[str, str] = {
     "EM10": "Zombie (0x10-0x1F)",
@@ -567,6 +568,16 @@ def triage_ledger_many(
     for rtn in routines:
         merged[(gid.upper(), rtn.lower())] = LedgerEntry(gid, rtn, st, clean_note)
     write_ledger_file(path, merged)
+
+
+def refuse_unproven(gid: str, routines: List[str], status: str, note: str, root: Path) -> None:
+    """Nothing is marked as built on somebody's word: a test, or who saw it where (re_play_proof.py)."""
+    if status.strip().lower() not in proof.BUILT:
+        return
+    bare = proof.unproven([(gid, r, note) for r in routines], root)
+    if bare:
+        sys.exit(f"Nothing shows {', '.join(bare[:6])}{' ...' if len(bare) > 6 else ''} working. Name the routine in a test of "
+                 "it, or say in the note where it was seen: \"seen: <room, what>\". Nothing was recorded.")
 
 
 def apply_ledger(groups: List[GroupSummary], ledger: Dict[Tuple[str, str], LedgerEntry]) -> None:
@@ -1264,6 +1275,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             matched = [r.name for r in grp.routines if fnmatch.fnmatchcase(r.name.lower(), t_routine.lower())]
             if not matched:
                 sys.exit(f"{grp.group_id} has no routines matching '{t_routine}'")
+            refuse_unproven(grp.group_id, matched, t_status, t_note, args.replay / "plugin")
             triage_ledger_many(args.ledger, ledger, grp.group_id, matched, t_status, t_note)
             preview = ", ".join(matched[:6]) + (f" (+{len(matched) - 6} more)" if len(matched) > 6 else "")
             print(f"Triaged {len(matched)} routines in {grp.group_id} -> {t_status}: {preview}")
@@ -1271,6 +1283,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             exact = next((r.name for r in grp.routines if r.name.lower() == t_routine.lower()), None)
             if not exact:
                 sys.exit(f"{grp.group_id} has no routine {t_routine}")
+            refuse_unproven(grp.group_id, [exact], t_status, t_note, args.replay / "plugin")
             triage_ledger_many(args.ledger, ledger, grp.group_id, [exact], t_status, t_note)
             print(f"Triaged {grp.group_id}:{exact} -> {t_status}" + (f" ({t_note})" if t_note else ""))
         return 0
@@ -1305,6 +1318,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             for named in re.findall(r"\bpe_\w+\.[ch]\b", ent.note):
                 if named not in ours:
                     issues.append(f"ledger: '{ent.group_id}:{ent.routine}' names {named}, which doesn't exist")
+        listed = proof.known()
+        for row in proof.unproven(proof.rows(args.ledger), args.replay / "plugin"):
+            if row not in listed:
+                issues.append(f"ledger: '{row}' is marked as built and nothing shows it (re_play_proof.py)")
         open_crit = [
             f"{e.group_id}:{r.name}"
             for e in enemies

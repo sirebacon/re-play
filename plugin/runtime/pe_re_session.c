@@ -324,6 +324,21 @@ static int clip_asset(const PeReSession *s, unsigned slot, unsigned bank, char *
     return 0;
 }
 
+void pe_re_session_actor_clip(const PeReSession *s, PeReSceneActor *a) {
+    static const char *const k_set[] = {"", "own", "sub0", "sub1"};
+    a->bank[0] = 0;
+    if (a->room_clip || a->clip_bank < PE_RE_CLIP_OWN || a->clip_bank > PE_RE_CLIP_SUB1) {
+        pe_re_session_enemy_room_move(s, a->slot, a->bank, sizeof a->bank);
+    } else if (a->clip_bank == PE_RE_CLIP_OWN && a->own_from_player) {
+        const unsigned player = s->player_id ? (unsigned)s->player_id : s->player;
+        const PeReGamePack *pack = pe_re_session_pack(s);
+        if (pack && pack->player_moves) pack->player_moves(player, a->bank, sizeof a->bank);
+    } else {
+        snprintf(a->bank, sizeof a->bank, "%s:enemy/em%02x/%s", s->game ? s->game->game : "",
+                 a->clip_kind ? a->clip_kind : a->kind, k_set[a->clip_bank]);
+    }
+}
+
 int pe_re_session_asset_frames(PeReSession *s, const char *asset, unsigned move) {
     char why[160];
     const PeImpAnimation *set = s && move < 64 ? pe_re_clips(s->store, asset, why, sizeof why) : NULL;
