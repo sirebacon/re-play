@@ -1,21 +1,24 @@
 # RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)
 # Valid statuses: todo | done | covered | na | psx-only | bonus-mode
 # Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.
-diedemo	Die_blood_move_init	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_blood_move_main	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_enemy_set	todo	the death camera of a fight; pe_re2_diedemo_cut and the spiral are written, nothing calls them
-diedemo	Die_light_set	todo	the death camera of a fight; pe_re2_diedemo_cut and the spiral are written, nothing calls them
-diedemo	Die_move_set_cut	todo	the death camera of a fight; pe_re2_diedemo_cut and the spiral are written, nothing calls them
-diedemo	Die_move_set_cut_usual	todo	the death camera of a fight; pe_re2_diedemo_cut and the spiral are written, nothing calls them
-diedemo	Die_spr_init	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_spr_move	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_spr_move_end	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_spr_move_erase	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_spr_move_hold	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_spr_move_init	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_spr_move_main	todo	the YOU DIED picture and its blood: the host's own Game Over shows instead
-diedemo	Die_vcut_set	todo	the death camera of a fight; pe_re2_diedemo_cut and the spiral are written, nothing calls them
-diedemo	Spiral_move	todo	the death camera of a fight; pe_re2_diedemo_cut and the spiral are written, nothing calls them
+diedemo	Die_blood_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_blood_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_demo	done	pe_re_diedemo_start, _tick and _end
+diedemo	Die_demo_move	done	pe_re_diedemo_start, _tick and _end
+diedemo	Die_enemy_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+diedemo	Die_light_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+diedemo	Die_move_end	done	pe_re_diedemo_start, _tick and _end
+diedemo	Die_move_set_cut	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+diedemo	Die_move_set_cut_usual	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+diedemo	Die_spr_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move_end	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move_erase	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move_hold	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_vcut_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+diedemo	Spiral_move	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
 EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)

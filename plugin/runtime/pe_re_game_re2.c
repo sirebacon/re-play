@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_diedemo_re2.h"
 #include "pe_re_game_re2.h"
 #include "pe_re_solid.h"
 #include "pe_re_drops.h"
@@ -374,6 +375,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .score_run = pe_re2_score_run,
     .results = &pe_re_results_re2,
     .rewards = &pe_re_rewards_re2,
+    .deaths = &pe_re2_death_rules,
     .is_extra_run = re2_is_extra_run,
     .pursuer = pe_re2_pursuer,
     .field_enemy = pe_re2_field_enemy,

@@ -37,6 +37,7 @@ struct ReTitleGameDesc;
 struct PeReSkin;
 struct PeReRunScore;
 struct PeReResultsRules;
+struct PeReDeathRules;
 
 enum { PE_RE_OPT_TOGGLE = 0, PE_RE_OPT_CHOICE = 1 };
 
@@ -170,6 +171,7 @@ typedef struct PeReGamePack {
     /* how a finished run did (pe_re_run.h); NULL: the game ranks none */
     void (*score_run)(const PeReProgress *p, struct PeReRunScore *out);
     const struct PeReResultsRules *results;        /* its results screen (pe_re_results.h); NULL: a text box */
+    const struct PeReDeathRules *deaths;           /* its death scene (pe_re_diedemo.h); NULL: the host's own Game Over */
     const struct PeReRewardRules *rewards;         /* what a run wins (pe_re_rewards.h); NULL: nothing */
     /* a saved run of the extra scenario, by its flags: its player is extra_player */
     int (*is_extra_run)(const PeReFlags *f);

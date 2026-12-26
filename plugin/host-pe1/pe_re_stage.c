@@ -223,6 +223,8 @@ static PeReEnemyPlacement s_placements[PE_RE_ENEMIES_MAX];
 static uint32_t s_last_motion[PE_RE_ENEMIES_MAX];
 static PeReSceneActor s_scene_actors[16];
 static uint32_t s_bystanders, s_investigating;
+static uint32_t s_death_hidden;
+void pe_re_stage_death_hide(uint32_t slots) { s_death_hidden = slots; }
 /* Keep the last walk/idle sample through the victory pose and command menus. */
 static struct { uint64_t clock; int moving, valid; } s_field_sample[PE_RE_ENEMIES_MAX];
 void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts) {
@@ -403,19 +405,17 @@ static void free_masks(void) {
 
 /* RE2 RID stores distance in the upper half of the projection word, in Q7 pixels.
  * Build a right/down/forward basis in the games' shared Y-down convention. */
-static void prepare_camera(const PeImpRoomView *view) {
+static void aim_camera(const int32_t eye[3], const int32_t target[3], int distance) {
     s_camera.distance = 0;
-    if (view->game != PE_IMP_RE2) return;
-    int distance = view->projection >> 23;
-    double x = (double)view->target[0] - view->eye[0];
-    double y = (double)view->target[1] - view->eye[1];
-    double z = (double)view->target[2] - view->eye[2];
+    double x = (double)target[0] - eye[0];
+    double y = (double)target[1] - eye[1];
+    double z = (double)target[2] - eye[2];
     double level = hypot(x, z), length = hypot(level, y);
     if (!distance || !length) return;
     double rx = level ? z / level : 1.0, rz = level ? -x / level : 0.0;
     s_camera.right_x = rx;
     s_camera.right_z = rz;
-    for (int i = 0; i < 3; i++) s_camera.eye[i] = view->eye[i], s_camera.target[i] = view->target[i];
+    for (int i = 0; i < 3; i++) s_camera.eye[i] = eye[i], s_camera.target[i] = target[i];
     double basis[3][3] = {
         {rx, 0, rz},
         {y * rz / length, level / length, -y * rx / length},
@@ -425,6 +425,19 @@ static void prepare_camera(const PeImpRoomView *view) {
         for (int col = 0; col < 3; col++)
             s_camera.view.m[row][col] = (s16)lround(4096 * basis[row][col]);
     s_camera.distance = distance;
+}
+static void prepare_camera(const PeImpRoomView *view) {
+    s_camera.distance = 0;
+    if (view->game == PE_IMP_RE2) aim_camera(view->eye, view->target, view->projection >> 23);
+}
+void pe_re_stage_look(const int32_t eye[3], const int32_t look[3], int distance) {
+    static __typeof__(s_camera) rooms;
+    static int away;
+    if (eye && !away) rooms = s_camera, away = 1;
+    else if (!eye && away) s_camera = rooms, away = 0;
+    if (!eye) return;
+    aim_camera(eye, look, distance);
+    if (!s_camera.distance) s_camera = rooms;          /* it looks at where it stands */
 }
 
 int pe_re_stage_camera_view(double eye[3], double target[3]) {
@@ -925,7 +938,7 @@ static int on_player_scene_render(void *ctx, void *user) {
     Render_TransformVertices(object);
     Render_TransformSkinnedVertices(object, view);
     Render_TransformMorphVertices(object, view);
-    if (s_player_hidden) return 1;                 /* posed, for what hangs on her limbs, and not drawn */
+    if (s_player_hidden || (pe_re_stage_death_shown() && !s_backdrop.on)) return 1;   /* posed, for what hangs on her limbs, and not drawn */
     PeModelTextures_Actor(aya);
     Render_DrawEntity(object, view);
     return 1;
@@ -1146,10 +1159,12 @@ static void backdrop_camera(PeHookFieldCamera *out) {
     c->screenOffsetX = 160, c->screenOffsetY = 112;
     c->lightTint = s_backdrop.light, c->meshTintLevel = s_backdrop.tint_level;   /* lit as she was in the room */
     u8 shade = s_backdrop.shade, light_up = s_backdrop.light_up, light_down = s_backdrop.light_down;
-    if (s_room_light.active) {
+    const PeReRoomLight *scene = pe_re_stage_death_light();
+    if (scene || s_room_light.active) {
         uint8_t rgb[3];
-        pe_re_light_actor_vertical(&s_room_light, s_walk.x, s_walk.y - 900.0, s_walk.z,
-                                   rgb, &shade, &light_up, &light_down);
+        const int there = scene && s_battle_walk.on;
+        pe_re_light_actor_vertical(scene ? scene : &s_room_light, there ? s_battle_walk.x : s_walk.x, s_walk.y - 900.0,
+                                   there ? s_battle_walk.z : s_walk.z, rgb, &shade, &light_up, &light_down);
         c->lightTint = (RenderLightColor){rgb[0], rgb[1], rgb[2]};
     }
     for (FieldActor *a = g_FieldActorListHead; a; a = a->next) {   /* not by the PE room's light zones */
@@ -1213,7 +1228,7 @@ static int on_camera(void *ctx, void *user) {
             }
             if (s_backdrop.still >= BACKDROP_SETTLE && s_walk.collision.count) {
                 battle_walk((FieldActor *)aya);
-                battle_follow();
+                if (!pe_re_stage_death_shown()) battle_follow();
             }
             backdrop_camera(camera);
             return 1;
@@ -1456,7 +1471,7 @@ int pe_re_stage_battle_camera(int camera) {
     PeImpRoomView view;
     uint32_t size = 0;
     int rc = -1;
-    if (!s_backdrop.on || !s_show || camera == s_view) return -1;
+    if (!s_backdrop.on || !s_show || camera == s_view || pe_re_stage_death_shown()) return -1;
     if (pe_imp_catalog_imageset(s_store, s_walk.room_id, &set, why, sizeof why)) {
         pe_mod_log(NULL, "re play: battle camera %d: %s", camera, why);
         return -1;
@@ -2952,7 +2967,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         if (!show_placement_mesh(p)) continue;
         if (s_backdrop.on) {
             if (p->slot >= 32 || !(s_bystanders & (1u << p->slot)) ||
-                pe_re_stage_battle_hides(p->x, p->z)) continue;
+                (pe_re_stage_death_shown() ? s_death_hidden >> p->slot & 1 : pe_re_stage_battle_hides(p->x, p->z))) continue;
         } else if (p->slot < 32 && s_hidden_actors >> p->slot & 1) continue;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
@@ -3446,6 +3461,22 @@ static void turn_by_part(double v[3], const FieldBonePose *joint, double cs, dou
     v[0] = cs * local[0] + sn * local[2], v[1] = local[1], v[2] = -sn * local[0] + cs * local[2];
 }
 
+void pe_re_stage_room_light(PeReRoomLight *out) { *out = s_room_light; }
+int pe_re_stage_battle_place(const double host[3], double room[3]) {
+    if (!s_backdrop.on) return -1;
+    for (int i = 0; i < 3; i++) room[i] = s_backdrop.room[i] + (host[i] - s_backdrop.anchor[i]) * RE_UNITS_PER_PE_UNIT;
+    return 0;
+}
+int pe_re_stage_battle_aya_part(unsigned part, double room[3]) {
+    const FieldActor *aya = g_PlayerEntity;
+    const int joint = pe_re_scd_human_joint(part);
+    double at[3];
+    if (!aya || joint < 0 || !aya_joint_room(joint, at)) return 0;
+    const double feet[3] = {aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0};
+    if (pe_re_stage_battle_place(feet, room)) return 0;
+    room[0] += at[0] - s_walk.x, room[1] += at[1] - s_walk.y, room[2] += at[2] - s_walk.z;
+    return 1;
+}
 double pe_re_stage_units_scale(void) { return s_scale; }
 int pe_re_stage_trace_scene(void) { return s_trace_scene; }
 int pe_re_stage_aya_joint_room(int joint, double out[3]) { return aya_joint_room(joint, out); }
@@ -3567,9 +3598,20 @@ static int on_background(void *ctx, void *user) {
         draw_door_scene(ordering, b->slot);
         return 1;
     }
+    if (pe_re_stage_death_shown() && (s_backdrop.on || s_show)) {   /* the body, its killer and the words in the dark */
+        if (b->stage == 0) return 1;
+        if (b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
+        if (s_backdrop.on && s_bystanders && s_placement_meshes) {
+            prepare_field_texture();
+            draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);
+        }
+        pe_re_stage_death_draw((RenderNativeTag *)b->ordering, b->slot, ROOM_BACKGROUND_OT);
+        return 1;
+    }
     if (s_backdrop.on) {                               /* a battle in front of the room's picture */
         if (b->stage == 0) return 1;
         if (b->slot < 0 || b->slot > 1 || !b->ordering) return 0;
+        pe_re_stage_death_draw((RenderNativeTag *)b->ordering, b->slot, ROOM_BACKGROUND_OT);
         RenderTexturedQuad *quads = s_quads[b->slot];
         picture_quad(&quads[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
         picture_quad(&quads[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
@@ -3664,6 +3706,7 @@ static int on_background(void *ctx, void *user) {
             pe_re_hd_link(&ordering[s_masks[i].depth], b->slot, m);
         }
     }
+    pe_re_stage_death_draw(ordering, b->slot, ROOM_BACKGROUND_OT);
     pe_re_stage_overlays_draw_clock(ordering, b->slot);                      /* linked first: drawn last */
     for (int i = 2; i < 4; i++) link_fade(&ordering[FIELD_UI_OT_LAST + 1], b->slot, i);   /* over everything */
     if (s_curtain) {                                   /* the picture's texels at colour 0: black, Aya too */
@@ -3703,6 +3746,7 @@ static int on_scene(void *ctx, void *user) {
 }
 
 void pe_re_stage_hide(void) {
+    pe_re_stage_death_end(0);
     pe_re_stage_show_picture(NULL);
     s_door_scene = 0, s_scene_door_count = 0;
     pe_re_stage_movie_stop();
@@ -4098,6 +4142,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
 }
 
 void pe_re_stage_shutdown(void) {
+    pe_re_stage_death_end(0);
     pe_re_ahead_shutdown();
     pe_re_stage_show_picture(NULL);
     pe_re_stage_movie_stop();

@@ -2,6 +2,7 @@
 #include <string.h>
 #include "pe_imp_spu.h"
 #include "pe_imp_logic.h"
+#include "pe_imp_pictures.h"
 #include "pe_imp_room.h"                          /* PE_IMP_RE2 */
 #include "pe_bytes.h"
 
@@ -103,6 +104,42 @@ const PeImpReader g_re2_enemy_sound_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)}, .game = "re2", .platform = "ps1",
     .format = "enemy-vbs", .version = 2, .produces = PE_IMP_SOUND | PE_IMP_ROOMLOGIC, .match = "COMMON/SOUND/ENEMSE.VBS",
     .tags = "enemy sound", .read = read_enemy_banks
+};
+
+/* COMMON/DATA/DIEDxx.DIE, a player's YOU DIED (DIESPR.C Die_spr_load, Die_snd_trans): its picture (an 8-bit TIM, the
+ * words over the splash of blood), then its sound as a bank: the EDT and VAB header in 0xC68 bytes at 0xC220, the
+ * samples after. "died/<xx>", "sound/died<xx>/waveNN" and "soundtable/died<xx>". */
+static int read_died(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    enum { SOUND = 0xC220, HEAD = 0xC68, EDT = 0x40 };
+    const char *name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    char id[16], bank[16], label[32], xx[3] = {0};
+    if (strlen(name) < 6) return 0;
+    for (int i = 0; i < 2; i++) xx[i] = name[4 + i] >= 'A' && name[4 + i] <= 'Z' ? (char)(name[4 + i] + 32) : name[4 + i];
+    snprintf(id, sizeof id, "died/%s", xx);
+    snprintf(label, sizeof label, "You Died %s", xx);
+    const uint32_t tim = pe_imp_tim_size(data, size);
+    if (!tim || tim > SOUND) {
+        snprintf(why, n, "%s: no picture", name);
+        return -1;
+    }
+    if (pe_imp_emit_tims(sink, id, label, data, tim, 0, why, n)) return -1;
+    if (size < SOUND + HEAD || memcmp(data + SOUND + EDT, "pBAV", 4)) return 0;
+    const uint8_t *vh = data + SOUND + EDT, *body = data + SOUND + HEAD;
+    const unsigned programs = pe_le16(vh + 18), waves = pe_le16(vh + 22), table = 32 + 2048 + programs * 512;
+    if (!programs || !waves || waves > 254 || EDT + table + 512 > HEAD) return 0;
+    uint32_t samples = 0;
+    for (unsigned i = 1; i <= waves; ++i) samples += 8u * pe_le16(vh + table + 2 * i);
+    if (!samples || samples > size - SOUND - HEAD) return 0;
+    snprintf(bank, sizeof bank, "died%s", xx);
+    if (pe_imp_vab_read(sink, bank, vh, table + 512, body, samples, why, n)) return -1;
+    return enemy_table(sink, bank, data + SOUND, EDT, vh, table + 512, why, n);
+}
+
+const PeImpReader g_re2_died_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)}, .game = "re2", .platform = "ps1", .format = "died",
+    .version = 1, .produces = PE_IMP_PICTURES | PE_IMP_SOUND | PE_IMP_ROOMLOGIC, .match = "COMMON/DATA/DIED??.DIE",
+    .tags = "death", .read = read_died
 };
 
 typedef struct { uint16_t channel, start, count; } XaCue;

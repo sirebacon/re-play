@@ -1758,16 +1758,23 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
 
 /* ENDING.C selects the full B movie or the silent A excerpt. Both go to
  * the results after playback. Keep the field scripts parked from SYS_ENDING. */
-/* The escape clock ran out (DIEDEMO.C): the picture goes to black by RE2's own steps (Die_move_wait:
- * Free from 0x400 until 0x7FFF, its speed growing by 2 a frame more each frame), then the title menu, as
- * the host's own Game Over goes to its title. Continue there is the last room as she came into it: the
- * save beside it stands at the clock's last second. */
+/* The escape clock ran out (DIEDEMO.C, SYS_TIMER_EXPIRED): the picture turns white by RE2's own steps, slower than
+ * for a kill, then the words come over black with nobody there, and the title menu follows as after the host's own
+ * Game Over. Continue there is the last room as she came into it: the save beside it stands at the clock's last
+ * second. Without the words' picture (not scanned) the white is followed by a box that says so. */
 static void tick_time_up(void) {
     static PeReDieDemo demo;
+    static char picture[PE_IMP_ID_MAX];
     const ReHost *host = re_host();
     if (s_time_up == 1) {
-        static const PeReDieCut plain = {.delay_frames = 0, .hold_frames = 30};
-        pe_re_diedemo_start(&demo, &plain, 0, 0);
+        const PeReGamePack *pack = pe_re_session_pack(&s_session);
+        const PeReDeathRules *rules = pack ? pack->deaths : NULL;
+        const PeReDeath nobody = {PE_RE_PLAYER_DIED, -1, 0, -1, 0};
+        PeReDieCut cut = {0};
+        int delay = 0;
+        if (!rules || !rules->cut || !RE_HOST_HAS(host, death_scene) || !pe_re_play_death_picture(picture, sizeof picture)) rules = NULL;
+        if (rules) rules->cut(&nobody, &cut, &delay);
+        pe_re_diedemo_start(&demo, rules, &cut, 0, 0);
         s_time_up = 2;
         if (RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
         show_caption(0);
@@ -1782,19 +1789,24 @@ static void tick_time_up(void) {
         snprintf(s_status, sizeof s_status, "Time ran out.");
     }
     PeReDieStep step;
-    pe_re_diedemo_tick(&demo, &step);
-    if (step.clear_esp) pe_re_esp_die(&s_session.run.esp);
-    const uint8_t dark = (uint8_t)step.fade_alpha;
-    if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(3, 2, dark, dark, dark);
-    if (!step.done) return;
-    if (s_time_up == 2) {
-        s_time_up = 3;
-        static const char *const choices[] = {"Return to title"};
+    pe_re_diedemo_tick(&demo, NULL, &step);
+    if (step.clear_esp) {
+        pe_re_esp_die(&s_session.run.esp);
         pe_re_play_battle_show_clock(0);
-        if (host->choose("Time ran out.", choices, 1, 0)) return;
-    } else if (host->dialogue_choice() == -1 && host->dialogue_busy()) {
-        return;
     }
+    if (demo.rules) host->death_scene(&step, picture);
+    else if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(3, 1, (uint8_t)step.white, (uint8_t)step.white, (uint8_t)step.white);
+    if (!step.done) return;
+    if (!demo.rules) {
+        if (s_time_up == 2) {
+            s_time_up = 3;
+            static const char *const choices[] = {"Return to title"};
+            if (host->choose("Time ran out.", choices, 1, 0)) return;
+        } else if (host->dialogue_choice() == -1 && host->dialogue_busy()) {
+            return;
+        }
+    } else host->death_scene(NULL, NULL);
+    pe_re_diedemo_end(&demo);
     stop();
     if (load_checkpoint()) pe_mod_log(MOD_ID, "clock: no checkpoint for the last room");
     s_title = TITLE_WAIT_FIELD;

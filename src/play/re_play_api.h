@@ -18,6 +18,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+struct PeReDieWorld;
+struct PeReDieStep;
+
 #define RE_PLAY_SERVICE "re_play"
 #define RE_PLAY_SERVICE_VERSION 1
 #define RE_PLAY_EVENT_ROOM "re_play.room"
@@ -258,6 +261,15 @@ typedef struct PeRePlayApi {
     /* Optional. How high the room's water stands over the floor the fight is on at a place in the battle, in the
      * game's own units; 0: no water there. */
     int (*battle_water)(double x, double z);
+    /* Optional. She is dead: begin the game's own death scene (pe_re_diedemo.h), from `state`, as battle_player_state
+     * is told it. *of_foe and *part: the body part the scene looks at, hers
+     * (0) or the killer's (1); `picture`: the words' picture. 0, or -1: the game has none (or it isn't scanned), and
+     * the host's own defeat goes on. */
+    int (*battle_death)(const PeRePlayerState *state, int *of_foe, int *part, char *picture, size_t size);
+    /* Optional. The scene's next frame. 0 while it goes on, 1 once it is over, -1: none is on. */
+    int (*battle_death_step)(const struct PeReDieWorld *world, struct PeReDieStep *out);
+    /* Optional. 1 when the scene leaves out a room enemy `dist` room units from her. */
+    int (*battle_death_hides)(uint8_t slot, double dist);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

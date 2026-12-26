@@ -330,6 +330,7 @@ static void stub_hide_player(int hide) { s.player_hidden = hide; }
 static int stub_walk_asked(int *heading) { if (heading) *heading = s.facing; return s.walk; }
 static void stub_hold_walk(int hold) { s.walk_held = hold; }
 static void stub_walk_by(double dx, double dz) { s.x += dx, s.z += dz; }
+static void stub_death_scene(const struct PeReDieStep *step, const char *picture) { (void)step, (void)picture; }
 static int stub_climb_to(const char *asset, unsigned player, int facing, double x, double z, int floor) {
     (void)asset, (void)player, (void)facing, (void)x, (void)z, (void)floor;
     return 0;
@@ -481,6 +482,7 @@ const ReHost *re_host(void) {
         .hold_walk = stub_hold_walk,
         .walk_by = stub_walk_by,
         .climb_to = stub_climb_to,
+        .death_scene = stub_death_scene,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

@@ -2,14 +2,10 @@
 # GAP: a feature that never runs in the game. The rest are read by tests or tools, or left over.
 pe_enemy_severed_spawn	GAP a limb shot off flies away (EM10.C); its numbers are not RE2's yet
 pe_enemy_severed_step	GAP with pe_enemy_severed_spawn
-pe_re2_diedemo_cut	GAP the death camera of a fight (DIEDEMO.C Cutinfo)
 pe_re2_shape_adult_g_grow_init	GAP EM28.C Em28_mv08; grows one part only, RE2 grows eighteen, each on its own clock
 pe_re2_shape_adult_g_grow_step	GAP with pe_re2_shape_adult_g_grow_init
 pe_re2_shape_g3_enter_init	GAP EM33.C Em33_Mv_tojo; needs the clip's sequence bits, which the reader does not keep
 pe_re2_shape_g3_enter_step	GAP with pe_re2_shape_g3_enter_init
-pe_re_diedemo_init	GAP the death camera of a fight (DIEDEMO.C); pe_re_diedemo_start sets all it needs
-pe_re_diedemo_spiral_init	GAP the death camera of a fight (DIEDEMO.C Spiral_move)
-pe_re_diedemo_spiral_step	GAP the death camera of a fight (DIEDEMO.C Spiral_move)
 pe_battle_space_to_host	left over: nobody calls it
 pe_battle_space_to_room	left over: nobody calls it
 pe_enemy_fin_foe	left over: nobody calls it
@@ -73,7 +69,6 @@ pe_re_shape_pack	for tests and tools
 pe_re_skip_form_name	for tests and tools
 pe_re_skip_rule	for tests and tools
 pe_re_skip_rules	for tests and tools
-pe_re_stage_backdrop_shown	left over: nobody calls it
 pe_re_take	for tests and tools
 pe_re_title_remember_return	left over: nobody calls it
 pe_re_tuning_enemy_stats	for tests and tools

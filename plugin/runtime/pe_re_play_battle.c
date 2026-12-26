@@ -8,9 +8,11 @@
 #include <string.h>
 
 #include "pe_re_play_internal.h"
+#include "pe_imp_pictures.h"
 #include "pe_re_assist.h"
 #include "pe_re_battle.h"
 #include "pe_re_clips.h"
+#include "pe_re_diedemo.h"
 #include "pe_re_door.h"
 #include "pe_re_feedback.h"
 #include "pe_re_game_pack.h"
@@ -604,7 +606,81 @@ static int api_battle_sound(unsigned kind, unsigned n) {
     for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
     return waves ? 0 : -1;
 }
-static int api_player(void) { return s_session.player_id ? s_session.player_id : (int)s_session.player; }
+/* ---- her death (pe_re_diedemo.h) ---- */
+
+static int api_player_number(void) { return s_session.player_id ? s_session.player_id : (int)s_session.player; }
+static PeReDieDemo s_death;
+static char s_death_wave[8][48];             /* what the words' sound plays */
+static unsigned s_death_waves;
+
+/* The words' picture of the player, "<game>:died/00": 1 when the store has it; its sound's waves with it */
+int pe_re_play_death_picture(char *out, size_t size) {
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    const PeReDeathRules *rules = pack ? pack->deaths : NULL;
+    const char *name = rules && rules->picture ? rules->picture((unsigned)api_player_number()) : NULL;
+    if (!name || !s_session.store || snprintf(out, size, "%s:%s", pack->game, name) >= (int)size) return 0;
+    PeImpRoomLogic *l = NULL;
+    const int there = !pe_imp_catalog_pictures(s_session.store, out, &l, NULL, 0) && l;
+    free(l);
+    s_death_waves = 0;
+    if (!there) return 0;
+    char bank[24], id[48];
+    const char *slash = strchr(name, '/');
+    snprintf(bank, sizeof bank, "%.*s%s", slash ? (int)(slash - name) : 0, name, slash ? slash + 1 : name);
+    snprintf(id, sizeof id, "%s:soundtable/%s", pack->game, bank);
+    l = NULL;
+    if (!pe_imp_catalog_roomlogic(s_session.store, id, &l, NULL, 0) && l) {
+        uint32_t el = 0, vl = 0;
+        const uint8_t *edt = pe_imp_logic_section(l, PE_IMP_SOUND_EDT0, NULL, &el);
+        const uint8_t *vh = pe_imp_logic_section(l, PE_IMP_SOUND_VAB0, NULL, &vl);
+        uint8_t waves[8];
+        s_death_waves = pe_re_se_waves(edt, el, 0, vh, vl, waves);
+        for (unsigned k = 0; k < s_death_waves; k++)
+            snprintf(s_death_wave[k], sizeof s_death_wave[k], "%s:sound/%s/wave%02u", pack->game, bank, waves[k]);
+    }
+    free(l);
+    return 1;
+}
+
+static int api_battle_death(const PeRePlayerState *st, int *of_foe, int *part, char *picture, size_t size) {
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    const PeReDeathRules *rules = pack ? pack->deaths : NULL;
+    if (!st || !battle_current() || !rules || !rules->cut || !pe_re_play_death_picture(picture, size)) return -1;
+    PeReDeath death = {st->state, -1, 0, st->blow, (unsigned)api_player_number()};
+    for (int i = 0; st->foe_slot >= 0 && i < s_nenemies; i++)
+        if (s_enemies[i].slot == st->foe_slot) death.kind = s_enemies[i].kind, death.type = s_enemies[i].behaviour;
+    PeReDieCut cut;
+    int delay = 0;
+    const int own = rules->cut(&death, &cut, &delay);
+    delay -= (int)st->frames;                 /* the killing blow has played this long */
+    pe_re_diedemo_start(&s_death, rules, &cut, own, delay);
+    *of_foe = cut.r_obj, *part = cut.r_ptr;
+    pe_re_music_stop();
+    pe_mod_log(MOD_ID, "death: by kind %02x type %04x blow %d%s: %s camera, %u sounds", (unsigned)(death.kind & 0xFF), death.type,
+               death.blow, death.state == PE_RE_PLAYER_DIED_HELD ? " held" : "", own ? "the killer's" : "the plain", s_death_waves);
+    return 0;
+}
+
+static int api_battle_death_step(const PeReDieWorld *world, PeReDieStep *out) {
+    if (s_death.state == PE_DIEDEMO_IDLE) return -1;
+    if (!battle_current()) {
+        pe_re_diedemo_end(&s_death);
+        return -1;
+    }
+    pe_re_diedemo_tick(&s_death, world, out);
+    if (out->clear_esp) pe_re_esp_die(&s_session.run.esp);
+    for (unsigned k = 0; out->sound && k < s_death_waves; k++) pe_re_music_sfx(s_death_wave[k]);
+    return out->done;
+}
+
+static int api_battle_death_hides(uint8_t slot, double dist) {
+    const PeReDeathRules *rules = s_death.rules;
+    if (!rules || !rules->hides) return 0;
+    for (int i = 0; i < s_nenemies; i++)
+        if (s_enemies[i].slot == slot) return rules->hides(s_enemies[i].kind, s_enemies[i].behaviour, dist);
+    return 0;
+}
+
 static int api_battle_player_loss(int loss) { return battle_current() ? pe_re_assist_hurt(loss) : loss; }
 
 /* What the escape clock counts of a frame: Assist slows it, but never one that counts up (a race against it) */
@@ -733,7 +809,7 @@ static const PeRePlayApi s_api = {
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
-    api_player, api_battle_route, api_battle_water
+    api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

@@ -30,6 +30,7 @@
 #include "pe_game.h"
 #include "re_play_api.h"
 #include "pe_hooks.h"
+#include "pe_re_death_pe1.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_area_re2.h"
 #include "pe_re_shot.h"
@@ -353,6 +354,13 @@ static int on_actors_drawn(void *ctx, void *user) { (void)ctx, (void)user; tint_
 static struct { const FieldActor *actor; int slot; uintptr_t head[0x1000]; } s_unseen;
 static int foe_unseen(const FieldActor *a) {
     double x, z;
+    if (pe_re_death_on()) {
+        const FieldActor *aya = g_PlayerEntity;
+        for (int i = 0; aya && i < FOES; i++)
+            if (s_foe[i].used && s_foe[i].actor == a)
+                return i != s_re.foe && pe_re_death_hides(s_foe[i].slot, hypot(a->pos_x - aya->pos_x, a->pos_z - aya->pos_z) / 65536.0 * s_foe[i].per);
+        return 0;
+    }
     return !pe_re_stage_battle_point(1, a->pos_x / 65536.0, a->pos_z / 65536.0, &x, &z) && pe_re_stage_battle_hides(x, z);
 }
 static int on_actor_rendered(void *ctx, void *user) {
@@ -361,6 +369,7 @@ static int on_actor_rendered(void *ctx, void *user) {
     if (d && s_unseen.actor && s_unseen.actor == d->actor && s_unseen.slot == g_ActiveDrawSlot)
         for (int z = 0; z < 0x1000; z++) D_800B0E38.ordering[s_unseen.slot][z].address = s_unseen.head[z];
     s_unseen.actor = NULL;
+    pe_re_stage_death_bodies(D_800B0E38.ordering[g_ActiveDrawSlot], g_ActiveDrawSlot);
     return 0;
 }
 
@@ -1326,10 +1335,12 @@ static int on_battle_update(void *ctx, void *user) {
     FieldActor *aya = g_PlayerEntity;
     Combatant *ayc = aya ? (Combatant *)aya->state : NULL;
     if (!s_re.active || !ayc) return 0;
+    pe_re_death_bars_begin();
+    if (pe_re_death_stands()) return 0;
     step_poison(ayc);
     step_reaction(aya, ayc);
     step_flames(aya);
-    if (ayc->curHP) finish_reset();   /* alive, or revived */
+    if (ayc->curHP) finish_reset(), pe_re_death_reset();   /* alive, or revived */
     for (int i = 0; i < FOES; i++) {
         if (!s_foe[i].gone) continue;
         step_flecks(i);
@@ -1355,6 +1366,7 @@ static int on_frame(void *ctx, void *user) {
     s_target = s_spared = NULL;
     memset(&s_flames, 0, sizeof s_flames);
     finish_reset();
+    pe_re_death_reset();
     return 0;
 }
 
@@ -2278,9 +2290,36 @@ static int finish(Foe *f) {
     return PE_CONTROL_DONE;
 }
 
-/* The game asks whether the defeat waits: while a finish plays */
+static int killer_part(int foe, int part, double out[3]) {
+    static const double none[3] = {0, 0, 0};
+    return s_foe[foe].actor ? s_ctl->bone_point(foe, part, none, out) : -1;
+}
+
+/* The game's death scene (pe_re_death_pe1.h), and a finishing move goes on through it: 1 while it is on */
+static int death_scene(void) {
+    const Foe *f = s_re.foe >= 0 && s_re.foe < FOES && s_foe[s_re.foe].used ? &s_foe[s_re.foe] : NULL;
+    if (s_re.state != PE_RE_PLAYER_DIED && s_re.state != PE_RE_PLAYER_DIED_HELD) return 0;
+    const PeRePlayerState st = {sizeof st, s_re.state, f ? f->slot : -1, s_re.behind, (unsigned)s_re.frames,
+                                s_re.blow, s_re.hits, 0, s_re.presses, 0};
+    PeReDeathIn in = {.state = &st, .foe = f ? s_re.foe : -1, .part = killer_part, .room = s_battle.placed, .room_count = s_battle.count};
+    if (f) in.foe_facing = f->facing, in.foe_at[0] = f->x, in.foe_at[2] = f->z;
+    if (f && f->actor) in.foe_at[1] = f->actor->pos_y / 65536.0;
+    const int on = pe_re_death_step(&in);
+    if (on && !pe_re_death_stands() && s_fin.foe >= 0 && !s_fin.over) s_fin.asked++;
+    return on;
+}
+
+static int on_battle_bars(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    pe_re_death_bars_end();
+    return 0;
+}
+
+/* The game asks whether the defeat waits: while the death scene or a finish plays */
 static int on_player_defeat(void *ctx, void *user) {
     (void)ctx, (void)user;
+    if (death_scene()) return 1;
+    if (pe_re_death_on()) return 0;                    /* it is over: to the title */
     if (s_fin.foe < 0 || s_fin.over) return 0;
     const Foe *f = &s_foe[s_fin.foe];
     if (!f->used || f->hp <= 0 || s_fin.asked >= 300) {
@@ -2960,6 +2999,10 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
     Foe *f = &s_foe[foe];
     s_cur = foe, s_v = v;
+    if (pe_re_death_stands() && f->frames) {           /* the scene's white: the world runs one frame in three */
+        s_ctl->set_frame(foe, f->frame);
+        return PE_CONTROL_DONE;
+    }
     f->go_x = f->go_z = 0;
     const PeBody *b = pe_enemy_g23_body(f, body_for(f));
     if (b) push_aya(f, b);
@@ -3006,6 +3049,7 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_ENEMY_HIT_END, on_enemy_hit_end, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_HP_LOSS, on_hp_loss, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_BATTLE_HUD, on_battle_bars, NULL, PE_PRIORITY_LATE, MOD_ID);
     pe_hook_add(PE_HOOK_PLAYER_DEFEAT, on_player_defeat, NULL, PE_PRIORITY_EARLY, MOD_ID);
     return 0;
 }

@@ -47,6 +47,14 @@ int pe_re_stage_aya_joint_room(int joint, double out[3]);
 int pe_re_stage_pose_transform(unsigned actor, int is_partner, unsigned part,
                                double *x, double *y, double *z, double axis[2][3]);
 
+/* Death scene submodule (pe_re_stage_death.c): 1 while its camera is on (the room's picture is gone); its lights then,
+ * else NULL; its fades, words and black ground into the drawing lists */
+int pe_re_stage_death_shown(void);
+const struct PeReRoomLight *pe_re_stage_death_light(void);
+void pe_re_stage_death_draw(RenderNativeTag *ordering, int slot, int background);
+/* A camera in place of the room's (room units); NULL: the room's again */
+void pe_re_stage_look(const int32_t eye[3], const int32_t look[3], int distance);
+
 /* Room effects submodule (pe_re_stage_effects.c) */
 void pe_re_stage_effects_clear(void);
 void pe_re_stage_effects_draw(RenderNativeTag *ordering, int slot, unsigned shade);

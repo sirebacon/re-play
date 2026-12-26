@@ -46,5 +46,6 @@ void pe_re_play_battle_note_game_started(void);
 void pe_re_play_battle_show_clock(int on);
 void pe_re_play_battle_session_begins(void);
 void pe_re_play_battle_end_reaction(void);
+int pe_re_play_death_picture(char *out, size_t size);   /* the YOU DIED picture's asset: 1, or 0 without it */
 void pe_re_play_battle_cues_off(void);
 int pe_re_play_battle_clock_takes(int half_frames, int fight);

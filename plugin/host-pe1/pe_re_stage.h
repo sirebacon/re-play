@@ -129,6 +129,21 @@ int pe_re_stage_movie_tick(void);
 void pe_re_stage_movie_stop(void);
 /* A 320 x 240 RGB24 picture over the whole field, NULL to take it off: 0, or -1 when it can't show. */
 int pe_re_stage_show_picture(const uint8_t *rgb24);
+/* ReHost.death_scene: a frame of the game's death scene (pe_re_diedemo.h), NULL to end it; end(0) when the room isn't
+ * shown after it. hide: the room enemies it leaves out, by slot. */
+struct PeReDieStep;
+struct PeReRoomLight;
+void pe_re_stage_death_scene(const struct PeReDieStep *step, const char *picture);
+void pe_re_stage_death_end(int restore);
+void pe_re_stage_death_hide(uint32_t slots);
+struct RenderNativeTag;
+void pe_re_stage_death_bodies(const struct RenderNativeTag *ordering, int slot);   /* as each body is drawn */
+/* The lights of the room's camera */
+void pe_re_stage_room_light(struct PeReRoomLight *out);
+/* In battle: a host position in the room, 0, or -1 with no battle; where Aya's joint for part `part` of the game's
+ * person is in the room, 1, or 0 when it has none */
+int pe_re_stage_battle_place(const double host[3], double room[3]);
+int pe_re_stage_battle_aya_part(unsigned part, double room[3]);
 struct PeReShape;
 void pe_re_stage_set_actor_shapes(const struct PeReShape *shapes, int count);   /* ReHost.set_actor_shapes */
 /* Title screen RGB24 (320x240) movie keyframe and attract playback. */

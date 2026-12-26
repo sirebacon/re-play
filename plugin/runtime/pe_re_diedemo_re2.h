@@ -1,10 +1,13 @@
 #ifndef PE_RE_DIEDEMO_RE2_H
 #define PE_RE_DIEDEMO_RE2_H
-/* RE2's death-demo tables (DIEDEMO.C: Critical_id, Die_wait_tbl, Cutinfo, Die_move_fade_out). */
+/* RE2's deaths (DIEDEMO.C, DIESPR.C), for its pack. */
 #include "pe_re_diedemo.h"
 
-/* Look up RE2's death-demo delay & camera orbit parameters for a killing enemy (`enemy_id`, `enemy_type`).
- * Returns the matched Critical_id/Die_wait_tbl index (0..15). */
-int pe_re2_diedemo_cut(unsigned enemy_id, unsigned enemy_type, PeReDieCut *out);
+extern const PeReDeathRules pe_re2_death_rules;
+
+/* Its YOU DIED (DIESPR.C): a sheet of 16 x 16 pieces that drops in, trembles, runs, then ripples away; with `blood`
+ * three splashes land behind it first. Steps by one frame into `out`. */
+void *pe_re2_die_card_new(int blood);
+void pe_re2_die_card_step(void *card, PeReDieCard *out);
 
 #endif
