@@ -2,6 +2,12 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
+**New in v0.5.1: full RE2 gameplay parity across all 12 subsystems**
+- **Death scenes & combat feel:** RE2's white flash, killer camera orbit (`Spiral_move`) and YOU DIED screen play on death; weapons vibrate by RE2's recoil tables; the Bowgun fires its 3-bolt homing spread; firing in water splashes; and Aya no longer shoots zombies that are already dying.
+- **Zombies & bosses:** zombies die by what killed them (dropped, thrown, head burst, blown apart), lose arms/legs and can be cut in half by close shotgun blasts; fire and acid follow RE2's rules; all 25 enemy sound banks are wired; and Adult G, G1–G5, Ivy, Vine, and Small Spiders have their remaining attacks and ceiling/wall perches.
+- **Player & partners:** Aya kneels for floor pickups, climbs at RE2's speed (including multi-floor climbs), turns her head toward nearby visible enemies, swaps cleanly to Ada/Sherry starting kits when scripts switch characters, and receives per-camera RE2 lighting. Following partners (Ada & Sherry) now climb, take damage/recoil, and trigger Game Over on death.
+- **Rooms, objects & atmosphere:** item box lids, drawers, used-up keys, progression BGM shifts, pickup glints, room-entry fades, scripted earthquakes, and canister explosions are wired; diamond, Z-capsule, and curved-trough collision shapes now match RE2.
+
 **New in v0.5: enemies fight by RE2's own rules**
 - **G:** the last form fights with all four arms, which can drag Aya in or throw her into a wall. The second and third forms have their missing attacks, and the later forms die as in RE2.
 - **Dogs** prowl, leap, bite and kill as in RE2. In some rooms they wander, eat or pace in their kennels until they notice Aya.
