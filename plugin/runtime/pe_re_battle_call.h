@@ -7,6 +7,7 @@
 enum {
     PE_RE_CALL_HOLD = 30,      /* vertical blanks the button is held for everyone in view */
     PE_RE_CALL_SHOW = 8,       /* and from when those it would call are marked: a tap marks nobody */
+    PE_RE_CALL_PICK = 18,      /* where she chooses them (pe_re_battle_pick.h): from when that begins */
 };
 
 typedef enum { PE_RE_CALL_NONE, PE_RE_CALL_NEAREST, PE_RE_CALL_ALL } PeReCallWish;
@@ -20,6 +21,9 @@ PeReCallWish pe_re_call_step(PeReCall *, int down, int free, int blanks);
 /* 1 while the button is held long enough to mark those a hold would call */
 int pe_re_call_shows(const PeReCall *);
 
+/* 1 once in a press, when it has been held long enough to choose; the press is spent on that */
+int pe_re_call_picks(PeReCall *);
+
 /* What the caller knows of the room: whether an enemy is in the picture, and whether a shot from her gets to it */
 typedef struct {
     int (*seen)(const PeReEnemyPlacement *);
@@ -28,7 +32,10 @@ typedef struct {
 /* Whether a shot from (x, z), her floor at height `y`, reaches the enemy past the room's walls of class `att` (what
  * stops a gun: PeReBattleRules.shot_walls). No room or no class: nothing is in the way. */
 int pe_re_call_shot_clear(const PeRe2RoomCollision *room, unsigned att, double x, int y, double z, const PeReEnemyPlacement *);
-/* The enemies she could call from (x, z), nearest first: up to `max` slots, never more than a fight takes. */
+/* The enemies she could call from (x, z), nearest first: up to `max` slots, and `callable` no more than a fight takes. */
+int pe_re_battle_in_sight(const PeReBattle *, const PeReSession *, const PeReBattleRules *,
+                          const PeReEnemyPlacement *, int count, double x, double z, int floor,
+                          const PeReCallSight *, uint8_t *slots, int max);
 int pe_re_battle_callable(const PeReBattle *, const PeReSession *, const PeReBattleRules *,
                           const PeReEnemyPlacement *, int count, double x, double z, int floor,
                           const PeReCallSight *, uint8_t *slots, int max);

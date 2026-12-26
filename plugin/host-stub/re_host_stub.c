@@ -333,6 +333,7 @@ static void stub_walk_by(double dx, double dz) { s.x += dx, s.z += dz; }
 static void stub_death_scene(const struct PeReDieStep *step, const char *picture) { (void)step, (void)picture; }
 static int stub_climb_frame(struct PeReClimbFrame *out) { (void)out; return 0; }
 static int stub_shown_camera(void) { return s.active ? s.camera : -1; }
+static void pick_marks(uint32_t on, uint32_t off, int at) { (void)on, (void)off, (void)at; }
 static int stub_climb_to(const char *asset, unsigned player, int facing, double x, double z, int floor) {
     (void)asset, (void)player, (void)facing, (void)x, (void)z, (void)floor;
     return 0;
@@ -487,6 +488,7 @@ const ReHost *re_host(void) {
         .death_scene = stub_death_scene,
         .climb_frame = stub_climb_frame,
         .shown_camera = stub_shown_camera,
+        .pick_marks = pick_marks,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

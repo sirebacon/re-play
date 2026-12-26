@@ -663,6 +663,7 @@ const ReHost *re_host(void) {
         .death_scene = pe_re_stage_death_scene,
         .climb_frame = pe_re_stage_climb_frame,
         .shown_camera = pe_re_stage_shown_camera,
+        .pick_marks = pe_re_stage_pick_marks,
     };
     return &host;
 }

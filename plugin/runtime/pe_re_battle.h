@@ -24,6 +24,7 @@ typedef struct {
     double seconds, distance;
     int halve_on_repeat;
     int outside_pace; /* percent added to the field pace of whoever isn't in the fight; -100: they stand */
+    int called_only;  /* a fight the player called for is with those called alone: the others keep where they are */
 } PeReBattleSettings;
 
 typedef struct {
@@ -58,6 +59,7 @@ typedef struct {
     PeReBattleGrace grace[PE_RE_ENEMIES_MAX];
     int grace_frames; /* longest active grace remaining */
     int boss_fight;
+    int closed;                 /* nobody else joins this one (settings.called_only) */
     PeReBossFight boss;
     uint8_t called[PE_RE_ENEMIES_MAX];   /* the player's own call for a fight: whom, the nearest first */
     int called_count, called_left;       /* and the field ticks it still stands */

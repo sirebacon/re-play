@@ -229,6 +229,7 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
     int called = 0;                                        /* this fight is the one the player called for */
     for (int i = 0; i < pe_re_battle_called(battle); ++i) called |= battle->called[i] == lead->slot;
     battle->called_left = 0;
+    battle->closed = called && battle->settings.called_only && !is_boss;
     join_initial(battle, lead, in_view && in_view(lead) == 1);
     if (is_boss) {
         PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
@@ -260,6 +261,7 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
         if (by_slot[slot] && battle->foe[slot].state == PE_RE_BATTLE_FOE_NONE)
             join_initial(battle, by_slot[slot], battle->foe[slot].visible);
     }
+    if (battle->closed) return 0;
     queue_nearby(battle, s, by_slot, 0);
     int taken = 0;
     while (taken < battle->waiting_count && battle->joined < rules->max_foes) {
@@ -397,7 +399,8 @@ int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, in
     }
     battle->phase = PE_RE_BATTLE_RUNNING;
     if (!ev) max = 0;
-    if (time_runs && battle->rules->pursues && battle->rules->chase_step)
+    if (battle->closed) battle->sound_pending = 0;
+    else if (time_runs && battle->rules->pursues && battle->rules->chase_step)
         chase_unjoined(battle, s, enemies, count);
 
     const PeReEnemyPlacement *by_slot[PE_RE_ENEMIES_MAX] = {0};
@@ -419,7 +422,7 @@ int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, in
         by_slot[enemy->slot] = enemy;
     }
     if (!time_runs) return 0;
-    queue_nearby(battle, s, by_slot, 1);
+    if (!battle->closed) queue_nearby(battle, s, by_slot, 1);
     int emitted = 0;
     while (emitted < battle->waiting_count && emitted < max && battle->joined < battle->rules->max_foes) {
         const uint8_t slot = battle->waiting[emitted];

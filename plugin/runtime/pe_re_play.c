@@ -452,7 +452,7 @@ static int encounter_position(double *x, double *z, int *floor) {
     const ReHost *host = re_host();
     if (!s_playing || s_battle_paused || !host->room_active() || !host->field_free() ||
         pe_re_door_busy() || host->dialogue_busy() || host->native_menu_active() ||
-        s_typing != TYPE_NONE || s_climbing || scene_locked() || s_pick != PICK_NONE) return -1;
+        s_typing != TYPE_NONE || s_climbing || scene_locked() || s_pick != PICK_NONE || pe_re_play_battle_picking()) return -1;
     int facing;
     host->player_pose(x, z, &facing);
     *floor = host->player_floor();
@@ -2351,6 +2351,19 @@ static int room_frame(void) {
         pe_re_play_battle_call_drop(), s_call_marks = 0;
         if (s_enabled) keep_saved();
         return 0;
+    }
+    if (pe_re_play_battle_picking()) {           /* choosing whom to fight stops it the same way */
+        hide_field_prompt();
+        s_call_marks = 0;
+        if (RE_HOST_HAS(re_host(), battle_bystanders)) re_host()->battle_bystanders(0, 0);
+        if (pe_re_play_battle_pick_frame(s_room_buttons, s_pad_gate.had)) {
+            s_cross_held = (s_room_buttons & RE_HOST_CROSS) != 0;       /* its buttons are not the room's after it */
+            s_square_held = (s_room_buttons & RE_HOST_SQUARE) != 0;
+            s_start_held = (s_room_buttons & RE_HOST_START) != 0, s_select_held = (s_room_buttons & RE_HOST_SELECT) != 0;
+            pe_re_music_update(&s_session);
+            pe_re_play_battle_show_clock(1);
+            return 0;
+        }
     }
     /* MAIN.C Vloop: a scene in slow motion holds each frame for more than the usual 2 of the screen's */
     static unsigned waited;

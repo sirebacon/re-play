@@ -53,6 +53,8 @@ static int s_zone_on[ZONES_MAX] = {1, 1, 1, 1, 1, 1, 1, 1};
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_outside_pace = 100;    /* percent of their field pace, for the enemies outside a fight */
 static int s_join_sound;
+static int s_call_pick = 1;                      /* holding it chooses whom (pe_re_battle_pick.h) */
+static int s_call_only;                          /* and nobody else joins that fight */
 static int s_call_button = 1;                    /* the ready button starts a fight (pe_re_battle_call.h) */
 static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
 enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
@@ -762,6 +764,7 @@ static void check_approach(void) {
     if (api->room(&room)) return;
     const int fights = battles_on(&room);
     /* one she calls for herself waits for nothing the last fight left behind */
+    if (HAS(api, battle_call_rules)) api->battle_call_rules(s_call_pick, s_call_only);
     if (calls && api->battle_called(fights && s_call_button)) s_ap.latched = s_ap.retry = 0;
     if (!fights) {
         s_ap.latched = 0;
@@ -876,7 +879,11 @@ void pe_re_director_menu(const char *sub) {
     const PeReBattleRules *rules = first ? first->battle : NULL;
     for (unsigned i = 0; rules && rules->zone_names && i < rules->nzones && i < ZONES_MAX; i++)
         pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
-    pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight all you can see (up to 7).", &s_call_button, NULL);
+    pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight several (up to 7).", &s_call_button, NULL);
+    pe_menu_register_toggle(sub, "Hold R1 to choose", "Holding R1 stops the room while you choose whom to fight: Left and Right move, Cross switches one on or off, Square all of them, Circle backs out, letting go of R1 fights. Off: holding R1 fights all you can see.", &s_call_pick, NULL);
+    static const char *const k_who[] = {"Anyone close", "Only who I pick"};
+    pe_menu_register_choice(sub, "Who joins a fight you start", "In a fight you start with R1. Anyone close: the room's other enemies come and join as they reach you. Only who I pick: they keep where they are until it's over. Bosses keep their own rules.",
+                            &s_call_only, k_who, 2);
     pe_menu_register_int(sub, "Grace after running (s)", "After you run from a battle its survivors can't start another for this long...",
                          &s_grace_seconds, 0, 30, 1);
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);

@@ -101,6 +101,7 @@ double pe_re_stage_scale(void);
 int pe_re_stage_battle_camera(int camera);
 /* The camera whose picture is up, -1 when no room is shown. */
 int pe_re_stage_shown_camera(void);
+void pe_re_stage_pick_marks(uint32_t on, uint32_t off, int at);
 /* Aya's neck above her feet as she stands now, in room units; her body's middle (765) while it can't be read */
 double pe_re_stage_aya_neck_up(void);
 /* 1 when a battle is on in the room and that place in it (room units) is outside the area of the camera shown:

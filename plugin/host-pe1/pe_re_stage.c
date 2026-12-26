@@ -224,6 +224,8 @@ static PeReEnemyPlacement s_placements[PE_RE_ENEMIES_MAX];
 static uint32_t s_last_motion[PE_RE_ENEMIES_MAX];
 static PeReSceneActor s_scene_actors[16];
 static uint32_t s_bystanders, s_investigating;
+static struct { uint32_t on, off; int at; } s_picks = {.at = -1};       /* the player choosing whom to fight */
+void pe_re_stage_pick_marks(uint32_t on, uint32_t off, int at) { s_picks.on = on, s_picks.off = off, s_picks.at = at; }
 static uint32_t s_death_hidden;
 void pe_re_stage_death_hide(uint32_t slots) { s_death_hidden = slots; }
 /* Keep the last walk/idle sample through the victory pose and command menus. */
@@ -1124,6 +1126,7 @@ static void backdrop_off(int restore) {
     s_backdrop.on = 0;
     pe_re_scale();
     s_bystanders = s_investigating = 0;
+    pe_re_stage_pick_marks(0, 0, -1);
     pe_re_stage_overlays_clear_marks();
 }
 
@@ -2887,6 +2890,15 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
 
 /* Small high-contrast shapes at the actor's depth. Foreground masks
  * still cover them, and a field enemy never gets a target arrow. */
+/* What stands over an enemy's head */
+enum { AWARE_RING, AWARE_ALERT, AWARE_OFF, AWARE_AT = 4 /* and an arrow over it: the choice is here */ };
+static int awareness_of(const PeReEnemyPlacement *p) {
+    if (p->slot >= 32) return AWARE_RING;
+    const uint32_t bit = 1u << p->slot;
+    if ((s_picks.on | s_picks.off) & bit)
+        return (s_picks.on & bit ? AWARE_ALERT : AWARE_OFF) | (s_picks.at == (int)p->slot ? AWARE_AT : 0);
+    return s_investigating & bit ? AWARE_ALERT : AWARE_RING;
+}
 static void draw_awareness(RenderNativeTag *ordering, int slot, int index, int alert,
                            double x, double y, double z) {
     static const int8_t brackets[][4] = {
@@ -2896,7 +2908,12 @@ static void draw_awareness(RenderNativeTag *ordering, int slot, int index, int a
         {-1,-4,3,1}, {-1,4,3,1}, {-4,-1,1,3}, {4,-1,1,3},
         {-3,-3,2,2}, {2,-3,2,2}, {-3,2,2,2}, {2,2,2,2}
     };
-    static BlackoutTile tiles[2][PE_RE_ENEMIES_MAX][2][8];
+    static const int8_t arrow[][4] = {{-1,-10,3,3}, {-4,-13,9,2}, {-3,-11,7,1}, {-2,-10,5,1}, {0,-7,1,1}};
+    static const uint8_t colours[][3] = {{215,230,245}, {255,145,25}, {120,125,135}};
+    enum { ARROW = sizeof arrow / sizeof *arrow };
+    static BlackoutTile tiles[2][PE_RE_ENEMIES_MAX][2][8 + ARROW];
+    const uint8_t *const rgb = colours[alert & 3];
+    const int own = alert ? 6 : 8, count = own + (alert & AWARE_AT ? ARROW : 0);
     if (!alert && (!g_BattleModeState || g_BattleTargetCount <= 0)) return;
     double screen[3];
     /* a warning is drawn in front of the enemy's own body, but not of what hides the enemy */
@@ -2912,17 +2929,19 @@ static void draw_awareness(RenderNativeTag *ordering, int slot, int index, int a
     const int8_t (*shape)[4] = alert ? brackets : ring;
     RenderNativeTag *bucket = &ordering[(int)fmax(FIELD_UI_OT_LAST + 1, screen[2])];
     for (int outline = 0; outline < 2; ++outline) {
-        for (int i = 0; i < (alert ? 6 : 8); ++i) {
+        for (int i = 0; i < count; ++i) {
             BlackoutTile *t = &tiles[slot][index][outline][i];
+            const int8_t *box = i < own ? shape[i] : arrow[i - own];
+            const int lit = i >= own;
             t->tag.length = 3;
             t->code = 0x60;
-            t->r = outline ? 0 : (alert ? 255 : 215);
-            t->g = outline ? 0 : (alert ? 145 : 230);
-            t->b = outline ? 0 : (alert ? 25 : 245);
-            t->x0 = (s16)lround(screen[0]) + shape[i][0] - outline;
-            t->y0 = (s16)lround(screen[1]) + shape[i][1] - outline;
-            t->w = shape[i][2] + 2 * outline;
-            t->h = shape[i][3] + 2 * outline;
+            t->r = outline ? 0 : lit ? 255 : rgb[0];
+            t->g = outline ? 0 : lit ? 255 : rgb[1];
+            t->b = outline ? 0 : lit ? 255 : rgb[2];
+            t->x0 = (s16)lround(screen[0]) + box[0] - outline;
+            t->y0 = (s16)lround(screen[1]) + box[1] - outline;
+            t->w = box[2] + 2 * outline;
+            t->h = box[3] + 2 * outline;
             t->tag.address = bucket->address;
             bucket->address = (uintptr_t)t;
         }
@@ -3033,7 +3052,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         const double world_x = scene ? scene->x : p->x;
         double world_y = scene && !scene->field_pose ? scene->y : p->y - (double)s_field_mesh[p->kind].foot_y;
         const double world_z = scene ? scene->z : p->z;
-        const int alerted = p->slot < 32 && (s_investigating & (1u << p->slot));
+        const int alerted = awareness_of(p);
         if ((s_backdrop.on || alerted) && model->parts)
             draw_awareness(ordering, slot, i, alerted, world_x, p->y, world_z);
         /* Imported meshes and Cdir_y already share RE2's +X forward axis.

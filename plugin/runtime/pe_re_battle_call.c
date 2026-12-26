@@ -23,20 +23,25 @@ PeReCallWish pe_re_call_step(PeReCall *c, int down, int free, int blanks) {
 
 int pe_re_call_shows(const PeReCall *c) { return !c->spent && c->held >= PE_RE_CALL_SHOW; }
 
+int pe_re_call_picks(PeReCall *c) {
+    if (c->spent || c->held < PE_RE_CALL_PICK) return 0;
+    c->held = 0, c->spent = 1;
+    return 1;
+}
+
 int pe_re_call_shot_clear(const PeRe2RoomCollision *room, unsigned att, double x, int y, double z, const PeReEnemyPlacement *e) {
     enum { CHEST = 1000 };
     const int from[3] = {(int)lround(x), y - CHEST, (int)lround(z)}, to[3] = {e->x, y - CHEST, e->z};
     return !room || !att || !pe_re_walls_between(room, from, to, att, 1);
 }
 
-int pe_re_battle_callable(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
+int pe_re_battle_in_sight(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
                           const PeReEnemyPlacement *enemies, int count, double x, double z, int floor,
                           const PeReCallSight *sight, uint8_t *slots, int max) {
     double distance[PE_RE_ENEMIES_MAX];
     uint32_t taken = 0;
     int n = 0;
     if (!rules || !rules->combatant || !sight || !sight->seen || !pe_re_battle_encounter_allowed(b)) return 0;
-    if (max > rules->max_foes) max = rules->max_foes;
     if (max > PE_RE_ENEMIES_MAX) max = PE_RE_ENEMIES_MAX;
     for (int i = 0; i < count; i++) {
         const PeReEnemyPlacement *e = &enemies[i];
@@ -51,4 +56,11 @@ int pe_re_battle_callable(const PeReBattle *b, const PeReSession *s, const PeReB
         distance[at] = d, slots[at] = e->slot;
     }
     return n;
+}
+
+int pe_re_battle_callable(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
+                          const PeReEnemyPlacement *enemies, int count, double x, double z, int floor,
+                          const PeReCallSight *sight, uint8_t *slots, int max) {
+    if (rules && max > rules->max_foes) max = rules->max_foes;
+    return pe_re_battle_in_sight(b, s, rules, enemies, count, x, z, floor, sight, slots, max);
 }

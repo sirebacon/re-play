@@ -6,6 +6,7 @@
 #include "pe_re_battle_tally.h"
 #include "pe_re_battle.h"
 #include "pe_re_battle_call.h"
+#include "pe_re_battle_pick.h"
 #include "pe_re_mount.h"
 #include "pe_re_tuning.h"
 #include "pe_re_assist.h"
@@ -286,6 +287,90 @@ static void test_call_button(void) {
     CHECK(pe_re_call_step(&c, 1, 1, 90) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
     pe_re_call_step(&c, 1, 1, 2);
     CHECK(pe_re_call_step(&c, 0, 0, 2) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
+}
+
+static void test_pick(void) {
+    enum { R = PE_RE_PICK_READY };
+    /* nearest first 5, 2, 9; in the picture 2, 9, 5 */
+    const uint8_t slots[] = {5, 2, 9};
+    const double across[] = {0.6, -0.5, 0.1};
+    uint8_t got[8];
+    uint32_t on, off;
+    PeRePick p;
+    pe_re_pick_open(&p, slots, across, 3, 7, R | PE_RE_PICK_LEFT);       /* she was walking left */
+    CHECK(pe_re_pick_marks(&p, &on, &off) == 5 && on == (1u << 5 | 1u << 2 | 1u << 9) && !off);
+    CHECK(pe_re_pick_step(&p, R | PE_RE_PICK_LEFT) == PE_RE_PICK_ON && !p.did && pe_re_pick_marks(&p, &on, &off) == 5);
+    CHECK(pe_re_pick_step(&p, R) == PE_RE_PICK_ON);
+    CHECK(pe_re_pick_step(&p, R | PE_RE_PICK_LEFT) == PE_RE_PICK_ON && pe_re_pick_marks(&p, &on, &off) == 9 && p.did == PE_RE_PICK_MOVED);
+    CHECK(pe_re_pick_step(&p, R | PE_RE_PICK_LEFT) == PE_RE_PICK_ON && pe_re_pick_marks(&p, &on, &off) == 9 && !p.did);   /* one press, one step */
+    pe_re_pick_step(&p, R | PE_RE_PICK_SWITCH);
+    CHECK(pe_re_pick_marks(&p, &on, &off) == 9 && off == 1u << 9 && p.did == PE_RE_PICK_SWITCHED);
+    pe_re_pick_step(&p, R), pe_re_pick_step(&p, R | PE_RE_PICK_RIGHT), pe_re_pick_step(&p, R), pe_re_pick_step(&p, R | PE_RE_PICK_RIGHT);
+    CHECK(pe_re_pick_marks(&p, &on, &off) == 2);                         /* round past the end */
+    CHECK(pe_re_pick_step(&p, 0) == PE_RE_PICK_FIGHT && pe_re_pick_chosen(&p, got, 8) == 2 && got[0] == 5 && got[1] == 2);
+    CHECK(!p.open && pe_re_pick_step(&p, 0) == PE_RE_PICK_CANCEL);       /* once */
+
+    /* every: all off, then the nearest as many as a fight takes; one more is refused; none on, letting go backs out */
+    pe_re_pick_open(&p, slots, across, 3, 2, R);
+    pe_re_pick_marks(&p, &on, &off);
+    CHECK(on == (1u << 5 | 1u << 2) && off == 1u << 9);
+    pe_re_pick_step(&p, R | PE_RE_PICK_LEFT), pe_re_pick_step(&p, R | PE_RE_PICK_SWITCH);
+    CHECK(p.did == PE_RE_PICK_REFUSED && pe_re_pick_chosen(&p, got, 8) == 2);
+    pe_re_pick_step(&p, R | PE_RE_PICK_EVERY);
+    CHECK(!pe_re_pick_chosen(&p, got, 8));
+    pe_re_pick_step(&p, R), pe_re_pick_step(&p, R | PE_RE_PICK_EVERY);
+    CHECK(pe_re_pick_chosen(&p, got, 8) == 2);
+    pe_re_pick_step(&p, R), pe_re_pick_step(&p, R | PE_RE_PICK_EVERY);
+    CHECK(pe_re_pick_step(&p, 0) == PE_RE_PICK_CANCEL);
+
+    pe_re_pick_open(&p, slots, across, 3, 7, R);
+    CHECK(pe_re_pick_step(&p, R | PE_RE_PICK_BACK) == PE_RE_PICK_CANCEL && !p.open);
+    pe_re_pick_open(&p, slots, across, 0, 7, R);
+    CHECK(!p.open && pe_re_pick_marks(&p, &on, &off) == -1);
+
+    /* looking along +z, +x is to the right; looking back along -z, to the left */
+    const double eye[3] = {0, 0, 0}, ahead[3] = {0, 0, 100}, back[3] = {0, 0, -100};
+    CHECK(pe_re_pick_across(eye, ahead, 50, 100) > 0 && pe_re_pick_across(eye, back, 50, -100) < 0);
+
+    /* the press that began it: neither a tap nor a hold after that */
+    PeReCall c = {0};
+    int at = 0;
+    for (int blanks = 2; blanks <= 40; blanks += 2) {
+        CHECK(pe_re_call_step(&c, 1, 1, 2) == PE_RE_CALL_NONE);
+        if (pe_re_call_picks(&c)) { CHECK(!at); at = blanks; }
+    }
+    CHECK(at == PE_RE_CALL_PICK && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
+}
+
+/* The two choices of who joins a fight she calls: with "only", one next to her stays out, a contact fight is as ever */
+static void test_called_only(void) {
+    for (int only = 0; only < 2; only++)
+        for (int calls = 0; calls < 2; calls++) {
+            PeReSession s;
+            battle_room(&s);
+            const PeReBattleRules *rules = pe_re_battle_rules("re2");
+            PeReEnemyPlacement room[PE_RE_ENEMIES_MAX];
+            PeReBattleEvent ev[8];
+            const int n = pe_re_session_enemies(&s, room, PE_RE_ENEMIES_MAX);
+            PeReBattle b = {.settings = {.called_only = only}};
+            pe_re_battle_field(&b, &s, rules, room, n, room[0].x, room[0].z, 0);
+            s.x = room[0].x, s.z = room[0].z;
+            const uint8_t slot = room[0].slot;
+            if (calls) pe_re_battle_call(&b, &slot, 1);
+            CHECK(!pe_re_battle_begin(&b, &s, rules, &room[0], view));
+            const int shut = only && calls;
+            CHECK(b.closed == shut && (shut ? b.initial_count == 1 : b.initial_count > 1));
+            pe_re_battle_noise(&b, room[1].x, room[1].z);
+            for (int i = 0; i < 200 && shut; i++) CHECK(!pe_re_battle_step(&b, &s, s.x, s.z, 1, view, ev, 8));
+            if (shut) {
+                PeReEnemyPlacement after[PE_RE_ENEMIES_MAX];
+                CHECK(pe_re_session_enemies(&s, after, PE_RE_ENEMIES_MAX) == n && b.joined == 1);
+                for (int i = 1; i < n; i++) CHECK(after[i].x == room[i].x && after[i].z == room[i].z);
+                CHECK(pe_re_battle_foe_died(&b, slot) && pe_re_battle_step(&b, &s, s.x, s.z, 1, view, ev, 8) == 1);
+                CHECK(ev[0].kind == PE_RE_BATTLE_EV_END);                /* over with the one she called */
+            }
+            free(s.logic);
+        }
 }
 
 static void test_tally(void) {
@@ -1078,6 +1163,8 @@ int main(void) {
     test_player_distance();
     test_join_and_target();
     test_call_button();
+    test_pick();
+    test_called_only();
     test_tally();
     test_called_fight();
     test_recovery_and_spacing();

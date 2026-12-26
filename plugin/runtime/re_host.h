@@ -24,7 +24,8 @@ typedef int (*ReHostCallback)(void *event, void *user);
 
 /* Held buttons, active high in RE's byte order. */
 enum { RE_HOST_L2 = 0x0001, RE_HOST_R2 = 0x0002, RE_HOST_L1 = 0x0004, RE_HOST_R1 = 0x0008,
-       RE_HOST_CROSS = 0x0040, RE_HOST_SQUARE = 0x0080, RE_HOST_START = 0x0800, RE_HOST_SELECT = 0x0100,
+       RE_HOST_CIRCLE = 0x0020, RE_HOST_CROSS = 0x0040, RE_HOST_SQUARE = 0x0080, RE_HOST_START = 0x0800, RE_HOST_SELECT = 0x0100,
+       RE_HOST_RIGHT = 0x2000, RE_HOST_LEFT = 0x8000,
        RE_HOST_STEER = 0xF000 /* up, right, down, left */ };
 #define RE_HOST_DIALOGUE_CHOICES 80
 
@@ -410,6 +411,9 @@ typedef struct ReHost {
     int (*climb_frame)(struct PeReClimbFrame *out);
     /* Optional. The camera whose picture is up now, -1 when no room is shown: a battle in the room moves it on. */
     int (*shown_camera)(void);
+    /* Optional. While the player chooses whom to fight: marks over the enemies chosen (`on`) and not (`off`), by
+     * placement slot, with the one the choice is at (-1: none) set apart. Until the next call; 0, 0, -1 ends it. */
+    void (*pick_marks)(uint32_t on, uint32_t off, int at);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

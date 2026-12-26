@@ -276,6 +276,8 @@ typedef struct PeRePlayApi {
     /* Optional. Whether the player may start a fight with a button (`on`), told each field frame; how many enemies
      * the player has called for one just now, all of them in `field_ready`. */
     int (*battle_called)(int on);
+    /* The player's own fights: `choose`, holding the ready button lets her choose whom; `only`, nobody else joins one. */
+    void (*battle_call_rules)(int choose, int only);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

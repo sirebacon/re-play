@@ -51,4 +51,7 @@ void pe_re_play_battle_cues_off(void);
 /* The ready button in a room, once a room frame of `blanks`: whom it marks, by slot (pe_re_battle_call.h) */
 uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks);
 void pe_re_play_battle_call_drop(void);
+/* 1 while she chooses whom to fight (pe_re_battle_pick.h): the room waits. `ours`: the room had the pad the frame before. */
+int pe_re_play_battle_pick_frame(uint16_t buttons, int ours);
+int pe_re_play_battle_picking(void);
 int pe_re_play_battle_clock_takes(int half_frames, int fight);
