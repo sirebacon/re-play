@@ -11,6 +11,7 @@
 #include <unistd.h>
 #endif
 
+#include "pe_re_play_internal.h"
 #include "pe_imp.h"
 #include "pe_imp_logic.h"
 #include "pe_mod_api.h"
@@ -328,8 +329,12 @@ static void test_battle_stop_continue(const char *store) {
         /* and a fight in the new session works as the first did */
         CHECK(api->pause_for_battle() == 1 && st->backdrop_armed);
         CHECK(died(api, 2) == 1 && st->clip_active && st->clip_frame == 2);
+        const int began = st->camera;
+        CHECK(pe_re_play_session_ptr()->camera == began && api->room_camera(began, 0, 0) == began);
+        st->camera = began + 3;                                 /* it moved on to another camera */
         api->battle_end(0);
         api->resume_after_battle();
+        CHECK(pe_re_play_session_ptr()->camera == began + 3);   /* and the room goes on from there */
         CHECK(!st->clip_active && !st->backdrop_armed && st->bystanders == 0 && api->room(&room) == 0);
         pump_frames(st, 2, 0);
         CHECK(st->active && api->session_id() == now);

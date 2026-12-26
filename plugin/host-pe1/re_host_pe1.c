@@ -662,6 +662,7 @@ const ReHost *re_host(void) {
         .climb_to = pe_re_stage_climb_to,
         .death_scene = pe_re_stage_death_scene,
         .climb_frame = pe_re_stage_climb_frame,
+        .shown_camera = pe_re_stage_shown_camera,
     };
     return &host;
 }

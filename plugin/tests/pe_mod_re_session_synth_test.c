@@ -228,6 +228,22 @@ int main(void) {
         CHECK(pe_re_session_step(&s, s_store, 3900, 500, 0, why, sizeof why) == PE_RE_STAY);   /* no Cross */
         CHECK(pe_re_session_step(&s, s_store, 3900, 500, 1, why, sizeof why) == PE_RE_STAY && *why);   /* room F-EE: no such room */
         printf("made-up door: %s\n", why);
+        /* A battle took the picture on to another camera: out here camera 0 has no switch, so a room still on it
+         * would stay there for good. It goes on from the camera that is up. */
+        s.camera = 0;
+        CHECK(pe_re_session_step(&s, s_store, 5000, 500, 0, why, sizeof why) == PE_RE_STAY && s.camera == 0);
+        CHECK(!pe_re_session_take_camera(&s, -1) && !pe_re_session_take_camera(&s, 0) && s.camera == 0);
+        CHECK(pe_re_session_take_camera(&s, 1) && s.camera == 1);
+        CHECK(pe_re_session_step(&s, s_store, 1000, 500, 0, why, sizeof why) == PE_RE_CAMERA && s.camera == 0);
+        /* the battle asks the room which camera to show: none while a script holds it */
+        CHECK(pe_re_session_camera_for(&s, 0, 2500, 500) == 1 && pe_re_session_camera_for(&s, 1, 1000, 500) == 0);
+        CHECK(pe_re_session_camera_for(&s, 0, 1000, 500) == 0 && s.camera == 0);
+        s.run.ran = s.run.camera_lock = 1;
+        CHECK(pe_re_session_camera_for(&s, 0, 2500, 500) == 0);
+        s.run.ran = s.run.camera_lock = 0;
+        s.picture_held = 6;                                     /* a script's cut kept camera 5's picture up */
+        CHECK(pe_re_session_camera_for(&s, 5, 1000, 500) == 5 && pe_re_session_camera_for(&s, 5, 2500, 500) == 1);
+        CHECK(pe_re_session_take_camera(&s, 1) && s.camera == 1 && !s.picture_held);
         pe_re_session_end(&s);                                  /* frees l */
     }
 

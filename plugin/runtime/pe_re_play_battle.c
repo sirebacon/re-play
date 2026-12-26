@@ -796,6 +796,9 @@ static int api_battle_walk_area(unsigned pick, double *x, double *z) {
 static int api_in_camera_area(int camera, double x, double z) {
     return !s_playing || pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z);
 }
+static int api_room_camera(int shown, double x, double z) {
+    return s_playing ? pe_re_session_camera_for(&s_session, shown, x, z) : shown;
+}
 static int api_battle_route(int look, double x, double z, double gx, double gz, int area, double *ox, double *oz) {
     double ax, az, bx, bz;
     int at[2];
@@ -824,7 +827,8 @@ static const PeRePlayApi s_api = {
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
-    api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides
+    api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
+    api_room_camera
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

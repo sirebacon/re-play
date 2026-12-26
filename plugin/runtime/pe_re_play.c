@@ -550,6 +550,8 @@ static void resume_after_battle(void) {
     const int paused = s_battle_paused;
     battle_leave();
     if (!paused) return;
+    /* it may have ended in another camera than it began in: the room goes on from the one that is up */
+    if (RE_HOST_HAS(re_host(), shown_camera)) pe_re_session_take_camera(&s_session, re_host()->shown_camera());
     log_clock("back from the battle");
     log_run("back from the battle");
     pe_re_run_restart(&s_run_timer);            /* its own frames were counted as they passed */

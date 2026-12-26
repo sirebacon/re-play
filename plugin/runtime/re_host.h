@@ -407,6 +407,8 @@ typedef struct ReHost {
     void (*death_scene)(const struct PeReDieStep *step, const char *picture);
     /* Optional. The climb being shown (climb, climb_to), as the game counts its frames: 1, or 0 when she isn't at one. */
     int (*climb_frame)(struct PeReClimbFrame *out);
+    /* Optional. The camera whose picture is up now, -1 when no room is shown: a battle in the room moves it on. */
+    int (*shown_camera)(void);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

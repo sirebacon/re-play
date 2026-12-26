@@ -265,6 +265,13 @@ int pe_re_session_life_percent(const PeReSession *s, unsigned kind);
  * left as it is: set s->floor (pe_re_floor_of) for a landing on another. */
 /* The camera whose picture and view are up: `camera`, or the one a Cut_chg with 0x80 left shown. */
 int pe_re_session_picture_camera(const PeReSession *s);
+/* The camera to show with the player at (x, z) while `shown`'s picture is up, by the room's rules now: none
+ * while its scripts hold the camera, and the switch zones as they left them. The room's walk and a battle in
+ * it both ask here. */
+int pe_re_session_camera_for(const PeReSession *s, int shown, double x, double z);
+/* The picture up is `camera`'s now, moved there by something else than the room's walk (a battle in the room):
+ * the room goes on from it, or it would look for switch zones out of a camera she has left. 1 when it changed. */
+int pe_re_session_take_camera(PeReSession *s, int camera);
 /* The number tables read from the player's own executable (pe_re_scd.h PeReExeTables), read once a
  * session; NULL when none were found. */
 const PeReExeTables *pe_re_session_exe_tables(PeReSession *s);

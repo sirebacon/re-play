@@ -979,7 +979,10 @@ static PeCostGate s_battle_camera_gate;
 static void battle_follow(void) {
     if (!s_logic) return;
     const double x = s_battle_walk.on ? s_battle_walk.x : s_walk.x, z = s_battle_walk.on ? s_battle_walk.z : s_walk.z;
-    const int camera = pe_re_camera_at(s_logic, s_view, s_walk.floor, x, z);
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    const int asks = api && api->struct_size >= offsetof(PeRePlayApi, room_camera) + sizeof api->room_camera && api->room_camera;
+    /* (the room knows a camera its scripts hold, and the zones they changed) */
+    const int camera = asks ? api->room_camera(s_view, x, z) : pe_re_camera_at(s_logic, s_view, s_walk.floor, x, z);
     if (camera == s_view) return;
     const uint64_t key = pe_cost_gate_key(s_walk.room_id, (uint32_t)camera);
     if (!pe_cost_gate_open(&s_battle_camera_gate, key)) return;
@@ -1514,6 +1517,8 @@ int pe_re_stage_battle_camera(int camera) {
     free(set);
     return rc;
 }
+
+int pe_re_stage_shown_camera(void) { return s_show ? s_view : -1; }
 
 int pe_re_stage_battle_hides(double x, double z) {
     if (!s_backdrop.on || !s_show) return 0;

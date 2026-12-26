@@ -270,6 +270,9 @@ typedef struct PeRePlayApi {
     int (*battle_death_step)(const struct PeReDieWorld *world, struct PeReDieStep *out);
     /* Optional. 1 when the scene leaves out a room enemy `dist` room units from her. */
     int (*battle_death_hides)(uint8_t slot, double dist);
+    /* Optional. The camera to show with the player at (x, z) in the room (room units) while `shown`'s picture is up:
+     * its scripts may hold it, or have changed where it switches. `shown` itself when it stays. */
+    int (*room_camera)(int shown, double x, double z);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

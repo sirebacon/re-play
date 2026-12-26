@@ -675,6 +675,32 @@ int pe_re_session_picture_camera(const PeReSession *s) {
     return s->picture_held > 0 ? s->picture_held - 1 : s->camera;
 }
 
+/* The camera after `camera` with the player at (x, z), or `camera` itself */
+static int next_camera(const PeReSession *s, int camera, double x, double z) {
+    const PeReScdRun *r = &s->run;
+    if (r->ran && r->camera_lock) return camera;           /* the scripts hold the camera */
+    if (pe_re_scd_cut_stale(r, camera)) return camera;     /* Cut_replace left it no switch zones */
+    /* cut_replace swapped cameras in the switch zones: from the zones' own number for this camera, and
+     * the camera their target now names (SCE1.C Cut_replace rewrites each zone's Fcut and Tcut) */
+    const int from = r->cut_swapped && camera >= 0 && camera < 256 ? r->cut_from[camera] : camera;
+    const int next = pe_re_camera_at_run(s->logic, r->ran ? r : NULL, from, s->floor, x, z);
+    if (next == from) return camera;
+    return r->cut_swapped && next >= 0 && next < 256 ? r->cut_to[next] : next;
+}
+
+int pe_re_session_camera_for(const PeReSession *s, int shown, double x, double z) {
+    const int camera = shown == pe_re_session_picture_camera(s) ? s->camera : shown;   /* a kept picture isn't the camera in use */
+    const int next = next_camera(s, camera, x, z);
+    return next == camera ? shown : next;
+}
+
+int pe_re_session_take_camera(PeReSession *s, int camera) {
+    if (camera < 0 || camera == pe_re_session_picture_camera(s)) return 0;
+    s->camera = camera;
+    s->run.picture_kept = s->picture_held = 0;             /* Cut_check: Next_cut_no moves, Bg_draw follows */
+    return 1;
+}
+
 int pe_re_session_enter(PeReSession *s, const char *store, uint32_t stage, uint32_t room, int camera, double x,
                         double z, int facing, char *why, size_t n) {
     if (!s->game) { snprintf(why, n, "no session"); return -1; }
@@ -1330,17 +1356,11 @@ every_frame:;                                              /* every frame: the z
     }
     if (message_zone < 0) s->auto_message = -1;
 camera:
-    if (s->run.ran && s->run.camera_lock) return PE_RE_STAY;   /* the scripts hold the camera */
-    if (pe_re_scd_cut_stale(&s->run, s->camera)) return PE_RE_STAY;   /* Cut_replace left it no switch zones */
-    /* cut_replace swapped cameras in the switch zones: from the zones' own number for this camera, and
-     * the camera their target now names (SCE1.C Cut_replace rewrites each zone's Fcut and Tcut) */
-    const PeReScdRun *r = &s->run;
-    const int from = r->cut_swapped && s->camera >= 0 && s->camera < 256 ? r->cut_from[s->camera] : s->camera;
-    int camera = pe_re_camera_at_run(s->logic, s->run.ran ? &s->run : NULL, from, s->floor, x, z);
-    if (camera == from) camera = s->camera;
-    else if (r->cut_swapped && camera >= 0 && camera < 256) camera = r->cut_to[camera];
-    if (camera == s->camera) return PE_RE_STAY;
-    s->camera = camera;
+    {
+        const int camera = next_camera(s, s->camera, x, z);
+        if (camera == s->camera) return PE_RE_STAY;
+        s->camera = camera;
+    }
     s->run.picture_kept = s->picture_held = 0;             /* Cut_check: Next_cut_no moves, Bg_draw follows */
     return PE_RE_CAMERA;
 }
