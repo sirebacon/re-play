@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include "pe_enemy_grab_re2.h"
 #include "pe_enemy_limbs_re2.h"
 
 static int s_rolls[3], s_roll;
@@ -89,6 +90,13 @@ static void acid_and_legs(void) {
 }
 
 int main(void) {
+    /* where a zombie takes hold of her: on its feet, on the floor, and nobody else's rule */
+    int cone = 7;
+    assert(pe_re2_zombie_grab(0x10, 0, &cone) == 1200 && cone == 0x200);
+    assert(pe_re2_zombie_grab(0x1F, 6, &cone) == 1200 && pe_re2_zombie_grab(0x17, 3, &cone) == 1300 && cone == 0x200);
+    cone = 7;
+    assert(!pe_re2_zombie_grab(0x20, 0, &cone) && !pe_re2_zombie_grab(0x0F, 1, &cone) && cone == 7);
+
     shots(), tears(), falls(), acid_and_legs();
     puts("enemy limbs ok");
     return 0;

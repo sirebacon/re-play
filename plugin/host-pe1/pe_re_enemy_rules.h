@@ -20,6 +20,11 @@ int pe_re_enemy_rules_dying(int foe);
 /* How near one of `kind`, placed with `behaviour`, takes her (RE2 units; 0: its rules give no one distance), and the turn
  * either side of its facing she must be in for it */
 int pe_re_enemy_rules_reach(unsigned kind, int behaviour, int *cone);
+/* The same, for a fight that starts with her taken: a zombie's is where it has her in the room */
+int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone);
+/* The battle about to start (after pe_re_enemy_rules_battle) began with the enemy of room slot `slot` reaching her: a
+ * zombie has hold of her from its first frame */
+void pe_re_enemy_rules_taken(int slot);
 /* The last battle's boss went up with the alligator's gas canister */
 int pe_re_enemy_rules_canister_detonated(void);
 #endif

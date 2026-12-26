@@ -53,7 +53,9 @@ static int s_zone_on[ZONES_MAX] = {1, 1, 1, 1, 1, 1, 1, 1};
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_outside_pace = 100;    /* percent of their field pace, for the enemies outside a fight */
 static int s_join_sound;
-static int s_starts_caught;                      /* a fight starts once one could take her, not as she comes near */
+/* when a fight starts: as she comes near, once one could take her, or with her taken */
+enum { STARTS_NEAR, STARTS_CAUGHT, STARTS_HIT };
+static int s_starts;
 static int s_call_ready = 1;                     /* she begins a fight of her own with a full AT bar */
 static int s_call_pick = 1;                      /* holding it chooses whom (pe_re_battle_pick.h) */
 static int s_call_only;                          /* and nobody else joins that fight */
@@ -477,11 +479,13 @@ static int roster(const PeRePlayApi *api) {
     room.count = s.kind == SCRIPTED ? pe_trip_select_boss(api, &room, close) : available_approach(api, &room, x, z, floor, close);
     room.enemies = close;
     if (!room.count) return 0;
+    int lead = -1;
     s.directed = 0, s.called = s.primed = 0, s.dead = 0, s.reported = 0, s.confirmed = 0;
     if (director(api)) {
         uint8_t slots[FOES];
         s.called = s_call_button && HAS(api, battle_called) && api->battle_called(1) > 0;
         if (api->battle_settings) api->battle_settings(s_grace_seconds, s_grace_distance, s_grace_halve);
+        lead = close[0].slot;
         const int n = api->battle_begin(close[0].slot, slots, FOES);
         for (int i = 0; i < n; ++i) handoff(api, slots[i], 0);
         int kept = 0;
@@ -520,6 +524,7 @@ static int roster(const PeRePlayApi *api) {
         snprintf(s_packs[i].pack, sizeof s_packs[i].pack, "%s", packs.packs[i]);
     }
     pe_re_enemy_rules_battle(&room, s_ap.effect);
+    if (s_starts == STARTS_HIT && s.kind == PROXIMITY && s.directed && !s.called) pe_re_enemy_rules_taken(lead);
     return count;
 }
 
@@ -769,7 +774,7 @@ static void check_approach(void) {
     const int fights = battles_on(&room);
     /* one she calls for herself waits for nothing the last fight left behind */
     if (HAS(api, battle_call_rules)) api->battle_call_rules(s_call_pick, s_call_only);
-    if (HAS(api, battle_starts)) api->battle_starts(s_starts_caught ? pe_re_enemy_rules_reach : NULL);
+    if (HAS(api, battle_starts)) api->battle_starts(s_starts == STARTS_HIT ? pe_re_enemy_rules_grab : s_starts == STARTS_CAUGHT ? pe_re_enemy_rules_reach : NULL);
     if (calls && api->battle_called(fights && s_call_button)) s_ap.latched = s_ap.retry = 0;
     if (!fights) {
         s_ap.latched = 0;
@@ -889,9 +894,9 @@ void pe_re_director_menu(const char *sub) {
     for (unsigned i = 0; rules && rules->zone_names && i < rules->nzones && i < ZONES_MAX; i++)
         pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
     pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight several (up to 7).", &s_call_button, NULL);
-    static const char *const k_starts[] = {"When you get close", "When you're caught"};
-    pe_menu_register_choice(sub, "Fights start", "When you get close: as soon as an enemy near you has noticed you. When you're caught: only once one is near enough to grab or strike you and faces you, so you can run past. R1 and bosses start fights either way.",
-                            &s_starts_caught, k_starts, 2);
+    static const char *const k_starts[] = {"When you get close", "When you're caught", "When you're hit"};
+    pe_menu_register_choice(sub, "Fights start", "When you get close: as soon as an enemy near you has noticed you. When you're caught: only once one is near enough to grab or strike you and faces you, so you can run past. When you're hit: a zombie grabs you first and the fight opens with it holding you; other enemies as in When you're caught. R1 and bosses start fights in all three.",
+                            &s_starts, k_starts, 3);
     pe_menu_register_toggle(sub, "R1 fights start ready", "A fight you start with R1 begins with your AT bar full, so you shoot first.", &s_call_ready, NULL);
     pe_menu_register_toggle(sub, "Hold R1 to choose", "Holding R1 stops the room while you choose whom to fight: Left and Right move, Cross switches one on or off, Square all of them, Circle backs out, letting go of R1 fights. Off: holding R1 fights all you can see.", &s_call_pick, NULL);
     static const char *const k_who[] = {"Anyone close", "Only who I pick"};

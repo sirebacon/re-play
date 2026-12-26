@@ -114,6 +114,7 @@ struct Foe {
     double part_at[2][4][2];
     int part_frames;
     int holding, hold, hold_frame;
+    int took;                        /* this hold opened the battle: the frames left of its grab, plus 1 */
     int flinch_count, flinch_timer, flinch_low_done;
     int leap_rest, leap_rolled;
     PeJumpState jump;

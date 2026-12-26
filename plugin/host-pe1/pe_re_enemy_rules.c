@@ -53,6 +53,7 @@
 
 #include "pe_enemy_alligator_re2.h"
 #include "pe_re_enemy_internal.h"
+#include "pe_enemy_grab_re2.h"
 
 #define MOD_ID PE_ENEMY_MOD_ID
 #define PE_PI PE_ENEMY_PI
@@ -636,7 +637,7 @@ static void start_hold(Foe *f) {
 
 static void let_go(Foe *f) {
     if (!f->habit->cling) s_ctl->hold(s_cur, 0);
-    f->holding = 0;
+    f->holding = f->took = 0;
     const int off = f->habit->crawls && s_v->aya_hp > 0 ? pack_anim(f->pack, "crawl_off") : -1;
     if (off < 0) { idle(f); return; }
     f->state = ST_SPENT, f->attack = 0, f->blow = NULL, f->move = 16;
@@ -725,6 +726,12 @@ static void step_hold(Foe *f) {
             }
         }
         let_go(f);
+        return;
+    }
+    if (f->took > 1) {   /* the grab: its hold's timer and bites start after it */
+        f->took--;
+        s_ctl->set_frame(s_cur, 0);
+        f->frame = 0;
         return;
     }
     if (h->crawls) {   /* its grab plays once, and then it holds */
@@ -978,6 +985,35 @@ static void step_leap(Foe *f) {
         f->leap_rest = j->rest;
         idle(f);
     }
+}
+
+enum { GRAB_FRAMES = 5 };            /* EM10's move 11 */
+static int s_taker;                  /* the room slot of the one that has her as the battle opens, plus 1; 0 none */
+
+/* The battle opened on its grab: it has her at once, as in the room. 1 when it took hold. One still busy at what it
+ * did in the room, or with no arms, fights like any other. */
+static int takes_her(Foe *f) {
+    if (!s_taker || s_taker != f->slot + 1) return 0;
+    s_taker = 0;
+    if (!room_zombie(f) || !f->habit->hold || f->dmg.no_hold || f->state != ST_IDLE || s_v->aya_hp <= 0 || s_v->hurt || grab_busy(f))
+        return 0;
+    if (f->habit->blows) {
+        const PeBlow *b = f->habit->blows;
+        while (b->move >= 0 && !b->hold) b++;
+        if (b->move < 0 || !start_move(f, b->move)) return 0;
+    } else {
+        /* RE2's hold (its move 12), begun after as long as its grab (11) takes. A pack holds only so many clips: one
+         * with no room for it plays its attack's */
+        const int hold = pack_anim(f->pack, "grab_hold");
+        if (hold < 0 && (!f->pack->attacks || f->pack->attack[0].anim < 0)) return 0;
+        begin_attack(f, ATTACK_NAMED, hold >= 0 ? hold : f->pack->attack[0].anim, NULL, 12);
+        f->took = GRAB_FRAMES + 1;
+    }
+    f->blow_done = 1;
+    turn_by(f, want_facing(), 0x800);                      /* (Goto00 0x800: it turns to her as it takes her) */
+    start_hold(f);
+    if (!f->holding) f->took = 0, idle(f);
+    return f->holding;
 }
 
 /* ---- the frame ---- */
@@ -1400,6 +1436,7 @@ enum { LAUNCHER_NONE, LAUNCHER_DROPPED, LAUNCHER_HELD, LAUNCHER_FIRED };
 
 void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect) {
     memset(&s_battle, 0, sizeof s_battle);
+    s_taker = 0;
     s_battle.effect = boss_effect;
     s_battle.summon_slot = -1;
     for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++) s_battle.births[i].foe = -1;
@@ -1414,6 +1451,8 @@ void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect) {
             s_battle.summon_slot = e->slot;
     }
 }
+
+void pe_re_enemy_rules_taken(int slot) { s_taker = slot + 1; }
 
 static const PeReEnemyPlacement *placed_at(int slot) {
     for (int i = 0; slot >= 0 && i < s_battle.count; i++)
@@ -1498,6 +1537,10 @@ int pe_re_enemy_rules_reach(unsigned kind, int behaviour, int *cone) {
     const PeHabit *h = kind >= 0x10 && kind <= 0x1F && (behaviour & 1) ? pe_enemy_habit_on_floor((int)kind) : pe_habit_of((int)kind);
     *cone = h && h->cone ? h->cone : 0x200;      /* as an attack starts */
     return h ? h->reach : 0;
+}
+int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone) {
+    const int reach = pe_re2_zombie_grab(kind, behaviour, cone);
+    return reach ? reach : pe_re_enemy_rules_reach(kind, behaviour, cone);
 }
 int pe_re_enemy_rules_dying(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]); }
 
@@ -2944,6 +2987,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
 
     if (f->grip.rest > 0) f->grip.rest--;
     if (f->gripping) { step_grip(f); return PE_CONTROL_DONE; }
+    if (takes_her(f)) return PE_CONTROL_DONE;
     if (f->holding) { step_hold(f); return PE_CONTROL_DONE; }
     if (f->state == ST_SPENT) { step_spent(f); return PE_CONTROL_DONE; }
     if (f->settling) {   /* back up, or down, to where it flies: RE2's 60 a frame */
