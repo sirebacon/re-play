@@ -70,6 +70,7 @@
 #define PE_RE_SYS_EASY_MODE 26                 /* (1 << 5): the title's Easy (TITLE.C), in the save */
 #define PE_RE_SYS_ARRANGE 12                   /* (1 << 19): the arrange game */
 #define PE_RE_SYS_EX_BATTLE 7                  /* (1 << 24): Extreme Battle */
+#define PE_RE_SYS_GAME_OVER 5                  /* (1 << 26): Game Over (DIEDEMO.BIN / Spl_die00) */
 #define PE_RE_FG_STATUS 1
 #define PE_RE_STAT_EASY_MODE 5                 /* (1 << 26): Easy, as Title_game_init copies it */
 #define PE_RE_STAT_OM_MOVE 18                  /* (1 << 13): player is pushing a room object (OM.C Om_move) */
@@ -580,7 +581,7 @@ typedef struct {
     uint8_t partner_model_type;                /* Sce_em_set's Model_type for work 1 (Em_no 0xFF) */
     /* SPL_AUTO.C's state for the partner following the player (Routine_0 1): Routine_1, Routine_2
      * (0 until the routine's first frame), Timer0 and Timer1, and D_life_u (0 well, 1 hurt, 2 badly) */
-    uint8_t partner_routine, partner_step, partner_life_u;
+    uint8_t partner_routine, partner_step, partner_life_u, partner_hurt_left;
     uint8_t partner_timer[2];
     /* ROOT_CK.C's route for her: Root_ck_cnt, and Dest_x and Dest_z once one is set */
     int8_t partner_flag;                       /* STAT_SUB_PLAYER once the scripts are done: 1 on, -1 off, 0 as it is */
@@ -721,6 +722,10 @@ int pe_re_scd_neck(const PeReScdRun *run, int work, int x, int y, int z, int dir
  * angles: front, a fixed angle, nodding, shaking) at the record's speed: PeReSceneActor.neck_yaw /
  * neck_pitch. 1 when the head is turned. */
 int pe_re_scd_neck_turn(const PeReScdRun *run, int work, int16_t *yaw, int16_t *pitch);
+/* SPL.C Spl_Damage / Spl_Die / Spl_Dead + SPL_AUTO.C Spl_dm00 / Spl_dm01 / Spl_die00:
+ * apply `damage` to the following partner (work 1). Returns 1 on hit (Routine0 = 5, Spl_dm00/01),
+ * 2 on death (Routine0 = 6 -> 7, sets PE_RE_SYS_GAME_OVER), or 0 when no partner / invulnerable. */
+int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int knockback_side);
 /* One frame of Rot_neck for `work` (pe_re_scd_tick does this for every look actor). */
 void pe_re_scd_neck_step(PeReScdRun *run, int work);
 /* PLAYER.C Pl_neck: every 45 frames when no script holds the player's neck (NECK_SCE), scan active field

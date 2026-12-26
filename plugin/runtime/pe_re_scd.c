@@ -2710,12 +2710,51 @@ static int partner_route(PeReScdRun *run, const RouteRoom *r, int x, int z, int 
     return 1;
 }
 
+/* SPL.C Spl_Damage / Spl_Die / Spl_Dead / Spl_dead00 + SPL_AUTO.C Spl_dm00 / Spl_dm01 / Spl_die00:
+ * apply damage to the active partner (work 1), playing hit recoil (Routine0 5) or death (Routine0 6 -> 7
+ * with SYS_GAME_OVER). */
+int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int knockback_side) {
+    if (!run || !flags || damage <= 0) return 0;
+    int16_t *w = run->works[1];
+    if (!w[0] || !pe_re_flag(flags, PE_RE_FG_STATUS, 3)) return 0;
+    if (run->partner_hurt_left || w[PE_RE_MEMBER_ROUTINE0] >= 5) return 0;
+    int life = pe_re_scd_partner_life(flags) - damage;
+    if (life < 0) life = 0;
+    partner_life_set(flags, life, pe_re_scd_partner_poisoned(flags));
+    run->looks.neck[1].set = 1;
+    run->looks.neck[1].flags |= (uint8_t)(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
+    if (life <= 0) {
+        w[PE_RE_MEMBER_ROUTINE0] = 6, w[PE_RE_MEMBER_ROUTINE1] = 0;   /* Spl_Die -> Spl_die00 */
+        run->partner_hurt_left = 30;
+        partner_clip(run, PE_RE_CLIP_SUB0, 2);
+        pe_re_flag_set(flags, PE_RE_FG_SYSTEM, PE_RE_SYS_GAME_OVER, 1);
+        return 2;
+    }
+    w[PE_RE_MEMBER_ROUTINE0] = 5, w[PE_RE_MEMBER_ROUTINE1] = knockback_side ? 1 : 0;   /* Spl_Damage -> Spl_dm00/01 */
+    run->partner_hurt_left = 25;
+    if (knockback_side) w[PE_RE_MEMBER_POS_X] = (int16_t)(w[PE_RE_MEMBER_POS_X] + (knockback_side > 0 ? 200 : -200));
+    partner_clip(run, PE_RE_CLIP_SUB0, knockback_side ? 4 : 5);
+    return 1;
+}
+
 int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const PeReFlags *flags, int water,
                              double *dx, double *dz) {
     *dx = *dz = 0;
     int16_t *w = run->works[1];
     const int16_t *pl = run->works[0];
     const PeReSceneMotion *clip = &run->pl_motion[1];
+    /* Step Spl_dm00/01 (Routine0 5) back to Routine0 1, and Spl_die00 (Routine0 6) to Spl_Dead (7). */
+    if (w[0] && run->partner_hurt_left) {
+        if (--run->partner_hurt_left == 0) {
+            if (w[PE_RE_MEMBER_ROUTINE0] == 5) {
+                w[PE_RE_MEMBER_ROUTINE0] = 1, w[PE_RE_MEMBER_ROUTINE1] = 0;
+                run->looks.neck[1].flags &= (uint8_t)~(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
+            } else if (w[PE_RE_MEMBER_ROUTINE0] == 6) {
+                w[PE_RE_MEMBER_ROUTINE0] = 7;   /* Spl_Dead / Spl_dead00 */
+            }
+        }
+        return 0;
+    }
     /* Spl: Stop_flg 0x40000000 freezes slot 1; Spl_Root_ck_sys only aims at the player with STAT_SUB_PLAYER */
     if (!w[0] || w[PE_RE_MEMBER_ROUTINE0] != 1 || !pe_re_flag(flags, PE_RE_FG_STATUS, 3) ||
         pe_re_flag(flags, PE_RE_FG_STOP, 1) || run->actor_stopped[1] || run->partner_dest.owned ||

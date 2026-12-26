@@ -1355,7 +1355,23 @@ static void partner_follow(PeReSession *s) {
     if (!w[0]) return;
     const int water = s->logic ? pe_re_zone_water(s->logic, &s->run, w[PE_RE_MEMBER_POS_X], w[PE_RE_MEMBER_POS_Z]) : 0;
     double dx, dz;
-    if (!pe_re_scd_partner_follow(s->logic, &s->run, &s->progress.flags, water, &dx, &dz) || (!dx && !dz)) return;
+    if (!pe_re_scd_partner_follow(s->logic, &s->run, &s->progress.flags, water, &dx, &dz) || (!dx && !dz)) {
+        /* If an active non-scripted enemy directly overlaps the following partner, apply Spl_Damage */
+        if (s->run.works[1][0] && s->run.works[1][PE_RE_MEMBER_ROUTINE0] == 1 && !pe_re_session_controls_locked(s)) {
+            const int16_t *pw = s->run.works[1];
+            for (int e = 2; e < 18; e++) {
+                const int16_t *ew = s->run.works[e];
+                if (!((uint16_t)ew[0] & 1u) || ((uint16_t)ew[PE_RE_MEMBER_TYPE] & 0xC000u) || s->run.em_dead[e - 2]) continue;
+                const double ex = pw[PE_RE_MEMBER_POS_X] - ew[PE_RE_MEMBER_POS_X];
+                const double ez = pw[PE_RE_MEMBER_POS_Z] - ew[PE_RE_MEMBER_POS_Z];
+                if (ex * ex + ez * ez < 500.0 * 500.0) {
+                    pe_re_scd_partner_hurt(&s->run, &s->progress.flags, 15, ex >= 0 ? 1 : -1);
+                    break;
+                }
+            }
+        }
+        return;
+    }
     double x = w[PE_RE_MEMBER_POS_X], z = w[PE_RE_MEMBER_POS_Z];
     const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
     const unsigned id = (uint16_t)w[PE_RE_MEMBER_ID];
