@@ -53,16 +53,16 @@ static double way(const PeRe2RoomCollision *r, double radius, double x, double z
 
 static void put_box(PeRe2RoomCollision *r, int x0, int z0, int x1, int z1) {
     const unsigned i = r->count++;
-    r->entries[i] = (PeRe2Collider){x0, z0, x1, z1, 0, 0, 1, 0x8000, (uint16_t)i};
+    r->entries[i] = (PeRe2Collider){x0, z0, x1, z1, 0, 0, 1, 0x8400, (uint16_t)i};
 }
 
 /* 1. Rooms of random furniture. Before the kept way round, 40 of these 1,350 walkers never arrived:
  * they swung between two ways round one desk, or froze where rounding put them inside a corner. The few
- * allowed below are what is left: ways the 400-unit grid misses, and the slowest turners. */
+ * allowed below are what is left: ways the 400-unit grid misses (a body's corners are square to a wall, as in SCA.C), and the slowest turners. */
 static void test_furniture(void) {
     static const struct { uint8_t kind; int radius, speed, most_late; const char *name; } walkers[] = {
-        {0x10, 240, 22, 2, "zombie"}, {0x20, 210, 62, 0, "dog"}, {0x22, 310, 44, 0, "Licker"},
-        {0x24, 310, 44, 3, "enhanced Licker"}, {0x25, 420, 54, 0, "spider"}, {0x2e, 340, 26, 4, "ivy"},
+        {0x10, 240, 22, 3, "zombie"}, {0x20, 210, 62, 0, "dog"}, {0x22, 310, 44, 0, "Licker"},
+        {0x24, 310, 44, 3, "enhanced Licker"}, {0x25, 420, 54, 1, "spider"}, {0x2e, 340, 26, 6, "ivy"},
     };
     static PeRe2RoomCollision room;
     static PeReSession s;

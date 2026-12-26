@@ -129,7 +129,7 @@ int pe_re2_field_adult_g(PeReSession *s, const PeReScdHost *host, const PeRe2Roo
     e->dir = w[PE_RE_MEMBER_CDIR_Y];
     double x = e->x, z = e->z;
     const double a = e->dir * (acos(-1.0) / 2048);
-    pe_imp_re2_slide_on(room, (unsigned)e->floor, &x, &z, cos(a) * spd[0] + sin(a) * spd[2], cos(a) * spd[2] - sin(a) * spd[0], RADIUS);
+    pe_imp_re2_slide_enemy(room, (unsigned)e->floor, &x, &z, cos(a) * spd[0] + sin(a) * spd[2], cos(a) * spd[2] - sin(a) * spd[0], RADIUS);
     w[PE_RE_MEMBER_POS_X] = e->x = (int16_t)lround(x), w[PE_RE_MEMBER_POS_Z] = e->z = (int16_t)lround(z);
     return 1;
 }

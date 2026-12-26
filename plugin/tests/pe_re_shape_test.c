@@ -841,7 +841,7 @@ static void test_adult_g_comes(void) {
     /* a wall across its way */
     memset(&s.run, 0, sizeof s.run), e.x = e.z = e.dir = 0;
     w[0] = 1, w[PE_RE_MEMBER_ID] = 0x28, w[PE_RE_MEMBER_TYPE] = 1, pl[PE_RE_MEMBER_POS_X] = 9000;
-    room.count = 1, room.entries[0] = (PeRe2Collider){.x0 = 4000, .z0 = -9000, .x1 = 5000, .z1 = 9000, .floors = 1, .id = 0xFFFF};
+    room.count = 1, room.entries[0] = (PeRe2Collider){.x0 = 4000, .z0 = -9000, .x1 = 5000, .z1 = 9000, .floors = 1, .id = 0xFEFF};
     for (int f = 0; f < 200; f++) pe_re2_field_adult_g(&s, &host, &room, &e);
     printf("adult G comes: stopped at %d by a wall at 4000\n", e.x);
     assert(e.x > 2000 && e.x <= 4000 - 1300 + 1);

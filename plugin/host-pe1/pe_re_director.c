@@ -55,7 +55,7 @@ static int s_outside_pace = 100;    /* percent of their field pace, for the enem
 static int s_join_sound;
 /* when a fight starts: as she comes near, once one could take her, or with her taken */
 enum { STARTS_NEAR, STARTS_CAUGHT, STARTS_HIT };
-static int s_starts;
+static int s_starts = STARTS_HIT;                 /* RE2's own way: nothing happens until one lands on her */
 static int s_call_ready = 1;                     /* she begins a fight of her own with a full AT bar */
 static int s_call_pick = 1;                      /* holding it chooses whom (pe_re_battle_pick.h) */
 static int s_call_only;                          /* and nobody else joins that fight */
@@ -901,7 +901,7 @@ void pe_re_director_menu(const char *sub) {
     for (unsigned i = 0; rules && rules->zone_names && i < rules->nzones && i < ZONES_MAX; i++)
         pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
     pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight several (up to 7).", &s_call_button, NULL);
-    static const char *const k_starts[] = {"When you get close", "When you're caught", "When you're hit"};
+    static const char *const k_starts[] = {"When you get close", "When you're caught", "When you're hit (RE2)"};
     pe_menu_register_choice(sub, "Fights start", "When you get close: as soon as an enemy near you has noticed you. When you're caught: only once one is near enough to grab or strike you and faces you, so you can run past. When you're hit: enemies grab, bite and strike at you in the room, and the fight opens with the one that lands. R1 and bosses start fights in all three.",
                             &s_starts, k_starts, 3);
     pe_menu_register_toggle(sub, "R1 fights start ready", "A fight you start with R1 begins with your AT bar full, so you shoot first.", &s_call_ready, NULL);

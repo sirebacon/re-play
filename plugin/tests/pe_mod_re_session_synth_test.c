@@ -402,7 +402,7 @@ int main(void) {
     chase.run.task[2].status = 1;
     chase.run.task[2].work = 7;
     static PeRe2RoomCollision chase_room = {
-        .count = 1, .entries = {{600, -5000, 660, 5000, 0, 0, 1, 0x8000, 0}}
+        .count = 1, .entries = {{600, -5000, 660, 5000, 0, 0, 1, 0x8400, 0}}
     };
     CHECK(pe_re_session_chase(&chase, &chase_room, foes, 6, 2300, 0, 0) == 2);
     CHECK(foes[0].x > 0 && foes[1].x > foes[0].x && foes[0].dir == 0);
@@ -420,7 +420,7 @@ int main(void) {
      * two field ticks, then it pursues the player again. */
     {
         static PeRe2RoomCollision desk = {
-            .count = 1, .entries = {{900, -350, 1100, 350, 0, 0, 1, 0x8000, 0}}
+            .count = 1, .entries = {{900, -350, 1100, 350, 0, 0, 1, 0x8400, 0}}
         };
         PeReEnemyPlacement dog = foes[1];
         dog.x = dog.z = dog.dir = 0;
@@ -439,8 +439,8 @@ int main(void) {
         /* Offset walls require first moving up the aisle and then
          * crossing back. Neither constant lateral offset can clear both. */
         static PeRe2RoomCollision aisle = {.count = 2, .entries = {
-            {600, -3000, 700, 200, 0, 0, 1, 0x8000, 0},
-            {1900, -200, 2000, 3000, 0, 0, 1, 0x8000, 1}
+            {600, -3000, 700, 200, 0, 0, 1, 0x8400, 0},
+            {1900, -200, 2000, 3000, 0, 0, 1, 0x8400, 1}
         }};
         dog.x = dog.z = dog.dir = 0;
         for (int tick = 0; tick < 300; ++tick) {
@@ -453,8 +453,8 @@ int main(void) {
     /* RE2's dogs before they notice her (pe_re_dogs_re2.c) */
     {
         static PeRe2RoomCollision pen = {.count = 4, .entries = {
-            {-3000, -3000, -2900, 3000, 0, 0, 1, 0x8000, 0}, {2900, -3000, 3000, 3000, 0, 0, 1, 0x8000, 1},
-            {-3000, -3000, 3000, -2900, 0, 0, 1, 0x8000, 2}, {-3000, 2900, 3000, 3000, 0, 0, 1, 0x8000, 3}
+            {-3000, -3000, -2900, 3000, 0, 0, 1, 0x8400, 0}, {2900, -3000, 3000, 3000, 0, 0, 1, 0x8400, 1},
+            {-3000, -3000, 3000, -2900, 0, 0, 1, 0x8400, 2}, {-3000, 2900, 3000, 3000, 0, 0, 1, 0x8400, 3}
         }};
         static const struct { unsigned type, near, far; int then; } k_dogs[] = {
             {0, 3900, 9000, 0}, {4, 3900, 9000, 4}, {5, 3400, 3600, 1}
@@ -480,8 +480,8 @@ int main(void) {
             CHECK(chase.run.em_alerted[1] && w[PE_RE_MEMBER_TYPE] == k_dogs[k].then);
         }
         static PeRe2RoomCollision cage = {.count = 4, .entries = {
-            {-1600, -1600, -1500, 1600, 0, 0, 1, 0x8000, 0}, {1500, -1600, 1600, 1600, 0, 0, 1, 0x8000, 1},
-            {-1600, -1600, 1600, -1500, 0, 0, 1, 0x8000, 2}, {-1600, 1500, 1600, 1600, 0, 0, 1, 0x8000, 3}
+            {-1600, -1600, -1500, 1600, 0, 0, 1, 0x8400, 0}, {1500, -1600, 1600, 1600, 0, 0, 1, 0x8400, 1},
+            {-1600, -1600, 1600, -1500, 0, 0, 1, 0x8400, 2}, {-1600, 1500, 1600, 1600, 0, 0, 1, 0x8400, 3}
         }};
         /* in a kennel: it goes round, and leaps at the wire; nothing of hers wakes it; then the script lets it out */
         PeReEnemyPlacement dog = foes[1];

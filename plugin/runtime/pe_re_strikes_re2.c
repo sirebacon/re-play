@@ -77,9 +77,7 @@ static int radius_of(int kind, int near) {
 static void goes(Striker *k, const PeRe2RoomCollision *room, PeReEnemyPlacement *e, double dx, double dz) {
     if (!dx && !dz) return;
     double x = e->x, z = e->z;
-    /* (what walks keeps to the field's walls, which it goes on by; the crow has only its own) */
-    if (e->kind == CROW) pe_imp_re2_slide_enemy(room, (unsigned)e->floor, &x, &z, dx, dz, radius_of(e->kind, k->near));
-    else pe_imp_re2_slide_on(room, (unsigned)e->floor, &x, &z, dx, dz, radius_of(e->kind, k->near));
+    pe_imp_re2_slide_enemy(room, (unsigned)e->floor, &x, &z, dx, dz, radius_of(e->kind, k->near));
     k->walled = fabs(x - e->x - dx) > 0.5 || fabs(z - e->z - dz) > 0.5;
     if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return;
     e->x = (int16_t)lround(x), e->z = (int16_t)lround(z);

@@ -73,7 +73,7 @@ static void crawl(PeReSession *s, const PeRe2RoomCollision *room, PeReEnemyPlace
     /* the step is two units, which whole numbers turn a little: the rest is kept (spd_base) */
     PeReEnemyRoutine *r = &s->run.em_routine[e->slot];
     const double dx = cos(a) * units + r->spd_base[0] / 1024.0, dz = -sin(a) * units + r->spd_base[2] / 1024.0;
-    pe_imp_re2_slide_on(room, (unsigned)e->floor, &x, &z, dx, dz, LARVA_RADIUS);
+    pe_imp_re2_slide_enemy(room, (unsigned)e->floor, &x, &z, dx, dz, LARVA_RADIUS);
     e->x = (int16_t)lround(x), e->z = (int16_t)lround(z);
     r->spd_base[0] = (int16_t)lround((x - e->x) * 1024), r->spd_base[2] = (int16_t)lround((z - e->z) * 1024);
 }

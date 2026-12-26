@@ -116,6 +116,15 @@ int pe_re_walls_inside(const PeRe2RoomCollision *room, const int pos[3], int r, 
     return 0;
 }
 
+/* SCA.C Sca_get_stairs_high: stairs in steps, 450 up for every 540 along, from the top end down to their low floor */
+static int64_t stairs_high(const PeRe2Collider *c, const int pos[3], int64_t low, int64_t high) {
+    const int dir = (c->type >> 4) & 3;
+    const int64_t along = dir == 0 ? c->x1 - pos[0] : dir == 1 ? pos[0] - c->x0 : dir == 2 ? c->z1 - pos[2] : pos[2] - c->z0;
+    int64_t down = along / 540 * 450;
+    if (down > low - high) down = low - high;
+    return high + (down < 0 ? 0 : down);
+}
+
 int pe_re_walls_ground(const PeRe2RoomCollision *room, const int pos[3], int r, unsigned att, int *inside) {
     int64_t ground = 0;
     if (inside) *inside = pe_re_walls_inside(room, pos, r, att);
@@ -126,7 +135,9 @@ int pe_re_walls_ground(const PeRe2RoomCollision *room, const int pos[3], int r, 
         if (pos[0] < c->x0 - r || pos[0] >= c->x1 + r || pos[2] < c->z0 - r || pos[2] >= c->z1 + r) continue;
         int64_t low, high;
         wall_heights(c, &low, &high);
-        if (c->shape >= 11) {                              /* walked on: its surface there */
+        if (c->shape == 12) {
+            high = stairs_high(c, pos, low, -(int64_t)((c->type >> 6) & 0x1F) * FLOOR_STEP);
+        } else if (c->shape >= 11) {                       /* walked on: its surface there */
             double y;
             if (!pe_imp_re2_ground(room, pos[0], pos[2], &y)) continue;
             high = (int64_t)y;

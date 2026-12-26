@@ -164,17 +164,21 @@ int pe_re_door_at(const PeImpRoomLogic *l, const PeReScdRun *run, double x, doub
     return -1;
 }
 
-int pe_re_free_spot(const PeRe2RoomCollision *c, int floor, double *x, double *z, int radius, int reach) {
-    if (!pe_imp_re2_blocked_on(c, (unsigned)floor, *x, *z, radius)) return 1;
+typedef int (*Blocked)(const PeRe2RoomCollision *room, unsigned floor, double x, double z, double radius);
+static int free_spot(Blocked blocked, const PeRe2RoomCollision *c, int floor, double *x, double *z, int radius, int reach) {
+    if (!blocked(c, (unsigned)floor, *x, *z, radius)) return 1;
     for (int r = 50; r <= reach; r += 50)                  /* rings of 16 points, nearest ring first */
         for (int k = 0; k < 16; k++) {
             static const double dir[16][2] = {{1, 0}, {.924, .383}, {.707, .707}, {.383, .924}, {0, 1}, {-.383, .924},
                                               {-.707, .707}, {-.924, .383}, {-1, 0}, {-.924, -.383}, {-.707, -.707},
                                               {-.383, -.924}, {0, -1}, {.383, -.924}, {.707, -.707}, {.924, -.383}};
             const double nx = *x + r * dir[k][0], nz = *z + r * dir[k][1];
-            if (!pe_imp_re2_blocked_on(c, (unsigned)floor, nx, nz, radius)) { *x = nx, *z = nz; return 1; }
+            if (!blocked(c, (unsigned)floor, nx, nz, radius)) { *x = nx, *z = nz; return 1; }
         }
     return 0;
+}
+int pe_re_free_spot(const PeRe2RoomCollision *c, int floor, double *x, double *z, int radius, int reach) {
+    return free_spot(pe_imp_re2_blocked_on, c, floor, x, z, radius, reach);
 }
 
 /* ---- the session ---- */
@@ -1395,7 +1399,9 @@ static int partner_walk(PeReSession *s) {
     const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
     const unsigned id = (uint16_t)w[PE_RE_MEMBER_ID];
     const double radius = id >= 0x40 && id < 0x40 + 28 && k_spl_width[id - 0x40] ? k_spl_width[id - 0x40] : 350;
-    if (walls) pe_imp_re2_slide_on(walls, (unsigned)w[PE_RE_MEMBER_NFLOOR], &x, &z, dx, dz, radius);
+    /* SPL.C: Sherry (0x45, 0x4F) has walls of her own, everyone else theirs */
+    if (walls) pe_imp_re2_slide_class(walls, (unsigned)w[PE_RE_MEMBER_NFLOOR], id == 0x45 || id == 0x4F ? 0x800 : 0x1000,
+                                      &x, &z, dx, dz, radius);
     else x += dx, z += dz;
     if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return 1;
     w[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
@@ -1703,7 +1709,7 @@ static int clear_leg(const PeRe2RoomCollision *room, int floor, double radius,
                      double x, double z, double tx, double tz) {
     const int steps = (int)ceil(hypot(tx - x, tz - z) / 60.0);
     for (int i = 1; i <= steps; ++i)
-        if (pe_imp_re2_blocked_on(room, floor, x + (tx - x) * i / steps,
+        if (pe_imp_re2_blocked_enemy(room, floor, x + (tx - x) * i / steps,
                                   z + (tz - z) * i / steps, radius)) return 0;
     return 1;
 }
@@ -1844,7 +1850,7 @@ static int whole_spot(const PeRe2RoomCollision *room, int level, double radius, 
     for (int k = 0; k < 4; ++k) {
         const double cx = k & 1 ? ceil(x) : floor(x), cz = k & 2 ? ceil(z) : floor(z);
         const double off = hypot(cx - x, cz - z);
-        if (off >= best || pe_imp_re2_blocked_on(room, (unsigned)level, cx, cz, radius)) continue;
+        if (off >= best || pe_imp_re2_blocked_enemy(room, (unsigned)level, cx, cz, radius)) continue;
         best = off, *ix = (int)cx, *iz = (int)cz;
     }
     return best < 4;
@@ -1978,13 +1984,13 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
             *state = PE_RE_ENEMY_MOVING;
             continue;
         }
-        if (how.unstick && pe_imp_re2_blocked_on(collision, (unsigned)floor, next_x, next_z, radius)) {
+        if (how.unstick && pe_imp_re2_blocked_enemy(collision, (unsigned)floor, next_x, next_z, radius)) {
             /* The prone street placement can overlap a wall after standing up. */
-            if (!pe_re_free_spot(collision, floor, &next_x, &next_z, (int)radius, 900)) continue;
+            if (!free_spot(pe_imp_re2_blocked_enemy, collision, floor, &next_x, &next_z, (int)radius, 900)) continue;
         } else {
             const double yaw = dir * (acos(-1.0) / 2048);
             const double want_x = next_x + cos(yaw) * speed, want_z = next_z - sin(yaw) * speed;
-            pe_imp_re2_slide_on(collision, (unsigned)floor, &next_x, &next_z,
+            pe_imp_re2_slide_enemy(collision, (unsigned)floor, &next_x, &next_z,
                                cos(yaw) * speed, -sin(yaw) * speed, radius);
             /* EM10: walking into a wall (Sca_info bit 0) where the scene has it reach (Sce_free0 0xC000),
              * it reaches through (the stand-in's window reach, pe_re_reach.h) */

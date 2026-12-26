@@ -43,8 +43,8 @@ static void go(Dog *d, int dir, double units) {
     double x = d->w[PE_RE_MEMBER_POS_X], z = d->w[PE_RE_MEMBER_POS_Z];
     const double to_x = x + dx, to_z = z + dz;
     /* (where its own width doesn't fit, as after a chase here, the chase's) */
-    const int fits = !pe_imp_re2_blocked_on(d->room, (unsigned)d->e->floor, x, z, DOG_RADIUS);
-    pe_imp_re2_slide_on(d->room, (unsigned)d->e->floor, &x, &z, dx, dz, fits ? DOG_RADIUS : DOG_SQUEEZES);
+    const int fits = !pe_imp_re2_blocked_enemy(d->room, (unsigned)d->e->floor, x, z, DOG_RADIUS);
+    pe_imp_re2_slide_enemy(d->room, (unsigned)d->e->floor, &x, &z, dx, dz, fits ? DOG_RADIUS : DOG_SQUEEZES);
     d->walled = fabs(x - to_x) > 0.5 || fabs(z - to_z) > 0.5;
     d->w[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), d->w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
 }

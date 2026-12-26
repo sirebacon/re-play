@@ -310,45 +310,175 @@ int pe_imp_re2_image_collision(const PeImpImageSet *set, PeRe2RoomCollision *out
     return pe_imp_re2_collision(sca, (uint32_t)(data.data + data.size - sca), out);
 }
 
-static int triangle_hit(const PeRe2Collider *c, double x, double z, double radius) {
-    double w = c->x1 - c->x0, h = c->z1 - c->z0;
-    if (!w || !h) return 1;
-    x = fmin(c->x1, fmax(c->x0, x)) - c->x0;
-    z = fmin(c->z1, fmax(c->z0, z)) - c->z0;
-    unsigned shape = c->shape;
-    double line = (shape == 1 || shape == 4) ? h * x + w * z - w * h : h * x - w * z;
-    if (shape == 2 || shape == 4) line = -line;
-    return line >= -radius * hypot(w, h);
+/* whose walls: an entry stops what shares a bit of `stops` with its id and none of `spares` (SCA.C Sca_ck_hit).
+ * Everyone's walls are asked for with 0x1000000 (OBA.C Sca_ck_em): what has bit 0x100 stops nobody that walks. */
+typedef struct { uint16_t stops, spares; } Walls;
+static const Walls k_player = {0x8000, 0x100}, k_enemy = {0x400, 0x100};
+enum { SHAPE_DIAMOND = 5, SHAPE_CIRCLE, SHAPE_ALONG_X, SHAPE_ALONG_Z, SHAPE_SLOPE = 11, SHAPE_STAIRS };
+
+static int stops(const PeRe2Collider *c, int floor, Walls walls) {
+    return floor < 0 || ((c->floors & (1u << floor)) && (c->id & walls.stops) && !(c->id & walls.spares));
 }
 
-/* whose walls: an entry stops what shares a bit of `stops` with its id and none of `spares` (SCA.C Sca_ck_hit) */
-typedef struct { uint16_t stops, spares; } Walls;
-static const Walls k_player = {0x8000, 0}, k_enemy = {0x400, 0x100};   /* (OBA.C Sca_ck_em: 0x400 | 0x1000000) */
+/* Within the entry's box widened by r, in whole units as the game counts them */
+static int in_box(const PeRe2Collider *c, double x, double z, double r) {
+    const double gx = floor(x) + r - c->x0, gz = floor(z) + r - c->z0;
+    return gx >= 0 && gz >= 0 && gx < c->x1 - c->x0 + 2 * r && gz < c->z1 - c->z0 + 2 * r;
+}
+
+/* A slanted side as the body's centre meets it: the line from (x0, z0) to (x1, z1), x rising, and the wall's own
+ * side it stands for. solid: +1 solid toward +z, -1 toward -z. slope: the push's dx for its dz. */
+typedef struct { double x0, z0, x1, z1, wx0, wz0, wx1, wz1, slope; int solid; } Slant;
+
+/* SCA.C Sca_hit_naname_a to _d (shapes 1 to 4) and Sca_hit_hishi's four sides (5), by where the body is. Neither
+ * moves the line out by the body's radius: they shift the box's corners by it, which on a slant is less. */
+static Slant slant_of(const PeRe2Collider *c, double x, double z, double r) {
+    const double x0 = c->x0, x1 = c->x1, z0 = c->z0, z1 = c->z1, w = x1 - x0, d = z1 - z0;
+    if (c->shape == SHAPE_DIAMOND) {
+        const double cx = x0 + floor(w / 2), cz = z0 + floor(d / 2);
+        if (x >= cx && z >= cz) return (Slant){cx, z1 + r, x1 + r, cz, cx, z1, x1, cz, (x1 + r - cx) / (z1 + r - cz), -1};
+        if (z >= cz) return (Slant){x0 - r, cz, cx, z1 + r, x0, cz, cx, z1, (cx - x0 + r) / (z1 + r - cz), -1};
+        if (x >= cx) return (Slant){cx, z0 - r, x1 + r, cz, cx, z0, x1, cz, (x1 + r - cx) / (cz - z0 + r), 1};
+        return (Slant){x0 - r, cz, cx, z0 - r, x0, cz, cx, z0, (cx - x0 + r) / (cz - z0 + r), 1};
+    }
+    const double slope = (w + r) / (d + r);
+    switch (c->shape) {
+    case 1: return (Slant){x0 - r, z1, x1 + r, z0 - 2 * r, x0, z1, x1, z0, slope, 1};
+    case 2: return (Slant){x0, z0 - r, x1 + r, z1, x0, z0, x1, z1, slope, 1};
+    case 3: return (Slant){x0 - r, z0, x1, z1 + r, x0, z0, x1, z1, slope, -1};
+    default: return (Slant){x0, z1 + r, x1 + r, z0, x0, z1, x1, z0, slope, -1};
+    }
+}
+
+/* How far past the slant's line (x, z) is, along z: above 0 on its solid side */
+static double past(const Slant *s, double x, double z) {
+    const double run = s->x1 - s->x0;
+    const double line = run ? (s->z1 - s->z0) * (x - s->x0) / run : 0;
+    return (z - s->z0 - line) * s->solid;
+}
+
+/* Whether (x, z) is through the wall's own side, on the grid of 18 the game asks it on */
+static int through(const Slant *s, double x, double z) {
+    const double x0 = trunc(s->wx0 / 18), z0 = trunc(s->wz0 / 18), x1 = trunc(s->wx1 / 18), z1 = trunc(s->wz1 / 18);
+    return ((trunc(x / 18) - x0) * (z1 - z0) - (trunc(z / 18) - z0) * (x1 - x0)) * s->solid < 0;
+}
+
+/* How deep a body is in a round wall of width `d` whose box starts at (x0, z0) (SCA.C Sca_hit_circle) */
+static double depth_in_circle(double x0, double z0, double d, double x, double z, double r, double *dx, double *dz) {
+    const double half = floor(d / 2);
+    *dx = x - (x0 + half), *dz = z - (z0 + half);
+    return half + r - floor(hypot(*dx, *dz));
+}
+
+/* A rounded wall's end where the body is (SCA.C Sca_hit_koban_x, _z): 1 and its circle's corner, 0 between the ends */
+static int round_end(const PeRe2Collider *c, double x, double z, double *x0, double *z0, double *d) {
+    *x0 = c->x0, *z0 = c->z0;
+    *d = c->shape == SHAPE_ALONG_X ? c->z1 - c->z0 : c->x1 - c->x0;
+    if (c->shape == SHAPE_CIRCLE) return 1;
+    const int along_x = c->shape == SHAPE_ALONG_X;
+    const double at = along_x ? x : z, from = along_x ? c->x0 : c->z0, to = along_x ? c->x1 : c->z1;
+    if (at >= to - floor(*d / 2)) *(along_x ? x0 : z0) = to - *d;
+    else if (at >= from + floor(*d / 2)) return 0;
+    return 1;
+}
+
+/* The body's centre at (x, z) is where this wall would push it out */
+static int in_wall(const PeRe2Collider *c, double x, double z, double r) {
+    double x0, z0, d, dx, dz;
+    if (!in_box(c, x, z, r)) return 0;
+    if (c->shape >= 1 && c->shape <= SHAPE_DIAMOND) {
+        const Slant s = slant_of(c, x, z, r);
+        return past(&s, x, z) > 0;
+    }
+    if (c->shape >= SHAPE_CIRCLE && c->shape <= SHAPE_ALONG_Z && round_end(c, x, z, &x0, &z0, &d))
+        return depth_in_circle(x0, z0, d, x, z, r, &dx, &dz) >= 1;
+    return 1;
+}
+
+/* A body on its way: where it was, where it is */
+typedef struct { double old_x, old_z, x, z, r; } Body;
+
+static void push_back(Body *b) { b->x = b->old_x, b->z = b->old_z; }
+
+/* SCA.C Sca_hosei_box: from inside a box to its nearer sides, (x, z) away */
+static void push_nearest(Body *b, double x, double z) {
+    const int against_x = (x < 0) != (b->x - b->old_x < 0), against_z = (z < 0) != (b->z - b->old_z < 0);
+    if (against_x && !against_z && fabs(x) < 401) { b->x += x; return; }
+    if (against_z && !against_x && fabs(z) < 401) { b->z += z; return; }
+    const int along_x = fabs(x) < fabs(z);
+    if ((against_x || against_z) && fabs(along_x ? x : z) >= 801) push_back(b);
+    else if (along_x) b->x += x;
+    else b->z += z;
+}
+
+/* SCA.C Sca_hit_box: out by the side the body came from, or, when it was inside already, the nearest (Sca_hit_box2) */
+static void push_box(const PeRe2Collider *c, Body *b) {
+    const double w = c->x1 - c->x0, d = c->z1 - c->z0, r = b->r;
+    const double gap_x = floor(b->old_x) + r - c->x0, gap_z = floor(b->old_z) + r - c->z0;
+    int by_x = gap_x < 0 || gap_x >= w + 2 * r, by_z = gap_z < 0 || gap_z >= d + 2 * r;
+    if (gap_x == -1 || gap_x == w + 2 * r + 1) by_x = 1, by_z = 0;   /* against that side already: along it */
+    if (gap_z == -1 || gap_z == d + 2 * r + 1) by_x = 0, by_z = 1;
+    if (!by_x && !by_z) {
+        const double far_x = c->x1 + r - b->x + 1, near_x = c->x0 - r - b->x - 1;
+        const double far_z = c->z1 + r - b->z + 1, near_z = c->z0 - r - b->z - 1;
+        push_nearest(b, -near_x < far_x ? near_x : far_x, -near_z < far_z ? near_z : far_z);
+        return;
+    }
+    if (by_x) b->x = b->x >= b->old_x ? c->x0 - r - 1 : c->x0 + 2 * floor(w / 2) + r + 1;
+    if (by_z) b->z = b->z >= b->old_z ? c->z0 - r - 1 : c->z0 + 2 * floor(d / 2) + r + 1;
+}
+
+/* Off a slanted side, square to it, and along it by what is left of the step. A push over 400, or a centre that got
+ * through the wall itself, is not made: the body stays where it was. */
+static void push_slant(const PeRe2Collider *c, Body *b) {
+    const Slant s = slant_of(c, b->x, b->z, b->r);
+    const double deep = past(&s, b->x, b->z), x = b->x, z = b->z;
+    if (deep <= 0) return;
+    if (c->shape != SHAPE_DIAMOND && through(&s, b->old_x, b->old_z)) {      /* from behind: it is a box there */
+        const double from_x = c->shape == 2 || c->shape == 4 ? c->x0 - b->r : c->x0;
+        const double from_z = c->shape >= 3 ? c->z0 - b->r : c->z0;
+        if (x >= from_x && x < from_x + c->x1 - c->x0 + b->r && z >= from_z && z < from_z + c->z1 - c->z0 + b->r) push_box(c, b);
+        return;
+    }
+    const double part = deep * s.slope / (s.slope * s.slope + 1), up = part * s.slope;
+    if (part > 400 || up > 400) { push_back(b); return; }
+    b->x += (s.z1 > s.z0 ? 1 : -1) * s.solid * part;
+    b->z -= s.solid * up;
+    if (c->shape == SHAPE_DIAMOND ? through(&s, b->x, b->z) : through(&s, x, z)) push_back(b);
+}
+
+static void push_round(const PeRe2Collider *c, Body *b) {
+    double x0, z0, d, dx, dz;
+    if (!round_end(c, b->x, b->z, &x0, &z0, &d)) { push_box(c, b); return; }
+    const double deep = depth_in_circle(x0, z0, d, b->x, b->z, b->r, &dx, &dz);
+    if (deep < 1) return;
+    const double away = fmax(1, floor(hypot(dx, dz)));
+    b->x += (dx + 8) * deep / away, b->z += (dz + 8) * deep / away;          /* the 8 is the game's */
+}
+
+/* SCA.C Sca_hit_slope: a ramp is walked onto by its ends and is a box from its sides */
+static int beside_slope(const PeRe2Collider *c, const Body *b) {
+    return c->type & 0x20 ? b->old_x < c->x0 - b->r || b->old_x > c->x1 + b->r
+                          : b->old_z < c->z0 - b->r || b->old_z > c->z1 + b->r;
+}
+
+/* SCA.C Sca_ck_hit: the room's list once through, each wall moving the body before the next one looks */
+static void push_out(const PeRe2RoomCollision *room, int floor, Walls walls, Body *b) {
+    for (unsigned i = 0; i < room->count; i++) {
+        const PeRe2Collider *c = &room->entries[i];
+        if (!stops(c, floor, walls) || c->shape >= SHAPE_STAIRS || !in_box(c, b->x, b->z, b->r)) continue;
+        if (c->shape >= 1 && c->shape <= SHAPE_DIAMOND) push_slant(c, b);
+        else if (c->shape >= SHAPE_CIRCLE && c->shape <= SHAPE_ALONG_Z) push_round(c, b);
+        else if (c->shape != SHAPE_SLOPE || beside_slope(c, b)) push_box(c, b);
+    }
+}
 
 /* floor < 0: every entry, as decoded (pe_imp_re2_blocked); else that floor's walls */
 static int blocked(const PeRe2RoomCollision *room, int floor, Walls walls, double x, double z, double radius) {
     if (fabs(x) > 32000 || fabs(z) > 32000) return 1;
     for (unsigned i = 0; i < room->count; i++) {
         const PeRe2Collider *c = &room->entries[i];
-        if (floor >= 0 && (!(c->floors & (1u << floor)) || c->shape >= 11 || !(c->id & walls.stops) || c->id & walls.spares)) continue;
-        double dx = x - fmin(c->x1, fmax(c->x0, x));
-        double dz = z - fmin(c->z1, fmax(c->z0, z));
-        if (dx * dx + dz * dz > radius * radius) continue;
-        if (c->shape >= 1 && c->shape <= 4) {
-            if (triangle_hit(c, x, z, radius)) return 1;
-        } else if (c->shape == 5) {                                /* SCA.C Sca_hit_hishi / Sca_ck_hishi */
-            double rx = (c->x1 - c->x0) * .5 + radius, rz = (c->z1 - c->z0) * .5 + radius;
-            double cx = (c->x0 + c->x1) * .5, cz = (c->z0 + c->z1) * .5;
-            if (fabs(x - cx) / fmax(1, rx) + fabs(z - cz) / fmax(1, rz) <= 1.0) return 1;
-        } else if (c->shape == 6 || c->shape == 7 || c->shape == 8) { /* circle, koban_x, koban_z */
-            double rx = (c->x1 - c->x0) * .5, rz = (c->z1 - c->z0) * .5;
-            double nx = (x - c->x0 - rx) / fmax(1, rx + radius);
-            double nz = (z - c->z0 - rz) / fmax(1, rz + radius);
-            if (nx * nx + nz * nz <= 1) return 1;
-        } else {
-            /* The ground-floor preview treats ramps and raised shapes as solid. */
-            return 1;
-        }
+        if (stops(c, floor, walls) && (floor < 0 || c->shape < SHAPE_SLOPE) && in_wall(c, x, z, radius)) return 1;
     }
     return 0;
 }
@@ -365,22 +495,22 @@ void pe_imp_re2_collision_set_id(PeRe2RoomCollision *room, unsigned slot, unsign
         if (room->entries[i].slot == slot) room->entries[i].id = (uint16_t)((room->entries[i].id & 0x7F) | (id & 0xFF80));
 }
 
+/* A step as the game takes it: there, then out of what is in the way. A room's corner can push a body from one wall
+ * into another; the game sorts that out over its next frames, and here it is done at once, or the step isn't taken. */
 static void slide(const PeRe2RoomCollision *room, int floor, Walls walls, double *x, double *z, double dx, double dz, double radius) {
-    double distance = hypot(dx, dz);
+    const double distance = hypot(dx, dz);
     if (!isfinite(distance) || distance > 64000 || radius < 1) return;
-    /* Substeps check the swept path. Test each axis after a blocked diagonal
-     * so the unblocked portion of the move carries Aya along the wall. */
-    unsigned steps = (unsigned)fmax(1, ceil(distance / (radius * .5)));
-    dx /= steps;
-    dz /= steps;
+    const unsigned steps = (unsigned)fmax(1, ceil(distance / radius));   /* a wall can't be stepped over */
     for (unsigned i = 0; i < steps; i++) {
-        if (!blocked(room, floor, walls, *x + dx, *z + dz, radius)) {
-            *x += dx;
-            *z += dz;
-        } else {
-            if (!blocked(room, floor, walls, *x + dx, *z, radius)) *x += dx;
-            if (!blocked(room, floor, walls, *x, *z + dz, radius)) *z += dz;
+        Body b = {*x, *z, *x + dx / steps, *z + dz / steps, radius};
+        push_out(room, floor, walls, &b);
+        if (blocked(room, floor, walls, b.x, b.z, radius)) {
+            const int stuck = blocked(room, floor, walls, *x, *z, radius);
+            b.old_x = b.x, b.old_z = b.z;
+            push_out(room, floor, walls, &b);
+            if (!stuck && blocked(room, floor, walls, b.x, b.z, radius)) return;
         }
+        *x = b.x, *z = b.z;
     }
 }
 
@@ -394,6 +524,13 @@ void pe_imp_re2_slide_on(const PeRe2RoomCollision *room, unsigned floor, double 
 void pe_imp_re2_slide_enemy(const PeRe2RoomCollision *room, unsigned floor, double *x, double *z, double dx, double dz,
                             double radius) {
     slide(room, floor > 31 ? 31 : (int)floor, k_enemy, x, z, dx, dz, radius);
+}
+int pe_imp_re2_blocked_enemy(const PeRe2RoomCollision *room, unsigned floor, double x, double z, double radius) {
+    return blocked(room, floor > 31 ? 31 : (int)floor, k_enemy, x, z, radius);
+}
+void pe_imp_re2_slide_class(const PeRe2RoomCollision *room, unsigned floor, uint16_t stopped_by, double *x, double *z,
+                            double dx, double dz, double radius) {
+    slide(room, floor > 31 ? 31 : (int)floor, (Walls){stopped_by, 0x100}, x, z, dx, dz, radius);
 }
 
 static int ground_span(const PeRe2RoomCollision *room, double x, double z, double *y,
