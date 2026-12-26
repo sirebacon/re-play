@@ -217,6 +217,11 @@ add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_tint.c ../host
 target_link_libraries(test-re-shape PRIVATE re-play-core SDL3::SDL3-static)
 target_include_directories(test-re-shape PRIVATE ../host-pe1 ../../src/pe_src_re2)
 add_test(NAME re-shape COMMAND test-re-shape)
+# The host room's own lights, out of the draw list
+add_executable(test-re-host-sprites pe_re_host_sprites_test.c ../host-pe1/pe_re_host_sprites.c)
+target_link_libraries(test-re-host-sprites PRIVATE re-play-core)
+target_include_directories(test-re-host-sprites PRIVATE ../host-pe1)
+add_test(NAME re-host-sprites COMMAND test-re-host-sprites)
 # The Super Tyrant blown apart
 add_executable(test-re-blast pe_re_blast_test.c)
 target_link_libraries(test-re-blast PRIVATE re-play-core)

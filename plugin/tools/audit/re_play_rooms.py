@@ -5,7 +5,8 @@
             [--log <pe_mods.log> ...] [--room 1-01] [--md <report.md>]
 
 Each room of the store is entered in a new game, by the door that leads in, and again from every checkpoint of it
-given. --log adds what a game really drew: its log with PE_TEST_RE_SCENE=1 set names every clip as it is drawn.
+given. --log adds what a game really drew: its log with PE_TEST_RE_SCENE=1 set names everyone drawn and
+the clip they are in; one log can hold many rooms.
 A room is "fine", "wrong", or "not checked" for each of the three ways. The report names rooms and enemies of the
 player's own copy: it stays with them (build/ by default), not in the repository. Exit 1 when anything is wrong.
 """
@@ -68,6 +69,11 @@ def drawn(log: str, source: str) -> List[Row]:
         at = re.search(r"\bin room ([1-7])-([0-9A-F]{2}), player (\d)", line)
         if at:
             room, player = f"{at.group(1)}-{at.group(2)}", at.group(3)
+            rows.append(Row(room, player, source, "ok", "", "shown"))
+            continue
+        still = re.search(r"draws: (EM\w+) slot (\d+) in no clip$", line)
+        if still and room:
+            rows.append(Row(room, player, source, "note", "drawn", f"{still.group(1)} slot {still.group(2)} is drawn in no clip"))
             continue
         clip = re.search(r"clip: (EM\w+) slot (\d+) move (\d+) .* in (.+?)(, NOT FOUND.*)?$", line)
         if not clip or not room:

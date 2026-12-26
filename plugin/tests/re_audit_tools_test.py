@@ -80,9 +80,11 @@ def room_report():
     log = ("pe_re_play: in room 1-01, player 0\n"
            "pe_re_play: clip: EM48 slot 0 move 10 frame 3 of 20 in own:roomanim/101\n"
            "pe_re_play: in room 1-02, player 0\n"
+           "pe_re_play: draws: EM10 slot 1 in no clip\n"
+           "pe_re_play: draws: EM10 slot 2 in no clip, posed by the scripts\n"
            "pe_re_play: clip: EM45 slot 255 move 2 frame 0 of 9 in own:enemy/em45/sub0, NOT FOUND: from the model's list\n")
     drew = rooms.drawn(log, "a.log")
-    assert [(r.room, r.status) for r in drew] == [("1-01", "ok"), ("1-02", "bad")], drew
+    assert [(r.room, r.status) for r in drew] == [("1-01", "ok"), ("1-01", "ok"), ("1-02", "ok"), ("1-02", "note"), ("1-02", "bad")], drew
     data = rooms.parse("1-01\t1\tdata\tok\t\t\n1-01\t0\tdata\tok\t\t1 placed\n1-02\t0\tdata\tok\t\t\n1-03\t0\tdata\tok\t\t\n"
                        "1-04\t0\tdata\tok\t\t\n1-04\t0\tx/1-04.resave\tbad\tpose\tEM48 has no clip\nnoise\n")
     text = rooms.report(data, drew)

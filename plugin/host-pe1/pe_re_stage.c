@@ -32,6 +32,7 @@
 #include "pe_re_tank.h"
 #include "pe_re_box.h"
 #include "pe_re_depth_pe1.h"
+#include "pe_re_host_sprites.h"
 #include "pe_re_hd.h"
 #include "pe_re_shapes.h"
 #include "pe_re_mount.h"
@@ -1994,6 +1995,20 @@ static void clear_actor_banks(void) {
     }
 }
 
+/* PE_TEST_RE_SCENE: whoever is drawn outside a scripted clip, once for each move of theirs in a room */
+static void trace_drawn(const PeReEnemyPlacement *p, int move, int posed) {
+    static uint32_t last[PE_RE_ENEMIES_MAX + 1];           /* the partner's last */
+    static char room[sizeof s_walk.room_id];
+    const unsigned who = p->slot == 0xFF ? PE_RE_ENEMIES_MAX : p->slot;
+    const uint32_t key = 1u << 31 | (uint32_t)p->kind << 16 | (uint32_t)(move + 1);
+    if (who > PE_RE_ENEMIES_MAX) return;
+    if (strcmp(room, s_walk.room_id)) memset(last, 0, sizeof last), snprintf(room, sizeof room, "%s", s_walk.room_id);
+    if (last[who] == key) return;
+    last[who] = key;
+    if (move >= 0) pe_mod_log("pe_re_play", "draws: EM%02x slot %u move %d", p->kind, p->slot, move);
+    else pe_mod_log("pe_re_play", "draws: EM%02x slot %u in no clip%s", p->kind, p->slot, posed ? ", posed by the scripts" : "");
+}
+
 static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, const PeImpModel *model,
                                                const PeImpAnimation *stock) {
     /* a person's bank clip numbers its moves within that bank (scene->bank holds it); other clips
@@ -3089,7 +3104,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         FieldBonePose pose[PE_IMP_MODEL_BONES_MAX];
         const PeImpAnimation *moves = &s_field_mesh[p->kind].moves;
         if (scene) moves = field_actor_moves(scene, model, moves);
-        int animated = 0;
+        int animated = 0, played = -1;                     /* the move drawn, -1: none */
         if (scene && !scene->destination_pose) {
             if (moves && scene->move < moves->moves) {
                 const PeImpMove *move = &moves->move[scene->move];
@@ -3114,7 +3129,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                     const int16_t *now = eased_frame(scene, move->data + frame * (3u + 3u * model->bones), model->bones);
                     field_pose(model, now, move->data, scene->field_pose && !scene->room_clip ? NULL : scene, scene, pose);
                     if (shape) shape_root(shape, model, now[1], pose);
-                    animated = 1;
+                    animated = 1, played = scene->move;
                 }
             }
         } else if ((s_placement_idle || scene) && moves && moves->moves) {
@@ -3146,9 +3161,11 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                 world_y = p->y - field_ground_offset(p->kind, index, as_read, move);
                 field_pose(model, move->data + frame * (3u + 3u * model->bones), move->data, NULL, scene, pose);
                 if (shape) shape_root(shape, model, move->data[frame * (3u + 3u * model->bones) + 1], pose);
-                animated = 1;
+                animated = 1, played = (int)index;
             }
         }
+        if (s_trace_scene && slot == 0 && !unseen && !(scene && scene->direct && animated))
+            trace_drawn(p, played, scene_edits_pose(scene));
         if (!animated && scene_edits_pose(scene)) {
             field_pose(model, NULL, NULL, scene, scene, pose);
             animated = 1;
@@ -3752,6 +3769,7 @@ static int on_background(void *ctx, void *user) {
     if (b->slot < 0 || b->slot > 1 || !b->ordering) return 0;
     RenderNativeTag *ordering = b->ordering;
     RenderTexturedQuad *quads = s_quads[b->slot];
+    pe_re_host_sprites_drop(ordering, ROOM_BACKGROUND_OT + 1);
     if (pe_re_stage_movie_active()) {
         picture_quad(&quads[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
         picture_quad(&quads[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
