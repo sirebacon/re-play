@@ -402,39 +402,21 @@ void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m) {
     pe_re_shape_begin(s), *m = (PeReShapeMotion){0};
 }
 
-/* EM28.C Em28_mv08: Adult G grows on-screen from small form (0x200) to full size (0x1000) with
- * Em28_mv08_hen[32] pulsing scale offsets (applied x3 per frame). */
-void pe_re2_shape_adult_g_grow_init(PeReShape *s) {
-    s->on = 1;
-    s->sized |= (1u << 4);
-    s->size[4][0] = s->size[4][1] = s->size[4][2] = 0x200;
-}
-
-int pe_re2_shape_adult_g_grow_step(PeReShape *s, unsigned frame) {
-    static const int8_t hen[32] = {
-        5, 14, 26, 37, 44, 48, 50, 48, 45, 40, 33, 26, 19, 14, 7, 0,
-        -5, -10, -15, -19, -23, -26, -28, -30, -29, -27, -23, -19, -16, -11, -6, -1,
-    };
-    const int base = 0x200 + (int)(frame < 48 ? (frame * (0x1000 - 0x200)) / 48 : (0x1000 - 0x200));
-    int v = base + (frame < 48 ? (int)hen[frame & 31] * 3 : 0);
-    if (v < 0x200) v = 0x200;
-    if (v > 0x1000) v = 0x1000;
-    s->sized |= (1u << 4);
-    s->size[4][0] = s->size[4][1] = s->size[4][2] = (int16_t)v;
-    return frame >= 48 && v >= 0x1000;
-}
-
 static void adult_g_looks(PeReShapeMotion *m, const PeReShapeHost *h) {
     if (m->looks_still) return;
     const int down = 3 - (int)(rnd(h) % 6), across = 15 - (int)(rnd(h) % 30);
     m->look[0][0].to = (int8_t)down, m->look[0][1].to = (int8_t)across;
 }
 
+static void adult_g_eye(PeReShape *s, PeReShapeMotion *m) {
+    pe_re_drift_step(&k_adult_g_down, &m->look[0][0]), pe_re_drift_step(&k_adult_g_across, &m->look[0][1]);
+    s->slide[0][0] = m->look[0][1].at, s->slide[0][1] = m->look[0][0].at;
+}
+
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded) {
     if (sounded) adult_g_looks(m, h);   /* somewhere new as its move makes a sound */
-    pe_re_drift_step(&k_adult_g_down, &m->look[0][0]), pe_re_drift_step(&k_adult_g_across, &m->look[0][1]);
-    s->slide[0][0] = m->look[0][1].at, s->slide[0][1] = m->look[0][0].at;
+    adult_g_eye(s, m);
     /* it breathes: its body's first shape a little less than the file's, by the breath, five times over */
     const int rest = data ? data->part[ADULT_G_BODY].rest[0] : 0, w = rest - breath(m) * 5;
     s->weight[ADULT_G_BODY][0] = (int16_t)(w < -32768 ? -32768 : w > 32767 ? 32767 : w);
@@ -496,6 +478,148 @@ int pe_re2_shape_adult_g_wobbles(PeReShape *s, PeReShapeMotion *m, const PeReSha
     adult_g_heaved(m);
     pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
     return look_rests(&k_adult_g_down, m->look[0][0]) && look_rests(&k_adult_g_across, m->look[0][1]);
+}
+
+/* ---- its growth out of the man it was in (Em28_Init's Type 0, Em28_mv08) ---- */
+
+enum { ADULT_G_NECK = 2, ADULT_G_HEAD = 4, ADULT_G_LEFT = 9, ADULT_G_LEGS = 13, ADULT_G_ARM = 16, ADULT_G_CLAW = 18 };
+enum { SHRUNK = 1, ARM_LONG = 2, ARM_WIDE = 4, CLAW_LONG = 8, CLAW_WIDE = 16 };   /* PeReShapeMotion.t1 */
+/* Its swelling, a frame of 32 each (Em28_mv08_hen) */
+static const int8_t k_adult_g_pulse[32] = {
+    5, 14, 26, 37, 44, 48, 50, 48, 45, 40, 33, 26, 19, 14, 7, 0,
+    -5, -10, -15, -19, -23, -26, -28, -30, -29, -27, -23, -19, -16, -11, -6, -1};
+
+static void adult_g_sizes(PeReShape *s, unsigned first, unsigned n, int x, int y, int z) {
+    for (unsigned p = first; p < first + n; p++)
+        s->sized |= 1u << p, s->size[p][0] = (int16_t)x, s->size[p][1] = (int16_t)y, s->size[p][2] = (int16_t)z;
+}
+static void adult_g_adds(PeReShape *s, unsigned first, unsigned n, int axis, int by) {
+    for (unsigned p = first; p < first + n; p++) add(&s->size[p][axis], by);
+}
+static void adult_g_whole(PeReShape *s, unsigned first, unsigned n) {   /* neither its size nor its parent's counts */
+    for (unsigned p = first; p < first + n; p++) s->sized &= ~(1u << p), s->follows &= ~(1u << p);
+}
+/* Toward the picture's own colours, red and blue a step a frame, as far as the first part's have to go */
+static void adult_g_clears(PeReShape *s, unsigned first, unsigned last) {
+    if (s->rgb[first][0] == 0x80) return;
+    s->rgb[first][0]++, s->rgb[first][2]++;
+    for (unsigned p = first + 1; p <= last; p++) s->rgb[p][0]++, s->rgb[p][2]++;
+}
+static void adult_g_bleeds(const PeReShapeHost *h, uint32_t bit, unsigned part, const int16_t ofs[3]) {
+    burst(h, bit, rnd(h) << 4, part, ofs);
+}
+static uint32_t adult_g_splash(const PeReShapeHost *h, int wide) {   /* one of two ways */
+    const uint32_t way = (uint32_t)((rnd(h) & 1) << 3) + 8;
+    return way << 16 | (uint32_t)((rnd(h) << wide) + 0xC18);
+}
+static void adult_g_from_back(const PeReShapeHost *h, uint32_t bit) {
+    const int x = 0x3F4 - (rnd(h) << 2);
+    const int16_t ofs[3] = {(int16_t)x, -200, (int16_t)(0x200 - (rnd(h) << 2))};
+    adult_g_bleeds(h, bit, ADULT_G_BODY, ofs);
+}
+static void adult_g_near(const PeReShapeHost *h, int16_t ofs[3]) {
+    for (int c = 0; c < 3; c++) ofs[c] = (int16_t)(0x40 - (rnd(h) & 0x7F));
+}
+
+void pe_re2_shape_adult_g_before(PeReShape *s, PeReShapeMotion *m) {
+    static const uint32_t k_follow = 1u << 3 | 1u << 4 | 7u << 10 | 3u << 14 | 1u << 17 | 0x1Fu << 18;
+    pe_re2_shape_adult_g(s, m);
+    for (unsigned p = 0; p < ADULT_G_PARTS; p++) for (int c = 0; c < 3; c++) s->size[p][c] = 0x1000;
+    s->weight[ADULT_G_BODY][0] = 0x1000;
+    pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+    adult_g_sizes(s, ADULT_G_NECK, 2, 0, 0x1000, 0x1000), adult_g_sizes(s, ADULT_G_HEAD, 1, 0x200, 0x1000, 0x1000);
+    adult_g_sizes(s, ADULT_G_LEFT, 4, 0x1000, 0, 0x1000), adult_g_sizes(s, ADULT_G_LEGS, 3, 0x1000, 0, 0x1000);
+    adult_g_sizes(s, ADULT_G_ARM, 2, 0x400, 0xC00, 0x400), adult_g_sizes(s, ADULT_G_CLAW, 5, 0x800, 0xC00, 0x800);
+    s->follows = k_follow;
+    s->tinted = 1u << ADULT_G_NECK | 1u << ADULT_G_HEAD | 0xFu << ADULT_G_LEFT | 7u << ADULT_G_LEGS | 3u << ADULT_G_ARM;
+    for (unsigned p = 0; p < ADULT_G_PARTS; p++)
+        if (s->tinted >> p & 1) s->rgb[p][0] = s->rgb[p][2] = 0x60, s->rgb[p][1] = 0x80;
+}
+
+void pe_re2_shape_adult_g_glances(PeReShapeMotion *m, const PeReShapeHost *h) { adult_g_looks(m, h); }
+void pe_re2_shape_adult_g_looks_ahead(PeReShapeMotion *m) { m->look[0][0].to = m->look[0][1].to = 0; }
+
+void pe_re2_shape_adult_g_grows(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
+    const int t = m->t0, odd = t & 1;
+    int16_t *body = &s->weight[ADULT_G_BODY][0], ofs[3];
+    if (t >= 2 && t < 15)
+        for (int i = 0; i < 2; i++) adult_g_from_back(h, (uint32_t)((rnd(h) << 3) + 0x17D0) | (i ? 0x100000 : 0x80000));
+    if (t >= 2 && !(m->t1 & SHRUNK)) {
+        add(body, -k_adult_g_pulse[m->t2] * 3);
+        m->t2 = (int16_t)((m->t2 + 1) & 0x1F);
+        if (*body < 0) *body = 0, m->t1 |= SHRUNK;
+        pe_re_shape_move(s, ADULT_G_BODY), pe_re_shape_place(s, ADULT_G_BODY);
+        if (!(m->t2 & 1)) adult_g_from_back(h, adult_g_splash(h, 3));
+    }
+    const int pulse = k_adult_g_pulse[m->t2] * 3;
+    if (t >= 0xE7) {                                       /* its head */
+        if (s->size[ADULT_G_HEAD][0] < 0x1000) {
+            adult_g_adds(s, ADULT_G_HEAD, 1, 0, odd * 100 - 10);
+            if (s->rgb[ADULT_G_NECK][0] != 0x80) {
+                adult_g_clears(s, ADULT_G_NECK, ADULT_G_NECK);
+                s->rgb[ADULT_G_HEAD][0]++, s->rgb[ADULT_G_HEAD][2]++;
+            }
+        } else adult_g_whole(s, ADULT_G_HEAD, 1);
+    }
+    if (t >= 0xA1) {                                       /* its neck */
+        if (s->size[ADULT_G_NECK][0] < 0x1000) {
+            adult_g_adds(s, ADULT_G_NECK, 2, 0, odd * 70 + 10);
+            adult_g_near(h, ofs), ofs[1] = 0x40;
+            adult_g_bleeds(h, (uint32_t)((rnd(h) << 2) + 0x1000) | 0x80000, ADULT_G_NECK, ofs);
+            ofs[1] = -0x40;
+            adult_g_bleeds(h, adult_g_splash(h, 2), ADULT_G_NECK, ofs);
+        } else {
+            adult_g_whole(s, ADULT_G_NECK, 2);
+            if (!(t & 7)) adult_g_near(h, ofs), adult_g_bleeds(h, adult_g_splash(h, 2), ADULT_G_NECK, ofs);
+        }
+    }
+    if (t >= 0x65) {                                       /* its left arm */
+        if (s->size[ADULT_G_LEFT][1] < 0x1000) adult_g_adds(s, ADULT_G_LEFT, 4, 1, pulse);
+        else adult_g_whole(s, ADULT_G_LEFT, 4), adult_g_clears(s, ADULT_G_LEFT, ADULT_G_LEFT + 3);
+        if (m->t2 < 15 || !(t & 7))
+            adult_g_near(h, ofs), adult_g_bleeds(h, (uint32_t)((rnd(h) << 3) + 0x830) | 0x80000, ADULT_G_LEFT, ofs);
+    }
+    if (t >= 0x3D) {                                       /* a leg */
+        if (s->size[ADULT_G_LEGS][1] < 0x1000) adult_g_adds(s, ADULT_G_LEGS, 3, 1, odd * 80 + 20);
+        else adult_g_whole(s, ADULT_G_LEGS, 3), adult_g_clears(s, ADULT_G_LEGS, ADULT_G_LEGS + 2);
+    }
+    if (t < 2) return;
+    int16_t (*arm)[3] = &s->size[ADULT_G_ARM], (*claw)[3] = &s->size[ADULT_G_CLAW];   /* the rest */
+    if (arm[0][1] < 0x1000 && !(m->t1 & ARM_LONG)) {
+        adult_g_adds(s, ADULT_G_ARM, 2, 1, pulse);
+        adult_g_near(h, ofs), adult_g_bleeds(h, adult_g_splash(h, 3), ADULT_G_ARM, ofs);
+    } else {
+        arm[0][1] = arm[1][1] = 0x1000, m->t1 |= ARM_LONG;
+        if (t >= 0xC9) adult_g_clears(s, ADULT_G_ARM, ADULT_G_ARM + 1);
+    }
+    if (arm[0][0] < 0x1000 && !(m->t1 & ARM_WIDE)) adult_g_adds(s, ADULT_G_ARM, 2, 0, pulse), adult_g_adds(s, ADULT_G_ARM, 2, 2, pulse);
+    else {
+        for (int p = 0; p < 2; p++) arm[p][0] = arm[p][2] = 0x1000;
+        m->t1 |= ARM_WIDE, adult_g_whole(s, ADULT_G_ARM, 2);
+    }
+    if (claw[0][1] < 0x1000 && !(m->t1 & CLAW_LONG)) adult_g_adds(s, ADULT_G_CLAW, 5, 1, pulse);
+    else {
+        for (int p = 0; p < 5; p++) claw[p][1] = 0x1000;
+        m->t1 |= CLAW_LONG, adult_g_whole(s, ADULT_G_CLAW, 5);
+    }
+    if (claw[0][0] < 0x1000 && !(m->t1 & CLAW_WIDE))
+        for (int c = 0; c < 3; c += 2)
+            adult_g_adds(s, ADULT_G_CLAW, 1, c, odd * 20 + 10), adult_g_adds(s, ADULT_G_CLAW + 1, 4, c, odd * 10 + 10);
+    else {
+        for (int p = 0; p < 5; p++) claw[p][0] = claw[p][2] = 0x1000;
+        m->t1 |= CLAW_WIDE, adult_g_whole(s, ADULT_G_CLAW, 5);
+    }
+}
+
+void pe_re2_shape_adult_g_grown(PeReShape *s, PeReShapeMotion *m) {
+    s->weight[ADULT_G_BODY][0] = 0, adult_g_whole(s, ADULT_G_ARM, 7);
+    pe_re2_shape_adult_g_looks_ahead(m);
+}
+
+/* Its eye slides, and once its body has shrunk to its own shape it breathes */
+void pe_re2_shape_adult_g_grew(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h) {
+    if (m->t1 & SHRUNK) pe_re2_shape_adult_g_step(s, m, h, NULL, 0);
+    else adult_g_eye(s, m);
 }
 
 /* ---- G's second form ---- */
@@ -600,27 +724,70 @@ void pe_re2_shape_g3(PeReShape *s, PeReShapeMotion *m) {
     m->step = 1;   /* it looks about (Core_rno1 1) */
 }
 
-/* EM33.C entrance (case 11): parts 20..22 start collapsed on Y (Size_y = 0) and swell +0x100/frame to 0xFFF. */
-void pe_re2_shape_g3_enter_init(PeReShape *s) {
-    s->on = 1;
-    for (int i = 20; i < 23; i++) {
-        s->sized |= (1u << i);
-        s->size[i][0] = 0x1000;
-        s->size[i][1] = 0;
-        s->size[i][2] = 0x1000;
-    }
+/* ---- its entrance (Em33_Mv_tojo00 to 30): it hangs curled up small, and unfolds ---- */
+
+enum { G3_CURLED = 0xD98, G3_ARM = 10, G3_CLAW = 17, G3_TIPS = 20, G3_TIPS_END = 23 };
+/* What is folded (Mof_parts), all but the arm and the claw, which open first: its shoulders and the claw's joints, then
+ * its other arms */
+static const uint8_t k_g3_folds[] = {2, 3, 18, 19}, k_g3_arms[] = {9, 6};
+
+static void g3_folds(PeReShape *s, unsigned part, int weight) {
+    s->weight[part][0] = (int16_t)weight, pe_re_shape_move(s, part);
+}
+static void g3_fold_all(PeReShape *s, const uint8_t *parts, int weight) {
+    for (int i = 0; i < (parts == k_g3_folds ? 4 : 2); i++) g3_folds(s, parts[i], weight);
 }
 
-int pe_re2_shape_g3_enter_step(PeReShape *s) {
-    int done = 1;
-    for (int i = 20; i < 23; i++) {
-        s->sized |= (1u << i);
-        int y = s->size[i][1] + 0x100;
-        if (y >= 0x1000) y = 0xFFF;
-        else done = 0;
-        s->size[i][1] = (int16_t)y;
+void pe_re2_shape_g3_curled(PeReShape *s, PeReShapeMotion *m) {
+    pe_re2_shape_g3(s, m);
+    s->whole = G3_CURLED;
+    g3_fold_all(s, k_g3_folds, 0xFFF), g3_fold_all(s, k_g3_arms, 0xFFF);
+    g3_folds(s, G3_ARM, 0xFFF), g3_folds(s, G3_CLAW, 0xFFF), g3_folds(s, G3_EYE, 0xFFF);
+    for (unsigned p = G3_TIPS; p < G3_TIPS_END; p++) sized(s, p), s->size[p][1] = 0;
+}
+
+int pe_re2_shape_g3_unfolds(PeReShape *s, PeReShapeMotion *m, int step) {
+    const int full = step == PE_RE2_G3_STRAINS || step == PE_RE2_G3_CLAW_OPENS || step == PE_RE2_G3_EYE_OPENS ||
+                     step == PE_RE2_G3_OPENS || step == PE_RE2_G3_ARMS_OPEN ? ++m->t2 & 1 : 0;
+    int done = 0;
+    switch (step) {
+    case PE_RE2_G3_STRAINS:
+        g3_folds(s, G3_ARM, full ? 0xFFF : 0xF00), g3_folds(s, G3_CLAW, full ? 0xFFF : 0xF00);
+        m->m0 = 0xFFF;
+        break;
+    case PE_RE2_G3_CLAW_OPENS:
+        less(&m->m0, 0x180), g3_folds(s, G3_CLAW, m->m0);
+        g3_folds(s, G3_ARM, full ? 0xFFF : 0xE00);
+        break;
+    case PE_RE2_G3_ARM_OPENS: less(&m->m0, 0x100), g3_folds(s, G3_ARM, m->m0), m->m1 = 0xFFF; break;
+    case PE_RE2_G3_EYE_OPENS:
+        g3_fold_all(s, k_g3_arms, full ? 0xFFF : 0xD00), g3_fold_all(s, k_g3_folds, full ? 0xFFF : 0xD00);
+        if ((m->m1 = (int16_t)(m->m1 - 0x100)) < 0) m->m0 = m->m1 = 0xFFF, m->t3 = 4, done = 1;
+        g3_folds(s, G3_EYE, done ? 0 : m->m1);
+        break;
+    case PE_RE2_G3_OPENS:
+        less(&m->m1, 0x400), g3_fold_all(s, k_g3_folds, m->m1);
+        done = --m->t3 == 0; /* fall through */
+    case PE_RE2_G3_ARMS_OPEN: add(&s->whole, full ? 30 : -30); break;
+    case PE_RE2_G3_SWELLS:
+        add(&s->whole, 500);
+        if (s->whole >= 0x1180) s->whole = 0x11FF, done = 1;
+        break;
+    case PE_RE2_G3_SETTLES: s->whole = (int16_t)(s->whole - 5 < 0xFFF ? 0xFFF : s->whole - 5); break;
+    case PE_RE2_G3_TIPS_GROW:
+        for (unsigned p = G3_TIPS; p < G3_TIPS_END; p++) s->size[p][1] = (int16_t)(s->size[p][1] + 0x100 >= 0x1000 ? 0xFFF : s->size[p][1] + 0x100);
+        break;
+    default: break;
     }
+    if (step >= PE_RE2_G3_OPENS && step <= PE_RE2_G3_SETTLES) less(&m->m0, 0x200), g3_fold_all(s, k_g3_arms, m->m0);
     return done;
+}
+
+void pe_re2_shape_g3_unfolded(PeReShape *s, PeReShapeMotion *m) {
+    s->whole = 0;
+    g3_fold_all(s, k_g3_folds, 0), g3_fold_all(s, k_g3_arms, 0), g3_folds(s, G3_ARM, 0), g3_folds(s, G3_CLAW, 0);
+    for (unsigned p = G3_TIPS; p < G3_TIPS_END; p++) s->sized &= ~(1u << p);
+    pe_re2_shape_g3_twitch(m, 0);
 }
 
 void pe_re2_shape_g3_hurt(PeReShapeMotion *m) { m->mode = G3_EYE_BLINKS, m->step = 0, m->t1 = 0; }

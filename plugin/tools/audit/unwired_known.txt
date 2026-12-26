@@ -1,9 +1,5 @@
 # Functions of the plugin nothing in it calls (re_play_unwired.py): name, tab, why.
 # GAP: a feature that never runs in the game. The rest are read by tests or tools, or left over.
-pe_re2_shape_adult_g_grow_init	GAP EM28.C Em28_mv08; grows one part only, RE2 grows eighteen, each on its own clock
-pe_re2_shape_adult_g_grow_step	GAP with pe_re2_shape_adult_g_grow_init
-pe_re2_shape_g3_enter_init	GAP EM33.C Em33_Mv_tojo; needs the clip's sequence bits, which the reader does not keep
-pe_re2_shape_g3_enter_step	GAP with pe_re2_shape_g3_enter_init
 pe_battle_space_to_host	left over: nobody calls it
 pe_battle_space_to_room	left over: nobody calls it
 pe_enemy_fin_foe	left over: nobody calls it

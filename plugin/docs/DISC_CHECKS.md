@@ -119,6 +119,9 @@ in 7-04. Not seen: the other bosses in their own rooms, the Alligator's canister
 | [ ] | G4 jumps | Fight G's fourth form; stay more than about 3 m away in front of it | It crouches, leaps, lands, and rests a few seconds before jumping again; standing at its head as it takes off or falls hurts her (15, then 30), once a jump; its head bite reaches out from the head | old list, "G4 jumps" |
 | [ ] | G's embryos join | The G fight that has them | The embryos join the fight | old page, "Fights" |
 | [ ] | Adult G backs off | Fight adult G and its young in 3-03 | It walks through its young and strikes, then backs off as RE2's does; the young it gives birth to is as tough as the first one | `1a5a455`; old list, "Aya hit by the Licker, the crows and the adult G" |
+| [x] | Adult G grows and comes | Play the scene in 3-03 (Leon) or 3-09 (Claire) | It heaves, grows, roars and coughs; once she can move it walks up to her and the fight starts | seen in 3-03, 2026-12-26 |
+| [x] | G's third form unfolds | Come to 5-09 in a second scenario (flag 1:1) | It hangs folded, its claw, arm and eye open, it swells past its size and settles, then fights | seen 2026-12-26 |
+| [ ] | A small spider sinks | Kill one while it swims in the sewers | It goes under where it is, turning and rolling over, and is gone at the bottom; she can't crush one that swims | seen 2026-12-26 with water put under it in 2-09, not yet in a sewer room |
 
 ## The story and the rooms
 

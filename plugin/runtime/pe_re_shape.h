@@ -49,6 +49,8 @@ typedef struct PeReShape {
     uint8_t mesh[PE_RE_SHAPE_PARTS];               /* the part (+ 1) whose mesh is drawn there, 0 its own */
     uint32_t level;                                /* sized parts whose size is along the room's axes, not their own */
     int16_t size[PE_RE_SHAPE_PARTS][3];            /* 4096ths, on the part's own axes; what hangs on it stays */
+    uint32_t follows;                              /* parts whose place on their parent goes by the parent's size */
+    int16_t whole;                                 /* the whole body's size about where it stands, 4096ths; 0: its own */
     uint32_t tinted, wet;                          /* parts drawn in `rgb`; parts that glisten (pe_re_tint.h) */
     uint8_t rgb[PE_RE_SHAPE_PARTS][3];             /* a part's colour, 128: as its picture is */
     int16_t root_y;                                /* the root's height, 4096ths of its move's */

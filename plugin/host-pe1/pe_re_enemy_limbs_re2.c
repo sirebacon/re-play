@@ -369,5 +369,5 @@ void pe_enemy_limbs_step(Foe *f) {
         }
         if (p->how && o->state) place_loose(f, l, o);
     }
-    pe_enemy_halves_place(f);
+    pe_enemy_halves_place(f), pe_enemy_death_place(f);
 }

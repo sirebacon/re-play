@@ -3,6 +3,7 @@
  * the real shapes from its disc and checks that the bodies at rest are the ones the models have. */
 #undef NDEBUG
 #include <assert.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@
 #include "pe_enemy_build.h"
 #include "pe_enemy_stump_re2.h"
 #include "pe_re_shape_re2.h"
+#include "pe_re_game_re2.h"
 #include "pe_re_shapes.h"
 #include "pe_re_stage.h"
 #include "pe_re_battle_rules.h"
@@ -786,25 +788,110 @@ static void test_disc(const char *store) {
     pe_re_shapes_clear();
 }
 
-static void test_adult_g_grow_and_g3_enter(void) {
+/* Adult G grows in front of the player (EM28.C Em28_mv08): from its back alone to its own size, each part in turn */
+static void test_adult_g_grows(void) {
+    const PeReShapeHost h = {NULL, dice, NULL, NULL};
     PeReShape s;
     PeReShapeMotion m;
-    /* Adult G (EM28.C Em28_mv08) grows from 0x200 to 0x1000 over 48 frames */
-    pe_re2_shape_adult_g(&s, &m);
-    pe_re2_shape_adult_g_grow_init(&s);
-    assert((s.sized & (1u << 4)) && s.size[4][0] == 0x200);
-    int grown = 0;
-    for (unsigned f = 0; f <= 48; f++) grown = pe_re2_shape_adult_g_grow_step(&s, f);
-    assert(grown && s.size[4][0] == 0x1000 && s.size[4][1] == 0x1000);
+    pe_re2_shape_adult_g_before(&s, &m);
+    assert(s.weight[1][0] == 0x1000 && s.size[4][0] == 0x200 && !s.size[9][1] && s.size[16][0] == 0x400 && s.size[22][1] == 0xC00);
+    assert(!(s.follows & (1u << 2 | 1u << 9 | 1u << 13 | 1u << 16)) && (s.follows & 0x7E9C18) == 0x7E9C18 - (1u << 16 & 0x7E9C18));
+    int head = 0, neck = 0, left = 0, leg = 0, body = 0;
+    for (m.t0 = 1; m.t0 < 372; m.t0++) {
+        pe_re2_shape_adult_g_grows(&s, &m, &h);
+        if (!body && !s.weight[1][0]) body = m.t0;
+        if (!head && !(s.sized >> 4 & 1)) head = m.t0;
+        if (!neck && !(s.sized >> 2 & 1)) neck = m.t0;
+        if (!left && !(s.sized >> 9 & 1)) left = m.t0;
+        if (!leg && !(s.sized >> 13 & 1)) leg = m.t0;
+        if (m.t0 == 0x3C) assert(!s.size[13][1] && !s.size[9][1]);
+        pe_re2_shape_adult_g_grew(&s, &m, &h);
+        if (m.t0 < 2) assert(s.weight[1][0] == 0x1000);
+    }
+    printf("adult G: body %d, leg %d, neck %d, left arm %d, head %d\n", body, leg, neck, left, head);
+    assert(body > 100 && leg > 0x3D && leg < 0x3D + 80 && neck > 0xA1 && left > 0x65 && head > 0xE7 && head < 371);
+    for (int p = 2; p < 23; p++)
+        if (s.tinted >> p & 1) assert(s.rgb[p][0] == 0x80 && s.rgb[p][1] == 0x80 && s.rgb[p][2] == 0x80);
+    pe_re2_shape_adult_g_grown(&s, &m);
+    assert(!s.sized && !s.follows && !s.weight[1][0]);
+}
 
-    /* G3 (EM33.C entrance) swells parts 20..22 on Y from 0 to 0xFFF in 16 frames */
-    pe_re2_shape_g3(&s, &m);
-    pe_re2_shape_g3_enter_init(&s);
-    assert(s.size[20][1] == 0 && s.size[21][1] == 0 && s.size[22][1] == 0);
-    int swollen = 0;
-    for (int f = 0; f < 15; f++) assert(!pe_re2_shape_g3_enter_step(&s));
-    swollen = pe_re2_shape_g3_enter_step(&s);
-    assert(swollen && s.size[20][1] == 0xFFF && s.size[22][1] == 0xFFF);
+/* Grown, adult G walks up to the player in the field (Em28_mv01), its body kept 1300 from the walls (Sca_ck_em) */
+static int strides(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, int16_t out[3]) {
+    (void)ctx, (void)slot;
+    if (bank != PE_RE_CLIP_OWN || move != 1) return 0;
+    out[0] = (int16_t)(40 * (frame + 1)), out[1] = out[2] = 0;
+    return 1;
+}
+
+static void test_adult_g_comes(void) {
+    static PeReSession s;
+    static PeRe2RoomCollision room;
+    const PeReScdHost host = {.clip_speed = strides};
+    int16_t *w = s.run.works[2], *pl = s.run.works[0];
+    PeReEnemyPlacement e = {.slot = 0, .kind = 0x28, .behaviour = 0x4000};
+    w[0] = 1, w[PE_RE_MEMBER_ID] = 0x28, pl[PE_RE_MEMBER_POS_X] = 9000, pl[PE_RE_MEMBER_POS_Z] = 6000;
+    assert(!pe_re2_field_adult_g(&s, &host, &room, &e));   /* its scene still has it */
+    e.behaviour = 0;
+    assert(!pe_re2_field_adult_g(&s, &host, &room, &e));   /* not grown yet */
+    e.behaviour = 1, w[PE_RE_MEMBER_TYPE] = 1;             /* awake, on a later visit: it comes at once */
+    double was = hypot(9000, 6000);
+    for (int f = 0; f < 200; f++) assert(pe_re2_field_adult_g(&s, &host, &room, &e));
+    assert(hypot(9000 - e.x, 6000 - e.z) < was - 4000 && e.x == w[PE_RE_MEMBER_POS_X] && e.z == w[PE_RE_MEMBER_POS_Z]);
+    /* a wall across its way */
+    memset(&s.run, 0, sizeof s.run), e.x = e.z = e.dir = 0;
+    w[0] = 1, w[PE_RE_MEMBER_ID] = 0x28, w[PE_RE_MEMBER_TYPE] = 1, pl[PE_RE_MEMBER_POS_X] = 9000;
+    room.count = 1, room.entries[0] = (PeRe2Collider){.x0 = 4000, .z0 = -9000, .x1 = 5000, .z1 = 9000, .floors = 1, .id = 0xFFFF};
+    for (int f = 0; f < 200; f++) pe_re2_field_adult_g(&s, &host, &room, &e);
+    printf("adult G comes: stopped at %d by a wall at 4000\n", e.x);
+    assert(e.x > 2000 && e.x <= 4000 - 1300 + 1);
+}
+
+/* G's third form unfolds (EM33.C Em33_Mv_tojo20) */
+static void test_g3_unfolds(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    pe_re2_shape_g3_curled(&s, &m);
+    assert(s.whole == 0xD98 && s.weight[18][0] == 0xFFF && s.weight[11][0] == 0xFFF && !s.size[21][1] && s.size[21][0] == 0x1000);
+    assert(!pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_STRAINS) && s.weight[10][0] == 0xFFF);
+    assert(!pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_STRAINS) && s.weight[10][0] == 0xF00 && s.weight[17][0] == 0xF00);
+    m.m0 = 0xFFF;
+    for (int f = 0; f < 11; f++) pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_CLAW_OPENS);
+    assert(!s.weight[17][0] && s.weight[10][0] >= 0xE00);
+    m.m0 = 0xFFF;
+    for (int f = 0; f < 16; f++) pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_ARM_OPENS);
+    assert(!s.weight[10][0]);
+    int n = 1;
+    while (!pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_EYE_OPENS)) n++;
+    assert(n == 16 && !s.weight[11][0]);
+    for (n = 1; !pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_OPENS); n++) {}
+    assert(n == 4 && !s.weight[2][0] && !s.weight[19][0] && s.weight[9][0] == 0xFFF - 4 * 0x200);
+    for (int f = 0; f < 17; f++) pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_ARMS_OPEN);
+    assert(!s.weight[9][0] && !s.weight[6][0] && abs(s.whole - 0xD98) <= 30);
+    for (n = 1; !pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_SWELLS); n++) {}
+    assert(n == 3 && s.whole == 0x11FF);                   /* past its own size, then back to it */
+    for (int f = 0; f < 200; f++) pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_SETTLES);
+    assert(s.whole == 0xFFF);
+    for (int f = 0; f < 15; f++) pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_TIPS_GROW);
+    assert(s.size[20][1] == 0xF00);
+    pe_re2_shape_g3_unfolds(&s, &m, PE_RE2_G3_TIPS_GROW);
+    assert(s.size[22][1] == 0xFFF);
+    pe_re2_shape_g3_unfolded(&s, &m);
+    assert(!s.whole && !(s.sized >> 20 & 7));
+}
+
+/* A part whose place follows its parent's size (JOINT.C's 0x800) comes in as the parent shrinks */
+static void test_follows(void) {
+    const int16_t parent[2] = {-1, 0};
+    int32_t rel[2][3] = {{0, 0, 0}, {0, 100, -40}};
+    PeReShape s;
+    pe_re_shape_begin(&s);
+    s.size[0][0] = s.size[0][2] = 0x1000, s.size[0][1] = 0x400, s.sized = 1;
+    pe_re_shape_places(&k_made, &s, parent, 2, rel);
+    const int32_t y = rel[1][1];
+    s.follows = 2;
+    pe_re_shape_places(&k_made, &s, parent, 2, rel);
+    assert(rel[1][1] == y * 0x400 >> 12 && rel[1][2] == -40);
 }
 
 int main(void) {
@@ -816,7 +903,10 @@ int main(void) {
     test_g5_scenes();
     test_licker_tongue();
     test_adult_g();
-    test_adult_g_grow_and_g3_enter();
+    test_adult_g_grows();
+    test_adult_g_comes();
+    test_g3_unfolds();
+    test_follows();
     test_tyrant();
     assert(pe_re2_shape_slide_sets_ok());
     test_slides_unshaped();

@@ -154,6 +154,35 @@ static void test_licker(const PeReGame *game, unsigned player) {
     pe_re_session_end(&scene);
 }
 
+/* 5-09's second scenario: G's third form hangs, waits and unfolds as the room's scene orders, and the scene waits on it
+ * (EM33.C Em33_Mv_tojo) */
+static void test_g3_enters(const PeReGame *game, unsigned player) {
+    char id[PE_IMP_ID_MAX];
+    PeReSession scene = {.game = game, .stage = 4, .room = 9};
+    PeReFlags *flags = &scene.progress.flags;
+    pe_re_logic_id("re2", scene.stage, scene.room, player, id, sizeof id);
+    CHECK(!pe_imp_catalog_roomlogic(s_store, id, &scene.logic, NULL, 0));
+    if (!scene.logic) return;
+    flags->work[PE_RE_WORK_STAGE] = scene.stage, flags->work[PE_RE_WORK_ROOM] = scene.room;
+    pe_re_flag_set(flags, 1, 1, 1);
+    pe_re_scd_run(scene.logic, flags, NULL, &scene.run);
+    const int16_t *g = scene.run.works[2];
+    CHECK(g[PE_RE_MEMBER_ID] == 0x33 && scene.run.em_shape[0].whole == 0);
+    pe_re_scd_exec(scene.logic, &scene.run, 2, 7);
+    int ordered = 0, answered = 0, largest = 0;
+    for (int t = 0; t < 900 && !scene.run.em_ready[0]; t++) {
+        pe_re_scd_tick(scene.logic, flags, NULL, &scene.run);
+        if (!ordered) CHECK(scene.run.em_shape[0].whole == 0xD98);
+        if (!ordered && g[PE_RE_MEMBER_SCE_FREE0] == 3) ordered = t;
+        if (!answered && g[PE_RE_MEMBER_SCE_FREE1]) answered = t;
+        if (scene.run.em_shape[0].whole > largest) largest = scene.run.em_shape[0].whole;
+    }
+    printf("G's third form (player %u): told to unfold at %d, answers at %d\n", player, ordered, answered);
+    CHECK(ordered && answered - ordered > 250 && answered - ordered < 330 && largest == 0x11FF);
+    CHECK(scene.run.em_ready[0] && !scene.run.em_shape[0].whole && g[PE_RE_MEMBER_TYPE] == 0);
+    pe_re_session_end(&scene);
+}
+
 static void test_adult_g(const PeReGame *game, unsigned player) {
     char id[PE_IMP_ID_MAX];
     PeReSession scene = {.game = game, .stage = 2, .room = player ? 9 : 3};
@@ -178,6 +207,7 @@ static void test_adult_g(const PeReGame *game, unsigned player) {
     pe_re_scd_exec(scene.logic, &scene.run, 2, player ? 10 : 16);
     for (int tick = 0; tick < 1200; tick++) pe_re_scd_tick(scene.logic, flags, NULL, &scene.run);
     CHECK(scene.run.works[2][PE_RE_MEMBER_SCE_FREE0] & 1);
+    CHECK(scene.run.em_ready[0] && !scene.run.em_shape[0].sized);   /* it has grown (Em28_mv08) */
     room.count = pe_re_session_enemies(&scene, enemies, PE_RE_ENEMIES_MAX);
     int found = 0;
     for (int i = 0; i < room.count; i++) {
@@ -1150,6 +1180,7 @@ int main(int argc, char **argv) {
     test_licker(g, scenario);
     test_licker_variants(g, scenario);
     test_adult_g(g, scenario);
+    test_g3_enters(g, scenario);
     test_scripted_clips(g, scenario);
     test_cut_replace(g, scenario);
     test_alligator(g, scenario);

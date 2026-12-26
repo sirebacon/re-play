@@ -10,6 +10,7 @@
 #include "pe_re2_decomp.h"
 #include "pe_re_zone.h"
 #include "pe_re_reach.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_walls.h"
 #include "pe_imp_rdt.h"
 #include "pe_imp_room.h"
@@ -1635,7 +1636,7 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
             .own_from_player = (run->em_model_type[slot] & 0x40) != 0,
             .x = (int16_t)wx, .y = (int16_t)wy, .z = (int16_t)wz,
             .dir = (int16_t)wry, .dir_x = (int16_t)wrx, .dir_z = (int16_t)wrz,
-            .field_pose = field_pose
+            .field_pose = field_pose, .ease = motion->ease, .eased = motion->eased
         };
         pe_re_scd_neck_turn(run, 2 + (int)slot, &actor->neck_yaw, &actor->neck_pitch);
         pe_re_scd_part_edits(run, 2 + (int)slot, actor);
@@ -1788,6 +1789,12 @@ int pe_re_scd_routine_clip(PeReScdRun *run, const PeReScdHost *host, int slot, u
 void pe_re_scd_routine_travel(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, int16_t spd[3]) {
     em_spd_get(run, host, slot, PE_RE_CLIP_OWN, move, spd);
 }
+int pe_re_scd_routine_frame(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, unsigned guess) {
+    return em_joint(run, host, slot, PE_RE_CLIP_OWN, move, guess);
+}
+void pe_re_scd_routine_goes(PeReScdRun *run, int slot, const int16_t spd[3]) { em_add_speed_xz(run, slot, spd, 0); }
+static void em_goto(int16_t *w, int x, int z, int step);
+void pe_re_scd_routine_turns(PeReScdRun *run, int slot, int x, int z, int step) { em_goto(run->works[2 + slot], x, z, step); }
 void pe_re_scd_routine_end(PeReScdRun *run, int slot) { em_routine_end(run, slot); }
 
 static void em_cut(PeReScdRun *run, int camera) {         /* Cut_change */
@@ -3312,10 +3319,18 @@ static void zombie_window_reach(PeReScdRun *run, const PeReScdHost *host, int sl
     }
 }
 
-static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost *host,
-                           const PeReReachRules *reach) {
+/* An enemy that changes before the player and then fights, if its game has it as one (PeReGamePack.enemy_change) */
+static int change_standin(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host,
+                          const PeReGamePack *pack, int slot) {
+    Shaping at = {run, slot};
+    const PeReShapeHost h = {&at, shaping_rnd, shaping_burst};
+    return pack && pack->enemy_change && !run->em_dead[slot] && pack->enemy_change(l, flags, run, host, slot, &h);
+}
+
+static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *flags, const PeReScdHost *host,
+                           const PeReGamePack *pack) {
+    const PeReReachRules *reach = pack ? pack->reaches : NULL;
     const int alligator = flags->work[PE_RE_WORK_STAGE] == 3 && flags->work[PE_RE_WORK_ROOM] == 0x0a;
-    const int sewer = flags->work[PE_RE_WORK_STAGE] == 4 && flags->work[PE_RE_WORK_ROOM] == 9;
     const unsigned room = (unsigned)(flags->work[PE_RE_WORK_STAGE] + 1) * 256 + flags->work[PE_RE_WORK_ROOM];
     for (int n = 0; n < 16; n++) {
         int16_t *w = run->works[2 + n];
@@ -3506,9 +3521,8 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
         if (w[0] && w[PE_RE_MEMBER_ID] == 0x31) {
             if (*f & 0x10) order = 0x10, frames = 60;              /* out of the pod: about a second */
             else if ((*f & 1) && !(*f & 2)) order = 1, frames = 90; /* out of the shell: a second and a half */
-        } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x33 && sewer) {
-            /* EM33.C: the 5-09 alternate entrance signals Sce_free1 after unfolding. */
-            if (*f == 3 && !(w[PE_RE_MEMBER_SCE_FREE1] & 1)) order = 3, frames = 90;
+        } else if (w[0] && change_standin(l, flags, run, host, pack, n)) {
+            continue;
         } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x36) {
             if (run->em_dead[n] == 1) {
                 if (!motion->direct) *motion = (PeReSceneMotion){0};
@@ -3542,7 +3556,6 @@ static void enemy_standins(PeReScdRun *run, PeReFlags *flags, const PeReScdHost 
         else if (!--run->em_busy[n]) {
             if (!motion->direct) *motion = (PeReSceneMotion){0};
             if (order == 0x10) *f &= ~0x10;
-            else if (order == 3) w[PE_RE_MEMBER_SCE_FREE1] |= 1;
             else {
                 *f |= 2;
                 run->em_ready[n] = 1;
@@ -4001,7 +4014,7 @@ void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost
     {
         const PeReGame *game = l ? pe_re_game_imported_as(l->game) : NULL;
         run->em_burst_count = 0;
-        if (!enemies_stopped) enemy_standins(run, flags, host, pe_re_reach_rules(game ? game->game : NULL));
+        if (!enemies_stopped) enemy_standins(l, run, flags, host, pe_re_game_pack(game ? game->game : NULL));
     }
     shape_bursts(&vm);
     for (int w = 0; w < 2; w++)                            /* the player's and partner's scripted clips */

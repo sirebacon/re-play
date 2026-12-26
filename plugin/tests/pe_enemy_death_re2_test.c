@@ -70,8 +70,16 @@ static void deaths(void) {
     assert(runs(&d, &p, &n) == PE_RE2_DEATH_OVER && n == 30 + 19 && p.push == -450 && d.back);
 }
 
+/* From 240 off the bottom it is under for eight frames, turned a quarter of the way it rolled in each */
+static void sinks(void) {
+    PeRe2Sink s = {240, 0xFF0, 0};
+    int n = 1;
+    while (pe_re2_sink_step(&s)) n++;
+    assert(n == 8 && s.lift == 0 && s.turn == ((0xFF0 + 8 * 0x20) & 0xFFF) && s.roll == 8 * 0x40);
+}
+
 int main(void) {
-    kinds(), deaths();
+    kinds(), deaths(), sinks();
     puts("enemy death ok");
     return 0;
 }

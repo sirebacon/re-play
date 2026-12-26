@@ -1,5 +1,6 @@
-/* A standing zombie's death on PE's battles (enemy/pe_enemy_death_re2.h has RE2's rules). It keeps a sliver of life
- * until it is over, as its head and arms are still in the air, and one in four that only dropped crawls on. */
+/* A standing zombie's death on PE's battles, and a swimming spider's (enemy/pe_enemy_death_re2.h has RE2's rules).
+ * It keeps a sliver of life until it is over, as its head and arms are still in the air, and one in four that only
+ * dropped crawls on. */
 #include <math.h>
 #include <stdlib.h>
 #include "pe_re_enemy_internal.h"
@@ -8,7 +9,10 @@
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
+enum { SMALL_SPIDER = 0x26 };
+
 static PeRe2Death s_death[PE_ENEMY_FOES];
+static PeRe2Sink s_sink[PE_ENEMY_FOES];
 static PeRe2Death *death_of(const Foe *f) { return &s_death[f - pe_enemy_foes()]; }
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
 
@@ -32,6 +36,7 @@ int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f); }
 
 int pe_enemy_death_lives(Foe *f, int damage, int hp) {
     if (f->dying) return 1;
+    if (f->kind == SMALL_SPIDER) return f->dying = damage >= hp && f->per > 0 && f->perch.swimming && f->state != ST_LEAP;
     if (damage < hp || f->slot < 0 || f->kind < 0x10 || f->kind > 0x1F || f->habit->crawls || f->halves || f->per <= 0) return 0;
     const int lying = f->state == ST_ENTER && f->anim >= 0 && f->anim != pe_enemy_find_anim(f->pack, "start_standing");
     if (lying || f->pack->role[PE_ANIM_WALK] < 0) return 0;             /* (Em10_die05's, from where it lies) */
@@ -67,8 +72,52 @@ static void begins(Foe *f, PeRe2Death *d) {
     }
 }
 
+/* Em26_Die10: its move goes on as it sinks */
+static int sinks(Foe *f) {
+    PeRe2Sink *s = &s_sink[f - pe_enemy_foes()];
+    const PeEnemyControlApi *ctl = pe_enemy_ctl();
+    const int me = pe_enemy_cur_index();
+    if (f->dying == 1) {
+        *s = (PeRe2Sink){.lift = f->perch.lift};
+        f->dying = 2, f->state = ST_STAGGER, f->attack = 0, f->blow = NULL;
+        if (f->holding) pe_enemy_let_go(f);
+        pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s sinks", f->pack->name);
+    }
+    const int under = pe_re2_sink_step(s);
+    ctl->set_lift(me, s->lift > 0 ? (int)lround(s->lift / f->per) : 0);
+    if (!under) ctl->set_death_pose(me, 1), ctl->defeat(me);
+    return 1;
+}
+
+/* PE turns an enemy about the upright only: its parts are put where the turn and roll take them, about the place it
+ * stands on */
+void pe_enemy_death_place(Foe *f) {
+    if (!f->dying || f->kind != SMALL_SPIDER || !f->actor) return;
+    const PeRe2Sink *s = &s_sink[f - pe_enemy_foes()];
+    const double k = 3.14159265358979323846 / 2048, was = ((f->facing + f->pack->yaw) & 0xFFF) * k, now = was + s->turn * k;
+    const double cw = cos(was), sw = sin(was), cn = cos(now), sn = sin(now), cr = cos(s->roll * k), sr = sin(s->roll * k);
+    const double from[3][3] = {{cw, 0, sw}, {0, 1, 0}, {-sw, 0, cw}}, to[3][3] = {{cn * cr, -cn * sr, sn}, {sr, cr, 0}, {-sn * cr, sn * sr, cn}};
+    const double at[3] = {f->x + f->go_x, f->actor->pos_y / 65536.0 - (s->lift > 0 ? s->lift / f->per : 0), f->z + f->go_z};
+    double by[3][3];                                          /* from how it is drawn to how it lies */
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) by[r][c] = to[r][0] * from[c][0] + to[r][1] * from[c][1] + to[r][2] * from[c][2];
+    for (int b = 0; b < f->pack->bones; b++) {
+        PeEnemyBone3 drawn, lies;
+        if (pe_enemy_limbs_bone(f, b, &drawn)) return;
+        for (int r = 0; r < 3; r++) {
+            lies.at[r] = at[r];
+            for (int c = 0; c < 3; c++) {
+                lies.at[r] += by[r][c] * (drawn.at[c] - at[c]);
+                lies.m[r][c] = by[r][0] * drawn.m[0][c] + by[r][1] * drawn.m[1][c] + by[r][2] * drawn.m[2][c];
+            }
+        }
+        pe_enemy_limbs_put(f, b, &drawn, &lies);
+    }
+}
+
 int pe_enemy_death_step(Foe *f) {
     if (!f->dying) return 0;
+    if (f->kind == SMALL_SPIDER) return sinks(f);
     PeRe2Death *d = death_of(f);
     const PeEnemyControlApi *ctl = pe_enemy_ctl();
     const PeEnemyFoeView *v = pe_enemy_cur_view();

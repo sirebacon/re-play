@@ -2891,8 +2891,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         const int r = finish(f);
         if (r >= 0) return r;
     }
-    /* EM26.C: Aya crushes a small spider by walking over it on the ground. */
-    if (f->habit == pe_enemy_habit_of(0x26) && f->hp > 0 && f->lift == 0 && f->frames >= 2 && v->aya_hp > 0 &&
+    /* EM26.C Em26_Mv_walk: Aya crushes a small spider by walking over it on the ground (not one that swims). */
+    if (f->habit == pe_enemy_habit_of(0x26) && f->hp > 0 && f->lift == 0 && !f->perch.swimming && f->frames >= 2 && v->aya_hp > 0 &&
         v->aya_dist * f->per <= PE_RE2_PLAYER_WIDTH + 200) {
         pe_mod_log(MOD_ID, "battle: Aya crushed %s", f->pack->name);
         if (!blood(f)) bleed(f, f->habit->bleed);

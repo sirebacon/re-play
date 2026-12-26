@@ -158,7 +158,7 @@ struct Foe {
     int marked;                      /* it plays its death or its cut: marked as no target */
     int vine_cut, mr_x_downed;
     int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */
-    int dying;                       /* a zombie playing its own death (pe_re_enemy_death_re2.c) */
+    int dying;                       /* a zombie or a swimming spider playing its own death (pe_re_enemy_death_re2.c) */
     int halves;                      /* a zombie cut in half: 0 whole (pe_re_enemy_halves_re2.c) */
     PeRe2Larva larva;                /* the moth's larvae */
     PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
@@ -204,6 +204,7 @@ void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other);
 void pe_enemy_limbs_head_melts(Foe *f);
 int pe_enemy_death_lives(Foe *f, int damage, int hp);   /* its last hit: 1 to leave it a life for now */
 int pe_enemy_death_step(Foe *f);                        /* 1 while its death is all it does */
+void pe_enemy_death_place(Foe *f);                       /* once it stands where it is drawn */
 int pe_enemy_dying(const Foe *f);                       /* that, or in halves and past being hurt */
 int pe_enemy_life200(void);
 int pe_enemy_want_facing(void);
