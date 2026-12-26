@@ -11,10 +11,11 @@ Before working on any RE2 enemy or gameplay subsystem, run **`plugin/tools/audit
 plugin/tools/audit/refresh.sh                     # Refresh BIO2_SYSTEMIC_AUDIT.md + top 10 next tasks
 plugin/tools/audit/refresh.sh next 15             # Top 15 open gameplay gaps + parity table (skips PSX boilerplate)
 plugin/tools/audit/refresh.sh list weapons        # List every open gameplay routine in a subsystem/enemy
-plugin/tools/audit/refresh.sh brief weapons       # Compact AI task packet (~1-2 KB, C bodies + RE-Play files + CTest)
+plugin/tools/audit/refresh.sh brief weapons       # Compact AI task packet (RE-Play header signatures + Bio2 C bodies + fast verify cmd)
 plugin/tools/audit/refresh.sh compare EM10:Em10_Damage   # One RE2 routine, its tables and calls, beside our code, and the numbers that differ
 plugin/tools/audit/refresh.sh suspects           # Our enemy numbers with no RE2 routine named beside them
 plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c body_touches"
+plugin/tools/audit/refresh.sh triage "weapons:pl_w*_t2_move" psx-only "Aya uses PE1 combat"   # Glob/batch triage
 ```
 
 - **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically.
@@ -34,12 +35,10 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for full rules. Key invariants enforced
 ## 3. Build & Verify
 
 ```bash
-# Build plugin and tests
-cmake --build build/plugin -j$(nproc)
+# Fast targeted build + CTest + re-game-names (~1s while iterating)
+plugin/tools/audit/verify.sh weapons
+plugin/tools/audit/verify.sh EM24
 
-# Fast targeted verification (use the command printed by --brief)
-ctest --test-dir build/plugin -R "^(re-esp|re-game-names)$" --output-on-failure
-
-# Full test suite before committing
-ctest --test-dir build/plugin --output-on-failure -j$(nproc)
+# Full build + all CTests + refresh BIO2_SYSTEMIC_AUDIT.md before committing
+plugin/tools/audit/verify.sh --full
 ```

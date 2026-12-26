@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import fnmatch
 import json
 import os
 import re
@@ -527,11 +528,19 @@ def triage_ledger(path: Path, existing: Dict[Tuple[str, str], LedgerEntry], targ
     if ":" not in target:
         raise ValueError("--triage target must be <group>:<routine> (e.g. objects:Oba_ck_only)")
     gid, rtn = target.split(":", 1)
+    triage_ledger_many(path, existing, gid, [rtn], status, note)
+
+
+def triage_ledger_many(
+    path: Path, existing: Dict[Tuple[str, str], LedgerEntry], gid: str, routines: List[str], status: str, note: str
+) -> None:
     st = status.strip().lower()
     if st not in VALID_STATUSES:
         raise ValueError(f"Invalid status '{status}'. Choose from: {', '.join(sorted(VALID_STATUSES))}")
     merged = dict(existing)
-    merged[(gid.upper(), rtn.lower())] = LedgerEntry(gid, rtn, st, note.strip())
+    clean_note = note.strip()
+    for rtn in routines:
+        merged[(gid.upper(), rtn.lower())] = LedgerEntry(gid, rtn, st, clean_note)
     write_ledger_file(path, merged)
 
 
@@ -700,6 +709,58 @@ def print_list_group(
         print(f"{r.priority_score:>5} {f'{r.file_name}:{r.line}':<18} {r.name:<28} {r.category:<14} {tag}")
 
 
+def extract_header_signatures(
+    replay_root: Path, replay_files: List[str], max_headers: int = 3, max_lines: int = 35
+) -> List[Tuple[str, str]]:
+    """Extract compact public enums, structs, #defines, and prototypes from the top matching RE-Play headers."""
+    candidates: List[str] = []
+    seen: Set[str] = set()
+    for rel in replay_files:
+        hrel = rel[:-2] + ".h" if rel.endswith(".c") else rel
+        if not hrel.endswith(".h") or hrel in seen:
+            continue
+        if (replay_root / hrel).is_file():
+            seen.add(hrel)
+            candidates.append(hrel)
+
+    def header_rank(rel: str) -> Tuple[int, str]:
+        if "/compat/" in rel:
+            return (3, rel)
+        if rel.endswith("_re2.h"):
+            return (0, rel)
+        if "/enemy/" in rel or "/runtime/" in rel or "/host-pe1/" in rel:
+            return (1, rel)
+        return (2, rel)
+
+    candidates.sort(key=header_rank)
+    out: List[Tuple[str, str]] = []
+    for hrel in candidates[:max_headers]:
+        raw = (replay_root / hrel).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+        clean = strip_c_comments(raw)
+        kept: List[str] = []
+        in_block = False
+        for line in clean.splitlines():
+            s = line.strip()
+            if not s or s.startswith("#ifndef ") or s.startswith("#define PE_") and s.endswith("_H") or s == "#endif" or s.startswith("#include "):
+                continue
+            if in_block:
+                kept.append(line.rstrip())
+                if "}" in s and ";" in s:
+                    in_block = False
+            elif s.startswith(("typedef ", "enum ", "struct ", "#define ", "extern ")) or (
+                "(" in s and s.endswith(";") and not s.startswith("static ")
+            ):
+                kept.append(line.rstrip())
+                if "{" in s and not ("}" in s and ";" in s):
+                    in_block = True
+            if len(kept) >= max_lines:
+                kept.append(f"// ... truncated (read {hrel} for full declarations)")
+                break
+        if kept:
+            out.append((hrel, "\n".join(kept)))
+    return out
+
+
 def generate_brief(
     target: str,
     bio2_dir: Path,
@@ -708,6 +769,7 @@ def generate_brief(
     max_funcs: int,
     max_lines: int,
     include_boilerplate: bool = False,
+    replay_root: Optional[Path] = None,
 ) -> str:
     """Generate a compact, self-contained AI task packet for a target (e.g. EM24, EM24:Em24_mv0a, objects)."""
     group_key = target
@@ -744,9 +806,21 @@ def generate_brief(
     # CTest command
     tests = CTEST_HINTS.get(group.group_id, ["re-battle"])
     regex = "|".join(tests + ["re-game-names"])
-    lines.append(f"- **Verify with**: `ctest --test-dir build/plugin -R \"^({regex})$\" --output-on-failure`")
+    lines.append(f"- **Verify fast**: `plugin/tools/audit/verify.sh {group.group_id}` (runs `^({regex})$`)")
     lines.append("- **Guardrails**: Keep shared code game-neutral (`*_re2.c` for RE2-specific logic), cite RE2 routine names in comments, and add a focused unit test.")
     lines.append("")
+
+    if replay_root is not None:
+        hdrs = extract_header_signatures(replay_root, rf)
+        if hdrs:
+            lines.append("## RE-Play Header Signatures (exact structs, enums, prototypes)")
+            lines.append("")
+            for hrel, body in hdrs:
+                lines.append(f"### `{hrel}`")
+                lines.append("```c")
+                lines.append(body)
+                lines.append("```")
+                lines.append("")
 
     # Select routines to extract
     selected: List[RoutineInfo] = []
@@ -1095,7 +1169,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--brief", default=None, help="Output compact AI task packet (e.g. EM24, EM24:Em24_mv0a, objects)")
     ap.add_argument("--compare", default=None, metavar="GROUP:ROUTINE", help="One RE2 routine beside our code that names it")
     ap.add_argument("--list", default=None, metavar="TARGET", help="List all open gameplay routines in one enemy or subsystem")
-    ap.add_argument("--triage", nargs="+", metavar=("GROUP:ROUTINE", "STATUS"), help="Record triage in ledger: --triage group:routine status [note...]")
+    ap.add_argument("--triage", nargs="+", metavar=("GROUP:ROUTINE", "STATUS"), help="Record triage in ledger (supports globs like weapons:pl_w*_t2_move): --triage group:pattern status [note...]")
+    ap.add_argument("--ctest-hints", default=None, metavar="TARGET", help="Print space-separated CTest names for a target (used by verify.sh)")
     ap.add_argument("--include-boilerplate", action="store_true", help="Include PSX hardware/UI and bonus-mode routines in --list / --brief")
     ap.add_argument("--brief-out", type=Path, default=None, help="Write --brief output to a file instead of stdout")
     ap.add_argument("--max-funcs", type=int, default=5, help="Max routines extracted by --brief (default 5)")
@@ -1109,17 +1184,38 @@ def main(argv: Optional[List[str]] = None) -> int:
     fn_citations, file_citations = scan_replay_citations(args.replay)
     ledger = load_ledger(args.ledger)
 
+    if args.ctest_hints:
+        key = args.ctest_hints.split(":", 1)[0]
+        norm = key.upper().replace("0X", "EM")
+        if re.fullmatch(r"[0-9A-F]{2}", norm):
+            norm = "EM" + norm
+        hints = CTEST_HINTS.get(norm) or CTEST_HINTS.get(key.lower()) or ["re-battle"]
+        print(" ".join(hints + ["re-game-names"]))
+        return 0
+
     if args.triage:
         if len(args.triage) < 2:
             ap.error("--triage requires at least <group>:<routine> <status>")
         t_target, t_status = args.triage[0], args.triage[1]
         t_note = " ".join(args.triage[2:]) if len(args.triage) > 2 else ""
-        t_group, _, t_routine = t_target.partition(":")
+        t_group, sep, t_routine = t_target.partition(":")
+        if not sep or not t_routine:
+            ap.error("--triage target must be <group>:<routine-or-glob> (e.g. weapons:pl_w*_t2_move)")
         every = run_enemy_audit(args.bio2, {}, {}) + run_subsystem_audit(args.bio2, {}, {})
-        if t_routine and t_routine.lower() not in {r.name.lower() for r in find_group(t_group, every, every).routines}:
-            sys.exit(f"{t_group} has no routine {t_routine}")
-        triage_ledger(args.ledger, ledger, t_target, t_status, t_note)
-        print(f"Triaged {t_target} -> {t_status}" + (f" ({t_note})" if t_note else ""))
+        grp = find_group(t_group, every, every)
+        if any(ch in t_routine for ch in "*?["):
+            matched = [r.name for r in grp.routines if fnmatch.fnmatchcase(r.name.lower(), t_routine.lower())]
+            if not matched:
+                sys.exit(f"{grp.group_id} has no routines matching '{t_routine}'")
+            triage_ledger_many(args.ledger, ledger, grp.group_id, matched, t_status, t_note)
+            preview = ", ".join(matched[:6]) + (f" (+{len(matched) - 6} more)" if len(matched) > 6 else "")
+            print(f"Triaged {len(matched)} routines in {grp.group_id} -> {t_status}: {preview}")
+        else:
+            exact = next((r.name for r in grp.routines if r.name.lower() == t_routine.lower()), None)
+            if not exact:
+                sys.exit(f"{grp.group_id} has no routine {t_routine}")
+            triage_ledger_many(args.ledger, ledger, grp.group_id, [exact], t_status, t_note)
+            print(f"Triaged {grp.group_id}:{exact} -> {t_status}" + (f" ({t_note})" if t_note else ""))
         return 0
 
     need_all = bool(args.brief or args.compare or args.list or args.next or args.init_ledger)
@@ -1158,7 +1254,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.brief:
         packet = generate_brief(
-            args.brief, args.bio2, enemies, subsystems, args.max_funcs, args.max_lines, args.include_boilerplate
+            args.brief, args.bio2, enemies, subsystems, args.max_funcs, args.max_lines, args.include_boilerplate,
+            replay_root=args.replay,
         )
         if args.brief_out:
             args.brief_out.parent.mkdir(parents=True, exist_ok=True)

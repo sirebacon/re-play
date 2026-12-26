@@ -7,7 +7,8 @@
 #   plugin/tools/audit/refresh.sh brief <target>      # Print AI task packet for enemy/subsystem/group:routine
 #   plugin/tools/audit/refresh.sh compare <group:routine>  # One RE2 routine, its tables and calls, beside our code
 #   plugin/tools/audit/refresh.sh suspects [file]     # Our enemy numbers with no RE2 routine named beside them
-#   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status in re2_audit_status.tsv
+#   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status (supports globs like weapons:pl_w*_t2_move)
+#   plugin/tools/audit/refresh.sh verify [target|--full]       # Fast targeted build+CTest (~1s) or full suite + refresh
 #       (todo | invented | done | covered | na | psx-only | bonus-mode; invented = works, on made-up numbers)
 set -euo pipefail
 
@@ -47,6 +48,9 @@ case "$cmd" in
         ;;
     triage)
         python3 "$TOOL" --bio2 "$BIO2_PROG" --triage "$@"
+        ;;
+    verify)
+        exec "$REPO_ROOT/plugin/tools/audit/verify.sh" "$@"
         ;;
     *)
         python3 "$TOOL" --bio2 "$BIO2_PROG" "$cmd" "$@"
