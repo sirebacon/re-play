@@ -114,6 +114,7 @@ int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, dou
 const PeImpRoomLogic *pe_re_stage_battle_room(void);
 /* In battle: mark id (0 .. PE_RE_STAGE_MARKS - 1) of kind PE_RE_MARK_* at a host position; 0 clears it. */
 void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts);
+void pe_re_stage_battle_onlookers(uint32_t slots);
 #define PE_RE_STAGE_MARKS 8
 #ifndef PE_RE_MARK_TARGET
 #define PE_RE_MARK_TARGET 1   /* the chosen target: an edge arrow while it is off the picture (D10) */

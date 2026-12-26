@@ -13,6 +13,15 @@ static int pursues(const PeReSession *s, const PeReEnemyPlacement *foe) {
     return pe_re2_ground_pursuit_kind(foe->kind) && !pe_re2_scene_only_enemy(foe);
 }
 
+/* The game has no battle of its own, so whoever lies or stands in the room stays: people (0x40 up), the zombies
+ * and dogs a scene holds, and what nothing touches (Be_flg 2: 1-19's body). Not the other kinds a scene holds:
+ * they are a boss's parts or its next form, which its battle shows itself. */
+static int onlooker(const PeReSession *s, const PeReEnemyPlacement *foe) {
+    if (foe->slot >= PE_RE_ENEMIES_MAX || s->run.em_dead[foe->slot] || combatant(s, foe)) return 0;
+    return foe->kind >= 0x40 || (foe->kind >= 0x10 && foe->kind <= 0x20) ||
+           ((uint16_t)s->run.works[2 + foe->slot][0] & 2u) != 0;
+}
+
 static double encounter_radius(const PeReSession *s) {
     /* Smaller contact radius in the opening street (1-00) so first-time players
      * can slip past or fight 1-2 zombies at a time instead of pulling the whole pack. */
@@ -228,6 +237,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .floor_height = PE_RE2_FLOOR_HEIGHT,
     .combatant = combatant,
     .pursues = pursues,
+    .onlooker = onlooker,
     .encounter_radius = encounter_radius,
     .boss = boss,
     .joins_boss = joins_boss,

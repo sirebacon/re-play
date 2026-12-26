@@ -814,6 +814,30 @@ static void test_bystanders_move_as_in_the_field(void) {
     }
 }
 
+/* Those of the room no fight can take stay in sight during one: people, a scene's zombies and a body nothing
+ * touches; not a fighter (a bystander is its own thing), a boss's parts, or one that is dead and gone. */
+static void test_onlookers(void) {
+    PeReSession s;
+    battle_room(&s);
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    PeReEnemyPlacement e = lead_at(0, 10);
+    CHECK(rules->onlooker && rules->combatant(&s, &e) && !rules->onlooker(&s, &e));
+    e.behaviour |= 0x4000;                                  /* the same zombie, held by a scene */
+    CHECK(!rules->combatant(&s, &e) && rules->onlooker(&s, &e));
+    s.run.em_dead[0] = 1;
+    CHECK(!rules->onlooker(&s, &e));
+    s.run.em_dead[0] = 0;
+    e.kind = 0x48;
+    CHECK(rules->onlooker(&s, &e));
+    e.kind = 0x37, e.killed_flag = 0xff;
+    CHECK(!rules->combatant(&s, &e) && !rules->onlooker(&s, &e));
+    s.run.works[2][0] |= 2;
+    CHECK(rules->onlooker(&s, &e));
+    e.slot = 0xff;
+    CHECK(!rules->onlooker(&s, &e));
+    free(s.logic);
+}
+
 static int chase_calls;
 
 static void test_chase(PeReSession *s, PeReEnemyPlacement *enemies, int count, double x, double z, int floor) {
@@ -1269,6 +1293,7 @@ int main(void) {
     test_pursuit_and_grace();
     test_live_bystander_pursuit();
     test_bystanders_move_as_in_the_field();
+    test_onlookers();
     test_boss_rules();
     test_boss_riders();
     test_combat_tuning();

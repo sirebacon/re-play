@@ -169,11 +169,13 @@ static int battle_in_view(const PeReEnemyPlacement *e) {
 static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *enemies, int n) {
     const ReHost *host = re_host();
     if (!RE_HOST_HAS(host, battle_bystanders)) return;
-    uint32_t mask = 0, alerts = 0;
+    uint32_t mask = 0, alerts = 0, onlookers = 0;
     for (int i = 0; i < n; ++i) {
         const PeReEnemyPlacement *e = &enemies[i];
         if (e->slot >= PE_RE_ENEMIES_MAX || e->slot >= 32) continue;
         const PeReBattleFoeState state = b->foe[e->slot].state;
+        if (state == PE_RE_BATTLE_FOE_NONE && b->rules->onlooker && b->rules->onlooker(&s_session, e))
+            onlookers |= 1u << e->slot;
         if (((b->pending_actors & (1u << e->slot)) || state == PE_RE_BATTLE_FOE_NONE ||
              state == PE_RE_BATTLE_FOE_QUEUED || state == PE_RE_BATTLE_FOE_LEFT) &&
             b->rules->combatant(&s_session, e)) {
@@ -182,8 +184,9 @@ static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *ene
                 alerts |= 1u << e->slot;
         }
     }
-    if (mask) host->set_placements(enemies, n);
+    if (mask | onlookers) host->set_placements(enemies, n);
     host->battle_bystanders(mask, alerts);
+    if (RE_HOST_HAS(host, battle_onlookers)) host->battle_onlookers(onlookers);
 }
 
 void pe_re_play_battle_cues_off(void);

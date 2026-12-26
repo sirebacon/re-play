@@ -91,7 +91,7 @@ typedef struct ReHostStubState {
 
     /* A battle in front of the room (arm/release_backdrop, battle_bystanders, set_player_clip) */
     int backdrop_armed, arm_calls, release_calls;
-    uint32_t bystanders, bystander_alerts;
+    uint32_t bystanders, bystander_alerts, onlookers;
     int bystander_calls;
     int ahead_calls, ahead_kinds;     /* ReHost.room_ahead: calls, and the last call's kinds */
     int clock_calls;                  /* ReHost.show_clock, and its last text */

@@ -414,6 +414,9 @@ typedef struct ReHost {
     /* Optional. While the player chooses whom to fight: marks over the enemies chosen (`on`) and not (`off`), by
      * placement slot, with the one the choice is at (-1: none) set apart. Until the next call; 0, 0, -1 ends it. */
     void (*pick_marks)(uint32_t on, uint32_t off, int at);
+    /* Optional. Beside battle_bystanders, whose every call ends it: those of the room who take no part in the
+     * battle and never will (a body, somebody hurt), by placement slot. Drawn as they lie, with no mark on them. */
+    void (*battle_onlookers)(uint32_t slots);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

@@ -561,6 +561,7 @@ const ReHost *re_host(void) {
         .set_placement_meshes = pe_re_stage_set_placement_meshes,
         .set_placement_idle = pe_re_stage_set_placement_idle,
         .battle_bystanders = pe_re_stage_battle_bystanders,
+        .battle_onlookers = pe_re_stage_battle_onlookers,
         .set_placements = pe_re_stage_set_placements,
         .room_ahead = room_ahead,
         .say = say,

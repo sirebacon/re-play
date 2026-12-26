@@ -29,6 +29,8 @@ typedef struct PeReBattleRules {
     void (*heard)(PeReSession *, const PeReEnemyPlacement *);
     int (*combatant)(const PeReSession *, const PeReEnemyPlacement *);
     int (*pursues)(const PeReSession *, const PeReEnemyPlacement *);
+    /* Optional: one that isn't a combatant and stays in sight during a battle (a body on the floor). NULL: none does */
+    int (*onlooker)(const PeReSession *, const PeReEnemyPlacement *);
     double (*encounter_radius)(const PeReSession *);
     int (*boss)(const PeReSession *, PeReBossFight *);
     int (*joins_boss)(const PeReSession *, const PeReBossFight *, const PeReEnemyPlacement *);

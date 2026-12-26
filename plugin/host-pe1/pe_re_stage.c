@@ -223,7 +223,7 @@ static int s_placement_idle;
 static PeReEnemyPlacement s_placements[PE_RE_ENEMIES_MAX];
 static uint32_t s_last_motion[PE_RE_ENEMIES_MAX];
 static PeReSceneActor s_scene_actors[16];
-static uint32_t s_bystanders, s_investigating;
+static uint32_t s_bystanders, s_investigating, s_onlookers;
 static struct { uint32_t on, off; int at; } s_picks = {.at = -1};       /* the player choosing whom to fight */
 void pe_re_stage_pick_marks(uint32_t on, uint32_t off, int at) { s_picks.on = on, s_picks.off = off, s_picks.at = at; }
 static uint32_t s_death_hidden;
@@ -233,7 +233,9 @@ static struct { uint64_t clock; int moving, valid; } s_field_sample[PE_RE_ENEMIE
 void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts) {
     s_bystanders = slots;
     s_investigating = alerts;
+    s_onlookers = 0;
 }
+void pe_re_stage_battle_onlookers(uint32_t slots) { s_onlookers = slots; }
 static uint32_t s_hidden_actors;               /* placements out of the shown camera's area, by slot */
 static int s_scene_count;
 static int s_placement_count;
@@ -1125,7 +1127,7 @@ static void backdrop_off(int restore) {
     pe_vram_release(&s_backdrop_claim);   /* the game's own pixels are back */
     s_backdrop.on = 0;
     pe_re_scale();
-    s_bystanders = s_investigating = 0;
+    s_bystanders = s_investigating = s_onlookers = 0;
     pe_re_stage_pick_marks(0, 0, -1);
     pe_re_stage_overlays_clear_marks();
 }
@@ -3042,7 +3044,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         if (!show_placement_mesh(p)) continue;
         int unseen = 0;                                  /* posed all the same: it can still reach her (part_matrix) */
         if (s_backdrop.on) {
-            if (p->slot >= 32 || !(s_bystanders & (1u << p->slot))) continue;
+            if (p->slot >= 32 || !((s_bystanders | s_onlookers) & (1u << p->slot))) continue;
             unseen = pe_re_stage_death_shown() ? s_death_hidden >> p->slot & 1 : pe_re_stage_battle_hides(p->x, p->z);
         } else unseen = p->slot < 32 && s_hidden_actors >> p->slot & 1;
         const PeReSceneActor *scene = scene_actor_for(p);
@@ -3054,7 +3056,8 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         double world_y = scene && !scene->field_pose ? scene->y : p->y - (double)s_field_mesh[p->kind].foot_y;
         const double world_z = scene ? scene->z : p->z;
         const int alerted = awareness_of(p);
-        if (!unseen && (s_backdrop.on || alerted) && model->parts)
+        const int marked = !(s_backdrop.on && s_onlookers >> p->slot & 1);
+        if (!unseen && marked && (s_backdrop.on || alerted) && model->parts)
             draw_awareness(ordering, slot, i, alerted, world_x, p->y, world_z);
         /* Imported meshes and Cdir_y already share RE2's +X forward axis.
          * Only Aya's native PE model needs pe_re_facing_of's quarter-turn. */
@@ -3680,7 +3683,7 @@ static int on_background(void *ctx, void *user) {
     if (pe_re_stage_death_shown() && (s_backdrop.on || s_show)) {   /* the body, its killer and the words in the dark */
         if (b->stage == 0) return 1;
         if (b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
-        if (s_backdrop.on && s_bystanders && s_placement_meshes) {
+        if (s_backdrop.on && (s_bystanders | s_onlookers) && s_placement_meshes) {
             prepare_field_texture();
             draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);
         }
@@ -3699,7 +3702,7 @@ static int on_background(void *ctx, void *user) {
         pe_re_hd_link(&((RenderNativeTag *)b->ordering)[ROOM_BACKGROUND_OT], b->slot, &quads[0]);
         pe_re_hd_link(&((RenderNativeTag *)b->ordering)[ROOM_BACKGROUND_OT], b->slot, &quads[1]);
         draw_battle_shadow((RenderNativeTag *)b->ordering, b->slot);
-        if (s_bystanders && s_placement_meshes) {
+        if ((s_bystanders | s_onlookers) && s_placement_meshes) {
             prepare_field_texture();
             draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);
         }

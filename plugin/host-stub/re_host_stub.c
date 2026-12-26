@@ -227,8 +227,9 @@ static int stub_arm_backdrop(void) {
 static void stub_release_backdrop(void) { s.release_calls++; s.backdrop_armed = 0; }
 static void stub_battle_bystanders(uint32_t slots, uint32_t alerts) {
     s.bystander_calls++;
-    s.bystanders = slots, s.bystander_alerts = alerts;
+    s.bystanders = slots, s.bystander_alerts = alerts, s.onlookers = 0;
 }
+static void stub_battle_onlookers(uint32_t slots) { s.onlookers = slots; }
 static void stub_set_player_clip(const char *asset, unsigned move, unsigned player, unsigned frame, int loop,
                                  int reverse) {
     (void)player, (void)loop, (void)reverse;
@@ -455,6 +456,7 @@ const ReHost *re_host(void) {
         .door_scene = stub_door_scene,
         .set_player_clip = stub_set_player_clip,
         .battle_bystanders = stub_battle_bystanders,
+        .battle_onlookers = stub_battle_onlookers,
         .ui_present = stub_ui_present,
         .ui_poll = stub_ui_poll,
         .ui_hide = stub_ui_hide,
