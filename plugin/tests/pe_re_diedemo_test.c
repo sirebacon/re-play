@@ -47,6 +47,17 @@ int main(void) {
     }
     assert(d.state == PE_DIEDEMO_DONE && plain_frames > 30 && plain_frames < 80);
 
+    /* DIEDEMO.C Spiral_move: camera orbits target, shrinks radius, eases look_y toward target.y - 300 */
+    pe_re2_diedemo_cut(0x36, 0, &cut);
+    PeReDieCamera cam;
+    const int32_t tgt[3] = {1000, -1800, 2000};
+    pe_re_diedemo_spiral_init(&cam, &cut, tgt, 0);
+    const int32_t r0 = cam.radius, t0 = cam.theta;
+    for (int i = 0; i < 10; i++) pe_re_diedemo_spiral_step(&cam, tgt);
+    assert(cam.radius == r0 - 10 * cut.p_radius);
+    assert(cam.theta == ((t0 - 10 * cut.p_rad) & 0xFFF));
+    assert(cam.look[1] < tgt[1]);
+
     puts("re diedemo passed");
     return 0;
 }
