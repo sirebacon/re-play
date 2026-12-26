@@ -2,7 +2,15 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
-**New in v0.5.1: full RE2 gameplay parity across all 12 subsystems**
+**New in v0.5.2**
+- **Start a fight yourself with R1.** Tap it to fight the nearest enemy in view. Hold it for half a second to mark everyone in view and fight them all, up to 7. Enemies behind walls are left out. It can be turned off in F1 > Play imported games > Battles.
+- **No more freezes when entering rooms or starting fights.** Doors, people and enemies used to pop in late.
+- **Running away works.** It used to count as a win: the next fight could start straight away, and Aya could be invisible afterwards. Now the enemies hold off for a moment, and the ones you beat stay beaten.
+- **The camera keeps switching** after a fight that ends in a different view from where it began.
+- **Warning marks on enemies** are no longer hidden inside their bodies.
+- **Adult G grows as he walks, G's third form unfolds as it comes in,** and small spiders sink in water.
+
+**New in v0.5.1: closer to RE2 in every part of the game**
 - **Death scenes & combat feel:** RE2's white flash, killer camera orbit (`Spiral_move`) and YOU DIED screen play on death; weapons vibrate by RE2's recoil tables; the Bowgun fires its 3-bolt homing spread; firing in water splashes; and Aya no longer shoots zombies that are already dying.
 - **Zombies & bosses:** zombies die by what killed them (dropped, thrown, head burst, blown apart), lose arms/legs and can be cut in half by close shotgun blasts; fire and acid follow RE2's rules; all 25 enemy sound banks are wired; and Adult G, G1–G5, Ivy, Vine, and Small Spiders have their remaining attacks and ceiling/wall perches.
 - **Player & partners:** Aya kneels for floor pickups, climbs at RE2's speed (including multi-floor climbs), turns her head toward nearby visible enemies, swaps cleanly to Ada/Sherry starting kits when scripts switch characters, and receives per-camera RE2 lighting. Following partners (Ada & Sherry) now climb, take damage/recoil, and trigger Game Over on death.
@@ -27,7 +35,7 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 
 **Good to know**
 - This version's new parts were tried in test runs without sound or a gamepad, not played through. Please report what you find, with your `pe_mods.log`.
-- **Updating? Scan your discs again:** press F1, open Import and choose Scan again. Aya's new knock-downs, holds and deaths and the dogs' sounds are read from your disc then. Without it she only gets RE-Play's older reactions.
+- **Updating from v0.5 or older? Scan your discs again:** press F1, open Import and choose Scan again. The sounds of rooms, enemies and RE2's death scene are read from your disc then, and from versions before v0.5 also Aya's knock-downs, holds and deaths.
 - Three parts need a change to Parasite Eve PC that isn't in 0.18 yet. RE-Play runs without them:
   - HD pictures for enemies, people, doors, objects and weapons. On 0.18 the original pictures show. HD room pictures work.
   - Hiding the game's gunfire while the Flamethrower fires. On 0.18 you see and hear it along with the flames.
