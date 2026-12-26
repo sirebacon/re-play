@@ -159,6 +159,15 @@ int main(void) {
         assert(pe_re_area_damage(PE_RE_SHOT_BOWGUN, 0x10, PE_RE_AREA_DIRECT, 25, PE_RE_AREA_DIRECT) == 25);
         pe_re_area_shot_walls(PE_RE_SHOT_BOWGUN, b, 4, 0, low, NULL, wall_at_3000, NULL);
         assert(b[0].hit == PE_RE_AREA_DIRECT && !b[1].hit && b[2].hit == PE_RE_AREA_DIRECT);
+        /* PL_WEP2.C Goto_pro / Bow_Lim_dir_ck: side bolt homes in (Timer0 = 10, 0x20/frame) on a foe
+         * slightly outside its straight line within 5000, while one far outside the fan still misses. */
+        PeReAreaFoe h[3] = {
+            {0x10, 6000, 0, 500, 0},       /* aimed center */
+            {0x10, 4800, -1350, 500, 0},   /* outside straight -100 yaw line (~-650), caught by homing */
+            {0x10, 9000, -5500, 500, 0},   /* beyond side homing range (5000) & cone */
+        };
+        pe_re_area_shot(PE_RE_SHOT_BOWGUN, h, 3, 0, low, NULL);
+        assert(h[0].hit == PE_RE_AREA_DIRECT && h[1].hit == PE_RE_AREA_DIRECT && h[2].hit == PE_RE_AREA_MISS);
     }
 
     puts("ok");

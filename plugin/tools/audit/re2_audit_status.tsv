@@ -117,19 +117,19 @@ player	Set_iwork_num	covered	pe_re_rules.c pocket: an item is one row, so a two-
 player	St_chenge_pl	todo	playing as Ada or Sherry with their own items (ROOM.C Change_player)
 player	Tama_reload	na	the host's guns load themselves
 player	Tama_reload_ck	na	the host's guns load themselves
-weapons	Bow_goto_parts_no	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
+weapons	Bow_goto_parts_no	done	pe_re_area_re2.c bow_target (nearest unhit foe in 10000/5000 range, +-800 cone)
 weapons	Em_ck	covered	the host picks the target; pe_re_enemy_walls_re2.c keeps the line of sight rule
 weapons	G_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	G_rot_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Gat_lp_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Gat_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
-weapons	Goto_pro	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
+weapons	Goto_pro	done	pe_re_area_re2.c goto_pro (4096ths angle steering, 0x20/frame)
 weapons	Hand_ck	na	aiming up, level or down is the host's
 weapons	init_Weapon_at	na	starts RE2's hit boxes: the host's own hits land
 weapons	Mag_down	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Mag_set	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
-weapons	pl_bow_clr	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
-weapons	pl_bow_init	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
+weapons	pl_bow_clr	done	pe_re_area_re2.c bowgun (3-bolt fan + Timer0=10 Goto_pro 0x20/f homing)
+weapons	pl_bow_init	done	pe_re_area_re2.c bowgun (3-bolt fan + Timer0=10 Goto_pro 0x20/f homing)
 weapons	pl_mv05	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_mv05_pad	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_mv05_sub	na	Leon's and Claire's firing moves: Aya fires with the host's own
@@ -164,5 +164,5 @@ weapons	pl_w0d_t2_move	na	Leon's and Claire's firing moves: Aya fires with the h
 weapons	pl_w0e_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_w0f_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_w12_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
-weapons	Pl_water	todo	the climbs' splashes are in (re2_player_splash); not yet the ripples round her as she fires in water
+weapons	Pl_water	done	pe_re_play_battle.c api_battle_shake -> pack->player_splash (4 water rings when firing in water)
 weapons	Pl_weapon_vib	done	pe_re_feedback_re2.c k_re2_weapon_vib / pe_re_rumble_weapon (Pl_vib_tbl)

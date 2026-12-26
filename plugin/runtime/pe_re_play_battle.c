@@ -598,6 +598,16 @@ static void api_battle_shake(int large, int frames, int from, int to, int delay)
     if (!battle_current()) return;
     if (large < 0) {
         if (s_session.game) pe_re_rumble_weapon(s_session.game->game, &s_battle_rumble, frames);
+        /* PL_WEP.C Pl_water: firing in water spawns the 4 quarter-turn rings around Aya's feet. */
+        const PeReGamePack *pack = pe_re_session_pack(&s_session);
+        if (pack && pack->player_splash && s_session.logic) {
+            double rx, rz;
+            if (!api_battle_point(1, s_aya_x, s_aya_z, &rx, &rz)) {
+                const int surface = pe_re_zone_water(s_session.logic, &s_session.run, rx, rz);
+                if (surface && surface < pe_re_session_height(&s_session))
+                    pack->player_splash(&s_session, rx, rz, surface);
+            }
+        }
         return;
     }
     pe_re_rumble_start(&s_battle_rumble, large ? PE_RE_MOTOR_LARGE : PE_RE_MOTOR_SMALL, frames, from, to, delay);

@@ -113,19 +113,58 @@ static void rocket(PeReAreaFoe *foes, int count, int aimed) {
     }
 }
 
-/* PL_WEP2.C pl_bow (Bow_Lim_dir_ck, Bow_3D): Claire's Bowgun fires 3 bolts in a fan (Pos_z -100, 0, +100
- * with yaw offsets -100, 0, +100 in 4096ths) at 800 units/frame, each testing atk_wk {-500, 0, 375, 25}
- * against enemies until it strikes one or hits a wall. */
+/* PL_WEP2.C Goto_pro: turn angle `cur` toward `target` by at most `step` (4096ths of a circle). */
+static int goto_pro(int target, int cur, int step) {
+    int diff = (target - cur) & 0xFFF;
+    if (diff > 0x800) diff -= 0x1000;
+    if (diff >= -step && diff <= step) return target & 0xFFF;
+    return (cur + (diff > 0 ? step : -step)) & 0xFFF;
+}
+
+/* PL_WEP2.C Bow_Lim_dir_ck / Bow_goto_parts_no: find the nearest unhit foe within `range` and ±800
+ * (4096ths) of the bolt's heading, returning its index or -1. */
+static int bow_target(const PeReAreaFoe *foes, int count, double ahead, double side, int dir, double range) {
+    const double k_rad = 3.14159265358979323846 / 2048.0;
+    int best = -1;
+    double best_d = range;
+    for (int i = 0; i < count; i++) {
+        if (foes[i].hit || foes[i].walled) continue;
+        const double da = foes[i].ahead - ahead, ds = foes[i].side - side;
+        const double d = hypot(da, ds);
+        if (d <= 1.0 || d >= best_d) continue;
+        const int ang = (int)lround(atan2(ds, da) / k_rad) & 0xFFF;
+        int diff = (ang - dir) & 0xFFF;
+        if (diff > 0x800) diff -= 0x1000;
+        if (diff < -800 || diff > 800) continue;
+        best = i, best_d = d;
+    }
+    return best;
+}
+
+/* PL_WEP2.C pl_bow / pl_bow_init / pl_bow_clr / Bow_Lim_dir_ck / Goto_pro / Bow_goto_parts_no / Bow_3D:
+ * Claire's Bowgun fires 3 bolts in a fan (Pos_z -100, 0, +100 with yaw offsets -100, 0, +100 in 4096ths)
+ * at 800 units/frame. Each bolt has Timer0 = 10 homing frames turning up to 0x20/frame toward the nearest
+ * foe within 10000 (center) or 5000 (side) and ±800 cone, testing atk_wk {-500, 0, 375, 25} until hit/wall. */
 static void bowgun(PeReAreaFoe *foes, int count, int aimed, PeReAreaWall wall, void *ctx) {
-    static const double k_spread[3] = {-100.0, 0.0, 100.0};
+    static const int k_spread[3] = {-100, 0, 100};
     const double k_rad = 3.14159265358979323846 / 2048.0;
     for (int b = 0; b < 3; b++) {
-        const double ang = k_spread[b] * k_rad;
-        const double da = 800.0 * cos(ang), ds = 800.0 * sin(ang);
-        double ahead = MUZZLE_AHEAD, side = k_spread[b];
+        int dir = k_spread[b] & 0xFFF;
+        int steer = 10;                                   /* Timer0 = 10 homing frames */
+        const double range = b == 1 ? 10000.0 : 5000.0;
+        double ahead = MUZZLE_AHEAD, side = (double)k_spread[b];
         for (int f = 0; f < 30; f++) {
-            ahead += da, side += ds;
+            const double ang = (dir > 0x800 ? dir - 0x1000 : dir) * k_rad;
+            ahead += 800.0 * cos(ang), side += 800.0 * sin(ang);
             if (wall && wall(ctx, ahead, side, MUZZLE_UP)) break;
+            if (steer > 0) {
+                const int tgt = bow_target(foes, count, ahead, side, dir, range);
+                if (tgt >= 0) {
+                    const int want = (int)lround(atan2(foes[tgt].side - side, foes[tgt].ahead - ahead) / k_rad) & 0xFFF;
+                    dir = goto_pro(want, dir, 0x20);
+                    steer--;
+                }
+            }
             Box box = {500, 375, 25};
             if (box_hits_at(&box, ahead, side, MUZZLE_UP, foes, count, PE_RE_AREA_DIRECT, 1)) break;
         }
