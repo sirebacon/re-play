@@ -297,6 +297,8 @@ int pe_enemy_placed_type(int slot);
 
 /* The dog and the larvae (pe_re_enemy_beasts_re2.c): each frame's step, 1 as an attack starts */
 int pe_enemy_beast_is(const Foe *f);
+/* its blow landed in the room and has just landed here: a dog is thrown back off her */
+void pe_enemy_beast_bit(Foe *f, const PeReFieldBlow *blow);
 int pe_enemy_beast_step(Foe *f, int may);
 int pe_enemy_beast_lives(Foe *f, int damage, int hp);
 void pe_enemy_dog_after(Foe *f, int killer);

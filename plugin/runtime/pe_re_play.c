@@ -478,7 +478,11 @@ static void advance_enemies(double x, double z, int floor) {
     PeReBattle *b = battle();
     const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
     b->reachable = encounter_reachable;
+    b->strikers = pe_re_session_strikers(&s_session, s_enemies, s_nenemies);
+    b->struck = s_session.strikes.struck;
+    b->waits = pe_re_session_waiters(&s_session, s_enemies, s_nenemies) & ~b->strikers;
     const uint32_t alerts = pe_re_battle_field(b, &s_session, rules, s_enemies, s_nenemies, x, z, floor);
+    s_session.strikes.may = b->may_strike;
     if (RE_HOST_HAS(host, battle_bystanders)) host->battle_bystanders(0, alerts | s_call_marks);
     if (pe_re_session_chase_field(&s_session, host->room_collision(), s_enemies, s_nenemies,
                                   x, z, floor, b->investigating, b->sound_x, b->sound_z,

@@ -54,6 +54,10 @@ enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SP
 
 /* Native combat reports source-room slots, independent of the host's actor IDs.
  * A loss with no defeated slots needs only resume_after_battle(). */
+/* An enemy's blow that landed in the room: the game's number for the move, what it takes of her life and the least it
+ * leaves her (its own scale), and how the enemy moved as it landed (up from her floor, ahead and up a frame) */
+typedef struct PeReFieldBlow { int move, damage, floor, up, ahead, rising; } PeReFieldBlow;
+
 typedef struct PeReBattleResult {
     const char *game;
     uint32_t stage, room;
@@ -282,6 +286,11 @@ typedef struct PeRePlayApi {
      * (room units, 0: not known) and the turn either side of its facing (of 4096), and it starts once one could. NULL:
      * as soon as she comes near. */
     void (*battle_starts)(int (*caught_reach)(unsigned kind, int behaviour, int *cone));
+    /* The room's enemies strike at her where they stand (`on`, told each field frame with her life and the most she can
+     * have, in the host's own scale): one that does so by itself starts its fight with a blow that landed. */
+    void (*field_strikes)(int on, int life, int most);
+    /* The blow a fight led by the enemy of room slot `slot` began with: 1, 0 when it began with none. */
+    int (*field_blow)(uint8_t slot, PeReFieldBlow *out);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

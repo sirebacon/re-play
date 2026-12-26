@@ -989,6 +989,7 @@ static void step_leap(Foe *f) {
 
 enum { GRAB_FRAMES = 5 };            /* EM10's move 11 */
 static int s_taker;                  /* the room slot of the one that has her as the battle opens, plus 1; 0 none */
+static PeReFieldBlow s_taker_blow;   /* what it landed in the room (move -1: nothing) */
 
 /* It has her at once, with nothing to dodge (EM10.C routine 0x301). 1 when it took hold. */
 static int grabs(Foe *f) {
@@ -1016,12 +1017,35 @@ static int grabber(const Foe *f) {
     return room_zombie(f) && f->habit->hold && !f->habit->crawls && !f->habit->blows && !f->dmg.crawling && !f->dmg.no_hold;
 }
 
+/* The blow it landed in the room lands: what has her by it holds her from here on, a dog is thrown back off her, and
+ * the rest have struck once. */
+static int struck_her(Foe *f, const PeReFieldBlow *blow) {
+    if (s_v->aya_hp <= 0 || grab_busy(f)) return 0;
+    pe_mod_log(MOD_ID, "battle: opens with %s's blow, move %d", f->pack->name, blow->move);
+    pe_attack_started(&s_pace, (unsigned)g_BattleFrameCounter);
+    if (f->habit->grip) {
+        if (!start_grip(f)) return 0;
+        if (blow->up > 0) f->grip.up = blow->up;           /* a crow is up at her head */
+        return 1;
+    }
+    const PeBlow *b = f->habit->blows;
+    while (b && b->move >= 0 && b->move != blow->move) b++;
+    if (b && b->move >= 0 && b->hold && f->habit->hold) return grabs(f);
+    f->move = blow->move;
+    if (!land(f, blow->damage, blow->floor, 1)) return 0;
+    if (pe_enemy_beast_is(f)) pe_enemy_beast_bit(f, blow);
+    else if (f->kind == 0x2A && f->habit->ended) f->habit->ended(f, blow->move);   /* Mr. X's wait before the next */
+    s_ctl->spend_turn(s_cur);
+    return 1;
+}
+
 /* The battle opened on its grab: it has her as in the room. One still busy at what it did in the room, or with no
  * arms, fights like any other. */
 static int takes_her(Foe *f) {
     if (!s_taker || s_taker != f->slot + 1) return 0;
     s_taker = 0;
-    if (!room_zombie(f) || !f->habit->hold || f->dmg.no_hold || f->state != ST_IDLE || s_v->aya_hp <= 0 || s_v->hurt || grab_busy(f))
+    if (!room_zombie(f)) return s_taker_blow.move >= 0 && struck_her(f, &s_taker_blow);
+    if (!f->habit->hold || f->dmg.no_hold || f->state != ST_IDLE || s_v->aya_hp <= 0 || s_v->hurt || grab_busy(f))
         return 0;
     return grabs(f);
 }
@@ -1465,7 +1489,10 @@ void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect) {
     }
 }
 
-void pe_re_enemy_rules_taken(int slot) { s_taker = slot + 1; }
+void pe_re_enemy_rules_taken(int slot, const PeReFieldBlow *blow) {
+    s_taker = slot + 1;
+    s_taker_blow = blow ? *blow : (PeReFieldBlow){.move = -1};
+}
 
 static const PeReEnemyPlacement *placed_at(int slot) {
     for (int i = 0; slot >= 0 && i < s_battle.count; i++)

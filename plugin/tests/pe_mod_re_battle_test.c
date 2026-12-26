@@ -424,6 +424,48 @@ static void test_caught(void) {
     free(s.logic);
 }
 
+/* One that strikes in the room starts its fight with a blow that landed, however near she is; the rest as before */
+static void test_strikers(void) {
+    PeReSession s;
+    battle_room(&s);
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    PeReBattle b = {0};
+    PeReEnemyPlacement foe = lead_at(0, 900);
+    foe.dir = 2048;
+    s_reach = 1200;
+    pe_re_battle_reset(&b);
+    b.settings.caught_reach = caught_reach;
+    b.strikers = 1;
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(!b.field_ready && b.may_strike == 1);
+    b.struck = 1, foe.x = 5000;                                          /* a tongue reaches further than any hand */
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == 1);
+    b.grace[0].frames = 10;                                              /* run from, it can't start another yet */
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(!b.field_ready && !b.may_strike);
+    b.grace[0].frames = 0, b.struck = 0, foe.x = 900, b.settings.caught_reach = NULL;   /* the other ways don't ask it */
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == 1);
+    b.settings.caught_reach = caught_reach, b.strikers = 0, foe.x = 1100, foe.dir = 0;   /* one that never comes to her: by nearness */
+    b.waits = 0;
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(!b.field_ready);
+    b.waits = 1;
+    for (int i = 0; i < 200 && !b.field_ready; i++) pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == 1);
+    s.enemy_state[0] = PE_RE_ENEMY_FAMILY;
+    CHECK(pe_re_session_waiters(&s, &foe, 1) == 1);
+    PeReStrikes k = {.on = 1};
+    const PeReFieldBlow blow = {.move = 7, .damage = 25};
+    pe_re_strikes_land(&k, 3, &blow);
+    pe_re_strikes_land(&k, 16, &blow);
+    for (int i = 0; i < PE_RE_BLOW_STANDS - 1; i++) { pe_re_strikes_tick(&k); CHECK(k.struck == 8 && k.blow[3].damage == 25); }
+    pe_re_strikes_tick(&k);
+    CHECK(!k.struck);
+    free(s.logic);
+}
+
 static void test_tally(void) {
     PeReBattleTally t = {0};
     pe_re_battle_tally(&t, 0, 0);
@@ -1217,6 +1259,7 @@ int main(void) {
     test_pick();
     test_called_only();
     test_caught();
+    test_strikers();
     test_tally();
     test_called_fight();
     test_recovery_and_spacing();

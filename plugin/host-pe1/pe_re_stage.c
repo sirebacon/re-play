@@ -3040,10 +3040,11 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
     for (int i = 0; i < s_placement_count; i++) {
         const PeReEnemyPlacement *p = &s_placements[i];
         if (!show_placement_mesh(p)) continue;
+        int unseen = 0;                                  /* posed all the same: it can still reach her (part_matrix) */
         if (s_backdrop.on) {
-            if (p->slot >= 32 || !(s_bystanders & (1u << p->slot)) ||
-                (pe_re_stage_death_shown() ? s_death_hidden >> p->slot & 1 : pe_re_stage_battle_hides(p->x, p->z))) continue;
-        } else if (p->slot < 32 && s_hidden_actors >> p->slot & 1) continue;
+            if (p->slot >= 32 || !(s_bystanders & (1u << p->slot))) continue;
+            unseen = pe_re_stage_death_shown() ? s_death_hidden >> p->slot & 1 : pe_re_stage_battle_hides(p->x, p->z);
+        } else unseen = p->slot < 32 && s_hidden_actors >> p->slot & 1;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
         const PeReShape *shape = shape_of(p);
@@ -3053,7 +3054,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         double world_y = scene && !scene->field_pose ? scene->y : p->y - (double)s_field_mesh[p->kind].foot_y;
         const double world_z = scene ? scene->z : p->z;
         const int alerted = awareness_of(p);
-        if ((s_backdrop.on || alerted) && model->parts)
+        if (!unseen && (s_backdrop.on || alerted) && model->parts)
             draw_awareness(ordering, slot, i, alerted, world_x, p->y, world_z);
         /* Imported meshes and Cdir_y already share RE2's +X forward axis.
          * Only Aya's native PE model needs pe_re_facing_of's quarter-turn. */
@@ -3158,6 +3159,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             s_effect_pose[actor].bones = model->bones;
             memcpy(s_effect_pose[actor].pose, pose, model->bones * sizeof pose[0]);
         }
+        if (unseen) continue;
         /* JOINT.C: lit where the root part is */
         double root[3];
         for (int a = 0; a < 3; a++) root[a] = animated ? pose[0].t[a] : model->bones ? model->pos[0][a] : 0;

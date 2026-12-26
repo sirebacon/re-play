@@ -524,7 +524,10 @@ static int roster(const PeRePlayApi *api) {
         snprintf(s_packs[i].pack, sizeof s_packs[i].pack, "%s", packs.packs[i]);
     }
     pe_re_enemy_rules_battle(&room, s_ap.effect);
-    if (s_starts == STARTS_HIT && s.kind == PROXIMITY && s.directed && !s.called) pe_re_enemy_rules_taken(lead);
+    if (s_starts == STARTS_HIT && s.kind == PROXIMITY && s.directed && !s.called) {
+        PeReFieldBlow blow;
+        pe_re_enemy_rules_taken(lead, HAS(api, field_blow) && api->field_blow((uint8_t)lead, &blow) ? &blow : NULL);
+    }
     return count;
 }
 
@@ -775,6 +778,10 @@ static void check_approach(void) {
     /* one she calls for herself waits for nothing the last fight left behind */
     if (HAS(api, battle_call_rules)) api->battle_call_rules(s_call_pick, s_call_only);
     if (HAS(api, battle_starts)) api->battle_starts(s_starts == STARTS_HIT ? pe_re_enemy_rules_grab : s_starts == STARTS_CAUGHT ? pe_re_enemy_rules_reach : NULL);
+    if (HAS(api, field_strikes)) {
+        const Combatant *aya = pe_aya_core();
+        api->field_strikes(s_starts == STARTS_HIT && aya, aya ? aya->curHP : 0, aya ? aya->maxHP : 0);
+    }
     if (calls && api->battle_called(fights && s_call_button)) s_ap.latched = s_ap.retry = 0;
     if (!fights) {
         s_ap.latched = 0;
@@ -895,7 +902,7 @@ void pe_re_director_menu(const char *sub) {
         pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
     pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight several (up to 7).", &s_call_button, NULL);
     static const char *const k_starts[] = {"When you get close", "When you're caught", "When you're hit"};
-    pe_menu_register_choice(sub, "Fights start", "When you get close: as soon as an enemy near you has noticed you. When you're caught: only once one is near enough to grab or strike you and faces you, so you can run past. When you're hit: a zombie grabs you first and the fight opens with it holding you; other enemies as in When you're caught. R1 and bosses start fights in all three.",
+    pe_menu_register_choice(sub, "Fights start", "When you get close: as soon as an enemy near you has noticed you. When you're caught: only once one is near enough to grab or strike you and faces you, so you can run past. When you're hit: enemies grab, bite and strike at you in the room, and the fight opens with the one that lands. R1 and bosses start fights in all three.",
                             &s_starts, k_starts, 3);
     pe_menu_register_toggle(sub, "R1 fights start ready", "A fight you start with R1 begins with your AT bar full, so you shoot first.", &s_call_ready, NULL);
     pe_menu_register_toggle(sub, "Hold R1 to choose", "Holding R1 stops the room while you choose whom to fight: Left and Right move, Cross switches one on or off, Square all of them, Circle backs out, letting go of R1 fights. Off: holding R1 fights all you can see.", &s_call_pick, NULL);

@@ -67,6 +67,9 @@ typedef struct {
     PeReBossFight boss;
     uint8_t called[PE_RE_ENEMIES_MAX];   /* the player's own call for a fight: whom, the nearest first */
     int called_count, called_left;       /* and the field ticks it still stands */
+    uint32_t waits;                      /* the slots that stay where they are: they can't come to take her */
+    uint32_t strikers, struck;           /* the slots that strike in the room by themselves, and those whose blow landed */
+    uint32_t may_strike;                 /* out: those whose blow would start a fight */
 } PeReBattle;
 
 typedef enum {

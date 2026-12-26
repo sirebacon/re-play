@@ -74,6 +74,9 @@ int pe_imp_re2_blocked_on(const PeRe2RoomCollision *room, unsigned floor, double
 void pe_imp_re2_collision_set_id(PeRe2RoomCollision *room, unsigned slot, unsigned id);
 void pe_imp_re2_slide_on(const PeRe2RoomCollision *room, unsigned floor, double *x, double *z, double dx, double dz,
                          double radius);
+/* ... for an enemy: the walls the game stops its enemies at, not the player's (what flies over the low ones) */
+void pe_imp_re2_slide_enemy(const PeRe2RoomCollision *room, unsigned floor, double *x, double *z, double dx, double dz,
+                            double radius);
 /* Standing on a slope or stairs at (x, z): 1 and the ground's height (y down), else 0. A ramp runs
  * from one floor below its top (a slope) or its lowest floor (stairs) up to its top, along its
  * direction: 0 rises toward +x, 1 toward -x, 2 toward +z, 3 toward -z (SCA.C Sca_get_slope_high,

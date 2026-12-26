@@ -212,7 +212,21 @@ static void test_dog_after(void) {
     assert(s.clip == PE_RE2_DOG_EAT && s.loop && pe_re2_dog_eat_step(&d, rnd).clip == -1);
 }
 
+/* one whose bite landed in the room is thrown back off her as the fight opens (LEAP_RECOILS) */
+static void test_dog_bit(void) {
+    PeRe2Dog d;
+    PeRe2DogView v = {.dist = 900};
+    pe_re2_dog_begin(&d, 0, rnd);
+    pe_re2_dog_bit(&d, 600, 0x118, 40);
+    PeRe2DogStep s = pe_re2_dog_step(&d, &v, rnd);
+    assert(s.clip == PE_RE2_DOG_RECOIL && s.ahead == 0x118 >> 2 && s.along + s.turn == 0x800 && !s.bites);
+    int n = 0;
+    while (d.rise > 0 && n++ < 60) pe_re2_dog_step(&d, &v, rnd);
+    assert(n > 3 && n < 60);
+}
+
 int main(void) {
+    test_dog_bit();
     test_larva_circles();
     test_larva_spits();
     test_dog_runs();

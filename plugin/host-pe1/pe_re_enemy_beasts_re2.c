@@ -123,6 +123,14 @@ static void dog_body(Foe *f, const PeRe2DogStep *s) {
     cry(f, s->sound);
 }
 
+void pe_enemy_beast_bit(Foe *f, const PeReFieldBlow *blow) {
+    if (f->kind != 0x20) return;
+    const int type = pe_enemy_placed_type(f->slot);
+    pe_re2_dog_begin(&f->dog, type < 0 ? 0u : (unsigned)type, rnd_byte);
+    pe_re2_dog_bit(&f->dog, blow->up, blow->ahead, blow->rising);
+    f->state = ST_ABOUT, f->dog_x = f->x, f->dog_z = f->z, f->dog_asked = 0;
+}
+
 /* 1 as it leaps */
 static int step_dog(Foe *f, int may) {
     const PeRePlayApi *api = re_api();

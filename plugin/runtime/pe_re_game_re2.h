@@ -88,6 +88,10 @@ int pe_re2_field_dog(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCol
                      const PeReFieldSight *sight);
 int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                        const PeReFieldSight *sight);
+/* ... and striking at her in the room (pe_re_strikes_re2.c) */
+int pe_re2_field_striker(const PeReSession *s, const PeReEnemyPlacement *e);
+int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                         const PeReFieldSight *sight);
 /* adult G, and G's third form, before their fights (pe_re_entrances_re2.c) */
 int pe_re2_enemy_change(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host, int slot,
                         const PeReShapeHost *h);

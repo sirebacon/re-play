@@ -1824,11 +1824,27 @@ int pe_re_session_chase(PeReSession *s, const PeRe2RoomCollision *collision,
     return pe_re_session_chase_field(s, collision, enemies, count, x, z, floor, NULL, 0, 0, 0);
 }
 
+uint32_t pe_re_session_strikers(const PeReSession *s, const PeReEnemyPlacement *enemies, int count) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    uint32_t on = 0;
+    for (int i = 0; s->strikes.on && pack && pack->field_striker && i < count; i++)
+        if (enemies[i].slot < 16 && !s->run.em_dead[enemies[i].slot] && pack->field_striker(s, &enemies[i])) on |= 1u << enemies[i].slot;
+    return on;
+}
+
+uint32_t pe_re_session_waiters(const PeReSession *s, const PeReEnemyPlacement *enemies, int count) {
+    uint32_t on = 0;
+    for (int i = 0; i < count; i++)
+        if (enemies[i].slot < 16 && s->enemy_state[enemies[i].slot] == PE_RE_ENEMY_FAMILY) on |= 1u << enemies[i].slot;
+    return on;
+}
+
 int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collision,
                               PeReEnemyPlacement *enemies, int count, double player_x, double player_z, int floor,
                               unsigned *investigating, double sound_x, double sound_z, double alert_radius) {
     memset(s->enemy_state, 0, sizeof s->enemy_state);
     s->route_searches = 2;                                  /* a full room doesn't search all in one tick */
+    pe_re_strikes_tick(&s->strikes);
     const PeReGamePack *pack = pe_re_session_pack(s);
     if (!pack || !pack->field_chase || !collision) return 0;
     unsigned scripted = 0;

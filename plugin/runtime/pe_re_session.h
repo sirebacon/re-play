@@ -5,6 +5,7 @@
  * RoomLogic records (import/core/pe_imp_logic.h), so it runs in tests without the game.
  *
  * Coordinates are the source game's floor coordinates (x, z; y down), facing 0..4095 a turn. */
+#include "pe_re_strikes.h"
 #include "pe_re_question.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -146,6 +147,7 @@ typedef struct PeReSession {
     PeReEnemyState enemy_state[16];   /* last field update, indexed by room enemy slot */
     PeReRoute route[16];              /* the same slots; not saved */
     unsigned route_searches;          /* searches left this update */
+    PeReStrikes strikes;              /* the room's enemies striking at her (pe_re_strikes.h); not saved */
     int chase_pace;                   /* percent added to a chasing enemy's step (0: the game's own) */
     char said[200];                   /* the last thing to tell the player ("" if nothing) */
     int type_max;                     /* with PE_RE_COMPUTER_TYPE: the longest word the computer takes */
@@ -360,6 +362,10 @@ void pe_re_session_end(PeReSession *s);
  * flag is set (Sce_em_set: Enemy_flg, or Enemy_flg2 from stage 4 or on the special run). How many
  * (up to `max`). */
 int pe_re_session_enemies(const PeReSession *s, PeReEnemyPlacement *out, int max);
+/* The slots of those that strike at her by themselves, while strikes are on */
+uint32_t pe_re_session_strikers(const PeReSession *s, const PeReEnemyPlacement *enemies, int count);
+/* The slots of those the last field tick had no way to move to her (what flies or waits for its fight). */
+uint32_t pe_re_session_waiters(const PeReSession *s, const PeReEnemyPlacement *enemies, int count);
 /* Advance mobile placements on the player's floor and write new coordinates to their script slots. */
 int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collision,
                               PeReEnemyPlacement *enemies, int count, double x, double z, int floor,

@@ -94,6 +94,12 @@ target_link_libraries(test-enemy-beasts PRIVATE re-play-core)
 target_compile_options(test-enemy-beasts PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-beasts COMMAND test-enemy-beasts)
 
+# What RE2's enemies do to her in the room, for fights that start with a blow that landed.
+add_executable(test-enemy-room pe_enemy_room_test.c)
+target_link_libraries(test-enemy-room PRIVATE re-play-core)
+target_compile_options(test-enemy-room PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-room COMMAND test-enemy-room)
+
 # Shared import library dispatch (pe.import service + local fallback).
 add_executable(test-re-import-kit pe_re_import_test.c)
 target_link_libraries(test-re-import-kit PRIVATE re-play-core)

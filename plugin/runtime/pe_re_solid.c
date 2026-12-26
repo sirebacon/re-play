@@ -520,11 +520,15 @@ void pe_re_solid_landed(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlay
     }
 }
 
+/* half a body's width: the rule's, but for an enemy that has made itself smaller (PeReScdRun.em_half) */
+static double half_of(const PeReScdRun *run, const PeRePushRule *rule, int work) {
+    return work >= 2 && work < 2 + 16 && run->em_half[work - 2] ? run->em_half[work - 2] : rule->half;
+}
+
 /* OBA.C Oba_ck_em / Oba_ck_em2: push overlapping field actors (works[1..17]) apart from each other and
  * from the player using cylinder penetration (r - hypot(dx, dz)). */
 uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlayer *p) {
     if (!run || !rule) return 0;
-    const double r = 2.0 * (double)rule->half;
     const int32_t h = 2 * rule->half_high;
     uint16_t hit_mask = 0;
     for (int i = 1; i < THING_WORK; i++) {
@@ -532,7 +536,7 @@ uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeR
         if ((flags_of(a) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
         if (p && abs(a[PE_RE_MEMBER_POS_Y] - (-FLOOR * p->floor)) < h) {
             const double dx = p->x - a[PE_RE_MEMBER_POS_X], dz = p->z - a[PE_RE_MEMBER_POS_Z];
-            const double d = hypot(dx, dz);
+            const double d = hypot(dx, dz), r = rule->half + half_of(run, rule, i);
             if (d < r) {
                 const double pen = r - d;
                 const double nx = d > 1e-3 ? dx / d : 1.0, nz = d > 1e-3 ? dz / d : 0.0;
@@ -546,7 +550,7 @@ uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeR
             if (abs(a[PE_RE_MEMBER_POS_Y] - b[PE_RE_MEMBER_POS_Y]) >= h) continue;
             const double dx = (double)b[PE_RE_MEMBER_POS_X] - a[PE_RE_MEMBER_POS_X];
             const double dz = (double)b[PE_RE_MEMBER_POS_Z] - a[PE_RE_MEMBER_POS_Z];
-            const double d = hypot(dx, dz);
+            const double d = hypot(dx, dz), r = half_of(run, rule, i) + half_of(run, rule, j);
             if (d >= r) continue;
             const double half_pen = (r - d) * 0.5;
             const double nx = d > 1e-3 ? dx / d : 1.0, nz = d > 1e-3 ? dz / d : 0.0;

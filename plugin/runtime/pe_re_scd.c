@@ -1186,6 +1186,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
     r->em_shape[slot - 2].on = 0;
     r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
+    r->em_half[slot - 2] = 0;
     r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0;
     if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
     r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;

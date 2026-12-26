@@ -321,12 +321,16 @@ static int triangle_hit(const PeRe2Collider *c, double x, double z, double radiu
     return line >= -radius * hypot(w, h);
 }
 
+/* whose walls: an entry stops what shares a bit of `stops` with its id and none of `spares` (SCA.C Sca_ck_hit) */
+typedef struct { uint16_t stops, spares; } Walls;
+static const Walls k_player = {0x8000, 0}, k_enemy = {0x400, 0x100};   /* (OBA.C Sca_ck_em: 0x400 | 0x1000000) */
+
 /* floor < 0: every entry, as decoded (pe_imp_re2_blocked); else that floor's walls */
-static int blocked(const PeRe2RoomCollision *room, int floor, double x, double z, double radius) {
+static int blocked(const PeRe2RoomCollision *room, int floor, Walls walls, double x, double z, double radius) {
     if (fabs(x) > 32000 || fabs(z) > 32000) return 1;
     for (unsigned i = 0; i < room->count; i++) {
         const PeRe2Collider *c = &room->entries[i];
-        if (floor >= 0 && (!(c->floors & (1u << floor)) || c->shape >= 11 || !(c->id & 0x8000))) continue;
+        if (floor >= 0 && (!(c->floors & (1u << floor)) || c->shape >= 11 || !(c->id & walls.stops) || c->id & walls.spares)) continue;
         double dx = x - fmin(c->x1, fmax(c->x0, x));
         double dz = z - fmin(c->z1, fmax(c->z0, z));
         if (dx * dx + dz * dz > radius * radius) continue;
@@ -350,10 +354,10 @@ static int blocked(const PeRe2RoomCollision *room, int floor, double x, double z
 }
 
 int pe_imp_re2_blocked(const PeRe2RoomCollision *room, double x, double z, double radius) {
-    return blocked(room, -1, x, z, radius);
+    return blocked(room, -1, k_player, x, z, radius);
 }
 int pe_imp_re2_blocked_on(const PeRe2RoomCollision *room, unsigned floor, double x, double z, double radius) {
-    return blocked(room, floor > 31 ? 31 : (int)floor, x, z, radius);
+    return blocked(room, floor > 31 ? 31 : (int)floor, k_player, x, z, radius);
 }
 
 void pe_imp_re2_collision_set_id(PeRe2RoomCollision *room, unsigned slot, unsigned id) {
@@ -361,7 +365,7 @@ void pe_imp_re2_collision_set_id(PeRe2RoomCollision *room, unsigned slot, unsign
         if (room->entries[i].slot == slot) room->entries[i].id = (uint16_t)((room->entries[i].id & 0x7F) | (id & 0xFF80));
 }
 
-static void slide(const PeRe2RoomCollision *room, int floor, double *x, double *z, double dx, double dz, double radius) {
+static void slide(const PeRe2RoomCollision *room, int floor, Walls walls, double *x, double *z, double dx, double dz, double radius) {
     double distance = hypot(dx, dz);
     if (!isfinite(distance) || distance > 64000 || radius < 1) return;
     /* Substeps check the swept path. Test each axis after a blocked diagonal
@@ -370,22 +374,26 @@ static void slide(const PeRe2RoomCollision *room, int floor, double *x, double *
     dx /= steps;
     dz /= steps;
     for (unsigned i = 0; i < steps; i++) {
-        if (!blocked(room, floor, *x + dx, *z + dz, radius)) {
+        if (!blocked(room, floor, walls, *x + dx, *z + dz, radius)) {
             *x += dx;
             *z += dz;
         } else {
-            if (!blocked(room, floor, *x + dx, *z, radius)) *x += dx;
-            if (!blocked(room, floor, *x, *z + dz, radius)) *z += dz;
+            if (!blocked(room, floor, walls, *x + dx, *z, radius)) *x += dx;
+            if (!blocked(room, floor, walls, *x, *z + dz, radius)) *z += dz;
         }
     }
 }
 
 void pe_imp_re2_slide(const PeRe2RoomCollision *room, double *x, double *z, double dx, double dz, double radius) {
-    slide(room, -1, x, z, dx, dz, radius);
+    slide(room, -1, k_player, x, z, dx, dz, radius);
 }
 void pe_imp_re2_slide_on(const PeRe2RoomCollision *room, unsigned floor, double *x, double *z, double dx, double dz,
                          double radius) {
-    slide(room, floor > 31 ? 31 : (int)floor, x, z, dx, dz, radius);
+    slide(room, floor > 31 ? 31 : (int)floor, k_player, x, z, dx, dz, radius);
+}
+void pe_imp_re2_slide_enemy(const PeRe2RoomCollision *room, unsigned floor, double *x, double *z, double dx, double dz,
+                            double radius) {
+    slide(room, floor > 31 ? 31 : (int)floor, k_enemy, x, z, dx, dz, radius);
 }
 
 static int ground_span(const PeRe2RoomCollision *room, double x, double z, double *y,
@@ -441,20 +449,20 @@ static void walk_step(const PeRe2RoomCollision *room, int *floor, double *x, dou
      * staircase. Switch early when moving toward the other landing, or
      * recover a pose previously saved on the blocked side of that switch. */
     if (ground_span(room, *x, *z, &here, &low, &high)) {
-        const int stuck = blocked(room, *floor, *x, *z, radius);
+        const int stuck = blocked(room, *floor, k_player, *x, *z, radius);
         const int on_stairs = pe_imp_re2_ground(room, *x + dx, *z + dz, &ahead);
         const int other = *floor == high ? low : high;
-        if (other != *floor && !blocked(room, other, *x, *z, radius) &&
+        if (other != *floor && !blocked(room, other, k_player, *x, *z, radius) &&
             (stuck || (on_stairs && (other > *floor ? ahead < here : ahead > here) &&
-                       blocked(room, *floor, *x + dx, *z + dz, radius) &&
-                       !blocked(room, other, *x + dx, *z + dz, radius))))
+                       blocked(room, *floor, k_player, *x + dx, *z + dz, radius) &&
+                       !blocked(room, other, k_player, *x + dx, *z + dz, radius))))
             *floor = other;
     }
     pe_imp_re2_slide_on(room, (unsigned)*floor, x, z, dx, dz, radius);
     if (ground_span(room, *x, *z, y, &low, &high)) {
         int sampled = (int)lround(-*y / PE_RE2_FLOOR_HEIGHT);
         if (sampled < 0) sampled = 0;
-        if (sampled != *floor && !blocked(room, sampled, *x, *z, radius)) *floor = sampled;
+        if (sampled != *floor && !blocked(room, sampled, k_player, *x, *z, radius)) *floor = sampled;
     } else {
         *y = -(double)*floor * PE_RE2_FLOOR_HEIGHT;
     }

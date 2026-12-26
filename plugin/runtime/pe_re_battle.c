@@ -121,6 +121,7 @@ int pe_re_battle_called(const PeReBattle *b) { return b->called_left > 0 ? b->ca
 
 uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
                             const PeReEnemyPlacement *enemies, int count, double x, double z, int floor) {
+    b->may_strike = 0;
     if (!rules || !pe_re_battle_encounter_allowed(b)) return 0;
     if (!same_room(b, s) || b->floor != floor) {
         memset(b->alert, 0, sizeof b->alert);
@@ -159,7 +160,10 @@ uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattl
         if (b->grace[k].frames) { b->alert[k] = 0; continue; }
         const double away2 = distance_squared(x, z, e->x, e->z);
         const int near = approach(b, e, away2, contact, 1);
-        if (b->settings.caught_reach ? catches(b, e, away2, contact) : near) b->field_ready |= 1u << k;
+        if (b->victory_left <= 1) b->may_strike |= 1u << k;
+        /* one that strikes in the room has to land its blow; one that never comes to her starts by nearness in every style */
+        const int caught = !b->settings.caught_reach || b->waits >> k & 1 ? near : b->strikers >> k & 1 ? (int)(b->struck >> k & 1) : catches(b, e, away2, contact);
+        if (caught) b->field_ready |= 1u << k;
         if (b->alert[k] || b->investigating[k]) marks |= 1u << k;
     }
     for (unsigned k = 0; k < PE_RE_ENEMIES_MAX; ++k)

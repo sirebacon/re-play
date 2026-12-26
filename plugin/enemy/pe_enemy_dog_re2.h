@@ -68,6 +68,8 @@ typedef struct {
 } PeRe2DogStep;
 
 void pe_re2_dog_begin(PeRe2Dog *d, unsigned type, int (*rnd)(void));
+/* A dog whose bite has just landed, `rise` up at those speeds: it is thrown back off her */
+void pe_re2_dog_bit(PeRe2Dog *d, int rise, int spd, int spd_y);
 /* One frame. `rnd` gives RE2's random byte, 0 to 255. */
 PeRe2DogStep pe_re2_dog_step(PeRe2Dog *d, const PeRe2DogView *v, int (*rnd)(void));
 /* One frame of a dog that didn't bring her down (Em20_Move_died), once she is dead: it walks to her body, by

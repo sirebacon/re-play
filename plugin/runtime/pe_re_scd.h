@@ -631,6 +631,7 @@ typedef struct {
      * wall the scene marked), the arm holding the player (slot + 1, 0 none), the hold's time left, and
      * the frames before any arm may take hold again (G.Room_enemy_flg) or sound its coming out. */
     uint16_t em_hidden;
+    uint16_t em_half[16];   /* half a body's width where an enemy has changed its own (EM21.C Em21_atd_set); 0: the usual */
     uint32_t em_part_hidden[16];
     struct { int16_t x, z, dir; uint8_t out_before; } em_home[16];
     uint8_t em_reach[16];

@@ -249,6 +249,11 @@ static void is_hurt(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*r
     }
 }
 
+void pe_re2_dog_bit(PeRe2Dog *d, int rise, int spd, int spd_y) {
+    d->does = PE_RE2_DOG_LEAPS, d->at = LEAP_RECOILS, d->bitten = 1, d->airborne = 1, d->clip = PE_RE2_DOG_LEAP;
+    d->rise = rise, d->spd = spd, d->spd_y = spd_y;
+}
+
 PeRe2DogStep pe_re2_dog_step(PeRe2Dog *d, const PeRe2DogView *v, int (*rnd)(void)) {
     PeRe2DogStep s = {.clip = -1, .freeze = -1, .sound = -1};
     d->stuck = v->still ? d->stuck + 1 : 0;

@@ -199,6 +199,7 @@ static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
             b->reachable = encounter_reachable;
             if (pe_re_battle_begin(b, &s_session, rules, &enemies[i], battle_in_view)) return -1;
             battle_owned();
+            s_session.strikes.epoch++;
             battle_cues_off();
             pe_re_play_battle_call_drop();
             report_bystanders(b, enemies, n);
@@ -818,6 +819,16 @@ static void api_battle_call_rules(int choose, int only) {
 static void api_battle_starts(int (*caught_reach)(unsigned kind, int behaviour, int *cone)) {
     battle()->settings.caught_reach = caught_reach;
 }
+static void api_field_strikes(int on, int life, int most) {
+    PeReStrikes *k = &s_session.strikes;
+    k->on = on != 0 && life > 0 && most > 0, k->life = life, k->most = most;
+}
+static int api_field_blow(uint8_t slot, PeReFieldBlow *out) {
+    const PeReStrikes *k = &s_session.strikes;
+    if (!s_playing || !out || slot >= 16 || !(k->struck >> slot & 1)) return 0;
+    *out = k->blow[slot];
+    return 1;
+}
 static int call_seen(const PeReEnemyPlacement *e) {   /* drawn, and in the picture */
     if (e->slot < 16 && (s_session.run.em_hidden & (1u << e->slot))) return 0;
     return battle_in_view(e) == 1 &&
@@ -949,7 +960,8 @@ static const PeRePlayApi s_api = {
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
-    api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts
+    api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
+    api_field_strikes, api_field_blow
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }
