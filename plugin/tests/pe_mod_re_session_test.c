@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
@@ -1084,6 +1087,11 @@ int main(int argc, char **argv) {
     }
     char why[200] = "";
 
+#ifndef _WIN32
+    /* the made-up host keeps its files where it runs: two discs' tests at once must not share them */
+    const char *own = getenv("PE_TEST_RE_STORE");
+    if (own && *own) CHECK(!chdir(own));
+#endif
     CHECK(!re_headless_smoke(NULL, 0));
     const char *re2 = getenv("PE_TEST_RE2_DISC");
     const char *pre_store = getenv("PE_TEST_RE_STORE");
