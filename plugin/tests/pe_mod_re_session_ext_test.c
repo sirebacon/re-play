@@ -1079,6 +1079,15 @@ static void test_battle_feedback(void) {
     CHECK(pe_re_rumble_step(&r, &small, &large) && large == 200);
     pe_re_rumble_clear(&r);
     CHECK(!pe_re_rumble_step(&r, &small, &large));
+    /* PL_WEP.C Pl_weapon_vib: RE2 per-weapon recoil table (items 2..19) */
+    CHECK(!pe_re_rumble_weapon("re2", &r, 1));
+    CHECK(pe_re_rumble_weapon("re2", &r, 0x02));           /* H&K VP70: small 3f, large 5f @ 0xFA */
+    CHECK(pe_re_rumble_step(&r, &small, &large) && small == 1 && large == 0xFA);
+    pe_re_rumble_clear(&r);
+    CHECK(pe_re_rumble_weapon("re2", &r, 0x11));           /* Rocket Launcher: 15f @ 0xFA + 20f fade 0xFA..0 */
+    int rl_frames = 0;
+    while (pe_re_rumble_step(&r, &small, &large) && rl_frames < 100) rl_frames++;
+    CHECK(rl_frames == 35);
 }
 
 static const PeRe2RoomCollision *s_test_om_walls;

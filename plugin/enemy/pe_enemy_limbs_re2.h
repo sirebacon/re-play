@@ -17,6 +17,10 @@ int pe_re2_shot_column(double distance);
 int pe_re2_arm_shot(int *arm_life, int lost, int damage, int bearing);
 /* She breaks free of its hold: the arm torn off, or 0. `rnd` gives RE2's Rnd, 0-255. */
 int pe_re2_arm_torn(int lost, int (*rnd)(void *ctx), void *ctx);
+/* EM10.C Em10_dm05: a near shotgun hit knocks a standing zombie to crawl; Timer3 = Rnd() & 1 blows off
+ * parts 3-4 (right lower leg), and a second Rnd() & 1 also blows off parts 5-7 (left leg). Returns 0 if
+ * not a near shotgun hit, 1 if knocked to crawl with legs intact, 2 if one leg lost, 3 if both lost. */
+int pe_re2_zombie_leg_shot(int shotgun, int column, int (*rnd)(void *ctx), void *ctx, uint32_t *out_hide_mask);
 
 /* A part off its body, with those after it on the same limb */
 enum { PE_RE2_LOOSE_NONE, PE_RE2_LOOSE_HELD, PE_RE2_LOOSE_FALLS, PE_RE2_LOOSE_BURSTS };

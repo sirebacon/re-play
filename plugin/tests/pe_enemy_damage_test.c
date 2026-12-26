@@ -22,8 +22,10 @@ static void test_zombie_elements_and_limbs(void) {
     for (int f = 2; f < p->spark_frames; f++) pe_enemy_damage_tick(p, &st, &j1);
     assert(st.elem == PE_ELEM_NONE && pe_enemy_damage_tick(p, &st, &j1) == PE_ELEM_NONE && !j1);
 
-    /* Heavy hit below 45% HP blows off legs and puts zombie into crawl mode (35% speed). */
-    uint32_t legs = pe_enemy_damage_hit(p, &st, PE_ELEM_NONE, 1, 0, 60, 200, 10, &parts);
+    /* Generic heavy hits do not sever zombie legs (RE2 uses near shotgun Em10_dm05 in pe_enemy_limbs_re2);
+     * explicit pe_enemy_damage_sever still puts zombie into crawl mode (35% speed). */
+    assert(!pe_enemy_damage_hit(p, &st, PE_ELEM_NONE, 1, 0, 60, 200, 10, &parts));
+    uint32_t legs = pe_enemy_damage_sever(p, &st, PE_LIMB_LEGS, &parts);
     assert((legs & PE_LIMB_LEGS) && st.crawling == 1 && st.speed_scale_pct == 35);
     assert((parts & p->legs_mask) == p->legs_mask);
     assert(p->legs_mask == 0xFC && !(parts & 0x7E00));   /* EM10.C: 2-4 and 5-7 the legs, 9-14 the arms */

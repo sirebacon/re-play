@@ -35,10 +35,16 @@ typedef struct PeReCue {
     int32_t a, b, c, d, e;
 } PeReCue;
 
+typedef struct PeReWeaponVib {
+    uint8_t small_frames, large_frames, large_power;
+    uint8_t fade_from, fade_to, fade_frames;
+} PeReWeaponVib;
+
 typedef struct PeReCueRules {
     const char *game;
     const PeReCue *cue;
     size_t cues;
+    const PeReWeaponVib *(*weapon_vib)(int weapon_item);
 } PeReCueRules;
 
 
@@ -65,6 +71,8 @@ typedef struct PeReRumble {
 } PeReRumble;
 
 void pe_re_rumble_start(PeReRumble *r, int motor, int frames, int from, int to, int delay);
+/* Start a game's recoil pad shake for `weapon_item` (returns 1 if the game has a profile for it). */
+int pe_re_rumble_weapon(const char *game, PeReRumble *r, int weapon_item);
 /* One frame: the strongest request on each motor (the small one 0 or 1, the large 0..255); 1 while
  * any runs. */
 int pe_re_rumble_step(PeReRumble *r, int *small, int *large);

@@ -1871,6 +1871,23 @@ static void shot_at_arms(Foe *f, const ItemDataRecord *gun, int column, int hp_a
     pe_enemy_limbs_shot(f, pe_re2_arm_damage(gun && gun->kind <= 1, column), turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing)));
 }
 
+/* EM10.C Em10_dm05: a near shotgun hit knocks a standing zombie to crawl and can blow off one or both legs */
+static void shot_at_legs(Foe *f, int shot, int column, int hp_after) {
+    if (!room_zombie(f) || f->habit->crawls || f->dmg.crawling || hp_after <= 0 || !g_PlayerEntity || f->per <= 0) return;
+    const int is_sg = shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN;
+    if (!is_sg) return;
+    const double ax = g_PlayerEntity->pos_x / 65536.0, az = g_PlayerEntity->pos_z / 65536.0;
+    if (column < 0) column = pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per);
+    uint32_t hide = 0;
+    const int res = pe_re2_zombie_leg_shot(is_sg, column, host_rnd, f, &hide);
+    if (!res) return;
+    f->dmg.limbs |= PE_LIMB_LEGS;
+    f->dmg.hidden_parts |= hide;
+    f->dmg.crawling = 1;
+    f->dmg.speed_scale_pct = 35;
+    if (!blood(f)) bleed(f, f->habit->bleed + 4);
+}
+
 static int fire_burns(double x, double z, double up, int dir, int reach) {
     const int i = foe_in_flame(x, z, up, dir, reach);
     if (i < 0) return 0;
@@ -1930,6 +1947,8 @@ static int on_weapon_shot(void *ctx, void *user) {
     const int drawn = api->struct_size >= offsetof(PeRePlayApi, battle_flames) + sizeof api->battle_flames &&
                       api->battle_flames && api->units_per_pe_unit && api->units_per_pe_unit() > 0;
     const int part = shot->part == PE_SHOT_HIT ? PE_RE_SHOT_PART_HIT : PE_RE_SHOT_PART_ROUND;
+    if (gun && part == PE_RE_SHOT_PART_ROUND && RE_API_HAS(api, weapon_item) && RE_API_HAS(api, battle_shake))
+        api->battle_shake(-1, api->weapon_item(gun), 0, 0, 0);
     if (gun && pe_re_shot_shown(api->weapon_role(gun), part, drawn, &shot->effect, &shot->sound) && part == PE_RE_SHOT_PART_ROUND &&
         !s_shot_said++)
         pe_mod_log(MOD_ID, "battle: the game's shot is hidden for this gun; RE-Play draws its own");
@@ -2130,6 +2149,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
             breaks_leg(&s_foe[index[k]], shot, gun);
         }
         shot_at_arms(&s_foe[index[k]], gun, foes[k].hit - PE_RE_AREA_DIRECT, other->hpAlive);
+        shot_at_legs(&s_foe[index[k]], shot, foes[k].hit - PE_RE_AREA_DIRECT, other->hpAlive);
         hurt_now(index[k], HURT_FRAMES), hits++;
         if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
     }
@@ -2193,6 +2213,7 @@ static int on_enemy_damage(void *ctx, void *user) {
             breaks_leg(f, shot, gun);
         }
         if (!hs) shot_at_arms(f, gun, shot >= 0 && shot <= PE_RE_SHOT_ROCKET ? 0 : -1, core->hpAlive - *hit->damage);
+        if (!hs) shot_at_legs(f, shot, -1, core->hpAlive - *hit->damage);
     }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's

@@ -595,7 +595,12 @@ static unsigned api_attack_gap(void) {
 }
 
 static void api_battle_shake(int large, int frames, int from, int to, int delay) {
-    if (battle_current()) pe_re_rumble_start(&s_battle_rumble, large ? PE_RE_MOTOR_LARGE : PE_RE_MOTOR_SMALL, frames, from, to, delay);
+    if (!battle_current()) return;
+    if (large < 0) {
+        if (s_session.game) pe_re_rumble_weapon(s_session.game->game, &s_battle_rumble, frames);
+        return;
+    }
+    pe_re_rumble_start(&s_battle_rumble, large ? PE_RE_MOTOR_LARGE : PE_RE_MOTOR_SMALL, frames, from, to, delay);
 }
 static int api_battle_sound(unsigned kind, unsigned n) {
     const PeReBattleRules *rules = battle_current() && s_session.game ? pe_re_battle_rules(s_session.game->game) : NULL;

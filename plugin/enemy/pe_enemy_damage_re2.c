@@ -4,13 +4,12 @@
 
 #include <stddef.h>
 
-/* EM10..EM1F zombies: the head is part 8 and the legs 2 to 7 (EM10.C Em10_dm05). Losing legs forces crawling.
- * Their arms have rules of their own (pe_enemy_limbs_re2.h). */
+/* EM10..EM1F zombies: the head is part 8; arms and legs have RE2's own rules in pe_enemy_limbs_re2.h
+ * (EM10.C Em10_Damage, Em10_dm05). Losing legs forces crawling. */
 static const PeDamageProfile k_zombie_dmg = {
     .spark_frames = 36,
     .head_mask = (1u << 8),
     .legs_mask = 0xFCu,
-    .legs_hp_pct = 45,
     .legs_crawl = 1,
 };
 

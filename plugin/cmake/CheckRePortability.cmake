@@ -94,6 +94,81 @@ if(all_engine_headers)
 endif()
 
 set(errors "")
+find_program(PORTABILITY_PYTHON NAMES python3 python)
+if(PORTABILITY_PYTHON)
+    # Fast path (~0.08s vs ~4.5s in CMake regexes); falls back to pure CMake below if Python is absent.
+    string(ASCII 31 US)
+    string(ASCII 30 RS)
+    set(py_groups "")
+    set(gi 0)
+    while(gi LESS rule_group_count)
+        string(JOIN "${US}" g_t ${group_text_${gi}})
+        string(JOIN "${US}" g_i ${group_ids_${gi}})
+        string(APPEND py_groups "${g_t}${RS}${g_i}\n")
+        math(EXPR gi "${gi} + 1")
+    endwhile()
+    string(JOIN "${US}" py_tok_rx ${all_token_regexes})
+    string(JOIN "${US}" py_hdr_rx ${all_engine_headers})
+    string(JOIN "\n" py_files ${importer} ${runtime} ${readers} ${contracts} ${framework})
+    set(py_code [=[
+import os, re, sys
+mods, hdr_raw, tok_raw, grp_raw, files_raw = sys.argv[1:6]
+hdrs = [x for x in hdr_raw.split("\x1f") if x]
+tok_rxs = [re.compile(x) for x in tok_raw.split("\x1f") if x]
+groups = []
+for line in grp_raw.split("\n"):
+    if not line: continue
+    t_s, i_s = (line.split("\x1e", 1) + [""])[:2]
+    groups.append(([re.compile(x) for x in t_s.split("\x1f") if x], {x.lower() for x in i_s.split("\x1f") if x}))
+dws = r"(?:[ \t]|/\*[\s\S]*?\*/)*"
+parts = [r"/\*[\s\S]*?\*/", r"//[^\n]*", r'"[^"\\]*(?:\\.[^"\\]*)*"|\'[^\'\\]*(?:\\.[^\'\\]*)*\'']
+if hdrs:
+    parts.append(r"#" + dws + r"include" + dws + r'[<"](?:[^\n>"]*/)?(?:' + "|".join(hdrs) + r')[>"]')
+parts.append(r"[A-Za-z_][A-Za-z_0-9]*")
+master = re.compile("|".join(parts))
+reader_re = re.compile(r"^src/pe_src_([a-z0-9]+)/")
+errs = []
+for f in files_raw.splitlines():
+    if not f: continue
+    rel = os.path.relpath(f, mods).replace("\\", "/")
+    rm = reader_re.match(rel)
+    rgame = rm.group(1) if rm else ""
+    code = open(f, "r", encoding="utf-8", errors="replace").read().replace("\\\n", "")
+    seen = set()
+    for m in master.finditer(code):
+        tok = m.group(0)
+        c0 = tok[0]
+        if c0 in ('"', "'"):
+            low = tok.lower()
+            for t_rxs, ids in groups:
+                if rgame and rgame in ids: continue
+                if any(rx.search(low) for rx in t_rxs) or any(low == f'"{h}"' for h in ids):
+                    errs.append(f"  {rel}: host game named in {tok}")
+                    break
+        elif c0 == "#":
+            if tok not in seen:
+                seen.add(tok)
+                errs.append(f"  {rel}: {tok}")
+        elif not tok.startswith(("/*", "//")):
+            if any(rx.search(tok) for rx in tok_rxs):
+                if rgame and tok.startswith(f"g_{rgame}_"): continue
+                if tok not in seen:
+                    seen.add(tok)
+                    errs.append(f"  {rel}: {tok}")
+if errs:
+    sys.stderr.write("\n".join(errs))
+    sys.exit(1)
+]=])
+    execute_process(
+        COMMAND "${PORTABILITY_PYTHON}" -c "${py_code}" "${mods}" "${py_hdr_rx}" "${py_tok_rx}" "${py_groups}" "${py_files}"
+        RESULT_VARIABLE py_res
+        ERROR_VARIABLE py_err
+    )
+    if(NOT py_res EQUAL 0)
+        message(FATAL_ERROR "Portable RE code depends on a game engine:\n${py_err}")
+    endif()
+    return()
+endif()
 foreach(file IN LISTS importer runtime readers contracts framework)
     file(READ "${file}" code)
     file(RELATIVE_PATH path "${mods}" "${file}")

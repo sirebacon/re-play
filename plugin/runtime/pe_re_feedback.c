@@ -80,3 +80,13 @@ int pe_re_rumble_step(PeReRumble *r, int *small, int *large) {
 void pe_re_rumble_clear(PeReRumble *r) {
     if (r) memset(r, 0, sizeof *r);
 }
+
+int pe_re_rumble_weapon(const char *game, PeReRumble *r, int weapon_item) {
+    const PeReCueRules *rules = cue_rules(game);
+    const PeReWeaponVib *v = (rules && rules->weapon_vib) ? rules->weapon_vib(weapon_item) : NULL;
+    if (!v || !r) return 0;
+    if (v->small_frames) pe_re_rumble_start(r, PE_RE_MOTOR_SMALL, v->small_frames, 255, 255, 0);
+    if (v->large_frames) pe_re_rumble_start(r, PE_RE_MOTOR_LARGE, v->large_frames, v->large_power, v->large_power, 0);
+    if (v->fade_frames) pe_re_rumble_start(r, PE_RE_MOTOR_LARGE, v->fade_frames, v->fade_from, v->fade_to, v->large_frames);
+    return 1;
+}
