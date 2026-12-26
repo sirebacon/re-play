@@ -20,7 +20,8 @@ diedemo	Die_spr_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c,
 diedemo	Die_spr_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_vcut_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Spiral_move	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
-EM10	Em10_dm05	done	pe_enemy_limbs_re2.c pe_re2_zombie_leg_shot (near shotgun, Timer3 parts 3-4 + 5-7, crawl)
+EM10	Em10_dm02	todo	the cut is in (pe_enemy_limbs_re2.c pe_re2_zombie_cut); open: the lower half falling, and one kill in four crawling on with 10 life
+EM10	Em10_dm05	na	only a shot that strikes low (Damage_no 0, 3, 6) takes its legs: Aya's are level
 EM10	Em10_mv01	done	pe_enemy_burn_re2.c: alight or melting it loses 1 life every 8 frames as it walks, and reels. Its burnt colours and the flames on it aren't drawn
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
@@ -58,16 +59,16 @@ EM37	Em37_mv0d	covered	pe_enemy_arm_re2.c PE_G_ARM_STABS (stabs(), 15 / 10 dmg)
 EM3A	Em3a_dmg_fire	done	pe_re2_burn_moth: Burn_cnt 30, 15 a flame round and 6 a touch of the flamethrower, then its wings go. The burnt stumps' own model isn't drawn
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
-objects	Oba_ck_em	covered	pe_re_crowd.c enemy-vs-enemy separation
-objects	Oba_ck_em2	covered	pe_re_crowd.c enemy-vs-enemy separation
-objects	Oba_ck_em_at	covered	pe_re_crowd.c enemy-vs-enemy separation
+objects	Oba_ck_em	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
+objects	Oba_ck_em2	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
+objects	Oba_ck_em_at	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
 objects	Oba_set_ofs	covered	pe_re_solid.c box_of
-objects	Om_explosion_set	covered	pe_enemy_limbs_re2.c pe_re2_loose_burst / pe_re_blast_re2.c
+objects	Om_explosion_set	todo	the Alligator's gas canister model bursting (EM23.C); the shot, the damage and the death are in
 objects	Om_Jump_ck	na	empty in RE2
 objects	Oma_hit_ck_all	na	nothing in RE2 calls it
 objects	Oma_ob_pull2	covered	pe_re_solid.c onto_top
 objects	Oma_set_ofs	covered	pe_re_solid.c box_of
-objects	Oma_Spl_updown_ck	covered	pe_re_solid.c pe_re_solid_climb (any player)
+objects	Oma_Spl_updown_ck	todo	the partner climbing up and down after the player (SPL_AUTO.C, SPL_SCE.C)
 objects	Omd_in_check	covered	pe_re_solid.c over / within_height
 objects	Sce_Item	covered	pe_re_session.c zones; the kneel first (pe_re_player_move.c)
 objects	Sce_Message	covered	pe_re_session.c zones
@@ -95,7 +96,7 @@ player	pl_mv04	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv04_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv06	done	pe_re_player_move.c, the pickup's own flag (pe_re_session.c reach_for)
 player	pl_mv06_pad	na	empty: the move takes no pad
-player	pl_mv07	covered	PE1 Aya knockback/hurt + pe_re_feedback_re2.c wall thuds
+player	pl_mv07	todo	the climb from one floor to another by the room's own moves (nFloor); not checked against RE-Play yet
 player	pl_mv07_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv08_pad	na	empty: the move takes no pad
 player	pl_mv09	done	pe_re_player_move.c, pe_re_stage.c climb_down_to; its splash is re2_player_splash
@@ -103,27 +104,27 @@ player	pl_mv09_pad	na	empty: the move takes no pad
 player	pl_mv0a_pad	na	empty: the move takes no pad
 player	pl_mv0b	na	nothing in Bio2 starts it: no code gives the player Routine_1 11
 player	pl_mv0b_pad	na	empty: the move takes no pad
-player	Pl_neck	na	PSX Leon/Claire head-bone look-at; PE1 drives Aya skeleton
+player	Pl_neck	todo	her head turning to the nearest enemy she can see within 7000, every 45 frames
 player	Pl_view_esp_set	psx-only	PSX camera-frustum view ESP helper on Leon/Claire
 player	Search_item	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
 player	Set_iwork	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
 player	Set_iwork_num	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
-player	St_chenge_pl	na	Ada/Sherry PSX sub-player inventory swap; RE-Play plays Aya throughout
+player	St_chenge_pl	todo	playing as Ada or Sherry with their own items (ROOM.C Change_player)
 player	Tama_reload	na	the host's guns load themselves
 player	Tama_reload_ck	na	the host's guns load themselves
-weapons	Bow_goto_parts_no	covered	pe_re_area_re2.c PE_RE_SHOT_BOWGUN
+weapons	Bow_goto_parts_no	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
 weapons	Em_ck	covered	the host picks the target; pe_re_enemy_walls_re2.c keeps the line of sight rule
 weapons	G_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	G_rot_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Gat_lp_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Gat_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
-weapons	Goto_pro	covered	pe_re_area_re2.c PE_RE_SHOT_BOWGUN
+weapons	Goto_pro	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
 weapons	Hand_ck	na	aiming up, level or down is the host's
 weapons	init_Weapon_at	na	starts RE2's hit boxes: the host's own hits land
 weapons	Mag_down	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Mag_set	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
-weapons	pl_bow_clr	covered	pe_re_area_re2.c PE_RE_SHOT_BOWGUN (3-bolt fan)
-weapons	pl_bow_init	covered	pe_re_area_re2.c PE_RE_SHOT_BOWGUN (3-bolt fan)
+weapons	pl_bow_clr	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
+weapons	pl_bow_init	todo	the bowgun's bolts in flight: steering (Bow_Lim_dir_ck, Goto_pro) and the part they stick in; only the spread and the damage are in (pe_re_area_re2.c)
 weapons	pl_mv05	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_mv05_pad	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_mv05_sub	na	Leon's and Claire's firing moves: Aya fires with the host's own
@@ -158,5 +159,5 @@ weapons	pl_w0d_t2_move	na	Leon's and Claire's firing moves: Aya fires with the h
 weapons	pl_w0e_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_w0f_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_w12_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
-weapons	Pl_water	na	PSX weapon-reload water splash ESP on Leon/Claire skeleton; Aya uses PE1 combat
+weapons	Pl_water	todo	the climbs' splashes are in (re2_player_splash); not yet the ripples round her as she fires in water
 weapons	Pl_weapon_vib	done	pe_re_feedback_re2.c k_re2_weapon_vib / pe_re_rumble_weapon (Pl_vib_tbl)

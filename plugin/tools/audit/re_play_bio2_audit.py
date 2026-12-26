@@ -1245,6 +1245,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 issues.append(f"ledger: unknown group '{ent.group_id}' for routine '{ent.routine}'")
             elif rtn_l not in by_group[gid_u]:
                 issues.append(f"ledger: '{ent.group_id}' has no Bio2 routine '{ent.routine}'")
+        ours = {p.name for p in args.replay.rglob("*.[ch]") if "build" not in p.relative_to(args.replay).parts}
+        for ent in ledger.values():
+            for named in re.findall(r"\bpe_\w+\.[ch]\b", ent.note):
+                if named not in ours:
+                    issues.append(f"ledger: '{ent.group_id}:{ent.routine}' names {named}, which doesn't exist")
         open_crit = [
             f"{e.group_id}:{r.name}"
             for e in enemies

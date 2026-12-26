@@ -84,17 +84,8 @@ static void acid_and_legs(void) {
     for (frames = 1; pe_re2_loose_fall(&l, 0, NULL, NULL); frames++) {}
     assert(frames == 29 && l.at[0] == -1500 && l.at[1] > 0);          /* no floor stops it */
 
-    /* EM10.C Em10_dm05: near shotgun knocks to crawl; Timer3 = Rnd() & 1 blows parts 3-4, second Rnd() & 1 adds 5-7 */
-    uint32_t mask = 0;
-    assert(pe_re2_zombie_leg_shot(0, 0, NULL, NULL, &mask) == 0 && mask == 0);
-    assert(pe_re2_zombie_leg_shot(1, 1, NULL, NULL, &mask) == 0 && mask == 0);
-    s_rolls[0] = 0, s_roll = 0;
-    assert(pe_re2_zombie_leg_shot(1, 0, roll, NULL, &mask) == 1 && mask == 0);
-    s_rolls[0] = 1, s_rolls[1] = 0, s_roll = 0;
-    assert(pe_re2_zombie_leg_shot(1, 0, roll, NULL, &mask) == 2 && mask == ((1u << 3) | (1u << 4)));
-    s_rolls[0] = 1, s_rolls[1] = 1, s_roll = 0;
-    assert(pe_re2_zombie_leg_shot(1, 0, roll, NULL, &mask) == 3 &&
-           mask == ((1u << 3) | (1u << 4) | (1u << 5) | (1u << 6) | (1u << 7)));
+    /* Em10_dm02: near and with a shotgun only, the hips and both legs (1 to 7) and no arm */
+    assert(pe_re2_zombie_cut(1, 0) == 0xFE && !pe_re2_zombie_cut(1, 1) && !pe_re2_zombie_cut(1, 2) && !pe_re2_zombie_cut(0, 0));
 }
 
 int main(void) {

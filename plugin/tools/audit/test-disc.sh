@@ -119,6 +119,7 @@ if [ -z "$disc" ] || [ ! -e "$disc" ]; then
     echo "Or set PE_TEST_RE2_DISC=/path/to/RE2_disc. Run --list-presets to see named DISC_CHECKS presets." >&2
     exit 1
 fi
+disc="$(realpath "$disc")"
 regex="${2:-}"
 if [ -z "$regex" ]; then
     if [ -n "$room_target$warp_target$give_items$moves_cap$stop_at$set_flags" ] || [ "$save_ckpts" -eq 1 ]; then
@@ -148,8 +149,9 @@ if [ "$force_rebuild" -eq 1 ] || [ ! -f "$cache_dir/re2/catalog.json" ]; then
     echo "Importing disc once into $cache_dir ..."
     rm -rf "$cache_dir"
     mkdir -p "$cache_dir"
-    PE_TEST_RE_IMPORT_ONLY=1 PE_TEST_RE_STORE="$cache_dir" PE_TEST_RE2_DISC="$disc" \
-        "$BUILD_DIR/tests/test-re-session"
+    # its own checks write beside where it runs: not in the caller's folder
+    (cd "$cache_dir" && PE_TEST_RE_IMPORT_ONLY=1 PE_TEST_RE_STORE="$cache_dir" PE_TEST_RE2_DISC="$disc" \
+        "$BUILD_DIR/tests/test-re-session")
 else
     echo "Reusing cached disc store: $cache_dir"
 fi

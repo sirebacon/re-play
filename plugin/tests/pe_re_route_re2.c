@@ -13,6 +13,7 @@
 
 #define RE2_HUNK 12                     /* the 4th Survivor's player number */
 
+/* `disc` NULL: `store` holds a scan already. Its pictures and scripts still come off the disc by these readers. */
 static int re2_import(const char *store, const char *disc, char *why, size_t n) {
     PeImpScan sc;
     pe_imp_registry_reset();
@@ -28,7 +29,7 @@ static int re2_import(const char *store, const char *disc, char *why, size_t n) 
         snprintf(why, n, "RE2 names not set");
         return -1;
     }
-    if (pe_imp_scan(store, disc, NULL, &sc)) {
+    if (disc && pe_imp_scan(store, disc, NULL, &sc)) {
         snprintf(why, n, "the RE2 disc did not import");
         return -1;
     }

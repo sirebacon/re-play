@@ -1099,7 +1099,7 @@ int main(int argc, char **argv) {
               !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_pld_ps1) &&
               !pe_imp_add_reader(&g_re2_player_moves_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) && !pe_imp_add_reader(&g_re2_maps_ps1) &&
               !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) &&
-              !pe_imp_add_reader(&g_re2_emd_ps1));
+              !pe_imp_add_reader(&g_re2_emd_ps1) && !pe_imp_add_reader(&g_re2_enemy_sound_ps1));
         CHECK(!pe_imp_set_naming("re2", g_re2_naming));
         CHECK(!pe_imp_scan(pre_store, re2, NULL, &sc));
         printf(s_fail ? "re disc cache import FAILED\n" : "re disc cache imported -> %s\n", pre_store);
@@ -1112,16 +1112,17 @@ int main(int argc, char **argv) {
     }
     if (pre_store && *pre_store) {
         s_store = pre_store;
-    } else {
+    }
+    {
         PeImpScan sc;
-        pe_imp_registry_reset();
+        pe_imp_registry_reset();   /* (a store scanned before still reads its files off the disc by these) */
         CHECK(!pe_imp_add_reader(&g_re2_logic_ps1) && !pe_imp_add_reader(&g_re2_rooms_ps1) && !pe_imp_add_reader(&g_re2_items_ps1) &&
               !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) && !pe_imp_add_reader(&g_re2_voice_ps1) &&
               !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_add_reader(&g_re2_core_effects_ps1) &&
               !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) &&
               !pe_imp_add_reader(&g_re2_pld_ps1) && !pe_imp_add_reader(&g_re2_player_moves_ps1));
         CHECK(!pe_imp_set_naming("re2", g_re2_naming));
-        CHECK(!pe_imp_scan(s_store, re2, NULL, &sc));
+        if (s_store != pre_store) CHECK(!pe_imp_scan(s_store, re2, NULL, &sc));
     }
     const PeReGame *g = pe_re_game_named("re2");
     CHECK(pe_re_imported(s_store, g) && !pe_re_imported(s_store, pe_re_game_named("re3")));

@@ -27,20 +27,7 @@ int pe_re2_arm_torn(int lost, int (*rnd)(void *ctx), void *ctx) {
     return rnd(ctx) & 2 ? PE_RE2_ZOMBIE_ARM_R : PE_RE2_ZOMBIE_ARM_L;
 }
 
-int pe_re2_zombie_leg_shot(int shotgun, int column, int (*rnd)(void *ctx), void *ctx, uint32_t *out_hide_mask) {
-    if (out_hide_mask) *out_hide_mask = 0;
-    if (!shotgun || column != 0) return 0;
-    const int timer3 = rnd ? (rnd(ctx) & 1) : 1;
-    if (!timer3) return 1;
-    uint32_t mask = (1u << 3) | (1u << 4);
-    int res = 2;
-    if (!rnd || (rnd(ctx) & 1)) {
-        mask |= (1u << 5) | (1u << 6) | (1u << 7);
-        res = 3;
-    }
-    if (out_hide_mask) *out_hide_mask = mask;
-    return res;
-}
+uint32_t pe_re2_zombie_cut(int shotgun, int column) { return shotgun && !column ? 0xFEu : 0; }
 
 /* RotMatrix with no turn about x */
 static void turned(double m[3][3], int y, int z) {

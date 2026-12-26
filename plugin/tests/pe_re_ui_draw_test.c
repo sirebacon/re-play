@@ -843,11 +843,11 @@ static void test_disc(const char *disc, const char *pre_store) {
     PeRePics icons = {0};
     const char *const store = (pre_store && *pre_store) ? pre_store : "pe-re-ui-draw-test";
     const PeReItemRules *rules = pe_re_item_rules("re2");
-    if (!pre_store || !*pre_store) {
-        CHECK(!pe_imp_add_reader(&g_re2_items_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) &&
-              !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) &&
-              !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) && !pe_imp_scan(store, disc, NULL, &sc));
-    }
+    /* a store scanned before still reads its pictures off the disc by these */
+    CHECK(!pe_imp_add_reader(&g_re2_items_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) &&
+          !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) &&
+          !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1));
+    if (!pre_store || !*pre_store) CHECK(!pe_imp_scan(store, disc, NULL, &sc));
     pocket(&s, (const uint16_t[]){2, 0x0F, 0x14, 0x26, 0x23, 0x35, 0x59}, 7);
     s.progress.pocket[2].count = 30;
     CHECK(!pe_imp_catalog_itemtable(store, "re2:items/all", &s.items, NULL, 0));

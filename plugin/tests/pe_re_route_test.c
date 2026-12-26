@@ -995,7 +995,7 @@ static void story_problem(void *user, const char *file, int line, const char *wh
 /* The whole run through one game; 0 when it passed. When `disc` is NULL, `s_store` is already imported. */
 static int run_game(const char *disc) {
     char why[200] = "", a[8], b[8], who[64] = "";
-    if (disc && *disc && G->import(s_store, disc, why, sizeof why)) { printf("%s: %s\n", G->title, why); return 1; }
+    if (G->import(s_store, disc, why, sizeof why)) { printf("%s: %s\n", G->title, why); return 1; }
     const PeReGame *g = pe_re_game_named(G->game);
     if (!g) { printf("%s: no RE-Play game named %s\n", G->title, G->game); return 1; }
     const unsigned scenario = G->player ? G->player(s_store, g) : 0;
