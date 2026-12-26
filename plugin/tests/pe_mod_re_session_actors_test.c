@@ -930,6 +930,7 @@ static void test_player_neck_and_sub_player(void) {
     PeReFlags pflags = {0};
     pe_re_flag_set(&pflags, PE_RE_FG_STATUS, 3, 1); /* STAT_SUB_PLAYER */
     pflags.work[PE_RE_WORK_SPL_LIFE] = 40;
+    pflags.work[PE_RE_WORK_SPL_STATE] = (int16_t)0x8000;
     run.works[1][0] = 1, run.works[1][PE_RE_MEMBER_ROUTINE0] = 1, run.works[1][PE_RE_MEMBER_POS_X] = 1000;
     CHECK(pe_re_scd_partner_hurt(&run, &pflags, 15, 1) == 1);
     CHECK(pe_re_scd_partner_life(&pflags) == 25 && run.works[1][PE_RE_MEMBER_ROUTINE0] == 5 &&
