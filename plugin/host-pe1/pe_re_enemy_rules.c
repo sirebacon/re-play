@@ -990,13 +990,8 @@ static void step_leap(Foe *f) {
 enum { GRAB_FRAMES = 5 };            /* EM10's move 11 */
 static int s_taker;                  /* the room slot of the one that has her as the battle opens, plus 1; 0 none */
 
-/* The battle opened on its grab: it has her at once, as in the room. 1 when it took hold. One still busy at what it
- * did in the room, or with no arms, fights like any other. */
-static int takes_her(Foe *f) {
-    if (!s_taker || s_taker != f->slot + 1) return 0;
-    s_taker = 0;
-    if (!room_zombie(f) || !f->habit->hold || f->dmg.no_hold || f->state != ST_IDLE || s_v->aya_hp <= 0 || s_v->hurt || grab_busy(f))
-        return 0;
+/* It has her at once, with nothing to dodge (EM10.C routine 0x301). 1 when it took hold. */
+static int grabs(Foe *f) {
     if (f->habit->blows) {
         const PeBlow *b = f->habit->blows;
         while (b->move >= 0 && !b->hold) b++;
@@ -1014,6 +1009,21 @@ static int takes_her(Foe *f) {
     start_hold(f);
     if (!f->holding) f->took = 0, idle(f);
     return f->holding;
+}
+
+/* A room's zombie that grabs as RE2's do: on its feet, with an arm to do it */
+static int grabber(const Foe *f) {
+    return room_zombie(f) && f->habit->hold && !f->habit->crawls && !f->habit->blows && !f->dmg.crawling && !f->dmg.no_hold;
+}
+
+/* The battle opened on its grab: it has her as in the room. One still busy at what it did in the room, or with no
+ * arms, fights like any other. */
+static int takes_her(Foe *f) {
+    if (!s_taker || s_taker != f->slot + 1) return 0;
+    s_taker = 0;
+    if (!room_zombie(f) || !f->habit->hold || f->dmg.no_hold || f->state != ST_IDLE || s_v->aya_hp <= 0 || s_v->hurt || grab_busy(f))
+        return 0;
+    return grabs(f);
 }
 
 /* ---- the frame ---- */
@@ -1068,6 +1078,9 @@ static int choose_attack(Foe *f) {
     const double dist = s_v->aya_dist;
     if (s_v->aya_hp <= 0) return 0;
     if (leap_start(f)) return 1;
+    if (grabber(f))
+        return pe_re2_zombie_takes(dist * f->per, diff, (f->dmg.limbs & PE_LIMB_ARM_R) != 0, (f->dmg.limbs & PE_LIMB_ARM_L) != 0) &&
+               grabs(f);
     if (f->habit->grip && f->habit->grip_reach && pack_anim(pack, pe_grip_clip(f->habit->grip, 0)) >= 0)
         return dist * f->per < f->habit->grip_reach && dist * f->per > f->habit->grip_least &&
                abs(diff) <= (f->habit->cone ? f->habit->cone : 0x800) && start_grip(f);

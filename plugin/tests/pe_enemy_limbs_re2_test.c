@@ -96,6 +96,10 @@ int main(void) {
     assert(pe_re2_zombie_grab(0x1F, 6, &cone) == 1200 && pe_re2_zombie_grab(0x17, 3, &cone) == 1300 && cone == 0x200);
     cone = 7;
     assert(!pe_re2_zombie_grab(0x20, 0, &cone) && !pe_re2_zombie_grab(0x0F, 1, &cone) && cone == 7);
+    assert(pe_re2_zombie_takes(1199, 0x1FF, 0, 0) && pe_re2_zombie_takes(500, -0x200, 0, 0));
+    assert(!pe_re2_zombie_takes(1200, 0, 0, 0) && !pe_re2_zombie_takes(500, 0x200, 0, 0) && !pe_re2_zombie_takes(500, -0x201, 0, 0));
+    assert(!pe_re2_zombie_takes(500, 0x80, 1, 0) && pe_re2_zombie_takes(500, -0x80, 1, 0));    /* no right arm */
+    assert(pe_re2_zombie_takes(500, 0x80, 0, 1) && !pe_re2_zombie_takes(500, -0x80, 0, 1));    /* no left arm */
 
     shots(), tears(), falls(), acid_and_legs();
     puts("enemy limbs ok");

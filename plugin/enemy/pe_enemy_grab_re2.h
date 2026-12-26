@@ -9,4 +9,10 @@ static inline int pe_re2_zombie_grab(unsigned kind, int type, int *cone) {
     *cone = 0x200;
     return type & 1 ? 1300 : 1200;
 }
+/* One on its feet with her `dist` off and `bearing` from its facing: whether an arm it still has takes her. A lost one
+ * leaves its own side open (its flags 0x20, the right, and 0x40). */
+static inline int pe_re2_zombie_takes(double dist, int bearing, int lost_right, int lost_left) {
+    if (dist >= 1200) return 0;
+    return (!lost_right && bearing >= 0 && bearing < 0x200) || (!lost_left && bearing >= -0x200 && bearing < 0);
+}
 #endif

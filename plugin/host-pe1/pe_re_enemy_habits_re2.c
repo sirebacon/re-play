@@ -22,13 +22,13 @@ static void pe_tyrant_landed(Foe *f, int move);
 static int pe_g4_upright_during(Foe *f, int move, int count, int dist, int bearing, int life);
 static void pe_g4_upright_ended(Foe *f, int move);
 
-/* EM10.C: grabs within 1200 when Aya is within 0x100 of its facing either side; the hold's timer starts
+/* EM10.C: grabs within 1200 with Aya within 0x200 of its facing (pe_enemy_grab_re2.h); the hold's timer starts
  * at 148 and falls 2 a frame, 5 more when Gacha_ch sees a key; it bites on frame 16 for 20. Its blood is
  * Esp_call(0x17D0) at the part hit. */
-static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2, .hold_press = 5,
+static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x200, .hold = 148, .hold_fall = 2, .hold_press = 5,
                                  .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10, .blood = 0x17D0};
 /* kinds 0x11 and 0x17: the same, for 30 (Em10_mv03_atck) */
-static const PeHabit k_strong_zombie = {"stronger zombie", .reach = 1200, .cone = 0x100, .hold = 148, .hold_fall = 2,
+static const PeHabit k_strong_zombie = {"stronger zombie", .reach = 1200, .cone = 0x200, .hold = 148, .hold_fall = 2,
                                         .hold_press = 5, .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 30,
                                         .bleed = 10, .blood = 0x17D0};
 /* An odd type is on the floor (Em10_Move_type01): with her within 1300 and 0x200 of its facing it takes her leg
