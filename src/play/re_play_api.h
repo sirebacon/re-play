@@ -273,6 +273,9 @@ typedef struct PeRePlayApi {
     /* Optional. The camera to show with the player at (x, z) in the room (room units) while `shown`'s picture is up:
      * its scripts may hold it, or have changed where it switches. `shown` itself when it stays. */
     int (*room_camera)(int shown, double x, double z);
+    /* Optional. Whether the player may start a fight with a button (`on`), told each field frame; how many enemies
+     * the player has called for one just now, all of them in `field_ready`. */
+    int (*battle_called)(int on);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

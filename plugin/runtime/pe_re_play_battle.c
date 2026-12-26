@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_battle_call.h"
 #include "pe_re_play_internal.h"
 #include "pe_imp_pictures.h"
 #include "pe_re_assist.h"
@@ -799,6 +800,47 @@ static int api_in_camera_area(int camera, double x, double z) {
 static int api_room_camera(int shown, double x, double z) {
     return s_playing ? pe_re_session_camera_for(&s_session, shown, x, z) : shown;
 }
+/* The fight the player calls (pe_re_battle_call.h) */
+static PeReCall s_call;
+static int s_call_on;
+static int api_battle_called(int on) {
+    s_call_on = on != 0;
+    return s_playing && on ? pe_re_battle_called(battle()) : 0;
+}
+static int call_seen(const PeReEnemyPlacement *e) {   /* drawn, and in the picture */
+    if (e->slot < 16 && (s_session.run.em_hidden & (1u << e->slot))) return 0;
+    return battle_in_view(e) == 1 &&
+           pe_re_in_camera_area(s_session.logic, &s_session.run, pe_re_session_picture_camera(&s_session), e->x, e->z);
+}
+static int call_shot_clear(double x, double z, const PeReEnemyPlacement *e) {
+    enum { CHEST = 1000 };
+    unsigned att = 0;
+    const PeRe2RoomCollision *walls = battle_walls(&att, NULL);
+    const int y = pe_re_session_height(&s_session) - CHEST;
+    const int a[3] = {(int)lround(x), y, (int)lround(z)}, b[3] = {e->x, y, e->z};
+    return !walls || !att || !pe_re_walls_between(walls, a, b, att, 1);
+}
+uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks) {
+    enum { SHOULDERS = RE_HOST_L1 | RE_HOST_L2 | RE_HOST_R1 | RE_HOST_R2 };
+    double x, z;
+    int floor;
+    /* (the host's soft reset holds every shoulder button) */
+    const int can = free && s_call_on && !encounter_position(&x, &z, &floor);
+    const PeReCallWish wish = pe_re_call_step(&s_call, (buttons & SHOULDERS) == RE_HOST_R1, can, blanks);
+    if (!can || (wish == PE_RE_CALL_NONE && !pe_re_call_shows(&s_call))) return 0;
+    static const PeReCallSight sight = {call_seen, call_shot_clear};
+    uint8_t slots[PE_RE_ENEMIES_MAX];
+    int n = pe_re_battle_callable(battle(), &s_session, pe_re_battle_rules(s_session.game->game), s_enemies, s_nenemies,
+                                  x, z, floor, &sight, slots, PE_RE_ENEMIES_MAX);
+    if (wish == PE_RE_CALL_NEAREST && n > 1) n = 1;
+    if (wish != PE_RE_CALL_NONE && n) {
+        pe_re_battle_call(battle(), slots, n);
+        pe_mod_log(MOD_ID, "battle: called by the player, %d in view%s", n, wish == PE_RE_CALL_NEAREST ? " (the nearest)" : "");
+    }
+    uint32_t marks = 0;
+    for (int i = 0; i < n; i++) marks |= 1u << slots[i];
+    return marks;
+}
 static int api_battle_route(int look, double x, double z, double gx, double gz, int area, double *ox, double *oz) {
     double ax, az, bx, bz;
     int at[2];
@@ -828,7 +870,7 @@ static const PeRePlayApi s_api = {
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
-    api_room_camera
+    api_room_camera, api_battle_called
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

@@ -1,0 +1,32 @@
+#ifndef PE_RE_BATTLE_CALL_H
+#define PE_RE_BATTLE_CALL_H
+/* The player starts a fight before an enemy reaches her: a tap of the ready button calls the nearest enemy
+ * she can see and shoot at, holding it calls all of them. */
+#include "pe_re_battle.h"
+
+enum {
+    PE_RE_CALL_HOLD = 30,      /* vertical blanks the button is held for everyone in view */
+    PE_RE_CALL_SHOW = 8,       /* and from when those it would call are marked: a tap marks nobody */
+};
+
+typedef enum { PE_RE_CALL_NONE, PE_RE_CALL_NEAREST, PE_RE_CALL_ALL } PeReCallWish;
+typedef struct {
+    int held;                  /* vertical blanks */
+    int spent;                 /* this press is done with, or was never for this: let go first */
+} PeReCall;
+
+/* One room frame, `blanks` long. `free`: she is the player's to move now. */
+PeReCallWish pe_re_call_step(PeReCall *, int down, int free, int blanks);
+/* 1 while the button is held long enough to mark those a hold would call */
+int pe_re_call_shows(const PeReCall *);
+
+/* What the caller knows of the room: whether an enemy is in the picture, and whether a shot from her gets to it */
+typedef struct {
+    int (*seen)(const PeReEnemyPlacement *);
+    int (*shot_clear)(double x, double z, const PeReEnemyPlacement *);
+} PeReCallSight;
+/* The enemies she could call from (x, z), nearest first: up to `max` slots, never more than a fight takes. */
+int pe_re_battle_callable(const PeReBattle *, const PeReSession *, const PeReBattleRules *,
+                          const PeReEnemyPlacement *, int count, double x, double z, int floor,
+                          const PeReCallSight *, uint8_t *slots, int max);
+#endif

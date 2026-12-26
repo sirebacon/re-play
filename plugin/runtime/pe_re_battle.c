@@ -91,12 +91,28 @@ static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2
     return distance2 <= contact * contact || *ticks >= delay;
 }
 
+enum { CALL_STANDS = 30 };                                  /* field ticks for the host to begin the fight */
+
+void pe_re_battle_call(PeReBattle *b, const uint8_t *slots, int count) {
+    if (!pe_re_battle_encounter_allowed(b)) return;
+    b->called_count = 0;
+    for (int i = 0; i < count && b->called_count < PE_RE_ENEMIES_MAX; ++i) {
+        if (slots[i] >= PE_RE_ENEMIES_MAX) continue;
+        b->called[b->called_count++] = slots[i];
+        b->grace[slots[i]].frames = 0;                     /* its next escape still counts as a further one */
+    }
+    b->called_left = b->called_count ? CALL_STANDS : 0;
+}
+
+int pe_re_battle_called(const PeReBattle *b) { return b->called_left > 0 ? b->called_count : 0; }
+
 uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
                             const PeReEnemyPlacement *enemies, int count, double x, double z, int floor) {
     if (!rules || !pe_re_battle_encounter_allowed(b)) return 0;
     if (!same_room(b, s) || b->floor != floor) {
         memset(b->alert, 0, sizeof b->alert);
         memset(b->investigating, 0, sizeof b->investigating);
+        b->called_left = b->called_count = 0;
         if (!same_room(b, s)) {
             b->victory_left = 0;
             memset(b->grace, 0, sizeof b->grace);
@@ -139,6 +155,12 @@ uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattl
     if (b->victory_left) {
         --b->victory_left;
         b->field_ready = 0;
+    }
+    if (b->called_left) {                                  /* the player's own call waits for neither */
+        --b->called_left;
+        uint32_t called = 0;
+        for (int i = 0; i < b->called_count; ++i) called |= 1u << b->called[i];
+        if (called & present) b->field_ready = called & present;
     }
     return marks;
 }
@@ -204,6 +226,9 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
     }
     battle->field_ready = 0;
     memset(battle->foe, 0, sizeof battle->foe);
+    int called = 0;                                        /* this fight is the one the player called for */
+    for (int i = 0; i < pe_re_battle_called(battle); ++i) called |= battle->called[i] == lead->slot;
+    battle->called_left = 0;
     join_initial(battle, lead, in_view && in_view(lead) == 1);
     if (is_boss) {
         PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
@@ -229,6 +254,11 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
             enemy->floor != battle->floor || !rules->combatant(s, enemy)) continue;
         by_slot[enemy->slot] = enemy;
         battle->foe[enemy->slot].visible = in_view && in_view(enemy) == 1;
+    }
+    for (int i = 0; called && i < battle->called_count && battle->joined < rules->max_foes; ++i) {
+        const uint8_t slot = battle->called[i];
+        if (by_slot[slot] && battle->foe[slot].state == PE_RE_BATTLE_FOE_NONE)
+            join_initial(battle, by_slot[slot], battle->foe[slot].visible);
     }
     queue_nearby(battle, s, by_slot, 0);
     int taken = 0;

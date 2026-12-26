@@ -59,6 +59,8 @@ typedef struct {
     int grace_frames; /* longest active grace remaining */
     int boss_fight;
     PeReBossFight boss;
+    uint8_t called[PE_RE_ENEMIES_MAX];   /* the player's own call for a fight: whom, the nearest first */
+    int called_count, called_left;       /* and the field ticks it still stands */
 } PeReBattle;
 
 typedef enum {
@@ -75,6 +77,11 @@ void pe_re_battle_reset(PeReBattle *);
  * or approaching enemies. field_ready is the subset eligible to start combat. */
 uint32_t pe_re_battle_field(PeReBattle *, const PeReSession *, const PeReBattleRules *,
                             const PeReEnemyPlacement *, int count, double x, double z, int floor);
+
+/* The player calls these for a fight now (pe_re_battle_call.h), whatever grace they have: field_ready is them alone
+ * for the next moments, and the battle that begins on the first takes the rest with it. */
+void pe_re_battle_call(PeReBattle *, const uint8_t *slots, int count);
+int pe_re_battle_called(const PeReBattle *);
 
 /* A zero-initialized director is also usable with grace disabled. The lead is already selected by the encounter adapter.
  * Visibility affects targeting. Ordinary joins use distance and the optional reachability check. */

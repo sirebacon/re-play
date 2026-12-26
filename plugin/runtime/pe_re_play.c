@@ -468,6 +468,7 @@ static int encounter_reachable(double x, double z, double target_x, double targe
     return 1;
 }
 
+static uint32_t s_call_marks;     /* those the held ready button would call for a fight, by slot */
 static void advance_enemies(double x, double z, int floor) {
     const ReHost *host = re_host();
     if (!s_room_reported || host->struct_size < offsetof(ReHost, room_collision) + sizeof host->room_collision ||
@@ -478,7 +479,7 @@ static void advance_enemies(double x, double z, int floor) {
     const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
     b->reachable = encounter_reachable;
     const uint32_t alerts = pe_re_battle_field(b, &s_session, rules, s_enemies, s_nenemies, x, z, floor);
-    if (RE_HOST_HAS(host, battle_bystanders)) host->battle_bystanders(0, alerts);
+    if (RE_HOST_HAS(host, battle_bystanders)) host->battle_bystanders(0, alerts | s_call_marks);
     if (pe_re_session_chase_field(&s_session, host->room_collision(), s_enemies, s_nenemies,
                                   x, z, floor, b->investigating, b->sound_x, b->sound_z,
                                   rules ? rules->alert_radius : 0))
@@ -2505,7 +2506,9 @@ static int room_frame(void) {
     }
     if (s_playing && !pe_re_door_busy()) {
         report_enemies();
-        if (!locked && re_host()->field_free() && !re_host()->dialogue_busy()) {
+        const int hers = !locked && re_host()->field_free() && !re_host()->dialogue_busy();
+        s_call_marks = pe_re_play_battle_call_step(s_room_buttons, hers, (int)lasts);
+        if (hers) {
             advance_enemies(x, z, s_session.floor);
             static double foot_x, foot_z, foot_dist;
             static int foot_valid;

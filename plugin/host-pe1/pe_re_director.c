@@ -52,6 +52,7 @@ static int s_zone_on[ZONES_MAX] = {1, 1, 1, 1, 1, 1, 1, 1};
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_outside_pace = 100;    /* percent of their field pace, for the enemies outside a fight */
 static int s_join_sound;
+static int s_call_button = 1;                    /* the ready button starts a fight (pe_re_battle_call.h) */
 static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
 enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
 
@@ -734,13 +735,19 @@ static int battles_on(const PeReRoomEvent *room) {
 }
 
 static void check_approach(void) {
-    if (s.state != D_IDLE || s_trip.armed || !field_ready() || (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES))
-        return;
     const PeRePlayApi *api = api_of();
+    const int calls = api && HAS(api, battle_called);
+    if (s.state != D_IDLE || s_trip.armed || !field_ready() || (g_ScriptVariableBank[VAR_BATTLE_FLAGS] & SKIP_BATTLES)) {
+        if (calls) api->battle_called(0);
+        return;
+    }
     if (!api || !HAS(api, encounter_position) || !api->room) return;
     PeReRoomEvent room = {sizeof room};
     if (api->room(&room)) return;
-    if (!battles_on(&room)) {
+    const int fights = battles_on(&room);
+    /* one she calls for herself waits for nothing the last fight left behind */
+    if (calls && api->battle_called(fights && s_call_button)) s_ap.latched = s_ap.retry = 0;
+    if (!fights) {
         s_ap.latched = 0;
         return;
     }
@@ -854,6 +861,7 @@ void pe_re_director_menu(const char *sub) {
     const PeReBattleRules *rules = first ? first->battle : NULL;
     for (unsigned i = 0; rules && rules->zone_names && i < rules->nzones && i < ZONES_MAX; i++)
         pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
+    pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight all you can see (up to 7).", &s_call_button, NULL);
     pe_menu_register_int(sub, "Grace after running (s)", "After you run from a battle its survivors can't start another for this long...",
                          &s_grace_seconds, 0, 30, 1);
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);

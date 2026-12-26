@@ -48,4 +48,6 @@ void pe_re_play_battle_session_begins(void);
 void pe_re_play_battle_end_reaction(void);
 int pe_re_play_death_picture(char *out, size_t size);   /* the YOU DIED picture's asset: 1, or 0 without it */
 void pe_re_play_battle_cues_off(void);
+/* The ready button in a room, once a room frame of `blanks`: whom it marks, by slot (pe_re_battle_call.h) */
+uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks);
 int pe_re_play_battle_clock_takes(int half_frames, int fight);

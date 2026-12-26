@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "pe_re_battle.h"
+#include "pe_re_battle_call.h"
 #include "pe_re_mount.h"
 #include "pe_re_tuning.h"
 #include "pe_re_assist.h"
@@ -260,6 +261,85 @@ static void test_player_distance(void) {
     CHECK(!pe_re_battle_begin(&battle, &s, &small, &lead, view));
     CHECK(battle.initial_count == 1);
     CHECK(pe_re_battle_step(&battle, &s, 500, 0, 1, view, ev, 2) == 1 && ev[0].slot == 1);
+    free(s.logic);
+}
+
+static int call_seen(const PeReEnemyPlacement *e) { return e->slot != 2; }
+static int call_clear(double x, double z, const PeReEnemyPlacement *e) { (void)x, (void)z; return e->slot != 3; }
+
+static void test_call_button(void) {
+    PeReCall c = {0};
+    for (int i = 0; i < 3; ++i) CHECK(pe_re_call_step(&c, 1, 1, 2) == PE_RE_CALL_NONE && !pe_re_call_shows(&c));
+    CHECK(pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NEAREST);           /* let go early: a tap, once */
+    CHECK(pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
+    int at = 0, shown = 0;
+    for (int blanks = 2; blanks <= 90; blanks += 2) {
+        const PeReCallWish wish = pe_re_call_step(&c, 1, 1, 2);
+        if (!at && !shown && pe_re_call_shows(&c)) shown = blanks;
+        CHECK(wish == PE_RE_CALL_NONE || (wish == PE_RE_CALL_ALL && !at));   /* held: everyone, once a press */
+        if (wish == PE_RE_CALL_ALL) at = blanks;
+    }
+    CHECK(shown == PE_RE_CALL_SHOW && at == PE_RE_CALL_HOLD && !pe_re_call_shows(&c));
+    CHECK(pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);              /* and letting go isn't a tap */
+    pe_re_call_step(&c, 1, 0, 2);                                        /* pressed in a scene or a box: not for this */
+    CHECK(pe_re_call_step(&c, 1, 1, 90) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
+    pe_re_call_step(&c, 1, 1, 2);
+    CHECK(pe_re_call_step(&c, 0, 0, 2) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
+}
+
+static void test_called_fight(void) {
+    PeReSession s;
+    battle_room(&s);
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    const PeReCallSight sight = {call_seen, call_clear};
+    PeReBattle b = {.settings = {3.0, 4000.0, 1}};
+    /* far off, too far to start one: slot 2 isn't in the picture, 3 is behind a wall, 4 on another floor */
+    PeReEnemyPlacement foes[] = {lead_at(1, 6000), lead_at(0, 4000), lead_at(2, 3000), lead_at(3, 3500), lead_at(4, 3600)};
+    foes[4].floor = 1;
+    uint8_t slots[8];
+    pe_re_battle_field(&b, &s, rules, foes, 5, 0, 0, 0);
+    CHECK(!b.field_ready && !pe_re_battle_called(&b));
+    CHECK(pe_re_battle_callable(&b, &s, rules, foes, 5, 0, 0, 0, &sight, slots, 8) == 2 && slots[0] == 0 && slots[1] == 1);
+    CHECK(pe_re_battle_callable(&b, &s, rules, foes, 5, 0, 0, 0, &sight, slots, 1) == 1 && slots[0] == 0);
+    PeReBattleRules one = *rules;
+    one.max_foes = 1;
+    CHECK(pe_re_battle_callable(&b, &s, &one, foes, 5, 0, 0, 0, &sight, slots, 8) == 1 && slots[0] == 0);
+
+    /* a call waits for no grace and no victory pause, and is for those called alone */
+    b.grace[0] = (PeReBattleGrace){.frames = 100, .escapes = 2, .distance = 9000};
+    b.victory_left = 20;
+    CHECK(!pe_re_battle_encounter_allowed_for(&b, &s, 0));
+    slots[0] = 0;
+    pe_re_battle_call(&b, slots, 1);
+    CHECK(pe_re_battle_called(&b) == 1 && pe_re_battle_encounter_allowed_for(&b, &s, 0) && b.grace[0].escapes == 2);
+    pe_re_battle_field(&b, &s, rules, foes, 5, 0, 0, 0);
+    CHECK(b.field_ready == 1);
+    for (int i = 0; i < 40; ++i) pe_re_battle_field(&b, &s, rules, foes, 5, 0, 0, 0);
+    CHECK(!b.field_ready && !pe_re_battle_called(&b));                   /* nobody began it: it is forgotten */
+    pe_re_battle_call(&b, slots, 1);
+    ++s.room;
+    pe_re_battle_field(&b, &s, rules, foes, 5, 0, 0, 0);
+    CHECK(!pe_re_battle_called(&b) && !b.field_ready);                   /* nor does it follow her to another room */
+    --s.room;
+    free(s.logic);
+
+    /* the room's own four, 0 to 3 at 10, 110, ... apart: a hold brings those called however far they are */
+    battle_room(&s);
+    s.x = -20000;
+    PeReEnemyPlacement room[PE_RE_ENEMIES_MAX];
+    const int n = pe_re_session_enemies(&s, room, PE_RE_ENEMIES_MAX);
+    CHECK(n >= 3);
+    for (int calls = 1; calls <= 3; calls += 2) {
+        PeReBattle fight = {0};
+        const uint8_t all[3] = {room[0].slot, room[1].slot, room[2].slot};
+        pe_re_battle_field(&fight, &s, rules, room, n, s.x, 0, 0);
+        pe_re_battle_call(&fight, all, calls);
+        CHECK(!pe_re_battle_begin(&fight, &s, rules, &room[0], view));
+        CHECK(fight.joined == calls && fight.initial_count == calls && !memcmp(fight.initial_slots, all, (size_t)calls));
+        CHECK(!pe_re_battle_called(&fight));
+        pe_re_battle_call(&fight, all, 1);
+        CHECK(!pe_re_battle_called(&fight));                             /* not in the middle of one */
+    }
     free(s.logic);
 }
 
@@ -984,6 +1064,8 @@ int main(void) {
     test_begin();
     test_player_distance();
     test_join_and_target();
+    test_call_button();
+    test_called_fight();
     test_recovery_and_spacing();
     test_actor_transfer();
     test_field_awareness();

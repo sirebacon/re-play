@@ -2899,8 +2899,16 @@ static void draw_awareness(RenderNativeTag *ordering, int slot, int index, int a
     static BlackoutTile tiles[2][PE_RE_ENEMIES_MAX][2][8];
     if (!alert && (!g_BattleModeState || g_BattleTargetCount <= 0)) return;
     double screen[3];
-    if (!project_field_point(x, y - 1800, z, screen) || screen[0] < 8 || screen[0] >= PIC_W - 8 ||
+    /* a warning is drawn in front of the enemy's own body, but not of what hides the enemy */
+    enum { WARNING = 2150, BODY = 700 };
+    if (!project_field_point(x, y - (alert ? WARNING : 1800), z, screen) || screen[0] < 8 || screen[0] >= PIC_W - 8 ||
         screen[1] < 7 || screen[1] >= FIELD_H - 42) return;
+    if (alert) {
+        const double ex = s_camera.eye[0] - x, ez = s_camera.eye[2] - z, away = hypot(ex, ez);
+        double front[3];
+        if (away > 2 * BODY && project_field_point(x + ex / away * BODY, y - WARNING, z + ez / away * BODY, front))
+            screen[2] = front[2];
+    }
     const int8_t (*shape)[4] = alert ? brackets : ring;
     RenderNativeTag *bucket = &ordering[(int)fmax(FIELD_UI_OT_LAST + 1, screen[2])];
     for (int outline = 0; outline < 2; ++outline) {
