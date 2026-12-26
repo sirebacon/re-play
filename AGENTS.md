@@ -7,21 +7,15 @@ Read this before exploring the codebase. Using the Bio2-DS audit tool first avoi
 Before working on any RE2 enemy or gameplay subsystem, run **`plugin/tools/audit/re_play_bio2_audit.py`** against the local RE2 DualShock decompilation (`Bio2/prog`, typically `../../resident-evil-2-pc/Bio2/prog` or the path provided by the user):
 
 ```bash
-BIO2="/path/to/Bio2/prog"
-
-# 1) See the top open gaps and subsystem coverage
-python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "$BIO2" --next 5
-
-# 2) Generate a compact, self-contained AI task packet (~1-2 KB)
-#    Includes extracted Bio2 C bodies, exact RE-Play files to edit, and CTest commands.
-python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "$BIO2" --brief EM24:Em24_mv0a
-python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "$BIO2" --brief objects
-
-# 3) Refresh the full Markdown report after changes
-python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 "$BIO2" --md plugin/docs/BIO2_SYSTEMIC_AUDIT.md
+# Quick wrapper (uses BIO2_PROG env var or default local Bio2/prog path):
+plugin/tools/audit/refresh.sh                     # Refresh BIO2_SYSTEMIC_AUDIT.md + top 10 next tasks
+plugin/tools/audit/refresh.sh next 15             # Top 15 open gameplay gaps + parity table (skips PSX boilerplate)
+plugin/tools/audit/refresh.sh list weapons        # List every open gameplay routine in a subsystem/enemy
+plugin/tools/audit/refresh.sh brief weapons       # Compact AI task packet (~1-2 KB, C bodies + RE-Play files + CTest)
+plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c body_touches"
 ```
 
-- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged combat-critical routines (`todo` | `done` | `covered` | `na`). Update a routine's status when you implement or verify it so future sessions skip it automatically.
+- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically.
 - **Full audit snapshot**: [`plugin/docs/BIO2_SYSTEMIC_AUDIT.md`](plugin/docs/BIO2_SYSTEMIC_AUDIT.md)
 - **Roadmap & disc checks**: [`plugin/docs/PLAN.md`](plugin/docs/PLAN.md) and [`plugin/docs/DISC_CHECKS.md`](plugin/docs/DISC_CHECKS.md)
 

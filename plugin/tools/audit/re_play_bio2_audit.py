@@ -126,14 +126,41 @@ CTEST_HINTS: Dict[str, List[str]] = {
     "EM3B": ["enemy-beasts", "re-battle"],
     "stages": ["re-session-events", "re-session-scripts", "re-story"],
     "objects": ["re-session-objects", "re-solid", "re-session-world"],
-    "diedemo": ["re-session-actors", "re-battle"],
+    "diedemo": ["re-diedemo", "re-session-actors", "re-battle"],
     "weapons": ["re-area", "re-walls", "re-shot", "re-weapon-names"],
     "doors": ["re-session-world", "re-session-events", "re-audio"],
     "esp": ["re-esp", "re-session-scripts"],
     "player": ["re-session-actors", "re-inv", "re-recovery", "re-solid"],
 }
 
-VALID_STATUSES: Set[str] = {"todo", "done", "covered", "na"}
+VALID_STATUSES: Set[str] = {"todo", "done", "covered", "na", "psx-only", "bonus-mode"}
+
+# Files / routine patterns that are PSX hardware loaders, PSX status-screen UI, or bonus modes
+# rather than core RE2 gameplay logic. Still scanned and reported, but separated from real gameplay gaps.
+BONUS_MODE_FILES: Set[str] = {"DOOR_EX.C"}
+PSX_UI_FILES: Set[str] = {"ST_SUB00.C", "ST_SUB01.C", "ST_SUB02.C", "ST_SUB04.C"}
+PSX_STAGE_TABLE_RE = re.compile(r"^STAGE[1-7]\.C$", re.I)
+PSX_HW_NAME_RE = re.compile(
+    r"(?:^Pix_|_load\d*$|_trans$|_tim_|_ft4_|_snd_trans$|_snd_load$|_texture_load$|"
+    r"_model_init$|_model_set$|^Pl_model_set$|^Plw[0-9a-f]{2}_init$|^pl_w[0-9a-f]{2}_t2_init$|"
+    r"^Non_init$|^Weapon_cls$|^Init_W_Tool$|^W_Tool$|^Ob_test_load2$|"
+    r"^St_pltex_operation$|^St_disp_name$|^St_fade_out_|^St_exit$|^Check_cursol_distance$|"
+    r"^Die_spr_load$|^Die_snd_trans$|^Door_main$|^pl_tim_load$)",
+    re.I,
+)
+
+
+def detect_boilerplate(file_name: str, routine_name: str) -> str:
+    upper_file = file_name.upper()
+    if upper_file in BONUS_MODE_FILES:
+        return "bonus-mode"
+    if upper_file in PSX_UI_FILES:
+        return "psx-ui"
+    if PSX_STAGE_TABLE_RE.match(upper_file):
+        return "psx-hw"
+    if PSX_HW_NAME_RE.search(routine_name):
+        return "psx-hw"
+    return ""
 
 FUNC_HEADER_RE = re.compile(
     r"(?m)^(?:static\s+)?(?:(?:const|unsigned|signed|register)\s+)*"
@@ -181,6 +208,7 @@ class RoutineInfo:
     cited_in: List[str] = field(default_factory=list)
     ledger_status: str = ""
     ledger_note: str = ""
+    boilerplate: str = ""
 
     @property
     def is_combat_critical(self) -> bool:
@@ -191,8 +219,16 @@ class RoutineInfo:
         return len(self.cited_in) > 0
 
     @property
+    def is_boilerplate(self) -> bool:
+        return bool(self.boilerplate) or self.ledger_status in ("psx-only", "bonus-mode")
+
+    @property
     def resolved(self) -> bool:
-        return self.cited or self.ledger_status in ("done", "covered", "na")
+        return self.cited or self.ledger_status in ("done", "covered", "na", "psx-only", "bonus-mode")
+
+    @property
+    def is_open_gameplay(self) -> bool:
+        return not self.resolved and not self.is_boilerplate
 
     @property
     def mechanic_tags(self) -> List[str]:
@@ -236,6 +272,18 @@ class RoutineInfo:
             score += 25
         if self.has_pad_vib:
             score += 10
+        if self.category in ("attack", "hold/grab", "poison/ranged"):
+            score += 35
+        elif self.category in ("death", "damage-react"):
+            score += 30
+        elif self.category == "move/ai":
+            score += 20
+        elif self.category == "helper":
+            score += 10
+        if self.esp_calls:
+            score += 8
+        if self.sound_ids:
+            score += 5
         if self.ledger_status == "todo":
             score += 20
         return score
@@ -407,6 +455,7 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
                 has_spawn=has_spawn,
                 has_wall_ceil=has_wall_ceil,
                 has_pad_vib=has_pad_vib,
+                boilerplate=detect_boilerplate(path.name, fn_name),
             )
         )
     return routines
@@ -428,6 +477,19 @@ def load_ledger(path: Optional[Path]) -> Dict[Tuple[str, str], LedgerEntry]:
         if status in VALID_STATUSES:
             entries[(gid.upper(), rtn.lower())] = LedgerEntry(gid, rtn, status, note)
     return entries
+
+
+def write_ledger_file(path: Path, entries: Dict[Tuple[str, str], LedgerEntry]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = [
+        "# RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)",
+        "# Valid statuses: todo | done | covered | na | psx-only | bonus-mode",
+        "# Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.",
+    ]
+    for key in sorted(entries.keys()):
+        ent = entries[key]
+        out.append(f"{ent.group_id}\t{ent.routine}\t{ent.status}\t{ent.note}")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def save_ledger(path: Path, existing: Dict[Tuple[str, str], LedgerEntry], enemies: List[GroupSummary]) -> int:
@@ -452,18 +514,20 @@ def save_ledger(path: Path, existing: Dict[Tuple[str, str], LedgerEntry], enemie
                         e.group_id, r.name, "todo", f"{r.file_name}:{r.line} " + ", ".join(hooks)
                     )
                     added += 1
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    out = [
-        "# RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)",
-        "# Valid statuses: todo | done | covered | na",
-        "# Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.",
-    ]
-    for key in sorted(merged.keys()):
-        ent = merged[key]
-        out.append(f"{ent.group_id}\t{ent.routine}\t{ent.status}\t{ent.note}")
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    write_ledger_file(path, merged)
     return added
+
+
+def triage_ledger(path: Path, existing: Dict[Tuple[str, str], LedgerEntry], target: str, status: str, note: str) -> None:
+    if ":" not in target:
+        raise ValueError("--triage target must be <group>:<routine> (e.g. objects:Oba_ck_only)")
+    gid, rtn = target.split(":", 1)
+    st = status.strip().lower()
+    if st not in VALID_STATUSES:
+        raise ValueError(f"Invalid status '{status}'. Choose from: {', '.join(sorted(VALID_STATUSES))}")
+    merged = dict(existing)
+    merged[(gid.upper(), rtn.lower())] = LedgerEntry(gid, rtn, st, note.strip())
+    write_ledger_file(path, merged)
 
 
 def apply_ledger(groups: List[GroupSummary], ledger: Dict[Tuple[str, str], LedgerEntry]) -> None:
@@ -593,6 +657,44 @@ def read_bio2_snippet(bio2_dir: Path, file_name: str, start_line: int, end_line:
     return "\n".join(out)
 
 
+def find_group(group_key: str, enemies: List[GroupSummary], subsystems: List[GroupSummary]) -> GroupSummary:
+    norm_enemy = group_key.upper().replace("0X", "EM")
+    if re.fullmatch(r"[0-9A-F]{2}", norm_enemy):
+        norm_enemy = "EM" + norm_enemy
+    for g in enemies:
+        if g.group_id.upper() == norm_enemy:
+            return g
+    for g in subsystems:
+        if g.group_id.lower() == group_key.lower():
+            return g
+    raise ValueError(
+        f"Unknown target '{group_key}'. Use an enemy (e.g. EM24, 0x24) or subsystem ({', '.join(SUBSYSTEM_SPECS)})."
+    )
+
+
+def print_list_group(
+    group_key: str, enemies: List[GroupSummary], subsystems: List[GroupSummary], include_boilerplate: bool
+) -> None:
+    group = find_group(group_key, enemies, subsystems)
+    gp_total = [r for r in group.routines if not r.is_boilerplate]
+    gp_open = [r for r in gp_total if not r.resolved]
+    bp = [r for r in group.routines if r.is_boilerplate and not r.cited]
+    gp_done = len(gp_total) - len(gp_open)
+    pct = (100 * gp_done) // max(1, len(gp_total))
+    print(f"=== {group.group_id} — {group.name} ===")
+    print(f"Gameplay parity: {gp_done}/{len(gp_total)} ({pct}%) | Open gameplay: {len(gp_open)} | Boilerplate skipped: {len(bp)}")
+    rows = [r for r in group.routines if not r.resolved and (include_boilerplate or not r.is_boilerplate)]
+    rows.sort(key=lambda r: (r.is_boilerplate, -r.priority_score, r.file_name, r.line))
+    if not rows:
+        print("  (no open routines)")
+        return
+    print(f"{'Score':>5} {'File:Line':<18} {'Routine':<28} {'Category':<14} {'Tags / Boilerplate'}")
+    print("-" * 86)
+    for r in rows:
+        tag = f"[{r.boilerplate}]" if r.boilerplate else ", ".join(r.mechanic_tags)
+        print(f"{r.priority_score:>5} {f'{r.file_name}:{r.line}':<18} {r.name:<28} {r.category:<14} {tag}")
+
+
 def generate_brief(
     target: str,
     bio2_dir: Path,
@@ -600,6 +702,7 @@ def generate_brief(
     subsystems: List[GroupSummary],
     max_funcs: int,
     max_lines: int,
+    include_boilerplate: bool = False,
 ) -> str:
     """Generate a compact, self-contained AI task packet for a target (e.g. EM24, EM24:Em24_mv0a, objects)."""
     group_key = target
@@ -607,22 +710,7 @@ def generate_brief(
     if ":" in target:
         group_key, routine_filter = target.split(":", 1)
 
-    norm_enemy = group_key.upper().replace("0X", "EM")
-    if re.fullmatch(r"[0-9A-F]{2}", norm_enemy):
-        norm_enemy = "EM" + norm_enemy
-
-    group: Optional[GroupSummary] = None
-    for g in enemies:
-        if g.group_id.upper() == norm_enemy:
-            group = g
-            break
-    if group is None:
-        for g in subsystems:
-            if g.group_id.lower() == group_key.lower():
-                group = g
-                break
-    if group is None:
-        raise ValueError(f"Unknown brief target '{target}'. Use an enemy (e.g. EM24, 0x24) or subsystem ({', '.join(SUBSYSTEM_SPECS)}).")
+    group = find_group(group_key, enemies, subsystems)
 
     lines: List[str] = []
     lines.append(f"# AI Task Packet: `{group.group_id}` — {group.name}")
@@ -630,8 +718,15 @@ def generate_brief(
         lines.append(f"- **Focused routine**: `{routine_filter}`")
     lines.append(f"- **Bio2 source files**: {', '.join(f'`{f}`' for f in group.files)}")
     cited_n = sum(1 for r in group.routines if r.cited)
+    gp_all = [r for r in group.routines if not r.is_boilerplate]
+    gp_open = [r for r in gp_all if not r.resolved]
+    bp_n = sum(1 for r in group.routines if r.is_boilerplate and not r.cited)
     open_crit = [r for r in group.routines if r.is_combat_critical and not r.resolved]
-    lines.append(f"- **Coverage**: {cited_n}/{len(group.routines)} routines cited | **{len(open_crit)}** open combat-critical gaps")
+    lines.append(
+        f"- **Coverage**: {cited_n}/{len(group.routines)} raw cited | "
+        f"**{len(gp_all) - len(gp_open)}/{len(gp_all)}** gameplay resolved ({len(gp_open)} open, {bp_n} boilerplate skipped) | "
+        f"**{len(open_crit)}** open combat-critical"
+    )
 
     # Existing RE-Play files to edit (saves grep turns)
     rf = sorted(group.replay_files)
@@ -655,8 +750,12 @@ def generate_brief(
         if not selected:
             selected = [r for r in group.routines if routine_filter.lower() in r.name.lower()]
     else:
-        unresolved = [r for r in group.routines if not r.resolved]
+        unresolved = [r for r in group.routines if not r.resolved and (include_boilerplate or not r.is_boilerplate)]
         unresolved.sort(key=lambda r: (-r.priority_score, r.file_name, r.line))
+        if len(unresolved) > max_funcs:
+            lines.append(f"## All Open Gameplay Routines ({len(unresolved)} total; top {max_funcs} extracted below)")
+            lines.append(", ".join(f"`{r.name}`" for r in unresolved[:30]) + (f" *(+{len(unresolved) - 30} more)*" if len(unresolved) > 30 else ""))
+            lines.append("")
         selected = unresolved[:max_funcs]
 
     if not selected:
@@ -704,17 +803,42 @@ def print_next_queue(enemies: List[GroupSummary], subsystems: List[GroupSummary]
                 items.append((r.priority_score, f"{e.group_id}:{r.name}", f"{e.name} ({r.file_name}:{r.line})", ", ".join(hooks)))
 
     items.sort(key=lambda x: (-x[0], x[1]))
-    print(f"=== TOP {min(count, len(items))} NEXT AI TASKS (of {len(items)} open combat-critical gaps) ===")
+    print(f"=== OPEN COMBAT-CRITICAL ENEMY GAPS ({len(items)}) ===")
     for idx, (score, target, desc, detail) in enumerate(items[:count], 1):
         print(f"{idx}. [{score:>3}] {target:<26} {desc}")
         print(f"      Hooks: {detail}")
         print(f"      Brief: python3 plugin/tools/audit/re_play_bio2_audit.py --bio2 <Bio2/prog> --brief {target}")
 
-    print("\n=== SUBSYSTEM PRIORITY OVERVIEW ===")
-    for s in sorted(subsystems, key=lambda g: sum(1 for r in g.routines if r.cited) / max(1, len(g.routines))):
+    sub_items: List[Tuple[int, str, str, str]] = []
+    for s in subsystems:
+        for r in s.routines:
+            if r.is_open_gameplay:
+                tags = ", ".join(r.mechanic_tags) if r.mechanic_tags else r.category
+                sub_items.append((r.priority_score, f"{s.group_id}:{r.name}", f"{s.name} ({r.file_name}:{r.line})", tags))
+    sub_items.sort(key=lambda x: (-x[0], x[1]))
+    print(f"\n=== TOP {min(count, len(sub_items))} OPEN SUBSYSTEM GAMEPLAY GAPS (of {len(sub_items)} non-boilerplate) ===")
+    for idx, (score, target, desc, detail) in enumerate(sub_items[:count], 1):
+        print(f"{idx:>2}. [{score:>3}] {target:<30} {desc} [{detail}]")
+
+    print("\n=== SUBSYSTEM GAMEPLAY PARITY (excluding PSX hardware/UI & bonus-mode) ===")
+    print(f"  {'Key':<10} {'Gameplay':>10} {'Parity':>7} {'Open':>5} {'Boil':>5}  {'Raw':>7}  Commands")
+    for s in sorted(
+        subsystems,
+        key=lambda g: (
+            sum(1 for r in g.routines if not r.is_boilerplate and r.resolved)
+            / max(1, sum(1 for r in g.routines if not r.is_boilerplate))
+        ),
+    ):
+        gp_all = [r for r in s.routines if not r.is_boilerplate]
+        gp_done = sum(1 for r in gp_all if r.resolved)
+        gp_open = len(gp_all) - gp_done
+        boil = sum(1 for r in s.routines if r.is_boilerplate and not r.cited)
         cit = sum(1 for r in s.routines if r.cited)
-        pct = (100 * cit) // max(1, len(s.routines))
-        print(f"  {s.group_id:<10} {cit:>3}/{len(s.routines):<3} ({pct:>3}%)  --brief {s.group_id}")
+        pct = 100 if not gp_all else (100 * gp_done) // len(gp_all)
+        print(
+            f"  {s.group_id:<10} {gp_done:>4}/{len(gp_all):<4} {pct:>5}% {gp_open:>5} {boil:>5}  "
+            f"{cit:>3}/{len(s.routines):<3}  --list {s.group_id} | --brief {s.group_id}"
+        )
 
 
 def write_csv(groups: List[GroupSummary], out_path: Path) -> None:
@@ -864,21 +988,26 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
         lines.append("")
         lines.append("## 2. Core Gameplay Subsystems (`STAGE*`, `OBA/OMA/OM/SCE_AT`, `DIEDEMO`, `PL_WEP`, `DOOR`, `ESP`, `PLAYER/STATUS/MIZU`)")
         lines.append("")
-        lines.append("| Subsystem | Bio2 Files | Routines | Cited Routines | Bio2 File Cited In RE-Play | Sample RE-Play Files |")
-        lines.append("| --- | ---: | ---: | ---: | ---: | --- |")
+        lines.append("| Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |")
+        lines.append("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
         for s in subsystems:
             cited_r = sum(1 for r in s.routines if r.cited)
+            gp_all = [r for r in s.routines if not r.is_boilerplate]
+            gp_done = sum(1 for r in gp_all if r.resolved)
+            gp_open = len(gp_all) - gp_done
+            boil = sum(1 for r in s.routines if r.is_boilerplate and not r.cited)
+            pct = 100 if not gp_all else (100 * gp_done) // len(gp_all)
             sample_rf = ", ".join(f"`{os.path.basename(f)}`" for f in sorted(s.replay_files)[:4]) or "—"
             lines.append(
-                f"| **{s.name}** (`{s.group_id}`) | {len(s.files)} | {len(s.routines)} | "
-                f"{cited_r}/{len(s.routines)} | {len(s.replay_files)} files | {sample_rf} |"
+                f"| **{s.name}** (`{s.group_id}`) | {len(s.files)} | {gp_done}/{len(gp_all)} ({pct}%) | "
+                f"**{gp_open}** | {boil} | {cited_r}/{len(s.routines)} | {sample_rf} |"
             )
 
         for s in subsystems:
             lines.append("")
             lines.append(f"### Subsystem: {s.name} (`{s.group_id}`)")
             lines.append("")
-            lines.append("| File | Routines | Cited | Uncited High-Signal Routines (first 15) |")
+            lines.append("| File | Routines | Cited | Open Gameplay Routines (first 15) |")
             lines.append("| --- | ---: | ---: | --- |")
             by_file: Dict[str, List[RoutineInfo]] = {}
             for r in s.routines:
@@ -886,12 +1015,13 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
             for fname in s.files:
                 rlist = by_file.get(fname, [])
                 cited_n = sum(1 for r in rlist if r.cited)
-                uncited = [r.name for r in rlist if not r.cited]
-                preview = ", ".join(f"`{x}`" for x in uncited[:15])
-                if len(uncited) > 15:
-                    preview += f" *(+{len(uncited) - 15} more)*"
+                open_gp = [r.name for r in rlist if r.is_open_gameplay]
+                boil_n = sum(1 for r in rlist if r.is_boilerplate and not r.cited)
+                preview = ", ".join(f"`{x}`" for x in open_gp[:15])
+                if len(open_gp) > 15:
+                    preview += f" *(+{len(open_gp) - 15} more)*"
                 if not preview:
-                    preview = "*(all cited)*"
+                    preview = f"*(0 open gameplay; {boil_n} PSX/bonus skipped)*" if boil_n else "*(all resolved)*"
                 lines.append(f"| `{fname}` | {len(rlist)} | {cited_n} | {preview} |")
 
     lines.append("")
@@ -943,6 +1073,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--enemy", default=None, help="Filter to one enemy (e.g. EM28 or 0x28)")
     ap.add_argument("--subsystem", default=None, choices=sorted(SUBSYSTEM_SPECS.keys()), help="Filter to one subsystem")
     ap.add_argument("--brief", default=None, help="Output compact AI task packet (e.g. EM24, EM24:Em24_mv0a, objects)")
+    ap.add_argument("--list", default=None, metavar="TARGET", help="List all open gameplay routines in one enemy or subsystem")
+    ap.add_argument("--triage", nargs="+", metavar=("GROUP:ROUTINE", "STATUS"), help="Record triage in ledger: --triage group:routine status [note...]")
+    ap.add_argument("--include-boilerplate", action="store_true", help="Include PSX hardware/UI and bonus-mode routines in --list / --brief")
     ap.add_argument("--brief-out", type=Path, default=None, help="Write --brief output to a file instead of stdout")
     ap.add_argument("--max-funcs", type=int, default=5, help="Max routines extracted by --brief (default 5)")
     ap.add_argument("--max-lines", type=int, default=100, help="Max lines per extracted routine in --brief (default 100)")
@@ -955,7 +1088,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     fn_citations, file_citations = scan_replay_citations(args.replay)
     ledger = load_ledger(args.ledger)
 
-    need_all = bool(args.brief or args.next or args.init_ledger)
+    if args.triage:
+        if len(args.triage) < 2:
+            ap.error("--triage requires at least <group>:<routine> <status>")
+        t_target, t_status = args.triage[0], args.triage[1]
+        t_note = " ".join(args.triage[2:]) if len(args.triage) > 2 else ""
+        triage_ledger(args.ledger, ledger, t_target, t_status, t_note)
+        print(f"Triaged {t_target} -> {t_status}" + (f" ({t_note})" if t_note else ""))
+        return 0
+
+    need_all = bool(args.brief or args.list or args.next or args.init_ledger)
     enemies: List[GroupSummary] = []
     subsystems: List[GroupSummary] = []
 
@@ -972,8 +1114,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         ledger = load_ledger(args.ledger)
         apply_ledger(enemies + subsystems, ledger)
 
+    if args.list:
+        print_list_group(args.list, enemies, subsystems, args.include_boilerplate)
+        return 0
+
     if args.brief:
-        packet = generate_brief(args.brief, args.bio2, enemies, subsystems, args.max_funcs, args.max_lines)
+        packet = generate_brief(
+            args.brief, args.bio2, enemies, subsystems, args.max_funcs, args.max_lines, args.include_boilerplate
+        )
         if args.brief_out:
             args.brief_out.parent.mkdir(parents=True, exist_ok=True)
             args.brief_out.write_text(packet, encoding="utf-8")

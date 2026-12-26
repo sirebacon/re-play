@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# One-command wrapper for the RE-Play vs Bio2-DS systemic audit tool.
+# Usage:
+#   plugin/tools/audit/refresh.sh                     # Refresh BIO2_SYSTEMIC_AUDIT.md + show top 10 next tasks
+#   plugin/tools/audit/refresh.sh next [N]            # Show top N open gameplay gaps + parity table
+#   plugin/tools/audit/refresh.sh list <target>       # List all open gameplay routines in one enemy/subsystem
+#   plugin/tools/audit/refresh.sh brief <target>      # Print AI task packet for enemy/subsystem/group:routine
+#   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status in re2_audit_status.tsv
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+TOOL="$REPO_ROOT/plugin/tools/audit/re_play_bio2_audit.py"
+BIO2_PROG="${BIO2_PROG:-/mnt/Data/Recomp Games/resident-evil-2-pc/Bio2/prog}"
+
+if [ ! -d "$BIO2_PROG" ]; then
+    echo "Bio2/prog directory not found at: $BIO2_PROG" >&2
+    echo "Set BIO2_PROG=/path/to/Bio2/prog and retry." >&2
+    exit 1
+fi
+
+cmd="${1:-refresh}"
+shift || true
+
+case "$cmd" in
+    refresh)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --md "$REPO_ROOT/plugin/docs/BIO2_SYSTEMIC_AUDIT.md" >/dev/null
+        echo "Updated plugin/docs/BIO2_SYSTEMIC_AUDIT.md"
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --next "${1:-10}"
+        ;;
+    next)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --next "${1:-10}"
+        ;;
+    list)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --list "$@"
+        ;;
+    brief)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --brief "$@"
+        ;;
+    triage)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --triage "$@"
+        ;;
+    *)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" "$cmd" "$@"
+        ;;
+esac
