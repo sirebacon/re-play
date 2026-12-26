@@ -628,6 +628,47 @@ static void test_part_commands(void) {
     free(logic);
 }
 
+/* ROOM.C Em_init_move: a placement's Motion (mode + 1, move) and Ctr_flg are the clip it starts in, over what a
+ * script gave it in that frame; none without one, and none for one placed after the room has opened. */
+static void test_start_poses(void) {
+    const uint8_t rdt[] = {
+        [8 + 17 * 4] = 100,
+        [100] = 6, 0, 103, 0, 105, 0,
+        0x44, 0, 0, 0x48, 0, 1, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0x07, 0x01, 0x44, 0,
+        0x44, 0, 1, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0x44, 0, 2, 0x1f, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x01, 0x04, 0,
+        0x44, 0, 0xff, 0x45, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x03, 0x08, 0,
+        0x2e, 3, 0, 0x3f, 0, 3, 0,                                    /* and a clip for the first in that frame */
+        1, 0,
+        1, 0,
+        0x44, 0, 3, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0x07, 0x01, 0x44, 0,
+        1, 0
+    };
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 1);
+    if (!builder) { CHECK(0); return; }
+    CHECK(!pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
+    if (!logic) { CHECK(0); return; }
+    static PeReScdRun run;
+    PeReFlags flags = {0};
+    pe_re_scd_run(logic, &flags, NULL, &run);
+    CHECK(run.scene[0].active && run.scene[0].direct && run.scene[0].move == 7);
+    CHECK(run.scene[0].bank == PE_RE_CLIP_ROOM && run.scene[0].loop && run.scene[0].speed == 1);
+    CHECK(run.works[2][PE_RE_MEMBER_ROUTINE0] == 4 && run.works[2][PE_RE_MEMBER_ROUTINE1] == 0);
+    CHECK(run.works[2][PE_RE_MEMBER_SCE_FLAGS] == 0x44);
+    CHECK(run.works[3][PE_RE_MEMBER_ID] == 0x48 && !run.scene[1].direct);
+    CHECK(run.scene[2].direct && run.scene[2].move == 0 && run.scene[2].bank == PE_RE_CLIP_ROOM && run.scene[2].loop);
+    CHECK(run.pl_motion[1].direct && !run.pl_motion[1].routine && run.pl_motion[1].move == 2);
+    CHECK(run.pl_motion[1].bank == PE_RE_CLIP_SUB0 && !run.pl_motion[1].loop && run.pl_motion[1].speed == 2);
+    PeReSceneActor actors[16];
+    const int n = pe_re_scd_scene_actors(&run, actors, 16);
+    CHECK(n == 3 && actors[2].slot == 0xff && actors[0].slot == 0 && actors[0].room_clip && actors[0].move == 7);
+    pe_re_scd_exec(logic, &run, 2, 2);
+    pe_re_scd_tick(logic, &flags, NULL, &run);
+    CHECK(run.works[5][PE_RE_MEMBER_ID] == 0x48 && !run.scene[3].direct);
+    free(logic);
+}
+
 /* T0-18: a script's burst or drop reaches any work with parts (the player here), a scene object's burst
  * breaks it apart and takes it away after 30 frames (a wall broken through), its drop shows nothing, a
  * burst on a door is skipped with its reason, and every skip reason is named in the game's list. */
@@ -1273,6 +1314,7 @@ int main(void) {
     test_cut_be_set();
     test_ex_data_groups();
     test_part_commands();
+    test_start_poses();
     test_parts_any_work();
     test_enemy_routines();
     test_entrance_routines();

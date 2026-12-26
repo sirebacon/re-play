@@ -249,7 +249,7 @@ flow	Game_loop	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, 
 flow	Gun_light_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
 flow	Gun_light_reset	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
 flow	Set_stage	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Em_init_move	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Em_init_move	done	pe_re_scd.c start_poses: a placement's Motion and Ctr_flg are its first clip (Kendo dead in 1-01)
 flow	Computer200	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
 flow	Computer613	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
 flow	Computer_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)

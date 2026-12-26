@@ -599,6 +599,9 @@ typedef struct {
      * Em23_ent): which (0 not begun, 0xFF over), its Routine_2, Move_no in `bank` (0xFF none), Move_cnt
      * (the frame Joint_move shows next) and Timer0. */
     uint32_t em_generation[16]; /* increases on placement, scoped to this room run */
+    /* SCE_EM_SET_WORK's Motion and Ctr_flg by work (1 the partner), 0 none: the clip a figure is in as the
+     * room opens (ROOM.C Em_init_move). Read once, after the scripts' first frame. */
+    struct { uint16_t motion, flags; } em_start[2 + 16];
     PeReEnemyRoutine em_routine[16];
     /* Bodies that change shape (pe_re_shape.h): how each stands, what moves it, and the blood its change
      * throws this tick, on a part of enemy `slot` (Esp_call's bits and direction). */

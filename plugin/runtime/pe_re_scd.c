@@ -1263,6 +1263,8 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
     }
     /* Em_no + 2 is the work (G.pEnemy): -1 is the partner's (Ada, Sherry, Ben...), 0 up the enemies' */
     const int slot = work_slot(3, (int8_t)ins[2]);
+    if (slot >= 1 && slot < 2 + 16)
+        r->em_start[slot].motion = pe_le16(ins + 18), r->em_start[slot].flags = pe_le16(ins + 20);
     if (slot == 1) {
         int16_t *w = r->works[1];
         memset(w, 0, sizeof r->works[1]);
@@ -1515,6 +1517,26 @@ static void room_fade_chk(const PeReFlags *flags, PeReScdRun *out) {
         out->fade[2] = (PeReFade){.on = 1, .blend = 1, .mask = 2, .add = (int16_t)-0x8000, .kido = 0x800};
 }
 
+/* ROOM.C Em_init_move, once the scripts' first frame has placed everyone: a placement with a Motion starts in
+ * that clip, whatever a script gave it in that frame. Motion is the scenario mode + 1 and the move, Ctr_flg the
+ * Sce_flg to play it with. One placed later in the room isn't looked at. */
+static void start_poses(Vm *vm) {
+    PeReScdRun *r = vm->run;
+    for (int work = 1; work < 2 + 16; work++) {
+        const unsigned motion = r->em_start[work].motion, flags = r->em_start[work].flags;
+        int16_t *w = r->works[work];
+        if (!motion || !((uint16_t)w[0] & 1u)) continue;
+        const uint8_t mode = (uint8_t)((motion >> 8) - 1);
+        w[PE_RE_MEMBER_ROUTINE0] = 4, w[PE_RE_MEMBER_ROUTINE1] = mode;
+        w[PE_RE_MEMBER_SCE_FLAGS] = (int16_t)flags;
+        if (!clip_mode_ok(mode)) { sce_skipped(vm, PE_RE2_OP_SCE_EM_SET, PE_RE_SKIP_MOTION); continue; }
+        const uint8_t rec[4] = {PE_RE2_OP_PLC_MOTION, mode, (uint8_t)motion, (uint8_t)flags};
+        *(work == 1 ? &r->pl_motion[1] : &r->scene[work - 2]) = scripted_clip(rec, 1);
+        *(work == 1 ? &r->partner_dest : &r->enemy_dest[work - 2]) = (PeReActorDestination){0};
+        r->actor_stopped[work] = 0, r->arrived[work] = 0;
+    }
+}
+
 void pe_re_scd_run(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *out) {
     Vm vm;
     memset(out, 0, sizeof *out);
@@ -1550,6 +1572,7 @@ void pe_re_scd_run(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost 
     schedule(&vm);
     trace(&vm, PE_RE_TRACE_ENTERED);
     partner_first_move(flags, out);
+    start_poses(&vm);
     color_init(out);
     kirakira_set(&vm);
     room_fade_chk(flags, out);
