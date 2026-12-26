@@ -86,6 +86,7 @@ typedef struct PeReGamePack {
     unsigned rdt_moves;                            /* the room file's section of scripted moves, 0: none */
     uint16_t drawer_key;                           /* the key a locked drawer takes, 0: drawers don't lock */
     const struct PeReFixtureRule *fixtures;        /* its item box's lid and its drawers (pe_re_fixture.h); NULL: they open at once */
+    const struct PeRePlayerMoveRule *player_move;  /* kneeling to a pickup, and the drop off a ledge (pe_re_player_move.h) */
     uint16_t map_key_first;                        /* the keys the map can name beside a locked door */
     uint8_t map_keys;
     uint16_t melee_item;                           /* the melee weapon a script can put in the hand, 0: none */
@@ -155,6 +156,8 @@ typedef struct PeReGamePack {
     int (*tofu_steps)(unsigned player);
     /* the asset of a player's moves: 0, or -1 when it doesn't fit; NULL: the host's own */
     int (*player_moves)(unsigned player, char *out, size_t size);
+    /* the player splashes in water whose surface is at `surface`, at (x, z); NULL: no splash of its own */
+    void (*player_splash)(struct PeReSession *s, double x, double z, int surface);
     /* a player's body among the room's solid things, and how she pushes them (pe_re_solid.h); NULL: nothing in
      * a room is solid or moves */
     const struct PeRePushRule *(*push_rule)(unsigned player);

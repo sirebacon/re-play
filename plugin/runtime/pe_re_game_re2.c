@@ -1,5 +1,6 @@
 /* RE2's game pack (pe_re_game_pack.h): its rule tables and what it does its own way. RE-Play's own
  * code, written to RE2's behaviour; the numbers and where they come from are noted beside each. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -309,6 +310,25 @@ static const PeReFixtureRule k_re2_fixtures = {
     .pick = 0x30,
 };
 
+/* PLAYER.C pl_mv06 (Sce_Item's ITEM_ACTION_KNEEL) and pl_mv09, and Pl_water's calls in pl_mv08 and 09 */
+static void re2_player_splash(PeReSession *s, double x, double z, int surface) {
+    /* PL_WEP.C Pl_water: four rings, a quarter turn apart */
+    static const struct { uint16_t bit; int16_t turn; } k_ring[] = {{0x818, 0}, {0x818, 0x400}, {0xC00, 0x800}, {0xC00, 0xC00}};
+    const int16_t at[3] = {(int16_t)lround(x), (int16_t)surface, (int16_t)lround(z)};
+    for (int i = 0; i < 4; i++) {
+        const uint32_t bit = (pe_re_esp_rnd(&s->run.esp) * 4u + k_ring[i].bit) | 0x1A000000u;
+        const int dir = s->cdir_y - ((int)pe_re_esp_rnd(&s->run.esp) * 4 - k_ring[i].turn);
+        pe_re_session_effect(s, bit, (uint32_t)(int32_t)(int16_t)dir, at);
+    }
+}
+
+static const PeRePlayerMoveRule k_re2_player_move = {
+    .kneel_action = 1, .kneel_move = 6,
+    .step_off = 14, .land_from = 4, .land_foot = 6,
+    .drop_first = 550, .drop_from = 5, .drop_add = 30, .drop_near = 300,
+    .splash_climb = 14, .splash_fall = 5,
+};
+
 const PeReGamePack pe_re_game_pack_re2 = {
     .game = "re2",
     .items = &pe_re_item_rules_re2,
@@ -334,6 +354,8 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .door_scenes = 1,
     .rdt_moves = 22,                                       /* Rbj_set's records (RDT section 22) */
     .fixtures = &k_re2_fixtures,
+    .player_move = &k_re2_player_move,
+    .player_splash = re2_player_splash,
     .drawer_key = 0x1F,                                    /* the small key */
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */
     .melee_item = 0x01,                                    /* the knife */

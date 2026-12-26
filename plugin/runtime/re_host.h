@@ -62,6 +62,7 @@ typedef void (*ReHostTitleCallback)(ReHostTitleEvent *event, void *user);
  * Append callbacks and check struct_size before accessing optional tail fields. */
 struct PeReEffect;
 struct PeReDieStep;
+struct PeReClimbFrame;                /* pe_re_player_move.h */
 struct PeReProgress;
 typedef struct ReHostProgress {
     const char *key;
@@ -404,6 +405,8 @@ typedef struct ReHost {
     /* Optional. One frame of the game's death scene over the room or a battle in it (pe_re_diedemo.h), with the
      * words' picture `picture` (a Pictures asset); it stays until the next. NULL ends it. */
     void (*death_scene)(const struct PeReDieStep *step, const char *picture);
+    /* Optional. The climb being shown (climb, climb_to), as the game counts its frames: 1, or 0 when she isn't at one. */
+    int (*climb_frame)(struct PeReClimbFrame *out);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

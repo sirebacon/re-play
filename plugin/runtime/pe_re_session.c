@@ -545,7 +545,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     s->entry_bgm_overridden = bgm_index >= 0 && s->bgm_overridden[bgm_index];
     if (s->entry_bgm_overridden) s->entry_bgm = s->bgm_override[bgm_index];
     ++s->room_loads;
-    s->fixture = (PeReFixture){0}, s->box_open = 0;
+    s->fixture = (PeReFixture){0}, s->box_open = 0, s->kneel = (PeReKneel){0};
     s->progress.item_group = stage >= 4 ? PE_RE_FG_ITEM2 : PE_RE_FG_ITEM;   /* Item_flg2 from stage 5 on */
     /* The room she leaves takes its message, its question and every stop with it: Stop_flg is cleared on a
      * room swap (GAME.C ROOM_SWAP), after the message, whose closing puts back the stops from before it. A
@@ -708,7 +708,7 @@ int pe_re_floor_of(int y) {
 int pe_re_facing_of(int game_dir) { return (game_dir - 1024) & 4095; }
 
 int pe_re_session_controls_locked(const PeReSession *s) {
-    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.held_by ||   /* an arm has her */
+    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.held_by ||   /* an arm has her */ s->kneel.step ||
            pe_re_flag(&s->progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK);
 }
 
@@ -873,6 +873,44 @@ static PeReChange take_pickup(PeReSession *s, const PeImpPickup *pk) {
     return PE_RE_SAID;
 }
 
+/* Sce_Item: the pickups that say so have her kneel first (pl_mv06), and are taken once she is down. */
+static PeReChange reach_for(PeReSession *s, const PeImpPickup *pk) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    const PeRePlayerMoveRule *rule = pack ? pack->player_move : NULL;
+    char asset[PE_IMP_ID_MAX];
+    if (s->kneel.step) return PE_RE_STAY;                  /* she is on her way to one */
+    if (rule && (pk->action & rule->kneel_action) && pack->player_moves && s->store &&
+        !pack->player_moves(s->player_id ? (unsigned)s->player_id : s->player, asset, sizeof asset) &&
+        pe_re_kneel_start(&s->kneel, pe_re_session_asset_frames(s, asset, rule->kneel_move))) {
+        s->kneel_for = *pk;
+        return PE_RE_STAY;
+    }
+    return take_pickup(s, pk);
+}
+
+static PeReChange kneel_frame(PeReSession *s) {
+    PeReZoneHit hit;
+    PeImpPickup pk;
+    if (!pe_re_kneel_frame(&s->kneel, s->offered || (s->talking && s->talking()))) return PE_RE_STAY;
+    if (pe_re_zone_by_id(s->logic, &s->run, &s->progress, s->kneel_for.zone.id, &hit) || hit.from != PE_RE_FROM_PICKUP ||
+        pe_imp_logic_pickup(s->logic, hit.index, &pk) || pk.item != s->kneel_for.item || pk.flag != s->kneel_for.flag)
+        return PE_RE_STAY;                                 /* the room took it away meanwhile */
+    s->said[0] = 0;
+    s->asking = s->confirm_pickups;
+    const PeReChange c = take_pickup(s, &pk);
+    s->asking = 0;
+    return c;
+}
+
+int pe_re_session_kneel_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (!pack || !pack->player_move || !pack->player_moves || !pe_re_kneel_clip(&s->kneel, frame, reverse)) return 0;
+    *move = pack->player_move->kneel_move;
+    return !pack->player_moves(s->player_id ? (unsigned)s->player_id : s->player, asset, size);
+}
+
+void pe_re_session_stand(PeReSession *s) { s->kneel = (PeReKneel){0}; }
+
 int pe_re_session_hand_over(PeReSession *s, uint8_t zone, uint16_t count) {
     PeReZoneHit hit;
     PeImpPickup pk;
@@ -1000,6 +1038,7 @@ static PeReChange unlock_drawer(PeReSession *s) {
  * what was in the drawer. */
 static PeReChange fixtures_frame(PeReSession *s) {
     PeImpPickup pk;
+    if (s->kneel.step) return kneel_frame(s);
     s->box_open = 0;
     switch (pe_re_fixture_frame(&s->fixture, fixture_rule(s), &s->run, &s->progress.flags)) {
     case PE_RE_FIXTURE_LID_OPEN:
@@ -1078,6 +1117,46 @@ void pe_re_session_climbed(PeReSession *s, double x, double z, int floor) {
     s->x = p.x, s->z = p.z, s->floor = floor;
 }
 
+static int room_move_steps(const PeReSession *s, unsigned bit, unsigned move, unsigned frame);
+
+void pe_re_session_effect(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]) {
+    const PeReScdHost host = host_of(s);
+    pe_re_scd_effect_start(s->logic, &s->progress.flags, &host, &s->run, bit, dir, pos);
+}
+
+/* The surface of the water she is in at (x, z), 0: none (Sce_at clears it and asks the zones each frame) */
+static int water_at(const PeReSession *s, double x, double z) {
+    PeReZoneHit hits[16];
+    int16_t work[sizeof s->progress.flags.work / sizeof s->progress.flags.work[0]];
+    memcpy(work, s->progress.flags.work, sizeof work);     /* the check leaves what it hit in the scripts' own */
+    const int n = pe_re_zone_check(s->logic, &s->run, &s->progress, x, z, s->facing, s->floor, 0, work, hits, 16);
+    int surface = 0;
+    for (int i = 0; i < n; i++)
+        if (hits[i].sce == PE_RE_ZONE_WATER) surface = (int16_t)(hits[i].data[0] | hits[i].data[1] << 8);
+    return surface;
+}
+
+/* pl_mv08 and pl_mv09, but for the way she goes, which is the host's */
+void pe_re_session_climb_frame(PeReSession *s, const PeReClimbFrame *at, double x, double z) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    const PeRePlayerMoveRule *rule = pack ? pack->player_move : NULL;
+    if (!s->logic || !rule) return;
+    const int32_t ground = -1800 * s->floor;
+    const int climbs = at->part == PE_RE_CLIMB_UP && at->frame < rule->splash_climb && !(at->frame & 1);
+    const int falls = at->part == PE_RE_CLIMB_FALLS && at->frame < rule->splash_fall;
+    if ((climbs || falls) && pack->player_splash) {
+        const int surface = water_at(s, x, z);
+        if (surface < ground) pack->player_splash(s, x, z, surface);
+    }
+    if (at->part == PE_RE_CLIMB_FALLS && !at->left) {      /* down: Pad_vib_set0 and 1 */
+        pe_re_scd_vibrate(&s->run, 0, 1, 1);
+        pe_re_scd_vibrate(&s->run, 1, 6, 0x96);
+    }
+    if ((at->part == PE_RE_CLIMB_LANDS && (at->frame == rule->land_from || at->frame == rule->land_foot)) ||
+        (at->part == PE_RE_CLIMB_UP && room_move_steps(s, 0, 6, (unsigned)at->frame)))
+        pe_re_session_walk_sound(s, x, z, 1);
+}
+
 static void step_objects(PeReSession *s, double old_x, double old_z) {
     if (pe_re_session_controls_locked(s)) return;
     PeReSolidPlayer p = solid_player(s);
@@ -1123,7 +1202,7 @@ static PeReChange zone_act(PeReSession *s, const char *store, const PeReZoneHit 
     case PE_RE_ZONE_ITEM: {
         PeImpPickup pk;
         if (h->from != PE_RE_FROM_PICKUP || pe_imp_logic_pickup(s->logic, h->index, &pk)) return PE_RE_STAY;
-        return take_pickup(s, &pk);
+        return reach_for(s, &pk);
     }
     case PE_RE_ZONE_MESSAGE: return say_message(s, h->data);
     case PE_RE_ZONE_EVENT: start_event(s, h->data, examine); return PE_RE_STAY;
@@ -1186,7 +1265,7 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
         if (pe_re_door_at(s->logic, &s->run, x, z, &d) >= 0) return take_door(s, store, &d, why, n);
         if (pe_re_pickup_at(s->logic, &s->run, &s->progress, x, z, &pk) >= 0) {
             s->asking = s->confirm_pickups;
-            const PeReChange c = take_pickup(s, &pk);
+            const PeReChange c = reach_for(s, &pk);
             s->asking = 0;
             return c;
         }
@@ -1845,7 +1924,8 @@ int pe_re_session_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *o
     return pack && pack->boss_part ? pack->boss_part(s, slot, out) : 0;
 }
 
-static int room_move(const PeReSession *s, unsigned bit, char *asset, size_t size) {
+/* The room's record of moves for actor `bit` (Rbj_set): its number, or -1; the section at *rbj, *length long */
+static int room_move_record(const PeReSession *s, unsigned bit, const uint8_t **out, uint32_t *length_out) {
     uint32_t bytes, at, length;
     const PeReGamePack *pack = pe_re_session_pack(s);
     if (!pack || !pack->rdt_moves || !s->logic || bit >= 32) return -1;
@@ -1859,13 +1939,33 @@ static int room_move(const PeReSession *s, unsigned bit, char *asset, size_t siz
         const uint32_t record = pe_le32(rbj + table + 8 * (i - 1));
         if (!pe_re_scd_room_move_kept(&s->run, i - 1)) continue;   /* Rbj_reset dropped it */
         if (record <= length - 4 && (pe_le32(rbj + record) & (1u << bit))) {
-            const int written = snprintf(asset, size, "%s:roomanim/%x%02x-%u-p%u", s->game->game,
-                                         (unsigned)s->stage + 1, (unsigned)s->room, (unsigned)i - 1,
-                                         (unsigned)s->player);
-            return written >= 0 && (size_t)written < size ? 0 : -1;
+            *out = rbj, *length_out = length;
+            return (int)i - 1;
         }
     }
     return -1;
+}
+
+static int room_move(const PeReSession *s, unsigned bit, char *asset, size_t size) {
+    const uint8_t *rbj;
+    uint32_t length;
+    const int i = room_move_record(s, bit, &rbj, &length);
+    if (i < 0) return -1;
+    const int written = snprintf(asset, size, "%s:roomanim/%x%02x-%u-p%u", s->game->game, (unsigned)s->stage + 1,
+                                 (unsigned)s->room, (unsigned)i, (unsigned)s->player);
+    return written >= 0 && (size_t)written < size ? 0 : -1;
+}
+
+/* A foot comes down on this frame of the room's move (0x4000 in its frame's word) */
+static int room_move_steps(const PeReSession *s, unsigned bit, unsigned move, unsigned frame) {
+    const uint8_t *rbj;
+    uint32_t length;
+    const int i = room_move_record(s, bit, &rbj, &length);
+    if (i < 0) return 0;
+    const uint64_t edd = pe_le32(rbj + pe_le32(rbj) + 8 * (uint32_t)i + 4), entry = edd + 4ull * move;
+    if (entry + 4 > length || frame >= pe_le16(rbj + entry)) return 0;
+    const uint64_t word = edd + pe_le16(rbj + entry + 2) + 4ull * frame;
+    return word + 4 <= length && (pe_le32(rbj + word) & 0x4000) != 0;
 }
 
 int pe_re_session_enemy_room_move(const PeReSession *s, unsigned slot, char *asset, size_t size) {

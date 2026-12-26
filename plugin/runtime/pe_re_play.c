@@ -252,7 +252,8 @@ static void sync_scene_controls(void) {
         char asset[PE_IMP_ID_MAX] = "";
         unsigned move, frame;
         int reverse;
-        if (pe_re_session_push_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse)) {
+        if (pe_re_session_kneel_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse) ||
+            pe_re_session_push_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse)) {
             host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player,
                                   frame, 0, reverse);
             return;
@@ -505,6 +506,7 @@ static int pause_for_battle(void) {
     log_clock("a battle starts");
     log_run("a battle starts");
     s_battle_paused = 1;
+    pe_re_session_stand(&s_session);
     let_go();
     show_caption(0);
     battle_owned();
@@ -2337,6 +2339,7 @@ static int room_frame(void) {
         s_session.key = key;
     }
     picked();
+    if (s_pick != PICK_PICKUP) s_session.offered = 0;       /* the question was backed out of */
     if (!s_playing) return 0;                    /* the pause menu ended play (Back to Parasite Eve, the title menu) */
     if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
         pe_re_music_update(&s_session);
@@ -2440,6 +2443,14 @@ static int room_frame(void) {
     const ReHost *host = re_host();
     const int climb = climb_frame(host, pressed);
     s_climbing = climb == 1;
+    PeReClimbFrame at;
+    if (s_climbing && RE_HOST_HAS(host, climb_frame) && host->climb_frame(&at)) {
+        double at_x, at_z;
+        int at_facing;
+        host->player_pose(&at_x, &at_z, &at_facing);
+        s_session.floor = host->player_floor();
+        pe_re_session_climb_frame(&s_session, &at, at_x, at_z);
+    }
     if (s_climbing) return 0;
     if (climb == 2) pressed = 0;                            /* consume Cross on finish frame, still refresh camera */
     double x, z;

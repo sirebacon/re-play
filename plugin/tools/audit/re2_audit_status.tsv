@@ -61,7 +61,7 @@ objects	Oma_ob_pull2	covered	pe_re_solid.c onto_top
 objects	Oma_set_ofs	covered	pe_re_solid.c box_of
 objects	Oma_Spl_updown_ck	todo	the partner climbing up and down after the player (SPL_AUTO.C, SPL_SCE.C)
 objects	Omd_in_check	covered	pe_re_solid.c over / within_height
-objects	Sce_Item	covered	pe_re_session.c zones; the item's kneeling move (pl_mv06) is not played
+objects	Sce_Item	covered	pe_re_session.c zones; the kneel first (pe_re_player_move.c)
 objects	Sce_Message	covered	pe_re_session.c zones
 objects	Sce_Status	covered	pe_re_session.c zones
 player	Check_item_space	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
@@ -85,15 +85,15 @@ player	pl_mv03	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv03_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv04	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv04_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
-player	pl_mv06	todo	kneeling to pick an item up from the floor
+player	pl_mv06	done	pe_re_player_move.c, the pickup's own flag (pe_re_session.c reach_for)
 player	pl_mv06_pad	na	empty: the move takes no pad
 player	pl_mv07	todo	not checked against RE-Play yet
 player	pl_mv07_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv08_pad	na	empty: the move takes no pad
-player	pl_mv09	todo	stepping off a drop: the fall, the landing and its splash
+player	pl_mv09	done	pe_re_player_move.c, pe_re_stage.c climb_down_to; its splash is re2_player_splash
 player	pl_mv09_pad	na	empty: the move takes no pad
 player	pl_mv0a_pad	na	empty: the move takes no pad
-player	pl_mv0b	todo	not checked against RE-Play yet
+player	pl_mv0b	na	nothing in Bio2 starts it: no code gives the player Routine_1 11
 player	pl_mv0b_pad	na	empty: the move takes no pad
 player	Pl_neck	todo	her head turning to the nearest enemy she can see within 7000, every 45 frames
 player	Pl_view_esp_set	todo	not checked against RE-Play yet
@@ -150,5 +150,5 @@ weapons	pl_w0d_t2_move	na	Leon's and Claire's firing moves: Aya fires with the h
 weapons	pl_w0e_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_w0f_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	pl_w12_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
-weapons	Pl_water	todo	ripples round her as she fires or lands in water
+weapons	Pl_water	todo	the climbs' splashes are in (re2_player_splash); not yet the ripples round her as she fires in water
 weapons	Pl_weapon_vib	todo	each gun's own pad shake as it fires (Pl_vib_tbl)

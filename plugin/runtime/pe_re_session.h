@@ -13,6 +13,7 @@
 #include "pe_imp_room.h"
 #include "pe_re_rules.h"
 #include "pe_re_fixture.h"
+#include "pe_re_player_move.h"
 #include "pe_re_zone.h"
 #include "re_play_api.h"
 
@@ -207,6 +208,8 @@ typedef struct PeReSession {
     uint32_t key, key_trg;            /* the game's key bits this frame (pe_re_scd_keys), for scripts */
     PeReFixture fixture;              /* an item box's lid or a drawer on the move (pe_re_fixture.h) */
     PeReZoneHit fixture_zone;         /* the box or the drawer it is for */
+    PeReKneel kneel;                  /* she kneels to a pickup (pe_re_player_move.h) */
+    PeImpPickup kneel_for;
     PeReZoneHit zone;                 /* the last zone acted on (PE_RE_ZONE: what the mod handles) */
     int auto_message;                 /* the walk-in message zone she's in (shown once), -1 */
     int events;                       /* events zones started */
@@ -312,6 +315,14 @@ int pe_re_session_push_clip(const PeReSession *s, char *asset, size_t size, unsi
  * her. The room's own ledges are the host's. Then, once she is there, by either: pe_re_session_climbed. */
 int pe_re_session_climb(const PeReSession *s, int down, double *x, double *z, int *floor, int *facing);
 void pe_re_session_climbed(PeReSession *s, double x, double z, int floor);
+/* A frame of the climb the host shows, she at (x, z): her steps, the thud and the splashes. */
+void pe_re_session_climb_frame(PeReSession *s, const struct PeReClimbFrame *at, double x, double z);
+/* Kneeling to a pickup: the clip that shows it (1, or 0 when she stands); and she is up at once, the pickup left
+ * where it is (a fight starts). */
+int pe_re_session_kneel_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
+void pe_re_session_stand(PeReSession *s);
+/* An effect of the game's (Esp_call) in the room, free of any body */
+void pe_re_session_effect(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
 /* After the player moved to (x, z) (facing s->facing, on s->floor): switch camera if a zone says
  * so. Pressing `action` examines (pe_re_zone.h): the first zone hit acts by its kind: a door
  * (locked: says why; else loads the next room and places the player as the door says), a pickup

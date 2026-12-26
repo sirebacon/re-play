@@ -661,6 +661,7 @@ const ReHost *re_host(void) {
         .walk_by = pe_re_stage_walk_by,
         .climb_to = pe_re_stage_climb_to,
         .death_scene = pe_re_stage_death_scene,
+        .climb_frame = pe_re_stage_climb_frame,
     };
     return &host;
 }
