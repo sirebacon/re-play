@@ -10,6 +10,7 @@
 #include <unistd.h>
 #endif
 
+#include "pe_re_battle_call.h"
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
 #include "pe_imp_world.h"
@@ -181,6 +182,73 @@ static void test_g3_enters(const PeReGame *game, unsigned player) {
     CHECK(ordered && answered - ordered > 250 && answered - ordered < 330 && largest == 0x11FF);
     CHECK(scene.run.em_ready[0] && !scene.run.em_shape[0].whole && g[PE_RE_MEMBER_TYPE] == 0);
     pe_re_session_end(&scene);
+}
+
+/* On the disc's own rooms: where she can stand with an enemy in the picture, and whether a shot from there reaches it
+ * (pe_re_call_shot_clear). PE_TEST_RE_CALL prints the spots, to try in the game. */
+static int in_picture(const PeImpRoomView *v, double x, double y, double z) {
+    const double dx = (double)v->target[0] - v->eye[0], dy = (double)v->target[1] - v->eye[1], dz = (double)v->target[2] - v->eye[2];
+    const double level = hypot(dx, dz), length = hypot(level, dy);
+    const int distance = v->projection >> 23;
+    if (!level || !distance) return 0;
+    const double rx = dz / level, rz = -dx / level, px = x - v->eye[0], py = y - v->eye[1], pz = z - v->eye[2];
+    const double sx = rx * px + rz * pz, sy = (dy * rz * px + level * py - dy * rx * pz) / length;
+    const double depth = (dx * px + dy * py + dz * pz) / length;
+    return depth > 100 && fabs(distance * sx / depth) < 150 && fabs(distance * sy / depth) < 100;
+}
+
+static void test_call_walls(const PeReGame *game, unsigned player) {
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    int rooms = 0, walled_rooms = 0, clear = 0, walled = 0;
+    for (unsigned stage = 0; stage < 7; stage++)
+        for (unsigned room = 0; room < 0x30; room++) {
+            char why[160];
+            PeReSession s = {.game = game, .player = player};
+            if (pe_re_session_enter(&s, s_store, stage, room, 0, 0, 0, 0, why, sizeof why)) { pe_re_session_end(&s); continue; }
+            PeReEnemyPlacement foes[PE_RE_ENEMIES_MAX];
+            const int n = pe_re_session_enemies(&s, foes, PE_RE_ENEMIES_MAX);
+            uint32_t size = 0;
+            const uint8_t *data = s.logic ? pe_imp_logic_section(s.logic, PE_IMP_LOGIC_COLL, NULL, &size) : NULL;
+            PeRe2RoomCollision c;
+            char rid[PE_IMP_ID_MAX];
+            PeImpImageSet *set = NULL;
+            pe_re_room_id("re2", stage, room, rid, sizeof rid);
+            int here = 0, fought = 0;
+            if (n && data && !pe_imp_re2_collision_all(data, size, &c) && !pe_imp_catalog_imageset(s_store, rid, &set, NULL, 0))
+                for (int i = 0; i < n; i++) {
+                    const PeReEnemyPlacement *e = &foes[i];
+                    if (!rules->combatant(&s, e)) continue;
+                    fought = 1;
+                    const int y = -PE_RE2_FLOOR_HEIGHT * e->floor;
+                    int told = 0;
+                    for (uint32_t cam = 0; cam < set->count; cam++) {
+                        PeImpRoomView v;
+                        if (pe_imp_room_view(set, cam, &v) || !in_picture(&v, e->x, y - 900, e->z) ||
+                            !pe_re_in_camera_area(s.logic, &s.run, (int)cam, e->x, e->z)) continue;
+                        for (int gx = -7000; gx <= 7000; gx += 500)
+                            for (int gz = -7000; gz <= 7000; gz += 500) {
+                                const double x = e->x + gx, z = e->z + gz;
+                                if (pe_imp_re2_blocked_on(&c, e->floor, x, z, 280) || !in_picture(&v, x, y - 900, z) ||
+                                    !pe_re_in_camera_area(s.logic, &s.run, (int)cam, x, z)) continue;
+                                if (pe_re_call_shot_clear(&c, rules->shot_walls, x, y, z, e)) { clear++; continue; }
+                                walled++, here++;
+                                int others = 0;            /* one she could call instead spoils the spot */
+                                for (int k = 0; k < n; k++)
+                                    others |= k != i && rules->combatant(&s, &foes[k]) && in_picture(&v, foes[k].x, y - 900, foes[k].z) &&
+                                              pe_re_call_shot_clear(&c, rules->shot_walls, x, y, z, &foes[k]);
+                                if (!others && !told++ && getenv("PE_TEST_RE_CALL"))
+                                    printf("  walled: %x-%02X cam %u at %.0f,%.0f, slot %u kind %02X at %d,%d floor %d\n", stage + 1,
+                                           room, cam, x, z, e->slot, e->kind, e->x, e->z, e->floor);
+                            }
+                    }
+                }
+            rooms += fought, walled_rooms += here > 0;
+            free(set);
+            pe_re_session_end(&s);
+        }
+    printf("calling a fight: %d rooms with enemies, %d with one in the picture behind a wall (%d spots, %d clear)\n", rooms,
+           walled_rooms, walled, clear);
+    CHECK(rooms && clear > walled);
 }
 
 static void test_adult_g(const PeReGame *game, unsigned player) {
@@ -1180,6 +1248,7 @@ int main(int argc, char **argv) {
     test_licker(g, scenario);
     test_licker_variants(g, scenario);
     test_adult_g(g, scenario);
+    test_call_walls(g, scenario);
     test_g3_enters(g, scenario);
     test_scripted_clips(g, scenario);
     test_cut_replace(g, scenario);

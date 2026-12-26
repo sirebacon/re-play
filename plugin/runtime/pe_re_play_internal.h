@@ -50,4 +50,5 @@ int pe_re_play_death_picture(char *out, size_t size);   /* the YOU DIED picture'
 void pe_re_play_battle_cues_off(void);
 /* The ready button in a room, once a room frame of `blanks`: whom it marks, by slot (pe_re_battle_call.h) */
 uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks);
+void pe_re_play_battle_call_drop(void);
 int pe_re_play_battle_clock_takes(int half_frames, int fight);

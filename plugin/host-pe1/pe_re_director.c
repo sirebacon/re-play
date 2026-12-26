@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "pe_re_director.h"
+#include "pe_re_battle_tally.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_ahead.h"
 #include "pe_re_enemy_packs.h"
@@ -57,7 +58,8 @@ static int s_clock_fight;                       /* the escape clock in a battle:
 enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
 
 static struct {
-    int state, kind, frames, live, saw;
+    int state, kind, frames;
+    PeReBattleTally tally;
     int paused;                     /* the imported room paused for the battle */
     int readied;                    /* Aya's AT bar has been full once: she could act */
     int directed;                   /* RE-Play's director runs it */
@@ -204,12 +206,25 @@ static void end_trip(void) {
 }
 
 /* The fight is over (or never started): the room's script variables back, Aya back where she stood */
+/* The escape fades her out for the room it then loads (Battle_StepEscapeOrDeath). This room stays, so she
+ * fades back in here, as the game brings her back after a Revive (Anim_SetInterpRate 30, flags_9C 4). */
+static void show_her(void) {
+    enum { FADE_IN = 4, FRAMES = 30 };
+    RenderObjectEntity *her = g_PlayerEntity ? &g_PlayerEntity->render_object : NULL;
+    if (!her || her->variant_visible) return;
+    her->variant_visible = 1;
+    her->fade_duration = FRAMES;
+    her->fade_red_step = her->fade_green_step = her->fade_blue_step = 0x80 / FRAMES;
+    her->flags_9C |= FADE_IN;
+}
+
 static void go_home(void) {
     memcpy(g_ScriptVariableBank, s.vars, sizeof s.vars);
     unanchor();
     /* a battle started in place has no room script to unlock her movement after it */
     g_FieldMoveLock = (g_FieldMoveLock & ~1) | s.move_lock;
     place(s.x, s.z, s.yaw);
+    if (s.tally.fled) show_her();
     end_trip();
 }
 
@@ -532,7 +547,7 @@ static void leave(void) {
     s.paused = paused > 0;
     memcpy(s.vars, g_ScriptVariableBank, sizeof s.vars);
     s.x = g_PlayerEntity->pos_x, s.z = g_PlayerEntity->pos_z, s.yaw = g_PlayerEntity->rot_y;
-    s.frames = 0, s.saw = 0, s.live = 0, s.readied = 0;
+    s.frames = 0, s.tally = (PeReBattleTally){0}, s.readied = 0;
     s.move_lock = g_FieldMoveLock & 1;
     anchor(api);
     if (s_eb->start_here(HERE_MODE)) {
@@ -557,6 +572,7 @@ static int live_foes(void) {
 
 /* The battle's own time runs: not while it is starting (Aya can't move yet), in its menus, or once it is
  * won or lost. */
+enum { RUNNING_AWAY = 4 };   /* g_BattleModeState while the escape plays (Battle_StepEscapeOrDeath) */
 static int clock_runs(void) { return g_BattleModeState == 0 && !(g_GameStateFlags & (4 | 0x100)); }
 
 /* The roster's bodies are up (the host spawns them all at once): from here the battle draws each one, and
@@ -580,7 +596,7 @@ static void direct(const PeRePlayApi *api) {
     const int nf = s_eb->foes(foes, PE_ENEMY_BATTLE_FOES);
     if (!s.confirmed) confirm_roster(api, foes, nf), s.confirmed = 1;
     if (HAS(api, battle_outside_pace)) api->battle_outside_pace(s_outside_pace);
-    for (int i = 0; i < nf; i++) {
+    for (int i = 0; i < nf && !s.tally.fled; i++) {        /* (the ones cleared away as she runs aren't beaten) */
         const unsigned slot = (unsigned)foes[i].slot;
         if (slot >= 32) continue;
         if (foes[i].alive > 0) {
@@ -640,18 +656,18 @@ static void direct(const PeRePlayApi *api) {
 }
 
 static void fight_over(void) {
-    pe_mod_log(MOD_ID, "battle: %s", s.live ? "ran away" : "won");
-    if (s.live) s_ap.latched = 0;   /* a directed battle's survivors get their own grace (D18) */
-    if (!s.directed && s.live) s_ap.retry = 180;
-    if (s.kind == PROXIMITY) s_ap.won = !s.live;
+    pe_mod_log(MOD_ID, "battle: %s", s.tally.live ? "ran away" : "won");
+    if (s.tally.live) s_ap.latched = 0;   /* a directed battle's survivors get their own grace (D18) */
+    if (!s.directed && s.tally.live) s_ap.retry = 180;
+    if (s.kind == PROXIMITY) s_ap.won = !s.tally.live;
     const PeRePlayApi *api = api_of();
     if (s.directed) {
         PeEnemyBattleFoe foes[PE_ENEMY_BATTLE_FOES];
         const int nf = s_eb->foes(foes, PE_ENEMY_BATTLE_FOES);
-        for (int i = 0; i < nf; i++) {
+        for (int i = 0; i < nf && !s.tally.fled; i++) {
             const unsigned slot = (unsigned)foes[i].slot;
             if (slot >= 32) continue;
-            if (!s.live || foes[i].alive == 0 || foes[i].alive == -2) s.dead |= 1u << slot;
+            if (!s.tally.live || foes[i].alive == 0 || foes[i].alive == -2) s.dead |= 1u << slot;
             if (api && api->battle_foe_died && (s.dead & (1u << slot)) && !(s.reported & (1u << slot))) {
                 s.reported |= 1u << slot;
                 api->battle_foe_died((uint8_t)slot);
@@ -664,10 +680,10 @@ static void fight_over(void) {
             if (s.dead & slot) mask |= 1u << t, beaten++;
             else survivors |= slot;
         }
-        if (s.live) pe_mod_log(MOD_ID, "battle: escape survivor slots 0x%04x", survivors);
+        if (s.tally.live) pe_mod_log(MOD_ID, "battle: escape survivor slots 0x%04x", survivors);
         pe_trip_defeated(&s_trip, mask);
-        if (api && api->battle_end) api->battle_end(s.live > 0);
-        pe_mod_log(MOD_ID, "battle: end %s, %d of %d in it beaten", s.live ? "escaped" : "won", beaten, s_trip.count);
+        if (api && api->battle_end) api->battle_end(s.tally.live > 0);
+        pe_mod_log(MOD_ID, "battle: end %s, %d of %d in it beaten", s.tally.live ? "escaped" : "won", beaten, s_trip.count);
     } else {
         pe_trip_defeated(&s_trip, s_eb->defeated());
     }
@@ -718,7 +734,7 @@ static void step(void) {
 static void begin(int kind) {
     s.kind = kind;
     s.room_pos_known = 0;
-    s.live = 0;
+    s.tally = (PeReBattleTally){0};
     s_trip.armed = 0;
     s.state = D_LEAVE;
 }
@@ -814,13 +830,12 @@ static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
+    if (g_BattleModeState == RUNNING_AWAY) pe_re_battle_tally(&s.tally, 0, 1);
     if (s.directed && s_eb->active()) direct(api_of());
     const PeRePlayApi *api = api_of();
     if (api && HAS(api, battle_clock))
         api->battle_clock(escape_time());
-    const int live = live_foes();
-    if (live) s.saw = 1;
-    if (s.saw) s.live = live;
+    pe_re_battle_tally(&s.tally, live_foes(), 0);
     return 0;
 }
 

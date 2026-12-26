@@ -1,5 +1,8 @@
 /* The fight the player calls for herself (pe_re_battle_call.h). */
+#include <math.h>
+
 #include "pe_re_battle_call.h"
+#include "pe_re_walls.h"
 
 PeReCallWish pe_re_call_step(PeReCall *c, int down, int free, int blanks) {
     if (!free) {                                           /* a press that began elsewhere isn't for this */
@@ -19,6 +22,12 @@ PeReCallWish pe_re_call_step(PeReCall *c, int down, int free, int blanks) {
 }
 
 int pe_re_call_shows(const PeReCall *c) { return !c->spent && c->held >= PE_RE_CALL_SHOW; }
+
+int pe_re_call_shot_clear(const PeRe2RoomCollision *room, unsigned att, double x, int y, double z, const PeReEnemyPlacement *e) {
+    enum { CHEST = 1000 };
+    const int from[3] = {(int)lround(x), y - CHEST, (int)lround(z)}, to[3] = {e->x, y - CHEST, e->z};
+    return !room || !att || !pe_re_walls_between(room, from, to, att, 1);
+}
 
 int pe_re_battle_callable(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
                           const PeReEnemyPlacement *enemies, int count, double x, double z, int floor,

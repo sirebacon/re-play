@@ -25,6 +25,9 @@ typedef struct {
     int (*seen)(const PeReEnemyPlacement *);
     int (*shot_clear)(double x, double z, const PeReEnemyPlacement *);
 } PeReCallSight;
+/* Whether a shot from (x, z), her floor at height `y`, reaches the enemy past the room's walls of class `att` (what
+ * stops a gun: PeReBattleRules.shot_walls). No room or no class: nothing is in the way. */
+int pe_re_call_shot_clear(const PeRe2RoomCollision *room, unsigned att, double x, int y, double z, const PeReEnemyPlacement *);
 /* The enemies she could call from (x, z), nearest first: up to `max` slots, never more than a fight takes. */
 int pe_re_battle_callable(const PeReBattle *, const PeReSession *, const PeReBattleRules *,
                           const PeReEnemyPlacement *, int count, double x, double z, int floor,

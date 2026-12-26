@@ -2348,6 +2348,7 @@ static int room_frame(void) {
     if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
         pe_re_music_update(&s_session);
         pe_re_play_battle_show_clock(0);
+        pe_re_play_battle_call_drop(), s_call_marks = 0;
         if (s_enabled) keep_saved();
         return 0;
     }
@@ -2504,7 +2505,8 @@ static int room_frame(void) {
         if (*why) snprintf(s_status, sizeof s_status, "That door: %s.", why);
         break;
     }
-    if (s_playing && !pe_re_door_busy()) {
+    if (!s_playing || pe_re_door_busy()) pe_re_play_battle_call_drop(), s_call_marks = 0;
+    else {
         report_enemies();
         const int hers = !locked && re_host()->field_free() && !re_host()->dialogue_busy();
         s_call_marks = pe_re_play_battle_call_step(s_room_buttons, hers, (int)lasts);

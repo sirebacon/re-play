@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_battle_tally.h"
 #include "pe_re_battle.h"
 #include "pe_re_battle_call.h"
 #include "pe_re_mount.h"
@@ -285,6 +286,18 @@ static void test_call_button(void) {
     CHECK(pe_re_call_step(&c, 1, 1, 90) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
     pe_re_call_step(&c, 1, 1, 2);
     CHECK(pe_re_call_step(&c, 0, 0, 2) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
+}
+
+static void test_tally(void) {
+    PeReBattleTally t = {0};
+    pe_re_battle_tally(&t, 0, 0);
+    CHECK(!t.saw);                                                       /* not up yet: nothing is won */
+    pe_re_battle_tally(&t, 3, 0), pe_re_battle_tally(&t, 2, 0);
+    pe_re_battle_tally(&t, 0, 1), pe_re_battle_tally(&t, 0, 0);          /* she runs, the host clears them away */
+    CHECK(t.fled && t.live == 2);
+    t = (PeReBattleTally){0};
+    pe_re_battle_tally(&t, 1, 0), pe_re_battle_tally(&t, 0, 0);
+    CHECK(!t.fled && t.saw && !t.live);                                  /* the last one fell: won */
 }
 
 static void test_called_fight(void) {
@@ -1065,6 +1078,7 @@ int main(void) {
     test_player_distance();
     test_join_and_target();
     test_call_button();
+    test_tally();
     test_called_fight();
     test_recovery_and_spacing();
     test_actor_transfer();

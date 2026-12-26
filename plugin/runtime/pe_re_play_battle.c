@@ -199,6 +199,7 @@ static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
             if (pe_re_battle_begin(b, &s_session, rules, &enemies[i], battle_in_view)) return -1;
             battle_owned();
             battle_cues_off();
+            pe_re_play_battle_call_drop();
             report_bystanders(b, enemies, n);
             int count = 0;
             for (int k = 0; k < b->initial_count && count < max; k++) slots[count++] = b->initial_slots[k];
@@ -813,13 +814,12 @@ static int call_seen(const PeReEnemyPlacement *e) {   /* drawn, and in the pictu
            pe_re_in_camera_area(s_session.logic, &s_session.run, pe_re_session_picture_camera(&s_session), e->x, e->z);
 }
 static int call_shot_clear(double x, double z, const PeReEnemyPlacement *e) {
-    enum { CHEST = 1000 };
     unsigned att = 0;
     const PeRe2RoomCollision *walls = battle_walls(&att, NULL);
-    const int y = pe_re_session_height(&s_session) - CHEST;
-    const int a[3] = {(int)lround(x), y, (int)lround(z)}, b[3] = {e->x, y, e->z};
-    return !walls || !att || !pe_re_walls_between(walls, a, b, att, 1);
+    return pe_re_call_shot_clear(walls, att, x, pe_re_session_height(&s_session), z, e);
 }
+/* A door, a menu or a fight took the room's frames: a press under way was cut off, and letting go isn't a tap */
+void pe_re_play_battle_call_drop(void) { s_call = (PeReCall){.spent = 1}; }
 uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks) {
     enum { SHOULDERS = RE_HOST_L1 | RE_HOST_L2 | RE_HOST_R1 | RE_HOST_R2 };
     double x, z;
