@@ -1129,6 +1129,55 @@ static void test_actor_vertical_lighting(void) {
     printf("ok: actor vertical per-camera lighting\n");
 }
 
+static int dummy_core_effect(void *ctx, unsigned id, unsigned type, PeImpRe2CoreEffect *out) {
+    static const uint8_t k_anm[20] = {0, 0, 0, 0, 1, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    (void)ctx, (void)type;
+    if (id != 5) return -1;
+    *out = (PeImpRe2CoreEffect){.sequence = {.frames = k_anm + 4, .frame_count = 1}};
+    return 0;
+}
+
+static void test_kirakira_and_room_fade(void) {
+    /* SCE0.C Sce_fade_chk (Set Status_flg bit 12 = STAT_ROOM_FADE 1<<19) + Sce_kirakira_set
+     * (Obj_model_set slot 0 with Be_flg=1, Free0=0xA0 -> size 1, ESP bit (1*8+7)<<16 | 0x5002800). */
+    const uint8_t rdt[] = {
+        [8 + 16 * 4] = 100,
+        [8 + 17 * 4] = 140,
+        [100] = 2, 0,
+        /* Set(PE_RE_FG_STATUS=1, bit=12, on=1): 0x22, 1, 12, 1 */
+        0x22, 1, 12, 1,
+        /* Work_set(OBJ=4, no=0): 0x2E, 4, 0 */
+        0x2E, 4, 0,
+        /* Member_set(BE_FLG=0, 1): 0x34, 0, 1, 0 */
+        0x34, 0, 1, 0,
+        /* Member_set(SCE_FREE0, 0xA0): 0x34, PE_RE_MEMBER_SCE_FREE0, 0xA0, 0 */
+        0x34, (uint8_t)PE_RE_MEMBER_SCE_FREE0, 0xA0, 0,
+        /* Member_set(POS_X, 500): 0x34, PE_RE_MEMBER_POS_X, 0xF4, 0x01 */
+        0x34, (uint8_t)PE_RE_MEMBER_POS_X, 0xF4, 0x01,
+        0x01, 0,
+        [140] = 2, 0, 0x01, 0,
+    };
+    PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    if (!b) { CHECK(0); return; }
+    CHECK(!pe_imp_logic_add(b, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(b);
+    if (!logic) { CHECK(0); return; }
+    static PeReScdRun run;
+    PeReFlags flags = {0};
+    const PeReScdHost host = {.core_effect = dummy_core_effect};
+    pe_re_scd_run(logic, &flags, &host, &run);
+    CHECK(run.fade[2].on == 1 && run.fade[2].blend == 1 && run.fade[2].mask == 2 &&
+          run.fade[2].add == (int16_t)-0x8000 && run.fade[2].kido == 0x800);
+    int glint = 0;
+    for (int i = 0; i < PE_RE_ESP_SLOTS; i++)
+        if (run.esp.slot[i].Be_flg && run.esp.slot[i].Id == 5 && run.esp.slot[i].Type == 15 &&
+            run.esp.slot[i].Mag == 0x2800 && run.esp.slot[i].Hot_x == 500 &&
+            run.esp.slot[i].Hot_y == -90) glint = 1;
+    CHECK(glint);
+    free(logic);
+    printf("ok: Sce_kirakira_set glint and Sce_fade_chk room fade\n");
+}
+
 int main(void) {
     test_re2_own_functions();
     test_run_to_yield();
@@ -1150,6 +1199,7 @@ int main(void) {
     test_partner_em_set();
     test_esp_poison_and_flash();
     test_actor_vertical_lighting();
+    test_kirakira_and_room_fade();
     if (s_fail) return 1;
     puts("re-session-scripts: ok");
     return 0;

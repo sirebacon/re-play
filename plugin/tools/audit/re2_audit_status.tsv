@@ -117,6 +117,26 @@ player	Set_iwork_num	covered	pe_re_rules.c pocket: an item is one row, so a two-
 player	St_chenge_pl	done	pe_re_session_sub_player + re2_sub_player_items (Ada 0x0E, Sherry 0x0F, Common_flg 0x7F) wired into pe_re_session_tick
 player	Tama_reload	na	the host's guns load themselves
 player	Tama_reload_ck	na	the host's guns load themselves
+scripts	Break	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Case	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Ck	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Cmp	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Default	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Do	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	For	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Goto	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Nop	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Return	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Sce_aot_init	covered	pe_re_scd_run zeroes PeReScdRun AOT state on room entry in pe_re_scd.c
+scripts	Sce_fade_chk	done	room_fade_chk in pe_re_scd.c arms fade channel 2 when STAT_ROOM_FADE (1<<19) is set
+scripts	Sce_kirakira_set	done	kirakira_set in pe_re_scd.c spawns ITEM_ACTION_80 pickup glint ESP on room entry
+scripts	Sce_mirror_init	covered	Mirror_set -> h->set_mirror -> draw_mirror_actors in pe_re_stage.c
+scripts	Sce_rnd_item_set	bonus-mode	Extreme Battle ExData0[7] randomized bomb-placement item flag mask
+scripts	Sce_scheduler_set	covered	pe_re_scd_run initializes RNG, work, and starts init/main script tasks in pe_re_scd.c
+scripts	Sce_se_set	psx-only	PSX SPU RAM single-pair enemy .VB bank selector; RE-Play loads each enemy sound bank on demand
+scripts	Set	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Switch	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	While	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 weapons	Bow_goto_parts_no	done	pe_re_area_re2.c bow_target (nearest unhit foe in 10000/5000 range, +-800 cone)
 weapons	Em_ck	covered	the host picks the target; pe_re_enemy_walls_re2.c keeps the line of sight rule
 weapons	G_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
