@@ -728,6 +728,34 @@ static void test_room_moves_reset(void) {
  * Kage_set, Col_chg_set, Plc_gun, Plc_gun_eff, Rbj_reset. */
 
 
+static int s_bgm_unlock_hits;
+static int bgm_unlock_rec(void *ctx, unsigned stage, unsigned room, uint16_t cue) {
+    (void)ctx, (void)stage, (void)room;
+    CHECK(cue == 0xFF34);
+    s_bgm_unlock_hits++;
+    return 0;
+}
+
+static void test_bgm_unlock_ck(void) {
+    /* DOOR.C Bgm_unlock_ck: triggers once 7+ of Item_flg 0xF8..0xFF are set, sets Common_flg 0xFC,
+     * and applies 0xFF34 to the exact 52 stage 1-3 rooms once (never twice). */
+    const PeReGamePack *pack = pe_re_game_pack("re2");
+    CHECK(pack && pack->music && pack->music->on_room_enter);
+    if (!pack || !pack->music || !pack->music->on_room_enter) return;
+    PeReFlags flags = {0};
+    s_bgm_unlock_hits = 0;
+    for (unsigned b = 0xF8; b < 0xFE; b++) pe_re_flag_set(&flags, PE_RE_FG_ITEM, b, 1); /* 6 bits: not yet */
+    pack->music->on_room_enter(&flags, bgm_unlock_rec, NULL);
+    CHECK(s_bgm_unlock_hits == 0 && !pe_re_flag(&flags, PE_RE2_FLAG_COMMON, 0xFC));
+    pe_re_flag_set(&flags, PE_RE_FG_ITEM, 0xFE, 1); /* 7th bit: triggers */
+    pack->music->on_room_enter(&flags, bgm_unlock_rec, NULL);
+    CHECK(pe_re_flag(&flags, PE_RE2_FLAG_COMMON, 0xFC) && s_bgm_unlock_hits == 52);
+    /* Second call is a no-op once Common_flg 0xFC is set */
+    pack->music->on_room_enter(&flags, bgm_unlock_rec, NULL);
+    CHECK(s_bgm_unlock_hits == 52);
+    printf("ok: DOOR.C Bgm_unlock_ck progression BGM shift\n");
+}
+
 int main(void) {
     test_g_arm_trip();
     test_ground_enemy_variants();
@@ -746,6 +774,7 @@ int main(void) {
     test_room_question();
     test_poison();
     test_room_moves_reset();
+    test_bgm_unlock_ck();
     if (s_fail) return 1;
     puts("re-session-events: ok");
     return 0;

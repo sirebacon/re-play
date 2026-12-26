@@ -15,6 +15,9 @@ typedef struct PeReMusicRules {
     uint16_t (*room_cue)(unsigned scenario, unsigned room);
     /* the song after the ending's results, without the game's prefix ("music/main2a"), or NULL */
     const char *results_song;
+    /* Optional: called on room entry to apply progression-triggered BGM table shifts. */
+    void (*on_room_enter)(PeReFlags *flags, int (*set_bgm)(void *ctx, unsigned stage, unsigned room, uint16_t cue),
+                          void *ctx);
 } PeReMusicRules;
 
 void pe_re_music_update(PeReSession *session);

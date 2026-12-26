@@ -103,8 +103,35 @@ static uint16_t re2_room_cue(unsigned scenario, unsigned room) {
     return scenario < 5 && room < PE_RE2_BGM_ROOMS ? k_room_music[scenario][room] : 0xffff;
 }
 
+/* DOOR.C Bgm_unlock_ck: once 7+ of Item_flg bits 0xF8..0xFF are set and Common_flg 0xFC is clear,
+ * flip Common_flg 0xFC on and shift the stage 1-3 BGM table entries to cue 0xFF34. */
+static void re2_bgm_unlock_ck(PeReFlags *flags, int (*set_bgm)(void *ctx, unsigned stage, unsigned room, uint16_t cue),
+                              void *ctx) {
+    if (!flags || !set_bgm || pe_re_flag(flags, PE_RE2_FLAG_COMMON, 0xFC)) return;
+    unsigned count = 0;
+    for (unsigned bit = 0xF8; bit < 0x100; bit++) {
+        if (pe_re_flag(flags, PE_RE_FG_ITEM, bit)) count++;
+    }
+    if (count <= 6) return;
+    pe_re_flag_set(flags, PE_RE2_FLAG_COMMON, 0xFC, 1);
+    set_bgm(ctx, 0, 0x05, 0xFF34);
+    for (unsigned r = 7; r < 0x18; r++) {
+        if (r == 0x0F) continue;
+        set_bgm(ctx, 0, r, 0xFF34);
+    }
+    for (unsigned r = 0; r < 0x1C; r++) {
+        if (r == 8 || r == 0x17 || r == 0x18) continue;
+        set_bgm(ctx, 1, r, 0xFF34);
+    }
+    for (unsigned r = 0; r < 0x0C; r++) {
+        if (r == 5 || r == 6) continue;
+        set_bgm(ctx, 2, r, 0xFF34);
+    }
+}
+
 const PeReMusicRules pe_re_music_re2_rules = {
     .scenario = re2_scenario,
     .room_cue = re2_room_cue,
     .results_song = "music/main2a",                       /* ENDING.C: results cue */
+    .on_room_enter = re2_bgm_unlock_ck,
 };

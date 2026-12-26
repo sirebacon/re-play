@@ -11,6 +11,7 @@
 #include "pe_re_game_pack.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_map.h"
+#include "pe_re_music.h"
 #include "pe_re_reach.h"
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
@@ -556,6 +557,9 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     const int map_bit = map_bit_of(s, stage, room);
     s->first_visit = map_bit >= 0 && !pe_re_flag(&s->progress.flags, PE_RE_FG_MAP, (unsigned)map_bit);
     const PeReScdHost host = host_of(s);
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->music && pack->music->on_room_enter)
+        pack->music->on_room_enter(&s->progress.flags, set_room_bgm, s);
     memset(s->progress.flags.bits[PE_RE_FG_USE], 0, sizeof s->progress.flags.bits[PE_RE_FG_USE]);   /* Sce_work_clr */
     pe_re_scd_run(l, &s->progress.flags, &host, &s->run);   /* what its scripts set up */
     if (map_bit >= 0) pe_re_flag_set(&s->progress.flags, PE_RE_FG_MAP, (unsigned)map_bit, 1);
