@@ -5,7 +5,10 @@
 #   plugin/tools/audit/refresh.sh next [N]            # Show top N open gameplay gaps + parity table
 #   plugin/tools/audit/refresh.sh list <target>       # List all open gameplay routines in one enemy/subsystem
 #   plugin/tools/audit/refresh.sh brief <target>      # Print AI task packet for enemy/subsystem/group:routine
+#   plugin/tools/audit/refresh.sh compare <group:routine>  # One RE2 routine, its tables and calls, beside our code
+#   plugin/tools/audit/refresh.sh suspects [file]     # Our enemy numbers with no RE2 routine named beside them
 #   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status in re2_audit_status.tsv
+#       (todo | invented | done | covered | na | psx-only | bonus-mode; invented = works, on made-up numbers)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -35,6 +38,12 @@ case "$cmd" in
         ;;
     brief)
         python3 "$TOOL" --bio2 "$BIO2_PROG" --brief "$@"
+        ;;
+    compare)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --compare "$@"
+        ;;
+    suspects)
+        python3 "$REPO_ROOT/plugin/tools/audit/re_play_suspects.py" "$BIO2_PROG" "$@"
         ;;
     triage)
         python3 "$TOOL" --bio2 "$BIO2_PROG" --triage "$@"

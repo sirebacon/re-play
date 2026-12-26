@@ -12,10 +12,13 @@ plugin/tools/audit/refresh.sh                     # Refresh BIO2_SYSTEMIC_AUDIT.
 plugin/tools/audit/refresh.sh next 15             # Top 15 open gameplay gaps + parity table (skips PSX boilerplate)
 plugin/tools/audit/refresh.sh list weapons        # List every open gameplay routine in a subsystem/enemy
 plugin/tools/audit/refresh.sh brief weapons       # Compact AI task packet (~1-2 KB, C bodies + RE-Play files + CTest)
+plugin/tools/audit/refresh.sh compare EM10:Em10_Damage   # One RE2 routine, its tables and calls, beside our code, and the numbers that differ
+plugin/tools/audit/refresh.sh suspects           # Our enemy numbers with no RE2 routine named beside them
 plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c body_touches"
 ```
 
-- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically.
+- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically.
+- **Made-up numbers**: code that works but not on RE2's numbers is `invented`, not `done`: it stays open whatever comments name the routine. Run `compare` before changing or closing a routine, and `suspects` after adding numbers.
 - **Full audit snapshot**: [`plugin/docs/BIO2_SYSTEMIC_AUDIT.md`](plugin/docs/BIO2_SYSTEMIC_AUDIT.md)
 - **Roadmap & disc checks**: [`plugin/docs/PLAN.md`](plugin/docs/PLAN.md) and [`plugin/docs/DISC_CHECKS.md`](plugin/docs/DISC_CHECKS.md)
 

@@ -35,6 +35,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
+from re_play_compare import compare
+
 ENEMY_NAMES: Dict[str, str] = {
     "EM10": "Zombie (0x10-0x1F)",
     "EM20": "Dog (0x20)",
@@ -133,7 +135,7 @@ CTEST_HINTS: Dict[str, List[str]] = {
     "player": ["re-session-actors", "re-inv", "re-recovery", "re-solid"],
 }
 
-VALID_STATUSES: Set[str] = {"todo", "done", "covered", "na", "psx-only", "bonus-mode"}
+VALID_STATUSES: Set[str] = {"todo", "invented", "done", "covered", "na", "psx-only", "bonus-mode"}
 
 # Files / routine patterns that are PSX hardware loaders, PSX status-screen UI, or bonus modes
 # rather than core RE2 gameplay logic. Still scanned and reported, but separated from real gameplay gaps.
@@ -180,7 +182,7 @@ C_KEYWORDS: Set[str] = {
 class LedgerEntry:
     group_id: str
     routine: str
-    status: str  # todo | done | covered | na
+    status: str  # one of VALID_STATUSES; invented = it works, on numbers that are not RE2's
     note: str = ""
 
 
@@ -224,7 +226,7 @@ class RoutineInfo:
 
     @property
     def resolved(self) -> bool:
-        if self.ledger_status == "todo":   # somebody looked: a comment that names it doesn't make it done
+        if self.ledger_status in ("todo", "invented"):   # somebody looked: a comment that names it doesn't make it done
             return False
         return self.cited or self.ledger_status in ("done", "covered", "na", "psx-only", "bonus-mode")
 
@@ -286,7 +288,7 @@ class RoutineInfo:
             score += 8
         if self.sound_ids:
             score += 5
-        if self.ledger_status == "todo":
+        if self.ledger_status in ("todo", "invented"):
             score += 20
         return score
 
@@ -485,7 +487,8 @@ def write_ledger_file(path: Path, entries: Dict[Tuple[str, str], LedgerEntry]) -
     path.parent.mkdir(parents=True, exist_ok=True)
     out = [
         "# RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)",
-        "# Valid statuses: todo | done | covered | na | psx-only | bonus-mode",
+        "# Valid statuses: todo | invented | done | covered | na | psx-only | bonus-mode",
+        "# invented: built and working, but on numbers that are not RE2's. It stays open whatever comments name it.",
         "# Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.",
     ]
     for key in sorted(entries.keys()):
@@ -788,6 +791,10 @@ def generate_brief(
     return "\n".join(lines)
 
 
+def invented_rows(groups: List[GroupSummary]) -> List[RoutineInfo]:
+    return [r for g in groups for r in g.routines if r.ledger_status == "invented"]
+
+
 def print_next_queue(enemies: List[GroupSummary], subsystems: List[GroupSummary], count: int) -> None:
     items: List[Tuple[int, str, str, str]] = []
     for e in enemies:
@@ -818,6 +825,10 @@ def print_next_queue(enemies: List[GroupSummary], subsystems: List[GroupSummary]
                 tags = ", ".join(r.mechanic_tags) if r.mechanic_tags else r.category
                 sub_items.append((r.priority_score, f"{s.group_id}:{r.name}", f"{s.name} ({r.file_name}:{r.line})", tags))
     sub_items.sort(key=lambda x: (-x[0], x[1]))
+    made_up = invented_rows(enemies + subsystems)
+    print(f"\n=== BUILT ON MADE-UP NUMBERS ({len(made_up)}) ===")
+    for r in made_up:
+        print(f"  {f'{r.group_id}:{r.name}':<26} {r.file_name}:{r.line}  {r.ledger_note}")
     print(f"\n=== TOP {min(count, len(sub_items))} OPEN SUBSYSTEM GAMEPLAY GAPS (of {len(sub_items)} non-boilerplate) ===")
     for idx, (score, target, desc, detail) in enumerate(sub_items[:count], 1):
         print(f"{idx:>2}. [{score:>3}] {target:<30} {desc} [{detail}]")
@@ -905,6 +916,13 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
         "To generate a compact AI task packet for any item below, run `--brief <ID>` or `--brief <ID>:<Routine>`."
     )
     lines.append("")
+
+    made_up = invented_rows(enemies + subsystems)
+    if made_up:
+        lines += ["## Built on made-up numbers", "", "These work in the game, but not by RE2's rules.", "",
+                  "| Routine | File:Line | What is made up |", "| --- | --- | --- |"]
+        lines += [f"| `{r.group_id}:{r.name}` | `{r.file_name}:{r.line}` | {r.ledger_note} |" for r in made_up]
+        lines.append("")
 
     if enemies:
         combat = [e for e in enemies if e.group_id not in NPC_IDS]
@@ -1075,6 +1093,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--enemy", default=None, help="Filter to one enemy (e.g. EM28 or 0x28)")
     ap.add_argument("--subsystem", default=None, choices=sorted(SUBSYSTEM_SPECS.keys()), help="Filter to one subsystem")
     ap.add_argument("--brief", default=None, help="Output compact AI task packet (e.g. EM24, EM24:Em24_mv0a, objects)")
+    ap.add_argument("--compare", default=None, metavar="GROUP:ROUTINE", help="One RE2 routine beside our code that names it")
     ap.add_argument("--list", default=None, metavar="TARGET", help="List all open gameplay routines in one enemy or subsystem")
     ap.add_argument("--triage", nargs="+", metavar=("GROUP:ROUTINE", "STATUS"), help="Record triage in ledger: --triage group:routine status [note...]")
     ap.add_argument("--include-boilerplate", action="store_true", help="Include PSX hardware/UI and bonus-mode routines in --list / --brief")
@@ -1095,11 +1114,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             ap.error("--triage requires at least <group>:<routine> <status>")
         t_target, t_status = args.triage[0], args.triage[1]
         t_note = " ".join(args.triage[2:]) if len(args.triage) > 2 else ""
+        t_group, _, t_routine = t_target.partition(":")
+        every = run_enemy_audit(args.bio2, {}, {}) + run_subsystem_audit(args.bio2, {}, {})
+        if t_routine and t_routine.lower() not in {r.name.lower() for r in find_group(t_group, every, every).routines}:
+            sys.exit(f"{t_group} has no routine {t_routine}")
         triage_ledger(args.ledger, ledger, t_target, t_status, t_note)
         print(f"Triaged {t_target} -> {t_status}" + (f" ({t_note})" if t_note else ""))
         return 0
 
-    need_all = bool(args.brief or args.list or args.next or args.init_ledger)
+    need_all = bool(args.brief or args.compare or args.list or args.next or args.init_ledger)
     enemies: List[GroupSummary] = []
     subsystems: List[GroupSummary] = []
 
@@ -1118,6 +1141,19 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.list:
         print_list_group(args.list, enemies, subsystems, args.include_boilerplate)
+        return 0
+
+    if args.compare:
+        group = find_group(args.compare.split(":", 1)[0], enemies, subsystems)
+        if ":" not in args.compare:
+            ap.error("--compare needs <group>:<routine> (e.g. EM10:Em10_Damage)")
+        want = args.compare.split(":", 1)[1].lower()
+        row = next((r for r in group.routines if r.name.lower() == want), None)
+        try:
+            print(compare(args.compare, args.bio2, group.files, row.ledger_status if row else "",
+                          row.ledger_note if row else "", args.replay / "plugin"))
+        except ValueError as e:
+            sys.exit(str(e))
         return 0
 
     if args.brief:

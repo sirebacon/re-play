@@ -1,5 +1,6 @@
 # RE-Play vs Bio2-DS triage ledger (tab-separated: group_id, routine, status, note)
-# Valid statuses: todo | done | covered | na | psx-only | bonus-mode
+# Valid statuses: todo | invented | done | covered | na | psx-only | bonus-mode
+# invented: built and working, but on numbers that are not RE2's. It stays open whatever comments name it.
 # Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.
 diedemo	Die_blood_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_blood_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
@@ -19,7 +20,10 @@ diedemo	Die_spr_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c,
 diedemo	Die_spr_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_vcut_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Spiral_move	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+EM10	Em10_dm05	invented	legs come off at 45% life, 40 in 100 on any heavy hit; RE2 takes them by a low shotgun shot, one leg or both (and the near shotgun's Em10_dm02)
+EM10	Em10_mv01	invented	burning takes 4% of its full life every 15 frames; RE2 takes 1 every 8 frames (Em10_mv02 the same), and acid takes none over time
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
+EM22	Em22_dm_flame	invented	fire takes 4% of its life every 15 frames and acid 7%; RE2 takes none over time
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
 EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)
 EM23	Em23_add_dm	covered	pe_enemy_alligator_re2.c / pe_re_enemy_habits_re2.c k_alligator_blows (60 dmg)
@@ -27,6 +31,7 @@ EM24	Em24_mv08	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 7 (tongue, 
 EM24	Em24_mv09	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 15 (claw, 15 dmg)
 EM24	Em24_mv0a	covered	pe_enemy_jump_re2.c pe_re2_licker_jump (100/80 dmg, split 111, floor 40)
 EM25	atck_ck_main	covered	pe_re_enemy_habits_re2.c k_spider_blows move 7 (20 dmg)
+EM25	Em25_dm_H2SO4	invented	acid takes parts 10, 11, 14 and 15 at 60% life and 5% of its life every 15 frames; RE2 takes one leg of eight at random while Foot_cnt is 3 or more, and no life over time
 EM25	Em25_mv071	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (poison spit)
 EM25	Em25_mv08	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (Set_poison 0x88/0x89)
 EM25	Em25_mv08sp	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (ground poison spit)
@@ -37,6 +42,7 @@ EM28	Em28_mv08	todo	growth on screen: only a one-part sketch nothing calls
 EM2A	Em2a_add_dm	covered	pe_re_enemy_habits_re2.c k_mr_x_blows (20/30/40/50 dmg)
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
+EM2E	Em2e_dmg_fire	invented	fire takes 6% of its life every 15 frames and acid 4%; RE2 takes none over time
 EM2E	Em2e_Mv_catch10	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 9 + PE_IVY_HOLD (20 dmg, gacha)
 EM2F	hit_ck_main	covered	pe_re_enemy_habits_re2.c k_vine_blows move 4 (5 dmg) + poison still
 EM30	Em30_die00	done	pe_enemy_blows_re2.c pe_re2_g1_die_blow (move 8, 30 dmg, part 6)
@@ -49,6 +55,7 @@ EM34	Em34_mv04	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 0 (20 dmg swipe
 EM34	Em34_mv0e	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 26 (20 dmg lunge)
 EM37	Em37_mv0b	covered	pe_enemy_arm_re2.c PE_G_ARM_HAULS (hauls(), 15 dmg)
 EM37	Em37_mv0d	covered	pe_enemy_arm_re2.c PE_G_ARM_STABS (stabs(), 15 / 10 dmg)
+EM3A	Em3a_dmg_fire	invented	fire and acid take 5% of its life every 15 frames; RE2 takes none over time
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
 objects	Oba_ck_em	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
