@@ -117,11 +117,6 @@ static int events_running(const PeReSession *s) {
     return 0;
 }
 
-static int any_task_running(const PeReSession *s) {
-    for (int t = 0; t < PE_RE_TASKS; t++) if (s->run.task[t].status) return 1;
-    return 0;
-}
-
 /* Answers to the scripts' questions ("Will you move it?"): bit k of s_answers answers the k-th question
  * asked since it was set, 1 = No; the game's entry puts it where its scripts read it. Default: always Yes. */
 static unsigned s_answers;
@@ -256,12 +251,11 @@ static PeReChange answer_tick(PeReSession *s) {
     return c;
 }
 
-/* `frames` of the room's scripts, then on while an event plays (a cutscene), up to 100 s */
+/* `frames` of the room's scripts, then on while an event plays (a cutscene), up to 100 s. All of them even with no task
+ * running: the room's every-frame script ends and starts again each frame, and what it counts (6-01's lift) needs them. */
 static void settle(PeReSession *s, int frames) {
     char why[200];
     for (int f = 0; f < frames || (events_running(s) && f < 6000); f++) {
-        /* Early-exit once no script task is active or sleeping and no move/prompt is pending */
-        if (f >= 4 && !any_task_running(s) && !s->moved && !s->asking) break;
         /* a scene that waits for a button (sce_trg_ck after a message): a press every half second, as a
          * player moves a message on; nothing pressed otherwise */
         s->key_trg = events_running(s) && f % 30 == 15 ? 0xFFFFFFFFu : 0;
