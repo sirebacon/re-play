@@ -199,6 +199,12 @@ add_test(NAME re-card-saves COMMAND test-re-card-saves)
 add_executable(test-re-sound-tables pe_re_sound_tables_test.c re_host_none.c)
 target_link_libraries(test-re-sound-tables PRIVATE re-play-core)
 add_test(NAME re-sound-tables COMMAND test-re-sound-tables)
+# The moves an enemy fights with, kept in its pack
+add_executable(test-re-enemy-clips pe_re_enemy_clips_test.c ../host-pe1/pe_re_enemy_clips.c
+    ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c)
+target_link_libraries(test-re-enemy-clips PRIVATE re-play-core)
+target_include_directories(test-re-enemy-clips PRIVATE ../host-pe1)
+add_test(NAME re-enemy-clips COMMAND test-re-enemy-clips)
 # Bodies that change shape
 add_executable(test-re-shape pe_re_shape_test.c ../host-pe1/pe_re_tint.c ../host-pe1/pe_re_shapes.c ../host-pe1/pe_re_shapes_re2.c
     ${reader_sources} ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c)

@@ -221,6 +221,8 @@ typedef struct {
     int count;
     double units, x, z;             /* the room's units per field unit, and Aya's room position: starts */
     int added;                      /* the roster number of the enemy added last */
+    const PeReEnemyPlacement *foe;  /* everyone in the fight */
+    int foes;
 } RoomPacks;
 
 /* The archives an enemy's model is looked for in: the player's own, then the other set's */
@@ -271,6 +273,40 @@ void pe_re_director_room_ahead(const char *game, const PeReEnemyPlacement *enemi
     }
 }
 
+/* A zombie busy at something in the room (behaviour 10) goes on with it in the battle: RE-Play names the
+ * move's animation, loaded into its pack as "feeding_<name>" for the enemy rules to play. 1, or 0: it isn't */
+static int room_clip(const RoomPacks *p, const PeReEnemyPlacement *e, PeReRoomClip *out) {
+    char game[PE_IMP_ID_MAX], asset[PE_IMP_ID_MAX];
+    if (!s_trip.game[0] || pe_imp_enemy_kind_asset(s_trip.game, e->kind, asset, sizeof asset)) return 0;
+    const PeReBattleRules *rules = pe_re_battle_rules(asset_game(asset, game));
+    if (!rules || !rules->keeps_room_move || !rules->keeps_room_move(e) || !HAS(p->play, enemy_room_move) ||
+        p->play->enemy_room_move(e->slot, out->asset, sizeof out->asset) || !strrchr(out->asset, '/'))
+        return 0;
+    return snprintf(out->name, sizeof out->name, "feeding_%s", strrchr(out->asset, '/') + 1) < (int)sizeof out->name;
+}
+
+static void room_move(const RoomPacks *p, const PeReEnemyPlacement *e) {
+    PeReRoomClip clip;
+    if (room_clip(p, e, &clip) && s_eb->add_clip(p->added, clip.asset, 0, clip.name) < 0)
+        pe_mod_log(MOD_ID, "the room's slot %u: its room move %s couldn't be loaded", e->slot, clip.asset);
+}
+
+/* Those of everyone of this kind in the fight, put in the pack first: add_clip then has them there, and
+ * doesn't read them through the add-on's sandbox with the game stopped */
+static void room_moves_ahead(const RoomPacks *p, const char *asset, const PeReEnemyPlacement *e) {
+    PeReRoomClip clip[FOES];
+    unsigned n = 0;
+    char said[256] = "";
+    for (int i = 0; i < p->foes && n < FOES; i++) {
+        if (p->foe[i].kind != e->kind || !room_clip(p, &p->foe[i], &clip[n])) continue;
+        unsigned k = 0;
+        while (k < n && strcmp(clip[k].name, clip[n].name)) k++;
+        n += k == n;
+    }
+    pe_re_enemy_pack_room(asset, clip, n, said, sizeof said);
+    if (said[0]) pe_mod_log(MOD_ID, "%s", said);
+}
+
 /* The roster's next enemy from the pack `asset` builds into (built first when it isn't current). 1, or 0 */
 static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
                     RoomPacks *p, char pack[64]) {
@@ -283,6 +319,7 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
         char said[256] = "";
         pe_re_enemy_pack_prepare(asset, said, sizeof said);
         if (said[0]) pe_mod_log(MOD_ID, "%s", said);
+        room_moves_ahead(p, asset, e);
     }
     if (b && b->struct_size >= sizeof *b && b->ensure(asset, why, sizeof why)) {
         if (quiet) return 0;
@@ -293,20 +330,6 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
     /* without its later forms: in a room each is an enemy of its own, fought where the story puts it */
     p->added = s_eb->add(pack, e->slot, placed, placed ? (e->x - p->x) / p->units : 0, placed ? (e->z - p->z) / p->units : 0, 0);
     return p->added >= 0;
-}
-
-/* A zombie busy at something in the room (behaviour 10) goes on with it in the battle: RE-Play names the
- * move's animation, loaded into its pack as "feeding_<name>" for the enemy rules to play */
-static void room_move(const RoomPacks *p, const char *asset, const PeReEnemyPlacement *e) {
-    char move[PE_IMP_ID_MAX], name[24];
-    char game[PE_IMP_ID_MAX];
-    const PeReBattleRules *rules = pe_re_battle_rules(asset_game(asset, game));
-    if (!rules || !rules->keeps_room_move || !rules->keeps_room_move(e) || !HAS(p->play, enemy_room_move) ||
-        p->play->enemy_room_move(e->slot, move, sizeof move) || !strrchr(move, '/'))
-        return;
-    snprintf(name, sizeof name, "feeding_%s", strrchr(move, '/') + 1);
-    if (s_eb->add_clip(p->added, move, 0, name) < 0)
-        pe_mod_log(MOD_ID, "the room's slot %u: its room move %s couldn't be loaded", e->slot, move);
 }
 
 /* The moves its kind fights with that a pack doesn't have (PeReBattleRules.battle_clips) */
@@ -333,7 +356,7 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
                 p->added = s_eb->add(pack, e->slot, p->units > 0, p->units > 0 ? (e->x - p->x) / p->units : 0,
                                      p->units > 0 ? (e->z - p->z) / p->units : 0, 0);
                 if (p->added < 0) return 0;
-                room_move(p, asset, e), battle_moves(p, asset, e);
+                room_move(p, e), battle_moves(p, asset, e);
                 return 1;
             }
     if (p->count >= FOES) return 0;
@@ -349,7 +372,7 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
             }
     }
     if (selected == asset && !try_pack(p->build, asset, 0, e, p, pack)) return 0;
-    room_move(p, asset, e), battle_moves(p, asset, e);
+    room_move(p, e), battle_moves(p, asset, e);
     snprintf(p->assets[p->count++], PE_IMP_ID_MAX, "%s", asset);
     pe_mod_log(MOD_ID, "battle: room slot %u fights as %s (pack %s)", e->slot, selected, pack);
     return 1;
@@ -455,7 +478,7 @@ static int roster(const PeRePlayApi *api) {
         return 0;
     }
     RoomPacks packs = {.build = pe_service_get(PE_ENEMY_BUILD_SERVICE, PE_ENEMY_BUILD_SERVICE_VERSION), .play = api,
-                       .x = x, .z = z};
+                       .x = x, .z = z, .foe = close, .foes = room.count};
     packs.archive = HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
     packs.units = api->units_per_pe_unit ? api->units_per_pe_unit() : 0;
     const int count = pe_trip_arm(&s_trip, &room, add_room_pack, &packs);

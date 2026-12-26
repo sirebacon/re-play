@@ -73,6 +73,11 @@ static const PeImpEnemyCues *fake_cues(const char *id) { (void)id; s_cues_calls+
 static int fake_strength(const char *id, int *l, int *p) { (void)id; *l = 100, *p = 20; s_str_calls++; return 0; }
 static int fake_next(const char *id, char *o, size_t n) { (void)id, (void)o, (void)n; s_next_calls++; return -1; }
 
+static int never_read(const uint8_t *data, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    (void)data, (void)size, (void)path, (void)sink, (void)why, (void)n;
+    return -1;
+}
+
 int main(void) {
     /* Unbound or undersized struct_size stays on fallback. */
     assert(!pe_re_import_shared() && !pe_re_import_kit());
@@ -109,6 +114,17 @@ int main(void) {
     PeImpRoomLogic *rl = NULL;
     assert(pe_imp_catalog_roomlogic("store", "game:room/00", &rl, NULL, 0) == 0);
     assert(s_add_type_calls > 0 && s_load_calls == 1);
+
+    /* A game the plugin has readers for is read by them: the shared library's may be an add-on's, interpreted. */
+    static const PeImpReader reader = {.api = {PE_IMP_API_VERSION, sizeof reader}, .game = "own", .platform = "ps1", .format = "x", .tags = "",
+                                       .match = "*.X", .produces = 1, .read = never_read};
+    assert(pe_imp_add_game("own", "Own", "Own") == 0 && pe_imp_add_reader(&reader) == 0);
+    void *obj = NULL;
+    char no[160] = "";
+    assert(pe_re_imp_catalog_load("no-such-store", "own:room/00", 0, &obj, no, sizeof no) != 0 && s_load_calls == 1);
+    assert(pe_re_imp_catalog_load("store", "ow:room/00", 0, &obj, no, sizeof no) == 0 && s_load_calls == 2);
+    assert(pe_re_imp_catalog_load("store", "owner:room/00", 0, &obj, no, sizeof no) == 0 && s_load_calls == 3);
+    assert(pe_re_imp_catalog_load("store", "own", 0, &obj, no, sizeof no) == 0 && s_load_calls == 4);
 
     PeImpAsset *assets = NULL;
     PeImpDiscSource src[2];

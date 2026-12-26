@@ -1,6 +1,8 @@
 /* See pe_re_import.h. */
 #include "pe_re_import.h"
 
+#include <string.h>
+
 static const PeImportKit *s_kit;
 
 void pe_re_import_set_kit(const PeImportKit *kit) {
@@ -10,13 +12,27 @@ void pe_re_import_set_kit(const PeImportKit *kit) {
 int pe_re_import_shared(void) { return s_kit != NULL; }
 const PeImportKit *pe_re_import_kit(void) { return s_kit; }
 
+/* The types belong to both libraries: the game's refuses those its own readers brought already. */
 int pe_re_imp_add_type(const PeImpTypeOps *ops) {
-    return s_kit && s_kit->add_type ? s_kit->add_type(ops) : pe_imp_add_type(ops);
+    if (s_kit && s_kit->add_type) s_kit->add_type(ops);
+    return pe_imp_add_type(ops);
+}
+
+/* Whether the plugin has readers of its own for the game an asset is of. They are compiled; the game's
+ * library may have the same ones from an add-on, which it interprets a hundred times slower, one file at a time. */
+static int reads_itself(const char *asset_id) {
+    const char *colon = strchr(asset_id, ':');
+    const size_t len = colon ? (size_t)(colon - asset_id) : 0;
+    for (int i = 0; len && i < pe_imp_readers(); i++) {
+        const char *game = pe_imp_reader(i)->game;
+        if (strlen(game) == len && !strncmp(game, asset_id, len)) return 1;
+    }
+    return 0;
 }
 
 int pe_re_imp_catalog_load(const char *root, const char *asset_id, uint32_t type, void **obj, char *why, size_t n) {
-    return s_kit && s_kit->catalog_load ? s_kit->catalog_load(root, asset_id, type, obj, why, n)
-                                        : pe_imp_catalog_load(root, asset_id, type, obj, why, n);
+    return s_kit && s_kit->catalog_load && !reads_itself(asset_id) ? s_kit->catalog_load(root, asset_id, type, obj, why, n)
+                                                                   : pe_imp_catalog_load(root, asset_id, type, obj, why, n);
 }
 
 int pe_re_imp_catalog_assets(const char *root, const char *game, PeImpAsset **out) {
