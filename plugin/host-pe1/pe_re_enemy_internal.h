@@ -172,6 +172,15 @@ struct Foe {
 
 /* Helpers provided by pe_re_enemy_rules.c to habit/boss submodules */
 double pe_enemy_rnd(void);
+void pe_enemy_foe_blood(Foe *f, uint32_t effect, int part, int turn);   /* RE2's effect at a part, `turn` off its facing */
+void pe_enemy_foe_sound(const Foe *f, int se);                          /* one of its kind's own sounds */
+/* Lost parts (pe_re_enemy_limbs_re2.c): f->dmg.hidden_parts on that body alone, and a zombie's arm coming off */
+void pe_enemy_limbs_begin(const Foe *f);
+void pe_enemy_limbs_shot(Foe *f, int damage, int bearing);
+void pe_enemy_limbs_break_free(Foe *f);
+void pe_enemy_limbs_step(Foe *f);
+void pe_enemy_limbs_draw(const Foe *f);
+void pe_enemy_limbs_drawn(void);
 int pe_enemy_life200(void);
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);

@@ -51,6 +51,12 @@ target_link_libraries(test-enemy-damage PRIVATE re-play-core)
 target_compile_options(test-enemy-damage PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-damage COMMAND test-enemy-damage)
 
+# A zombie's arms, shot or torn off, and how a loose one falls.
+add_executable(test-enemy-limbs pe_enemy_limbs_re2_test.c)
+target_link_libraries(test-enemy-limbs PRIVATE re-play-core)
+target_compile_options(test-enemy-limbs PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-limbs COMMAND test-enemy-limbs)
+
 # Shared wall, ceiling, and ledge combat plus sound-hunting.
 add_executable(test-enemy-perch pe_enemy_perch_test.c)
 target_link_libraries(test-enemy-perch PRIVATE re-play-core)

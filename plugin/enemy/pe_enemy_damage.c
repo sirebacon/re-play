@@ -79,18 +79,6 @@ uint32_t pe_enemy_damage_hit(const PeDamageProfile *prof, PeDamageState *st, int
     return severed;
 }
 
-uint32_t pe_enemy_damage_break_free(const PeDamageProfile *prof, PeDamageState *st, unsigned roll100,
-                                    uint32_t *out_new_parts) {
-    if (out_new_parts) *out_new_parts = 0;
-    if (!prof || !st || !prof->break_free_arm_pct) return 0;
-    if ((roll100 % 100u) >= prof->break_free_arm_pct) return 0;
-    if (prof->arm_r_mask && !(st->limbs & PE_LIMB_ARM_R))
-        return sever_limb(prof, st, PE_LIMB_ARM_R, prof->arm_r_mask, out_new_parts);
-    if (prof->arm_l_mask && !(st->limbs & PE_LIMB_ARM_L))
-        return sever_limb(prof, st, PE_LIMB_ARM_L, prof->arm_l_mask, out_new_parts);
-    return 0;
-}
-
 int pe_enemy_damage_tick(const PeDamageProfile *prof, PeDamageState *st, int hp_max, int *out_dot, int *out_jitter) {
     if (out_dot) *out_dot = 0;
     if (out_jitter) *out_jitter = 0;
@@ -118,58 +106,6 @@ int pe_enemy_damage_tick(const PeDamageProfile *prof, PeDamageState *st, int hp_
     if (!st->elem_frames) {
         st->elem = PE_ELEM_NONE;
         refresh_speed(prof, st);
-    }
-    return active;
-}
-
-int pe_enemy_severed_spawn(PeDamageState *st, uint32_t limb, int32_t x, int32_t y, int32_t z,
-                           int16_t vx, int16_t vy, int16_t vz) {
-    if (!st || !limb) return -1;
-    int slot = -1;
-    for (int i = 0; i < PE_SEVERED_MAX; i++) {
-        if (!st->severed[i].active) { slot = i; break; }
-    }
-    if (slot < 0) slot = 0;
-    PeSeveredPart *p = &st->severed[slot];
-    memset(p, 0, sizeof *p);
-    p->active = 1;
-    p->limb = limb;
-    p->x = x, p->y = y, p->z = z;
-    p->vx = vx, p->vy = vy, p->vz = vz;
-    p->spin_x = (limb == PE_LIMB_HEAD) ? 180 : 120;
-    p->spin_z = (limb == PE_LIMB_HEAD) ? 90 : 160;
-    return slot;
-}
-
-int pe_enemy_severed_step(PeDamageState *st, int32_t floor_y) {
-    if (!st) return 0;
-    int active = 0;
-    for (int i = 0; i < PE_SEVERED_MAX; i++) {
-        PeSeveredPart *p = &st->severed[i];
-        if (!p->active) continue;
-        active++;
-        p->age++;
-        p->x += p->vx;
-        p->y += p->vy;
-        p->z += p->vz;
-        p->rot_x = (int16_t)((p->rot_x + p->spin_x) & 0xFFF);
-        p->rot_z = (int16_t)((p->rot_z + p->spin_z) & 0xFFF);
-        if (p->y >= floor_y) {
-            p->y = floor_y;
-            if (p->vy > 40 && p->bounces < 3) {
-                p->vy = (int16_t)(-p->vy / 2);
-                p->bounces++;
-            } else {
-                p->vy = 0;
-            }
-            const int damp = (p->limb == PE_LIMB_HEAD) ? 85 : 65;
-            p->vx = (int16_t)((p->vx * damp) / 100);
-            p->vz = (int16_t)((p->vz * damp) / 100);
-            p->spin_x = (int16_t)((p->spin_x * damp) / 100);
-            p->spin_z = (int16_t)((p->spin_z * damp) / 100);
-        } else {
-            p->vy = (int16_t)(p->vy + 35);
-        }
     }
     return active;
 }

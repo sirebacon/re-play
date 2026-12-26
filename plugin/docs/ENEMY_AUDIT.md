@@ -44,7 +44,7 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 
 | Status | Enemy / System | What's Still Missing or Partial | RE2 Reference |
 |---|---|---|---|
-| [ ] | **Zombies (`0x10`–`0x1F`)** | Break-free arm-throw stagger is in. A head or arm shot off does not fly away yet: `pe_enemy_severed_spawn`/`step` is never called and its numbers are not RE2's | `EM10.C` |
+| [ ] | **Zombies (`0x10`–`0x1F`)** | An arm shot off flies away and one torn off in a grab hangs from Aya, then drops (`pe_enemy_limbs_re2.c`), on that zombie alone. Still open: a close shotgun kill cutting it in half (`Em10_dm02`), magnum and explosion kills taking head and arms (`die02`, `die03`), acid melting an arm (`dm01`), and the torn stump's own mesh (part 15). Its legs still go by a share of its life, which is not RE2's rule | `EM10.C` |
 | [x] | **Small spider (`0x26`)** | Sewer water swimming (`step_swim`, at the water's top plus 10), wall/ceiling climbing & dropping, floor leap, and stomp-crush. Still open: swimming straight on until it meets a wall, and sinking when killed in water (`Em26_Die10`) | `EM26.C` |
 | [x] | **Ivy (`0x2E` / `0x39`)** | Ceiling drop (`pe_enemy_perch_re2.c`) and walking backwards after losing both arms (`pe_enemy_damage.c`) | `EM2E.C` |
 | [x] | **Vine (`0x2F`)** | Wall-hole emergence (`pe_enemy_perch_re2.c`), ceiling drop, strike, gas, and mid-HP cut | `EM2F.C` |

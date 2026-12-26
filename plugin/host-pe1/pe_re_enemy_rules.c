@@ -22,6 +22,7 @@
 #include "pe_enemy_blows_re2.h"
 #include "pe_enemy_damage.h"
 #include "pe_enemy_damage_re2.h"
+#include "pe_enemy_limbs_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_enemy_grip_re2.h"
 #include "pe_enemy_perch.h"
@@ -369,6 +370,7 @@ static int on_actor_rendered(void *ctx, void *user) {
     if (d && s_unseen.actor && s_unseen.actor == d->actor && s_unseen.slot == g_ActiveDrawSlot)
         for (int z = 0; z < 0x1000; z++) D_800B0E38.ordering[s_unseen.slot][z].address = s_unseen.head[z];
     s_unseen.actor = NULL;
+    pe_enemy_limbs_drawn();
     pe_re_stage_death_bodies(D_800B0E38.ordering[g_ActiveDrawSlot], g_ActiveDrawSlot);
     return 0;
 }
@@ -403,6 +405,10 @@ static int on_actor_render(void *ctx, void *user) {
         s_unseen.actor = a, s_unseen.slot = g_ActiveDrawSlot;
         for (int z = 0; z < 0x1000; z++) s_unseen.head[z] = D_800B0E38.ordering[s_unseen.slot][z].address;
         return 0;
+    }
+    for (int i = 0, live = 0; i < 2 * FOES && !live; i++) {   /* one still fighting first: a beaten one's actor may serve again */
+        const Foe *f = &s_foe[i % FOES];
+        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->gone)) live = 1, pe_enemy_limbs_draw(f);
     }
     const double x = a->pos_x / 65536.0, z = a->pos_z / 65536.0;
     int best = -1;
@@ -667,6 +673,9 @@ static void host_blood(void *ctx, uint32_t effect, int part, int turn, int sprea
     api->battle_effect(x, z, up * f->per, effect, (f->facing - 0x400 + turn) & 0xFFF);
 }
 
+void pe_enemy_foe_blood(Foe *f, uint32_t effect, int part, int turn) { host_blood(f, effect, part, turn, 0); }
+void pe_enemy_foe_sound(const Foe *f, int se) { host_sound((void *)(uintptr_t)f, se); }
+
 /* Em10_mv03, she gets away from one on the floor: Leon stamps on its head (frame 0x16, its sound 2), Claire kicks
  * it (frame 0x1B, its sound 8), and it bleeds from the head; then it is dead */
 static void step_spent(Foe *f) {
@@ -693,30 +702,25 @@ static int spare_bite(Foe *f, int damage200) {
 
 /* Holding her: it bites on the habit's frame of each round of its attack clip, or on its own schedule;
  * the hold's timer falls each frame, and more on a frame she presses a key that counts */
+static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
 static void step_hold(Foe *f) {
     const PeHabit *h = f->habit;
     if (s_v->aya_hp <= 0 || f->hold < 0 || (h->hold_max && f->hold_frame >= h->hold_max)) {
-        if (s_v->aya_hp > 0 && f->hold < 0 && f->dmg_prof && !h->crawls) {   /* (one on the floor she kicks off dies) */
-            uint32_t new_parts = 0;
-            const uint32_t torn = pe_enemy_damage_break_free(f->dmg_prof, &f->dmg, (unsigned)(rnd() * 100), &new_parts);
-            if (torn) {
-                if (new_parts) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, new_parts);
-                if (!blood(f)) bleed(f, f->habit->bleed + 4);
-                /* EM10.C: tearing an arm off on break-free throws it into a zombie standing behind it. */
-                for (int k = 0; k < FOES; k++) {
-                    Foe *o = &s_foe[k];
-                    if (o == f || !o->used || o->gone || !o->pack) continue;
-                    const double dx = o->x - f->x, dz = o->z - f->z;
-                    const double d2 = dx * dx + dz * dz, reach = 2200.0 / f->per;
-                    if (d2 > 0 && d2 <= reach * reach) {
-                        o->state = ST_STAGGER, o->attack = 0, o->blow_done = 0;
-                        const int hurt = o->pack->role[PE_ANIM_HURT];
-                        if (hurt >= 0) play(o, hurt, 0);
-                        pe_mod_log(MOD_ID, "battle: torn arm from %s staggered %s behind it", f->pack->name, o->pack->name);
-                        break;
-                    }
+        if (s_v->aya_hp > 0 && f->hold < 0 && room_zombie(f) && !h->crawls) {   /* (one on the floor she kicks off dies) */
+            pe_enemy_limbs_break_free(f);
+            /* Em10_mv03: thrown back, it staggers a zombie it falls against */
+            for (int k = 0; k < FOES; k++) {
+                Foe *o = &s_foe[k];
+                if (o == f || !o->used || o->gone || !o->pack || !room_zombie(o) || o->habit->crawls) continue;
+                const double dx = o->x - f->x, dz = o->z - f->z;
+                const double d2 = dx * dx + dz * dz, reach = 2200.0 / f->per;
+                if (d2 > 0 && d2 <= reach * reach) {
+                    o->state = ST_STAGGER, o->attack = 0, o->blow_done = 0;
+                    const int hurt = o->pack->role[PE_ANIM_HURT];
+                    if (hurt >= 0) play(o, hurt, 0);
+                    pe_mod_log(MOD_ID, "battle: %s, thrown off, staggers %s", f->pack->name, o->pack->name);
+                    break;
                 }
-                pe_mod_log(MOD_ID, "battle: %s lost an arm as Aya broke free", f->pack->name);
             }
         }
         let_go(f);
@@ -1737,7 +1741,6 @@ static int still_safe(int i) {
 }
 static int s_fire_damage;            /* the flame round's own damage, behind the fire it left */
 
-static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
 
 /* Where RE2's weapons look for it: its first body's centre at its last think, else where it stands */
 static void hit_centre(const Foe *f, double at[2]) {
@@ -1811,12 +1814,19 @@ static void apply_element_and_limbs(Foe *f, int elem, int heavy, int decap, int 
     uint32_t new_parts = 0;
     const uint32_t lost = pe_enemy_damage_hit(f->dmg_prof, &f->dmg, elem, heavy, decap, hp_after, hp_max,
                                               (unsigned)(rnd() * 100), &new_parts);
-    if (new_parts) pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, new_parts);
-    if (lost) {
+    if (lost) {   /* (drawn without them by pe_enemy_limbs_draw) */
         if (!blood(f)) bleed(f, f->habit->bleed + 4);
         pe_mod_log(MOD_ID, "battle: %s lost limb mask 0x%x (crawl=%d ground=%d no_hold=%d)",
                    f->pack->name, lost, f->dmg.crawling, f->dmg.grounded, f->dmg.no_hold);
     }
+}
+
+/* Its arms, by a shot on its middle: a pistol's or the knife's hurts them twice as much as the others */
+static void shot_at_arms(Foe *f, const ItemDataRecord *gun, int column, int hp_after) {
+    if (!room_zombie(f) || f->habit->crawls || f->dmg.crawling || hp_after <= 0 || !g_PlayerEntity || f->per <= 0) return;
+    const double ax = g_PlayerEntity->pos_x / 65536.0, az = g_PlayerEntity->pos_z / 65536.0;
+    if (column < 0) column = pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per);
+    pe_enemy_limbs_shot(f, pe_re2_arm_damage(gun && gun->kind <= 1, column), turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing)));
 }
 
 static int fire_burns(double x, double z, double up, int dir, int reach) {
@@ -2070,6 +2080,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         hurt(other, damage);
         apply_element_and_limbs(&s_foe[index[k]], shot_element(shot, 0), 1, 0, other->hpAlive, other->hpAliveCap);
+        shot_at_arms(&s_foe[index[k]], gun, foes[k].hit - PE_RE_AREA_DIRECT, other->hpAlive);
         hurt_now(index[k], HURT_FRAMES), hits++;
         if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
     }
@@ -2100,12 +2111,11 @@ static int on_enemy_damage(void *ctx, void *user) {
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
-    int decap = 0;
+    int decap = 0, hs = 0;
     const int walled = aya && hit->ordinary && !f->holding && pe_enemy_walled(f);
     if (aya && hit->ordinary && !walled && f->slot >= 0 && api &&
         api->struct_size >= offsetof(PeRePlayApi, battle_headshot) + sizeof api->battle_headshot && api->battle_headshot) {
         const int wclass = headshot_class(api, gun);
-        int hs = 0;
         const int next = wclass < 0 ? 0 : api->battle_headshot((uint8_t)f->slot, wclass, core->hpAlive, core->hpAliveCap,
                                                                *hit->damage, &hs, &decap);
         if (hs) {
@@ -2130,6 +2140,7 @@ static int on_enemy_damage(void *ctx, void *user) {
                              : -1;
         apply_element_and_limbs(f, shot_element(shot, flames), shot_heavy(shot, gun), decap,
                                 core->hpAlive - *hit->damage, core->hpAliveCap);
+        if (!hs) shot_at_arms(f, gun, shot >= 0 && shot <= PE_RE_SHOT_ROCKET ? 0 : -1, core->hpAlive - *hit->damage);
     }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
@@ -2503,6 +2514,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     f->way_count = foe & 7;                                    /* (they don't all look in one frame) */
     f->mount = pe_re_mount_of("re2", (unsigned)kind);
     pe_enemy_damage_init(&f->dmg);
+    pe_enemy_limbs_begin(f);
     f->dmg_prof = pe_re2_damage_profile(kind);
     f->perch_prof = pe_re2_perch_profile(kind);
     pe_enemy_perch_init(&f->perch, f->perch_prof);
@@ -2702,7 +2714,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     }
     if (f->habit == pe_enemy_habit_of(0x2F) && !f->vine_cut && v->hp_max > 0 && v->hp * 2 <= v->hp_max) {
         f->vine_cut = 1;
-        pe_re_shape_pack_fold((PeEnemyPack *)(uintptr_t)f->pack, 0x38u);   /* upper vine segments cut off */
+        f->dmg.hidden_parts |= 0x38u;   /* upper vine segments cut off */
         if (!blood(f)) bleed(f, 8);
         pe_mod_log(MOD_ID, "battle: %s cut into parts", f->pack->name);
     }
@@ -3011,7 +3023,7 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
         b = pe_enemy_g23_body(f, body_for(f));   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);
     }
-    if (f->used) place_effects(f);
+    if (f->used) place_effects(f), pe_enemy_limbs_step(f);
     if (f->go_x || f->go_z) s_ctl->move(foe, f->go_x, f->go_z);
     return done;
 }

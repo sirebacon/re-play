@@ -1,0 +1,76 @@
+/* RE2's zombies losing an arm (enemy/pe_enemy_limbs_re2.c). */
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include "pe_enemy_limbs_re2.h"
+
+static int s_rolls[3], s_roll;
+static int roll(void *ctx) { (void)ctx; return s_rolls[s_roll++ % 3]; }
+static int torn(int lost, int a, int b, int c) {
+    s_rolls[0] = a, s_rolls[1] = b, s_rolls[2] = c, s_roll = 0;
+    return pe_re2_arm_torn(lost, roll, NULL);
+}
+static int s_wall_from;
+static int wall(void *ctx, const int32_t at[3]) { (void)ctx; return at[0] <= s_wall_from; }
+
+static void shots(void) {
+    assert(pe_re2_arm_damage(1, 0) == 4 && pe_re2_arm_damage(1, 1) == 2 && pe_re2_arm_damage(1, 2) == 0);
+    assert(pe_re2_arm_damage(0, 0) == 2 && pe_re2_arm_damage(0, 1) == 1 && pe_re2_arm_damage(0, 2) == 0);
+    assert(pe_re2_arm_damage(1, -1) == 0 && pe_re2_arm_damage(1, 3) == 0);
+    assert(pe_re2_shot_column(4200) == 0 && pe_re2_shot_column(4201) == 1 && pe_re2_shot_column(8201) == 2);
+    /* four near pistol shots from its side (13 - 16 < 0) */
+    int life = PE_RE2_ZOMBIE_ARM_LIFE;
+    for (int i = 0; i < 3; i++) assert(!pe_re2_arm_shot(&life, 0, 4, 1024));
+    assert(life == 1 && pe_re2_arm_shot(&life, 0, 4, 1024) == PE_RE2_ZOMBIE_ARM_L && life == -1);
+    assert(!pe_re2_arm_shot(&life, 9, 4, 1024));                      /* one only */
+    assert(pe_re2_arm_shot(&life, 0, 0, -1024) == PE_RE2_ZOMBIE_ARM_R);
+    assert(!pe_re2_arm_shot(&life, 0, 4, 0) && !pe_re2_arm_shot(&life, 0, 4, -2048));   /* front and back: none */
+    assert(!pe_re2_arm_shot(&life, 0, 4, 511) && pe_re2_arm_shot(&life, 0, 4, 512) == PE_RE2_ZOMBIE_ARM_L);
+    assert(!pe_re2_arm_shot(&life, 0, 4, -512) && pe_re2_arm_shot(&life, 0, 4, -513) == PE_RE2_ZOMBIE_ARM_R);
+}
+
+static void tears(void) {
+    assert(torn(0, 0, 0x10, 0) == PE_RE2_ZOMBIE_ARM_L && torn(0, 3, 0x80, 2) == PE_RE2_ZOMBIE_ARM_R);
+    assert(!torn(0, 0, 1, 0) && !torn(0, 3, 0x08, 0) && !torn(9, 0, 0, 0));
+    int n = 0;
+    for (int by = 0; by < 4; by++) for (int v = 0; v < 256; v++) n += torn(0, by, v, 0) != 0;
+    assert(n == 64);                                                  /* 1 in 16 */
+}
+
+static void falls(void) {
+    const double as_is[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const int32_t from[3] = {0, -1300, 0};
+    PeRe2Loose l;
+    pe_re2_loose_shot(&l, PE_RE2_ZOMBIE_ARM_R, 0, as_is, from);
+    assert(l.state == PE_RE2_LOOSE_FALLS && l.part == 13 && l.last == 14);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1);
+    assert(l.at[0] == -10 && l.at[1] == -1450 && l.at[2] == 0);       /* up first, away behind it */
+    int frames = 1, landed = 0, goes;
+    while ((goes = pe_re2_loose_fall(&l, 0, NULL, NULL))) {
+        frames++;
+        if (goes == 2) landed++, assert(l.at[1] == 0 && l.v[1] < 0);
+        assert(frames < 60);
+    }
+    assert(landed == 1 && l.state == PE_RE2_LOOSE_NONE && frames > 12 && frames < 25);
+    /* turned all the way after sixteen frames: RotMatrix(0, 0, 0x400) */
+    pe_re2_loose_shot(&l, 9, 0, as_is, (const int32_t[3]){0, -90000, 0});
+    for (int i = 0; i < 16; i++) pe_re2_loose_fall(&l, 0, NULL, NULL);
+    assert(fabs(l.m[0][1] + 1) < 1e-9 && fabs(l.m[1][0] - 1) < 1e-9 && fabs(l.m[2][2] - 1) < 1e-9);
+    /* off a wall, a quarter as fast */
+    pe_re2_loose_shot(&l, 9, 0, as_is, from);
+    s_wall_from = 0;
+    pe_re2_loose_fall(&l, 0, wall, NULL);
+    assert(l.v[0] == 3);                                              /* -10 >> 2 is -3 */
+    /* torn off: hers for sixty frames, then straight down */
+    pe_re2_loose_torn(&l, 12, as_is, from);
+    assert(l.state == PE_RE2_LOOSE_HELD && l.hold == 60 && l.part == 12 && l.last == 14);
+    assert(!pe_re2_loose_fall(&l, 0, NULL, NULL) && l.state == PE_RE2_LOOSE_HELD);
+    pe_re2_loose_drop(&l, 0);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1 && l.at[0] == 0 && l.at[1] == -1290);
+}
+
+int main(void) {
+    shots(), tears(), falls();
+    puts("enemy limbs ok");
+    return 0;
+}

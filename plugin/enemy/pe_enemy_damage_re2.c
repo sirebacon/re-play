@@ -4,19 +4,16 @@
 
 #include <stddef.h>
 
-/* EM10..EM1F zombies: head (part 8), right arm (2,3,4), left arm (5,6,7), lower legs (10,11,13,14).
- * Breaking free from a grab has a 25% chance to tear off an arm. Losing legs forces crawling. */
+/* EM10..EM1F zombies: the head is part 8 and the legs 2 to 7 (EM10.C Em10_dm05). Losing legs forces crawling.
+ * Their arms have rules of their own (pe_enemy_limbs_re2.h). */
 static const PeDamageProfile k_zombie_dmg = {
     .burn_frames = 90, .burn_dot_pct = 4,
     .acid_frames = 60, .acid_dot_pct = 5,
     .spark_frames = 36,
     .head_mask = (1u << 8),
-    .arm_r_mask = (1u << 2) | (1u << 3) | (1u << 4),
-    .arm_l_mask = (1u << 5) | (1u << 6) | (1u << 7),
-    .legs_mask = (1u << 10) | (1u << 11) | (1u << 13) | (1u << 14),
-    .arm_hp_pct = 65, .legs_hp_pct = 45,
+    .legs_mask = 0xFCu,
+    .legs_hp_pct = 45,
     .legs_crawl = 1,
-    .break_free_arm_pct = 25,
 };
 
 /* EM20 dog & EM21 crow: ordinary elemental reactions, no dismemberment. */

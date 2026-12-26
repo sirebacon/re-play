@@ -32,22 +32,15 @@ static void test_zombie_elements_and_limbs(void) {
     assert(pe_enemy_damage_tick(p, &st, 200, &dot, &j1) == PE_ELEM_SPARK && j1 != 0);
     assert(pe_enemy_damage_tick(p, &st, 200, &dot, &j2) == PE_ELEM_SPARK && j2 == -j1);
 
-    /* Breaking free from a zombie grab can tear off its right arm. */
-    uint32_t torn = pe_enemy_damage_break_free(p, &st, 10, &parts);
-    assert(torn == PE_LIMB_ARM_R && (parts & p->arm_r_mask) == p->arm_r_mask);
-
     /* Heavy hit below 45% HP blows off legs and puts zombie into crawl mode (35% speed). */
     uint32_t legs = pe_enemy_damage_hit(p, &st, PE_ELEM_NONE, 1, 0, 60, 200, 10, &parts);
     assert((legs & PE_LIMB_LEGS) && st.crawling == 1 && st.speed_scale_pct == 35);
     assert((parts & p->legs_mask) == p->legs_mask);
+    assert(p->legs_mask == 0xFC && !(parts & 0x7E00));   /* EM10.C: 2-4 and 5-7 the legs, 9-14 the arms */
 
-    /* Decapitation headshot severs head bone and spawns rolling head physics. */
+    /* A decapitating headshot takes the head. */
     uint32_t head = pe_enemy_damage_hit(p, &st, PE_ELEM_NONE, 1, 1, 0, 200, 50, &parts);
     assert(head == PE_LIMB_HEAD && (parts & p->head_mask) == p->head_mask);
-    int slot = pe_enemy_severed_spawn(&st, PE_LIMB_HEAD, 0, -1400, 0, 60, -80, 20);
-    assert(slot == 0 && st.severed[0].active);
-    for (int f = 0; f < 40; f++) assert(pe_enemy_severed_step(&st, 0) == 1);
-    assert(st.severed[0].y == 0 && st.severed[0].bounces >= 1 && st.severed[0].x > 200);
 }
 
 static void test_moth_spider_ivy_and_bosses(void) {

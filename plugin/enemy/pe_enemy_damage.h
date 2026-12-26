@@ -33,21 +33,7 @@ typedef struct PeDamageProfile {
     uint8_t wings_ground;       /* losing wings grounds a flying enemy (lift = 0) */
     uint8_t arms_no_hold;       /* losing both arms disables grabs/holds */
     uint8_t arms_retreat;       /* losing both arms causes enemy to walk backwards away from player */
-    uint8_t break_free_arm_pct; /* % chance breaking free from a hold tears off an arm */
 } PeDamageProfile;
-
-enum { PE_SEVERED_MAX = 4 };
-
-typedef struct PeSeveredPart {
-    uint8_t active;
-    uint32_t limb;              /* PE_LIMB_* */
-    int32_t x, y, z;            /* room units (y grows downward) */
-    int16_t vx, vy, vz;         /* units per 30 Hz frame */
-    int16_t rot_x, rot_z;       /* tumble/roll angles (4096 = full turn) */
-    int16_t spin_x, spin_z;     /* angular velocity per frame */
-    uint8_t bounces;
-    uint16_t age;
-} PeSeveredPart;
 
 typedef struct PeDamageState {
     uint8_t elem;               /* active PE_ELEM_* */
@@ -60,7 +46,6 @@ typedef struct PeDamageState {
     uint8_t no_hold;            /* 1: armless, cannot grab */
     uint8_t retreating;         /* 1: armless enemy walks backwards away from player */
     uint8_t speed_scale_pct;    /* 100 normal, reduced on limb loss or burn */
-    PeSeveredPart severed[PE_SEVERED_MAX];
 } PeDamageState;
 
 void pe_enemy_damage_init(PeDamageState *st);
@@ -70,20 +55,9 @@ void pe_enemy_damage_init(PeDamageState *st);
 uint32_t pe_enemy_damage_hit(const PeDamageProfile *prof, PeDamageState *st, int elem, int heavy, int decap,
                              int hp_after, int hp_max, unsigned roll100, uint32_t *out_new_parts);
 
-/* Breaking free from a hold can tear off an arm on eligible enemies (e.g. zombies). */
-uint32_t pe_enemy_damage_break_free(const PeDamageProfile *prof, PeDamageState *st, unsigned roll100,
-                                    uint32_t *out_new_parts);
-
 /* Advance one 30 Hz battle frame: ticks active burn/acid/spark.
  * Writes DoT HP loss to *out_dot (0 most frames) and lateral shock jitter in source units to *out_jitter.
  * Returns active PE_ELEM_* (PE_ELEM_NONE when idle). */
 int pe_enemy_damage_tick(const PeDamageProfile *prof, PeDamageState *st, int hp_max, int *out_dot, int *out_jitter);
-
-/* Spawn a physical detached limb/head (e.g. rolling head or flying severed arm) from (x,y,z) with initial impulse. */
-int pe_enemy_severed_spawn(PeDamageState *st, uint32_t limb, int32_t x, int32_t y, int32_t z,
-                           int16_t vx, int16_t vy, int16_t vz);
-/* Advance all active detached limbs/heads one 30 Hz frame with gravity, floor bounce, and roll damping.
- * Returns count of active moving/resting detached parts. */
-int pe_enemy_severed_step(PeDamageState *st, int32_t floor_y);
 
 #endif
