@@ -253,7 +253,7 @@ if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     target_include_directories(test-re-ui-draw PRIVATE ../host-pe1 ../../src/pe_src_re2 ${PE_SOURCE}/src/main)
     target_compile_definitions(test-re-ui-draw PRIVATE PE_INTERFACE_TEXT_FALLBACK=1
         PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt")
-    target_compile_options(test-re-ui-draw PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+    target_compile_options(test-re-ui-draw PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG;/O2,-UNDEBUG;-O2>)
     add_test(NAME re-ui-draw COMMAND test-re-ui-draw)
 endif()
 add_test(NAME menu-names COMMAND ${CMAKE_COMMAND} -DPLUGIN=${CMAKE_CURRENT_SOURCE_DIR}/.. -P ${CMAKE_CURRENT_SOURCE_DIR}/check_menu_names.cmake)

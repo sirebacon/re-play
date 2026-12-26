@@ -1039,6 +1039,41 @@ static int run_game(const char *disc) {
         f += used;
         while (*f == ' ') f++;
     }
+    /* PE_TEST_RE_GIVE="0C:18 59:1": grant hex items (optional :decimal count) into pocket at start */
+    for (const char *gv = getenv("PE_TEST_RE_GIVE"); gv && *gv;) {
+        unsigned item = 0, cnt = 1;
+        int used = 0;
+        if (sscanf(gv, "%x:%u%n", &item, &cnt, &used) == 2 || sscanf(gv, "%x%n", &item, &used) == 1) {
+            pe_re_give(&s.progress, (uint16_t)item, (uint16_t)(cnt ? cnt : 1));
+            gv += used;
+            while (*gv == ' ' || *gv == ',') gv++;
+        } else break;
+    }
+    /* PE_TEST_RE_WARP="4-05": warp directly to 1-based stage and hex room at its entrance door */
+    const char *warp = getenv("PE_TEST_RE_WARP");
+    if (warp && *warp) {
+        unsigned ws = 0, wr = 0;
+        if (sscanf(warp, "%u-%x", &ws, &wr) == 2 && ws >= 1) {
+            PeImpDoor ent;
+            if (!pe_re_session_entrance(&s, s_store, ws - 1, wr, &ent)) {
+                CHECK(!pe_re_session_enter(&s, s_store, ws - 1, wr, ent.camera, ent.next_x, ent.next_z,
+                                           pe_re_facing_of(ent.next_dir), why, sizeof why));
+                s.floor = pe_re_floor_of(ent.next_y);
+            } else {
+                CHECK(!pe_re_session_enter(&s, s_store, ws - 1, wr, 0, 0, 0, 0, why, sizeof why));
+            }
+            if (s_fail) { printf("warp %s: %s\n", warp, why); return 1; }
+            printf("warped to %s\n", warp);
+        }
+    }
+    const char *moves_env = getenv("PE_TEST_RE_MOVES");
+    const int moves_limit = (moves_env && *moves_env && atoi(moves_env) > 0) ? atoi(moves_env) : MOVES_MAX;
+    const char *stop_at = getenv("PE_TEST_RE_STOP_AT");
+    int stop_key = -1;
+    if (stop_at && *stop_at) {
+        unsigned ss = 0, sr = 0;
+        if (sscanf(stop_at, "%u-%x", &ss, &sr) == 2 && ss >= 1) stop_key = (int)(((ss - 1) << 8) | (sr & 0xFF));
+    }
     if (getenv("PE_TEST_RE_STORY")) s.retell = retell;
     FILE *log = stdout;
     s_log = log;
@@ -1050,8 +1085,12 @@ static int run_game(const char *disc) {
     settle(&s, SETTLE);
     int moves = 0, first_typewriter = -1, ended = -1;
     static unsigned char researched[256];                   /* searches of a room in a row (bounded) */
-    while (moves < MOVES_MAX) {
+    while (moves < moves_limit) {
         const int here = key_of(&s);
+        if (stop_key >= 0 && here == stop_key) {
+            fprintf(log, "  %s: reached PE_TEST_RE_STOP_AT target\n", room_name(here, a, sizeof a));
+            break;
+        }
         if (flags_changed(&s)) s_progress++;
         {   /* PE_TEST_RE_WATCH="1:03": say where that flag changes (debugging a route) */
             static int was = -1;
@@ -1394,8 +1433,9 @@ static int run_game(const char *disc) {
         CHECK(!pe_re_route_trace_end());
         CHECK(per[PE_RE_EFFECT_NO_ART] == 0 && per[PE_RE_EFFECT_NO_PLACE] == 0);   /* every effect drew */
     }
-    CHECK(start && *start ? rooms >= 1 : rooms >= 5 && (no_saves(&s) || first_typewriter >= 0));
-    if ((!start || !*start) && !getenv("PE_TEST_RE_SET")) {
+    const int targeted = (start && *start) || (warp && *warp) || (stop_at && *stop_at) || (moves_env && *moves_env);
+    CHECK(targeted ? rooms >= 1 : rooms >= 5 && (no_saves(&s) || first_typewriter >= 0));
+    if (!targeted && !getenv("PE_TEST_RE_SET")) {
         CHECK(ended >= 0);
         if (no_saves(&s)) CHECK(!s_box_visits && !s_saves);
         else CHECK(s_saves > 0 && s_saved_box);
