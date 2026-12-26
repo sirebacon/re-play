@@ -156,6 +156,8 @@ struct Foe {
     double neck_up;                  /* its neck above its floor, in room units */
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int vine_cut, mr_x_downed;
+    int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */
+    int dying;                       /* a zombie playing its own death (pe_re_enemy_death_re2.c) */
     int halves;                      /* a zombie cut in half: 0 whole (pe_re_enemy_halves_re2.c) */
     PeRe2Larva larva;                /* the moth's larvae */
     PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
@@ -181,6 +183,7 @@ void pe_enemy_foe_blood(Foe *f, uint32_t effect, int part, int turn);   /* RE2's
 void pe_enemy_foe_sound(const Foe *f, int se);                          /* one of its kind's own sounds */
 /* Lost parts (pe_re_enemy_limbs_re2.c): f->dmg.hidden_parts on that body alone, and what comes off one */
 void pe_enemy_limbs_begin(const Foe *f);
+void pe_enemy_limbs_ready(const Foe *f);   /* its kind is known: its torn parts, for when it needs them */
 void pe_enemy_limbs_shot(Foe *f, int damage, int bearing);
 void pe_enemy_limbs_break_free(Foe *f);
 void pe_enemy_limbs_melt(Foe *f, int arm);
@@ -195,6 +198,12 @@ int pe_enemy_halves_safe(const Foe *f);
 int pe_enemy_halves_lives(Foe *f, int damage, int hp);
 int pe_enemy_halves_step(Foe *f);
 void pe_enemy_halves_place(Foe *f);
+/* A standing zombie's death (pe_re_enemy_death_re2.c), which it plays itself before it is beaten */
+void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other);
+void pe_enemy_limbs_head_melts(Foe *f);
+int pe_enemy_death_lives(Foe *f, int damage, int hp);   /* its last hit: 1 to leave it a life for now */
+int pe_enemy_death_step(Foe *f);                        /* 1 while its death is all it does */
+int pe_enemy_dying(const Foe *f);                       /* that, or in halves and past being hurt */
 int pe_enemy_life200(void);
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);

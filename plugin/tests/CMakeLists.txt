@@ -57,6 +57,19 @@ target_link_libraries(test-enemy-limbs PRIVATE re-play-core)
 target_compile_options(test-enemy-limbs PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-limbs COMMAND test-enemy-limbs)
 
+# How RE2's zombies die.
+add_executable(test-enemy-death pe_enemy_death_re2_test.c)
+target_link_libraries(test-enemy-death PRIVATE re-play-core)
+target_compile_options(test-enemy-death PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-death COMMAND test-enemy-death)
+
+# A zombie's torn parts, off its own model.
+add_executable(test-enemy-stump pe_enemy_stump_re2_test.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c
+    ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c)
+target_link_libraries(test-enemy-stump PRIVATE re-play-core)
+target_compile_options(test-enemy-stump PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-stump COMMAND test-enemy-stump)
+
 # RE2's zombie cut in half.
 add_executable(test-enemy-halves pe_enemy_halves_re2_test.c)
 target_link_libraries(test-enemy-halves PRIVATE re-play-core)

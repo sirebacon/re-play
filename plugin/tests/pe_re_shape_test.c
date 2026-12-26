@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "pe_enemy_build.h"
+#include "pe_enemy_stump_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_shapes.h"
 #include "pe_re_stage.h"
@@ -765,6 +766,22 @@ static void test_disc(const char *store) {
         printf("%s: %u shaped parts in the pack, %u sets of places\n", id, drawn, shapes->places);
         pe_re_shaped_free(copy), free(was), pe_enemy_pack_free(&pack), pe_imp_model_free(&model);
     }
+    unsigned zombies = 0;                    /* every zombie on the disc has its torn parts (pe_enemy_stump_re2.h) */
+    for (unsigned kind = 0x10; kind < 0x20; kind++) {
+        char id[40], why[200] = "";
+        PeImpModel model;
+        PeEnemyPack pack;
+        PeRe2Stumps torn;
+        snprintf(id, sizeof id, "re2:enemy/em%02x", kind);
+        if (pe_imp_catalog_model(store, id, &model, why, sizeof why)) continue;
+        assert(!pe_enemy_build_model(&pack, &model, NULL, why, sizeof why));
+        pack.source_scale = 1;
+        const int none = pe_re2_stumps_make(&torn, &pack, &model);
+        printf("%s: %u bones, %u parts, torn parts %s\n", id, model.bones, model.parts, none ? "NONE" : "found");
+        if (!none) zombies++;
+        pe_re2_stumps_free(&torn), pe_enemy_pack_free(&pack), pe_imp_model_free(&model);
+    }
+    assert(zombies);
     assert(!pe_re_shapes_of(store, "re2", 0x10) && !pe_re_shapes_of(store, "re9", 0x30));
     pe_re_shapes_clear();
 }

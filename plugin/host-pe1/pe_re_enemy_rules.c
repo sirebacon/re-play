@@ -23,6 +23,7 @@
 #include "pe_enemy_damage.h"
 #include "pe_enemy_damage_re2.h"
 #include "pe_enemy_limbs_re2.h"
+#include "pe_enemy_death_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_enemy_grip_re2.h"
 #include "pe_enemy_perch.h"
@@ -1471,7 +1472,7 @@ static void place_riders(Foe *f) {
 static int out_of_reach(const Foe *f) { return f->gripping && f->grip.safe; }   /* RE2's Damage_cnt 0x80: nothing hits it now */
 static int unhurt(const Foe *f) { return f->mount && f->mount->unhurt && f->parent >= 0; }
 int pe_re_enemy_rules_unhurt(int foe) {
-    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES ||
+    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES || pe_enemy_dying(&s_foe[foe]) ||
                                                            pe_enemy_g23_aloft(&s_foe[foe]));
 }
 
@@ -1763,7 +1764,7 @@ static EnemyCombatant *standing(const Foe *f) {
     if (!core || core->hpAlive <= 0) return NULL;
     if (pe_enemy_g23_unhurt(f)) return NULL;
     if (tyrant_stands(f)) return NULL;   /* it stays alive for the launcher */
-    if (pe_enemy_halves_safe(f)) return NULL;
+    if (pe_enemy_dying(f)) return NULL;
     return core;
 }
 
@@ -1773,7 +1774,7 @@ static void hurt(EnemyCombatant *core, int damage) {
     for (int i = 0; i < FOES; i++)   /* some of G's forms play their deaths */
         if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
             (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive) ||
-             pe_enemy_halves_lives(&s_foe[i], damage, core->hpAlive)) &&
+             pe_enemy_halves_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_death_lives(&s_foe[i], damage, core->hpAlive)) &&
             damage >= core->hpAlive)
             damage = core->hpAlive - 1;
     core->hpAlive -= damage;
@@ -1849,7 +1850,7 @@ static int steps_burning(Foe *f) {
     f->burnt += (double)core->hpAliveCap / f->pack->hp;
     const int whole = (int)f->burnt;
     f->burnt -= whole;
-    if (whole) hurt(core, whole);
+    if (whole) f->killed_by = PE_RE2_KILL_BURNS, hurt(core, whole);
     return core->hpAlive <= 0;
 }
 
@@ -1892,6 +1893,21 @@ static void shot_cuts(Foe *f, int shot, int column, EnemyCombatant *core, int *d
         core->coreFlags &= ~0x400u;
     }
     pe_enemy_halves_cut(f, abs(turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing))) < 0x400);
+}
+
+/* What the shot is to a zombie it kills (EM10.C Em10_die's rows) */
+static void shot_kills(Foe *f, const PeRePlayApi *api, const ItemDataRecord *gun, int shot, int column) {
+    if (!room_zombie(f) || !g_PlayerEntity || f->per <= 0) return;
+    if (column < 0) {
+        const double ax = g_PlayerEntity->pos_x / 65536.0, az = g_PlayerEntity->pos_z / 65536.0;
+        column = pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per);
+    }
+    f->killed_from = column;
+    f->killed_by = shot == PE_RE_SHOT_SHOTGUN ? PE_RE2_KILL_SHOTGUN : shot == PE_RE_SHOT_CUSTOM_SHOTGUN ? PE_RE2_KILL_CUSTOM_SHOTGUN
+                 : shot == PE_RE_SHOT_EXPLOSIVE ? PE_RE2_KILL_GRENADE : shot == PE_RE_SHOT_ROCKET ? PE_RE2_KILL_ROCKET
+                 : shot == PE_RE_SHOT_BOWGUN ? PE_RE2_KILL_BOWGUN : shot == PE_RE_SHOT_ACID ? PE_RE2_KILL_ACID
+                 : shot == PE_RE_SHOT_CUSTOM_MAGNUM || (shot < 0 && api && headshot_class(api, gun) == 3) ? PE_RE2_KILL_MAGNUM
+                 : PE_RE2_KILL_OTHER;
 }
 
 static int fire_burns(double x, double z, double up, int dir, int reach) {
@@ -2149,6 +2165,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         shot_cuts(&s_foe[index[k]], shot, foes[k].hit - PE_RE_AREA_DIRECT, other, &damage);
+        shot_kills(&s_foe[index[k]], api, gun, shot, foes[k].hit - PE_RE_AREA_DIRECT);
         hurt(other, damage);
         shock_and_limbs(&s_foe[index[k]], shot == PE_RE_SHOT_SPARK, shot_heavy(shot, gun), 0, other->hpAlive, other->hpAliveCap);
         if (other->hpAlive > 0) {
@@ -2182,7 +2199,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     Foe *f = hit && *hit->damage > 0 ? foe_of_actor(hit->target) : NULL;
     EnemyCombatant *core = f && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     if (!core || core->hpAlive <= 0) return 0;
-    if (unhurt(f) || pe_enemy_g23_unhurt(f) || pe_enemy_halves_safe(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
+    if (unhurt(f) || pe_enemy_g23_unhurt(f) || pe_enemy_dying(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
@@ -2220,9 +2237,10 @@ static int on_enemy_damage(void *ctx, void *user) {
         }
         if (!hs) shot_at_arms(f, gun, shot >= 0 && shot <= PE_RE_SHOT_ROCKET ? 0 : -1, core->hpAlive - *hit->damage);
         if (!hs) shot_cuts(f, shot, -1, core, hit->damage);
+        shot_kills(f, api, flames ? NULL : gun, shot, shot == PE_RE_SHOT_EXPLOSIVE || shot == PE_RE_SHOT_ROCKET ? 0 : -1);
     }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive) ||
-        pe_enemy_halves_lives(f, *hit->damage, core->hpAlive)) {
+        pe_enemy_halves_lives(f, *hit->damage, core->hpAlive) || pe_enemy_death_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
          * forms until their deaths are over; a dog in the air until it is down */
         core->coreFlags &= ~0x400u;
@@ -2771,6 +2789,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     f->radius = v->pack->radius;
     if (v->aya_hp > 0 && finisher_kind(f)) s_ctl->think_after_aya(s_cur, 1);   /* it may finish her */
     if (f->frames == 1) {
+        pe_enemy_limbs_ready(f);
         tune_life(f);
         begin_shape(f);
         double at;
@@ -2810,7 +2829,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
-    if (pe_enemy_halves_step(f)) return PE_CONTROL_DONE;
+    if (pe_enemy_halves_step(f) || pe_enemy_death_step(f)) return PE_CONTROL_DONE;
     if (v->aya_hp <= 0) {
         const int r = finish(f);
         if (r >= 0) return r;

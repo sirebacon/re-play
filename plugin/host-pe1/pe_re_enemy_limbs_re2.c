@@ -1,29 +1,42 @@
 /* The parts an enemy has lost, on it alone, and the loose ones in the air (enemy/pe_enemy_limbs_re2.h has
  * RE2's rules). The game keeps one model for all of a kind, so each body's own is put on only while it is drawn. */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "pe_re_enemy_limbs_re2.h"
 #include "pe_enemy_limbs_re2.h"
+#include "pe_enemy_stump_re2.h"
+#include "pe_re_stage.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
 enum { LIMB_VERTICES = 512, PIECES = 4 };
-enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT };
+enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN };
 typedef struct {
     int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
     PeRe2Loose loose;                      /* its state 0 until then */
+    int heading;                           /* HEAD_BURSTS: the way it goes */
 } Piece;
 typedef struct {
     int arm_life, lost;                    /* EM10.C D_life_c, and whether an arm is gone (its flags 0x20 and 0x40) */
     Piece piece[PIECES];
+    unsigned stumps;                       /* PE_RE2_STUMP_*: the torn parts it wears */
     double hand[3], from_her[3];           /* HELD: its hand from its joint, and where she keeps that */
     int count;                             /* their corners as they stand now, for the model's own places */
     uint16_t index[LIMB_VERTICES];
     PeEnemyVertex at[LIMB_VERTICES];
 } Limbs;
 static Limbs s_limbs[PE_ENEMY_FOES];
-static struct { PeEnemyPack *pack; PeEnemyVertex *own; int vertices, room; } s_worn;
+/* The pack being drawn, its own mesh kept while it wears another */
+static struct {
+    PeEnemyPack *pack;
+    PeEnemyVertex *vertex, *own_vertex;
+    PeEnemyTriangle *triangle, *own_triangle;
+    int own_vertices, own_triangles, vertex_room, triangle_room;
+} s_worn;
+enum { ZOMBIE = 0x10, ZOMBIES = 16 };
+static struct { char source[128]; PeRe2Stumps mesh; } s_stumps[ZOMBIES];   /* each kind's, made as one comes in */
 
 typedef PeEnemyBone3 Bone;
 #define bone_now pe_enemy_limbs_bone
@@ -59,25 +72,58 @@ static void fold(PeEnemyPack *p, uint32_t parts) {
 }
 
 void pe_enemy_limbs_drawn(void) {
-    if (s_worn.pack) memcpy(s_worn.pack->vertex, s_worn.own, (size_t)s_worn.vertices * sizeof *s_worn.own);
+    PeEnemyPack *p = s_worn.pack;
+    if (p) p->vertex = s_worn.own_vertex, p->triangle = s_worn.own_triangle, p->vertices = s_worn.own_vertices, p->triangles = s_worn.own_triangles;
     s_worn.pack = NULL;
+}
+
+static const PeRe2Stumps *stumps_of(const Foe *f) {
+    const int k = f->kind - ZOMBIE;
+    return k >= 0 && k < ZOMBIES && s_stumps[k].mesh.triangles && !strcmp(s_stumps[k].source, f->pack->source) ? &s_stumps[k].mesh : NULL;
+}
+void pe_enemy_limbs_ready(const Foe *f) {
+    const int k = f->kind - ZOMBIE;
+    if (k < 0 || k >= ZOMBIES || f->slot < 0 || !strcmp(s_stumps[k].source, f->pack->source)) return;
+    const PeImpModel *model = pe_re_stage_enemy_model(f->kind);
+    if (!model) return;
+    pe_re2_stumps_free(&s_stumps[k].mesh);
+    snprintf(s_stumps[k].source, sizeof s_stumps[k].source, "%s", f->pack->source);
+    if (pe_re2_stumps_make(&s_stumps[k].mesh, f->pack, model)) pe_mod_log("pe_re_play", "battle: %s has no torn parts", f->pack->name);
+}
+
+static int room_for(int vertices, int triangles) {
+    if (vertices > s_worn.vertex_room) {
+        PeEnemyVertex *more = realloc(s_worn.vertex, (size_t)vertices * sizeof *more);
+        if (!more) return 0;
+        s_worn.vertex = more, s_worn.vertex_room = vertices;
+    }
+    if (triangles > s_worn.triangle_room) {
+        PeEnemyTriangle *more = realloc(s_worn.triangle, (size_t)triangles * sizeof *more);
+        if (!more) return 0;
+        s_worn.triangle = more, s_worn.triangle_room = triangles;
+    }
+    return 1;
 }
 
 void pe_enemy_limbs_draw(const Foe *f) {
     const Limbs *l = limbs_of(f);
     PeEnemyPack *p = (PeEnemyPack *)(uintptr_t)f->pack;
     pe_enemy_limbs_drawn();
-    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !l->count)) return;
-    if (p->vertices > s_worn.room) {
-        PeEnemyVertex *more = realloc(s_worn.own, (size_t)p->vertices * sizeof *more);
-        if (!more) return;
-        s_worn.own = more, s_worn.room = p->vertices;
-    }
-    memcpy(s_worn.own, p->vertex, (size_t)p->vertices * sizeof *p->vertex);
-    s_worn.pack = p, s_worn.vertices = p->vertices;
+    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !l->count && !l->stumps)) return;
+    const PeRe2Stumps *torn = l->stumps ? stumps_of(f) : NULL;
+    if (torn && (p->vertices + torn->vertices > PE_ENEMY_MAX_VERTICES || p->triangles + torn->triangles > PE_ENEMY_MAX_TRIANGLES)) torn = NULL;
+    if (!room_for(p->vertices + (torn ? torn->vertices : 0), p->triangles + (torn ? torn->triangles : 0))) return;
+    s_worn.pack = p, s_worn.own_vertex = p->vertex, s_worn.own_triangle = p->triangle;
+    s_worn.own_vertices = p->vertices, s_worn.own_triangles = p->triangles;
+    if (torn) {
+        int vertices, triangles;
+        pe_re2_stumps_wear(torn, p, l->stumps, s_worn.vertex, &vertices, s_worn.triangle, &triangles);
+        p->triangle = s_worn.triangle, p->vertices = vertices, p->triangles = triangles;
+    } else memcpy(s_worn.vertex, p->vertex, (size_t)p->vertices * sizeof *p->vertex);
+    p->vertex = s_worn.vertex;
     fold(p, f->dmg.hidden_parts);
-    /* (one in halves holds the pose it was beaten in, and its legs with it) */
-    for (int i = 0; (f->used || pe_enemy_halves_safe(f)) && i < l->count; i++)
+    /* (one that plays its death itself holds the pose it was beaten in) */
+    for (int i = 0; (f->used || pe_enemy_dying(f)) && i < l->count; i++)
         if (l->index[i] < p->vertices) p->vertex[l->index[i]] = l->at[i];
 }
 
@@ -205,6 +251,7 @@ void pe_enemy_limbs_shot(Foe *f, int damage, int bearing) {
     const int arm = pe_re2_arm_shot(&l->arm_life, l->lost, damage, bearing);
     if (!arm) return;
     loses_arm(f, arm), comes_off(f, BY_SHOT, arm + 1, arm + 2, 0);
+    if (rnd256(NULL) & 1 && f->kind != 0x1E) l->stumps |= arm == PE_RE2_ZOMBIE_ARM_R ? PE_RE2_STUMP_ARM_R : PE_RE2_STUMP_ARM_L;
     pe_mod_log("pe_re_play", "battle: a shot takes %s's %s arm off", f->pack->name, arm_name(arm));
 }
 
@@ -232,6 +279,25 @@ void pe_enemy_limbs_spider(Foe *f, int leg, int acid) {
     pe_mod_log("pe_re_play", "battle: %s takes %s's leg %d", acid ? "acid" : "a shot", f->pack->name, leg);
 }
 
+/* Em10_die02 and 03: its head bursts, going `heading`; one arm comes off whole, or both. What a lost arm left goes too */
+void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other) {
+    if (!(f->dmg.limbs & PE_LIMB_HEAD)) {
+        comes_off(f, HEAD_BURSTS, 8, 8, 0);
+        for (int k = 0; k < PIECES; k++) if (limbs_of(f)->piece[k].how == HEAD_BURSTS) limbs_of(f)->piece[k].heading = heading;
+        f->dmg.limbs |= PE_LIMB_HEAD;
+    }
+    if (arm) limbs_of(f)->stumps |= PE_RE2_STUMP_BODY;
+    if (arm && f->dmg.limbs & PE_LIMB_ARM_L) f->dmg.hidden_parts |= 7u << PE_RE2_ZOMBIE_ARM_L;
+    else if (arm) loses_arm(f, PE_RE2_ZOMBIE_ARM_L), comes_off(f, ARM_BLOWN, PE_RE2_ZOMBIE_ARM_L, PE_RE2_ZOMBIE_ARM_L + 2, 0);
+    if (other && !(f->dmg.limbs & PE_LIMB_ARM_R))
+        loses_arm(f, PE_RE2_ZOMBIE_ARM_R), comes_off(f, ARM_BLOWN, PE_RE2_ZOMBIE_ARM_R, PE_RE2_ZOMBIE_ARM_R + 2, 0);
+}
+/* Em10_die00: acid has eaten its head loose, 30 frames on */
+void pe_enemy_limbs_head_melts(Foe *f) {
+    if (f->dmg.limbs & PE_LIMB_HEAD) return;
+    f->dmg.limbs |= PE_LIMB_HEAD, comes_off(f, BY_ACID, 8, 8, 30);
+}
+
 static void begin_loose(Foe *f, Limbs *l, Piece *p) {
     const int part = p->loose.part, last = p->loose.last, way = f->facing - 0x400;
     const PeEnemyFoeView *v = pe_enemy_cur_view();
@@ -251,6 +317,8 @@ static void begin_loose(Foe *f, Limbs *l, Piece *p) {
     case BY_ACID: pe_re2_loose_melted(&p->loose, part, way, m, at.at); return;
     case LEG_BY_ACID: pe_re2_loose_spider(&p->loose, part, way, m, at.at); return;
     case LEG_BY_SHOT: pe_re2_loose_burst(&p->loose, part, way, m, at.at); return;
+    case HEAD_BURSTS: pe_re2_loose_head(&p->loose, part, p->heading, m, at.at); return;
+    case ARM_BLOWN: pe_re2_loose_blown(&p->loose, part, way, m, at.at); return;
     default: break;
     }
     /* Em10_ude_down: it hangs on her by its hand, half as far from her and 200 lower */

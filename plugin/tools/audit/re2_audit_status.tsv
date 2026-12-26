@@ -20,6 +20,10 @@ diedemo	Die_spr_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c,
 diedemo	Die_spr_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_vcut_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Spiral_move	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+EM10	Em10_die00	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
+EM10	Em10_die02	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
+EM10	Em10_die03	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
+EM10	Em10_die04	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
 EM10	Em10_dm02	done	pe_enemy_halves_re2.c, pe_re_enemy_halves_re2.c: the top tips, sinks and crawls on, one shotgun kill in four with 10 life; the legs walk on, topple and twitch (Em10_Kahannsin_walk)
 EM10	Em10_dm05	na	only a shot that strikes low (Damage_no 0, 3, 6) takes its legs: Aya's are level
 EM10	Em10_Kahannsin_walk	done	pe_re2_legs_step (pe_enemy_halves_re2.c)

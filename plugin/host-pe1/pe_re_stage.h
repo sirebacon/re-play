@@ -105,6 +105,7 @@ double pe_re_stage_aya_neck_up(void);
  * RE2 draws no enemy or effect there (JOINT.C Joint_trans2, TRANS.C) */
 int pe_re_stage_battle_hides(double x, double z);
 /* In battle: host <-> room positions by the backdrop's mapping. 0, or -1 with no backdrop. */
+const PeImpModel *pe_re_stage_enemy_model(int kind);   /* the held room's, every part of it; NULL without one */
 int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
 /* The room a battle is fought in, for its walking areas (pe_re_scd_area, pe_re_scd_way); NULL without one */
 const PeImpRoomLogic *pe_re_stage_battle_room(void);

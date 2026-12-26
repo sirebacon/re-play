@@ -32,7 +32,7 @@ typedef struct {
     int lands, turning;           /* the landings left and the frames it still turns for */
     double to[3][3];              /* the turn it falls into */
     int hold;                     /* HELD, BURSTS: the frames left */
-    int heading, speed;           /* BURSTS: the way it goes and how fast */
+    int heading, speed, slows;    /* BURSTS: the way it goes, how fast, and by how much less a frame */
 } PeRe2Loose;
 
 /* The forearm a shot takes off (Em10_Damage), or the whole arm she tore off once she drops it (Em10_ude_down) */
@@ -45,6 +45,9 @@ void pe_re2_loose_melted(PeRe2Loose *l, int part, int facing, const double m[3][
 /* The lower leg acid takes off the giant spider (Em25_dm_H2SO4), and a part of one a round blows off (Foot_break_set) */
 void pe_re2_loose_spider(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
+/* A zombie's head as it bursts (Em10_die02, Em10_die03), and an arm blown off whole (Em10_die02) */
+void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, const double m[3][3], const int32_t at[3]);
+void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]);
 /* A frame of its fall: `floor` below it, `walled` whether a wall is there. 1 it goes on, 2 it also landed, 0 it is gone */
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx);
 #endif

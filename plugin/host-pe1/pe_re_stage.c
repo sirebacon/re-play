@@ -2972,6 +2972,9 @@ static void bend_pose(const PeReBend *bend, const PeImpModel *model, const Field
     }
 }
 
+const PeImpModel *pe_re_stage_enemy_model(int kind) {
+    return kind >= 0 && kind < FIELD_MESH_KINDS && s_field_mesh[kind].model.parts ? &s_field_mesh[kind].model : NULL;
+}
 static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned shade) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     const uint64_t vblanks = (uint32_t)Psyz_VideoVSync(-1);

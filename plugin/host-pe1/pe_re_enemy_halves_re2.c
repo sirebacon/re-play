@@ -28,7 +28,7 @@ static Halves s_halves[PE_ENEMY_FOES];
 static Halves *halves_of(const Foe *f) { return &s_halves[f - pe_enemy_foes()]; }
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
 
-static const PeImpMove *source_move(const Foe *f, int own, int move) {
+const PeImpMove *pe_enemy_source_move(const Foe *f, int own, int move) {
     char asset[PE_IMP_ID_MAX], id[PE_IMP_ID_MAX], why[120];
     if (pe_imp_enemy_kind_asset("re2", (unsigned)f->kind, asset, sizeof asset) ||
         snprintf(id, sizeof id, "%s/%s", asset, own ? "own" : "sub0") >= (int)sizeof id) return NULL;
@@ -64,7 +64,7 @@ static double floor_y(const Foe *f) { return f->actor ? f->actor->pos_y / 65536.
 int pe_enemy_halves_can(const Foe *f) {
     return f->halves == WHOLE && pe_enemy_find_anim(f->pack, "cut_front") >= 0 && pe_enemy_find_anim(f->pack, "cut_back") >= 0 &&
            pe_enemy_find_anim(f->pack, "crawl_hold") >= 0 && f->pack->bones >= LEGS_END + 1 && f->pack->bones <= 32 &&
-           source_move(f, 0, PE_RE2_LEGS_TWITCH) && source_move(f, 0, PE_RE2_LEGS_TOPPLE);
+           pe_enemy_source_move(f, 0, PE_RE2_LEGS_TWITCH) && pe_enemy_source_move(f, 0, PE_RE2_LEGS_TOPPLE);
 }
 void pe_enemy_halves_cut(Foe *f, int front) {
     Halves *h = halves_of(f);
@@ -99,7 +99,7 @@ int pe_enemy_halves_step(Foe *f) {
     }
     if (f->halves != CUTTING) return 0;
     const int move = h->front ? PE_RE2_CUT_FRONT : PE_RE2_CUT_BACK;
-    const PeImpMove *m = source_move(f, 0, move);
+    const PeImpMove *m = pe_enemy_source_move(f, 0, move);
     if (h->over || !m) {                      /* case 2: what is left is one on the floor */
         f->halves = CRAWLS;
         f->habit = pe_enemy_habit_on_floor(f->kind);
@@ -141,7 +141,7 @@ int pe_enemy_halves_step(Foe *f) {
 static void place_cut(Foe *f, Halves *h) {
     PeEnemyBone3 b[32];
     double tilt[3][3], c[3][3], hip[3], by[3];
-    const PeImpMove *m = source_move(f, 0, h->front ? PE_RE2_CUT_FRONT : PE_RE2_CUT_BACK);
+    const PeImpMove *m = pe_enemy_source_move(f, 0, h->front ? PE_RE2_CUT_FRONT : PE_RE2_CUT_BACK);
     for (int i = 0; i < f->pack->bones; i++)
         if (pe_enemy_limbs_bone(f, i, &b[i])) return;
     const double t[3] = {h->cut.tilt[0], h->cut.tilt[1], h->cut.tilt[2]};
@@ -178,8 +178,8 @@ static void place_legs(Foe *f, Halves *h) {
         h->going = 1, pe_re2_legs_begin(&h->legs, rnd256, NULL);
         h->chest[0] = h->hips.at[0], h->chest[2] = h->hips.at[2];
     }
-    const PeImpMove *walk = source_move(f, 1, h->legs.walk), *topple = source_move(f, 0, PE_RE2_LEGS_TOPPLE),
-                    *twitch = source_move(f, 0, PE_RE2_LEGS_TWITCH);
+    const PeImpMove *walk = pe_enemy_source_move(f, 1, h->legs.walk), *topple = pe_enemy_source_move(f, 0, PE_RE2_LEGS_TOPPLE),
+                    *twitch = pe_enemy_source_move(f, 0, PE_RE2_LEGS_TWITCH);
     if (!walk || !topple || !twitch) return;
     PeRe2LegsPose p;
     pe_re2_legs_step(&h->legs, (int)walk->frames, (int)topple->frames, (int)twitch->frames, &p, rnd256, NULL);
