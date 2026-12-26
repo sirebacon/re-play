@@ -288,8 +288,11 @@ static void report_scene_actors(const ReHost *host) {
     if (!RE_HOST_HAS(host, set_scene_actors)) return;
     PeReSceneActor actors[17];                             /* the enemies' 16 and the partner */
     const int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
-    for (int i = 0; i < count; i++)
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    for (int i = 0; i < count; i++) {
         if (actors[i].direct) pe_re_session_actor_clip(&s_session, &actors[i]);
+        if (actors[i].slot < 16 && pack && pack->enemy_parts) pack->enemy_parts(&s_session.run, actors[i].slot, &actors[i]);
+    }
     host->set_scene_actors(actors, count);
 }
 
@@ -303,6 +306,15 @@ void pe_re_play_report_partner(void) {
     for (int i = 0; i < n; i++)
         if (shadows[i].work == 1) { host->set_shadows(&shadows[i], 1); return; }
     host->set_shadows(NULL, 0);
+}
+
+/* The room's own models, by its game's rules; none when `off` */
+void pe_re_play_report_objects(int off) {
+    const ReHost *host = re_host();
+    static PeReObjectFrame frame;
+    if (!RE_HOST_HAS(host, set_scene_objects)) return;
+    if (off || !pe_re_objects_build(&s_session, &frame)) frame.count = frame.pieces = 0;
+    host->set_scene_objects(frame.count ? frame.object : NULL, frame.count, frame.pieces ? frame.piece : NULL, frame.pieces);
 }
 
 static void report_enemies(void) {
@@ -1086,12 +1098,7 @@ static void show_fades(int off) {
         const PeReMirror *m = (!off && s_session.run.looks.mirror.on) ? &s_session.run.looks.mirror : NULL;
         h->set_mirror(m);
     }
-    if (RE_HOST_HAS(h, set_scene_objects)) {             /* the room's own models, by its game's rules */
-        static PeReObjectFrame frame;
-        if (off || !pe_re_objects_build(&s_session, &frame)) frame.count = frame.pieces = 0;
-        h->set_scene_objects(frame.count ? frame.object : NULL, frame.count, frame.pieces ? frame.piece : NULL,
-                             frame.pieces);
-    }
+    pe_re_play_report_objects(off);
 }
 
 static void apply_collision(int all) {

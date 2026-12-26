@@ -1,6 +1,6 @@
 /* RE2's enemies striking at the player in the room, before any fight (pe_re_strikes.h): the dog's prowl and leap
  * (EM20.C), the lickers' claw, tongue and leap (EM22.C, EM24.C), the giant spider's charge (EM25.C), the adult G's arm
- * (EM28.C), Mr. X's blows (EM2A.C), the plants' arms and hold (EM2E.C), the crow's flight at her (EM21.C), and what
+ * (EM28.C), Mr. X's blows (EM2A.C), the plants' arms and hold (EM2E.C), and what
  * takes hold of her by a touch: G's young (EM27.C). RE-Play's own code; what each does is
  * its own rules' (pe_enemy_room_re2.h, pe_enemy_dog_re2.h, pe_enemy_grip_re2.h), a frame of them a field tick.
  *
@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_enemy_flinch_re2.h"
 #include "pe_enemy_dog_re2.h"
 #include "pe_enemy_grip_re2.h"
 #include "pe_enemy_room_re2.h"
@@ -20,7 +21,6 @@
 #include "pe_re_game_re2.h"
 
 enum { DOG = 0x20, CROW = 0x21, LICKER = 0x22, LICKER2 = 0x24, YOUNG = 0x27, ADULT_G = 0x28 };
-enum { CROW_FLIES = 4 };                                   /* its move as it comes at her */
 /* a dog that has lost her goes back to what it did: RE-Play's own distance (pe_re2_pursuer's, once it has noticed) */
 enum { DOG_LOSES = 5200 + 1200 };
 
@@ -29,10 +29,9 @@ typedef struct {
     unsigned loads, epoch;
     uint32_t generation;
     uint8_t kind, begun, busy;       /* busy: it does its own this tick, not the field's walk */
-    uint8_t walled, leapt, flies, near;
+    uint8_t walled, leapt;
     PeRe2Room room;
     PeRe2Dog dog;
-    PeGripState grip;
     int move, count, loop;           /* the dog's clip and its frame */
     int asked, was_x, was_z;         /* how far it was to go last frame, and from where */
     int way[2], goal[2], area, look;
@@ -62,14 +61,13 @@ int pe_re2_field_striker(const PeReSession *s, const PeReEnemyPlacement *e) {
 
 /* ---- its body ---- */
 
-static int radius_of(int kind, int near) {
+static int radius_of(int kind) {
     switch (kind) {                                        /* the chase's (pe_re2_pursuer) */
     case DOG: return 210;
     case LICKER: case LICKER2: return 310;
     case 0x25: return 420;
     case 0x2A: return 350;
     case ADULT_G: return 1300;
-    case CROW: return near ? 100 : 350;                    /* Em21_atd_set, less once she is within 900 */
     default: return 340;
     }
 }
@@ -77,7 +75,7 @@ static int radius_of(int kind, int near) {
 static void goes(Striker *k, const PeRe2RoomCollision *room, PeReEnemyPlacement *e, double dx, double dz) {
     if (!dx && !dz) return;
     double x = e->x, z = e->z;
-    pe_imp_re2_slide_enemy(room, (unsigned)e->floor, &x, &z, dx, dz, radius_of(e->kind, k->near));
+    pe_imp_re2_slide_enemy(room, (unsigned)e->floor, &x, &z, dx, dz, radius_of(e->kind));
     k->walled = fabs(x - e->x - dx) > 0.5 || fabs(z - e->z - dz) > 0.5;
     if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return;
     e->x = (int16_t)lround(x), e->z = (int16_t)lround(z);
@@ -94,12 +92,12 @@ static void put(PeReSession *s, const Striker *k, PeReEnemyPlacement *e) {
     w[PE_RE_MEMBER_CDIR_Y] = e->dir;
 }
 
-/* The field has it back: it stands on its floor (what flies stays up) and the clip it played is over */
+/* The field has it back: it stands on its floor and the clip it played is over */
 static void frees(PeReSession *s, Striker *k, PeReEnemyPlacement *e) {
     if (!k->busy) return;
     k->busy = 0;
     s->run.em_half[e->slot] = 0;
-    if (e->kind != CROW) k->up = 0, put(s, k, e);
+    k->up = 0, put(s, k, e);
     if (s->run.scene[e->slot].routine) s->run.scene[e->slot] = (PeReSceneMotion){0};
     s->run.em_routine[e->slot].move_cnt = 0;
 }
@@ -180,43 +178,6 @@ static int dog(PeReSession *s, Striker *k, const PeReScdHost *host, const PeRe2R
     return 1;
 }
 
-/* ---- the crow ---- */
-
-static int crow_rnd(void *ctx) { (void)ctx; return rnd(); }
-static void crow_sound(void *ctx, int n) { sounds(ctx, CROW, n); }
-
-static int crow(PeReSession *s, Striker *k, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
-                const PeReFieldSight *sight, int life, int may, PeReFieldBlow *blow) {
-    const int bearing = bearing_to(e, sight->x, sight->z);
-    const PeGripHost h = {.ctx = s, .rnd = crow_rnd, .sound = crow_sound};
-    PeGripIn in = {.life = life, .type = e->behaviour, .dist = sight->dist, .bearing = bearing, .player = s->progress.player,
-                   .up = -1800 * e->floor - e->y};
-    k->up = (int)in.up, k->near = sight->dist < 900;
-    if (!k->flies) {
-        if (!may || sight->dist <= 900 || sight->dist >= 7200 || pe_re2_room_off(bearing, 0x100)) return 0;
-        for (int i = 0; i < 16; i++)                       /* one of them at a time */
-            if (i != e->slot && s_at[i].of == s && s_at[i].loads == s->room_loads && s_at[i].flies && !s->run.em_dead[i]) return 0;
-        pe_grip_start(&pe_re2_crow_grip, &k->grip, &in, &h);
-        k->flies = 1;
-    }
-    in.taken = !may;                                       /* (she can't be taken now) */
-    const int did = pe_grip_step(&pe_re2_crow_grip, &k->grip, &in, &h);
-    if (did & PE_GRIP_OVER) { k->flies = 0; return 0; }
-    const int turn = pe_re2_room_turn(bearing, k->grip.turn);
-    if (!k->grip.held) e->dir = (int16_t)((e->dir + turn) & 0xFFF);
-    if (k->grip.held) {
-        k->flies = 0;
-        *blow = (PeReFieldBlow){.move = 5, .up = (int)k->grip.up};
-    } else if (k->grip.ahead) {
-        goes_along(k, room, e, e->dir, k->grip.ahead);
-    }
-    k->up = (int)k->grip.up, k->busy = 1;
-    s->run.em_half[e->slot] = (uint16_t)radius_of(CROW, k->near);
-    s->run.em_routine[e->slot].move = CROW_FLIES;
-    pe_re_scd_routine_frame(&s->run, host, e->slot, CROW_FLIES, 60);
-    return 1;
-}
-
 /* ---- the others ---- */
 
 typedef struct { const PeReScdHost *host; unsigned work; } PartOf;
@@ -280,6 +241,7 @@ static int by_its_rules(PeReSession *s, Striker *k, const PeReScdHost *host, con
         if (step.back && s->run.scene[e->slot].routine) s->run.scene[e->slot].reverse = 1;
         sounds(s, e->kind, step.sound);
     }
+    s->run.em_flower[e->slot] = (int16_t)step.flower;
     if (step.spit) pe_re_scd_enemy_spit(&s->run, e->slot, step.spit_part, step.spit_ofs, step.spit, e->dir);
     if (licker && (step.tongue || s->run.em_shape[e->slot].on)) licker_tongue(s, e, step.tongue);
     PeRe2RoomHit hit;
@@ -303,7 +265,7 @@ void pe_re2_field_spits(PeReSession *s, const PeReEnemyPlacement *e, const PeReF
     if (e->slot >= 16) return;
     PeReScdRun *run = &s->run;
     const uint16_t bit = (uint16_t)(1u << e->slot);
-    const int hit = (run->em_spat & bit) != 0, may = s->strikes.on && sight->same_floor && s->strikes.life > 0 &&
+    const int hit = (run->em_spat & bit) != 0, may = s->strikes.on && (sight->same_floor || pe_re2_aloft(e->kind, e->behaviour)) && s->strikes.life > 0 &&
                                                      (s->strikes.may & bit) && !s->strikes.struck;
     run->em_spat &= (uint16_t)~bit, run->em_spit_may &= (uint16_t)~bit;
     if (!may) return;
@@ -322,13 +284,13 @@ int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2Roo
     if (!same) {
         *k = (Striker){.of = s, .loads = s->room_loads, .epoch = s->strikes.epoch, .generation = s->run.em_generation[e->slot], .kind = (uint8_t)e->kind};
     } else if (k->epoch != s->strikes.epoch || !s->strikes.on) {   /* a fight came between, or it is off again */
-        if (!k->begun && !k->flies && !k->busy) k->epoch = s->strikes.epoch;
+        if (!k->begun && !k->busy) k->epoch = s->strikes.epoch;
         else {
             frees(s, k, e);
             *k = (Striker){.of = s, .loads = k->loads, .epoch = s->strikes.epoch, .generation = k->generation, .kind = k->kind};
         }
     }
-    if (!s->strikes.on || !pe_re2_field_striker(s, e)) return 0;
+    if (!s->strikes.on || e->kind == CROW || !pe_re2_field_striker(s, e)) return 0;   /* (a crow: pe_re_crows_re2.c) */
     const int touch = e->kind == YOUNG;
     /* (the adult G, awake, is always after her) */
     if (!k->busy && !touch && !(e->kind == ADULT_G ? s->run.em_routine[e->slot].step > 5 : s->run.em_alerted[e->slot])) {
@@ -342,10 +304,21 @@ int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2Roo
     int does = 0;
     if (touch) touches(e, sight, may, &blow);
     else if (e->kind == DOG) does = dog(s, k, host, room, e, sight, life, may, &blow);
-    else if (e->kind == CROW) does = crow(s, k, host, room, e, sight, life, may, &blow);
     else if (sight->same_floor || k->busy) does = by_its_rules(s, k, host, room, e, sight, life, may, &blow);
     if (blow.move >= 0) pe_re_strikes_land(&s->strikes, e->slot, &blow);
     if (!does) { frees(s, k, e); return 0; }
     put(s, k, e);
     return 1;
+}
+
+/* EM2E.C Set_flower: the plant's petals, as it opens to spit */
+void pe_re2_petals(const PeReScdRun *run, int slot, PeReSceneActor *actor) {
+    if (!run->em_flower[slot]) return;
+    for (int k = 0; k < PE_RE2_PETAL_PARTS && actor->nedits < PE_RE_ACTOR_EDITS; k++) {
+        int angle[3];
+        PeReActorPartEdit *d = &actor->edit[actor->nedits++];
+        *d = (PeReActorPartEdit){.part = (uint8_t)(PE_RE2_PETALS + k)};
+        d->rot_set = (uint8_t)pe_re2_flower_petal(run->em_flower[slot], k, angle);
+        for (int c = 0; c < 3; c++) d->rot[c] = (int16_t)angle[c];
+    }
 }

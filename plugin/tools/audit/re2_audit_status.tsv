@@ -48,6 +48,11 @@ EM10	Em10_die02	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
 EM10	Em10_die03	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
 EM10	Em10_die04	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
 EM10	Em10_dm02	done	pe_enemy_halves_re2.c, pe_re_enemy_halves_re2.c: the top tips, sinks and crawls on, one shotgun kill in four with 10 life; the legs walk on, topple and twitch (Em10_Kahannsin_walk)
+EM10	Em10_Damage	done	pe_enemy_flinch_re2.c pe_re2_nerve_hit: which hits sway, reel or drop a standing zombie; pe_enemy_flinch_test.c
+EM10	Em10_dm00	done	pe_enemy_flinch_re2.c pe_re2_sway_step, pe_re_enemy_flinch_re2.c: its upper body thrown over its hips for 21 frames as it walks on; pe_enemy_flinch_test.c
+EM10	Em10_dm07	done	pe_re_enemy_flinch_re2.c: hit as it gets up it sways and goes on, pe_re2_sway_step; pe_enemy_flinch_test.c
+EM10	Em10_mv06	done	pe_enemy_flinch_re2.c pe_re2_fall_step: down, on the floor a while, up again; pe_enemy_flinch_test.c
+EM10	Em10_die05	done	pe_enemy_flinch_re2.c pe_re2_fall_dies: killed as it gets up; pe_enemy_flinch_test.c
 EM10	Em10_dm05	na	only a shot that strikes low (Damage_no 0, 3, 6) takes its legs: Aya's are level
 EM10	Em10_Kahannsin_walk	done	pe_re2_legs_step (pe_enemy_halves_re2.c)
 EM10	Em10_mv01	done	pe_enemy_burn_re2.c: alight or melting it loses 1 life every 8 frames as it walks, and reels. Its burnt colours and the flames on it aren't drawn
@@ -64,7 +69,7 @@ EM25	Em25_dm_H2SO4	done	pe_re2_spider_leg, pe_re2_loose_spider: one leg of eight
 EM25	Em25_mv071	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (poison spit)
 EM25	Em25_mv08	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (Set_poison 0x88/0x89)
 EM25	Em25_mv08sp	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (ground poison spit)
-EM25	Em25_Mv_wall70	covered	pe_enemy_perch_re2.c k_spider_perch (drip_reach 2400, drip_every 60) + pe_re_enemy_rules.c:2500
+EM25	Em25_Mv_wall70	done	pe_enemy_spider_re2.c pe_re2_spider_step, its spit from a wall or the ceiling; pe_enemy_spider_test.c
 EM26	Em26_atck_ck	covered	pe_re_enemy_habits_re2.c k_small_spider (1 dmg leap)
 EM26	Em26_Die10	done	pe_enemy_death_re2.c pe_re2_sink_step + pe_re_enemy_death_re2.c
 EM28	Em28_mv08	done	pe_re_entrances_re2.c adult_g_step + pe_re_shape_re2.c pe_re2_shape_adult_g_grows
@@ -73,6 +78,9 @@ EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
 EM2E	Em2e_dmg_fire	done	takes no life over time, as RE2; Em2e_dmg_H2SO4 the same
 EM2E	Em2e_Mv_catch10	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 9 + PE_IVY_HOLD (20 dmg, gacha)
+EM2E	Set_flower	done	pe_enemy_flinch_re2.c pe_re2_flower_petal, pe_re_enemy_flower_re2.c (fights), pe_re_scd.c part edits (rooms); pe_enemy_flinch_test.c
+EM2E	Em2e_Mv_open	done	pe_enemy_flinch_re2.c pe_re2_flower_hurt: down to half its life its flower opens for good; pe_enemy_flinch_test.c
+EM2E	Em2e_Mv_poison20	done	pe_re_enemy_flower_re2.c pe_enemy_flower_spits, pe_re2_flower_step: open in 8 frames, spit, shut in 8; pe_enemy_flinch_test.c
 EM2F	hit_ck_main	covered	pe_re_enemy_habits_re2.c k_vine_blows move 4 (5 dmg) + poison still
 EM30	Em30_die00	done	pe_enemy_blows_re2.c pe_re2_g1_die_blow (move 8, 30 dmg, part 6)
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
@@ -82,10 +90,13 @@ EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10
 EM33	Em33_Mv_tojo20	done	pe_re_entrances_re2.c g3_step + pe_re_shape_re2.c pe_re2_shape_g3_unfolds
 EM34	Em34_mv04	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 0 (20 dmg swipe)
 EM34	Em34_mv0e	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 26 (20 dmg lunge)
+EM34	Em34_mv07	done	pe_enemy_cling_re2.c pe_re2_g4_meets, pe_re2_g4_cling_step, pe_re2_g4_spring: its jump catches a wall and springs off it; pe_enemy_cling_test.c
 EM37	Em37_mv0b	covered	pe_enemy_arm_re2.c PE_G_ARM_HAULS (hauls(), 15 dmg)
 EM37	Em37_mv0d	covered	pe_enemy_arm_re2.c PE_G_ARM_STABS (stabs(), 15 / 10 dmg)
 EM3A	Em3a_dmg_fire	done	pe_re2_burn_moth: Burn_cnt 30, 15 a flame round and 6 a touch of the flamethrower, then its wings go. The burnt stumps' own model isn't drawn
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
+EM3A	Em3a_Move_wall	done	pe_enemy_cling_re2.c pe_re2_moth_step: hurt below 2/3 and 1/3 it makes for a wall and hangs 135 to 165 frames; pe_enemy_cling_test.c
+EM3A	Em3a_Move_wallset	done	pe_enemy_cling_re2.c pe_re2_moth_hangs: placed on its wall till let go or hit; pe_enemy_cling_test.c
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
 objects	Oba_ck_em	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
 objects	Oba_ck_em2	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
@@ -216,7 +227,7 @@ collision	Sca_ck_koban_z	done	pe_imp_room.c push_out, held against SCA.C in ever
 collision	Sca_hit_curve	done	Added shape 13 curved trough decoding and height in pe_imp_room.c ground_span()
 collision	Sca_get_curve_high	done	Exact (Low_y - Half) + sqrt(Half^2 - Dz^2) height in pe_imp_room.c ground_span()
 collision	Sca_get_area	na	Only speeds RE2's search: no entry on either disc lies outside its own quadrants
-collision	Sca_search	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
+collision	Sca_search	done	pe_re_walls.c pe_re_walls_of, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 collision	Sca_hit_box	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hit_box2	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hosei_box	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
@@ -235,14 +246,14 @@ collision	Sca_ck_koban_x	done	pe_imp_room.c push_out, held against SCA.C in ever
 collision	Sca_hit_slope	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hit_stairs	na	Starts RE2's climb by button (PLAYER.C); Aya walks stairs herself
 collision	Sca_get_stairs_high	done	pe_re_walls.c stairs_high, for what lands on stairs; Aya walks them smoothly
-collision	Sca_get_dir	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Sca_get_dir_super	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Sca_get_dir_super_tmp	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Get_axis	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Get_axis2	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Sca_get_pos	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Sca_get_pos_super	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
-collision	Sca_get_pos_super_tmp	todo	Which side of a wall a body is on. Used by what climbs or turns off walls (EM21, EM22, EM24, EM25_S0, EM2A, EM34); not built for them
+collision	Sca_get_dir	done	pe_re_walls.c pe_re_walls_side, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_dir_super	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_dir_super_tmp	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Get_axis	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Get_axis2	done	pe_re_walls.c pe_re_walls_side_on and pe_re_walls_edge_on take the surface it stands on (PE_RE_ON_*), used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_pos	done	pe_re_walls.c pe_re_walls_edge, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_pos_super	done	pe_re_walls.c pe_re_walls_edge_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_pos_super_tmp	done	pe_re_walls.c pe_re_walls_edge_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 flow	Scr_effect	done	scr_effect_step in pe_re_scd.c dispatches STAT_QUAKE_SMALL/LARGE each frame
 flow	Scr_quake	done	scr_effect_step in pe_re_scd.c drives shake_dx/shake_dy from exact quake_tbl1/quake_tbl2
 flow	Game_loop	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)

@@ -1471,6 +1471,12 @@ int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const
     return pe_re_scd_effect_start(s->logic, &s->progress.flags, &host, &s->run, bit, dir, pos) < 0 ? -1 : 0;
 }
 
+int pe_re_session_spit_start(PeReSession *s, unsigned slot, uint32_t bit, uint32_t dir, const int16_t pos[3]) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    return pe_re_scd_spit_start(s->logic, &s->progress.flags, &host, &s->run, slot, bit, dir, pos);
+}
+
 int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir) {
     if (!s->game || !s->logic) return -1;
     const PeReScdHost host = host_of(s);
@@ -1954,7 +1960,12 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
         *state = PE_RE_ENEMY_CLOSE;
         const double radius = how.radius;
         const double speed = pack->walk_speed ? pack->walk_speed(e, how.zombie_mode) * (1 + s->chase_pace / 100.0) : 0;
-        const int heading = chase_heading(s, e->slot, collision, floor, radius, speed, e->x, e->z, x, z, target_dir);
+        /* one after her from further than a way round is looked for goes by the room's walking areas (ROOT_CK.C) */
+        int to[2] = {(int)x, (int)z};
+        const int by_areas = distance > PE_RE_CHASE_REACH && s->logic && pe_re_scd_way(s->logic, e->x, e->z, (int)x, (int)z, &to[0], &to[1]);
+        const int heading = by_areas ? chase_heading(s, e->slot, collision, floor, radius, speed, e->x, e->z, to[0], to[1],
+                                                     heading_to(e->x, e->z, to[0], to[1])) :
+                                       chase_heading(s, e->slot, collision, floor, radius, speed, e->x, e->z, x, z, target_dir);
         const int steering = ((heading - e->dir + 2048) & 4095) - 2048;
         if (heading == target_dir && distance <= how.stop_distance) {
             /* near enough to stop walking, it still turns to face her as she goes round it */

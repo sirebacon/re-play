@@ -1,0 +1,51 @@
+#ifndef PE_ENEMY_FLINCH_RE2_H
+#define PE_ENEMY_FLINCH_RE2_H
+/* How a standing zombie takes a hit it lives through (EM10.C Em10_Damage, Em10_dm00, Em10_dm07, Em10_mv06), and how the
+ * plant's flower opens (EM2E.C Set_flower, Em2e_Mv_flower10 and 20, Head_open_ck). RE2's units and turn, 30 frames a
+ * second; `rnd` gives RE2's Rnd, 0-255. */
+
+typedef int (*PeRe2Rnd)(void *ctx);
+
+/* ---- its nerve ---- */
+
+/* SWAYS: its upper body is thrown over its hips and comes back up, as it walks on. REELS: it is knocked back a step
+ * (Em10_dm01). FALLS: it goes down, lies there and gets up again. OTHERS: a weapon with a way of its own */
+enum { PE_RE2_SWAYS, PE_RE2_REELS, PE_RE2_FALLS, PE_RE2_OTHERS };
+typedef struct {
+    int nerve;                    /* what is left of it, worn down by each sway */
+    int gone;                     /* it has run out */
+    int tough;                    /* its Type's 0x40: it isn't given new nerve, and reels sooner */
+} PeRe2Nerve;
+void pe_re2_nerve_begin(PeRe2Nerve *n, int tough, PeRe2Rnd rnd, void *ctx);
+/* Hit by RE2's `weapon` (1-19) from its near, middle or far `column` (0-2), with `life` left (RE2's points) */
+int pe_re2_nerve_hit(PeRe2Nerve *n, int weapon, int column, int life, PeRe2Rnd rnd, void *ctx);
+void pe_re2_nerve_reeled(PeRe2Nerve *n, PeRe2Rnd rnd, void *ctx);      /* its reel is over */
+
+typedef struct { int on, at, way, by; } PeRe2Sway;
+enum { PE_RE2_SWAY_HELD = 4 };    /* the frames it is thrown over in: it goes at half its pace, and does nothing else */
+/* `front`: hit from the front; `flames`: the Flamethrower's hits shake it far less */
+void pe_re2_sway_begin(PeRe2Sway *s, int front, int flames);
+int pe_re2_sway_step(PeRe2Sway *s);        /* a frame: how far its upper body leans, about its own z; its hips lean back as far */
+
+typedef struct { int stage, back, frame, wait, pause, still; } PeRe2Fall;
+enum { PE_RE2_FALL_OVER, PE_RE2_FALL_FALLING, PE_RE2_FALL_LYING, PE_RE2_FALL_RISING, PE_RE2_FALL_DIES };
+void pe_re2_fall_begin(PeRe2Fall *d, PeRe2Rnd rnd, void *ctx);
+/* A frame: the move of its first sub set to show, and its frame; -1 once it stands. `hit`: it was hit as it lay */
+int pe_re2_fall_step(PeRe2Fall *d, int hit, int *frame, int (*frames)(int move, void *ctx), PeRe2Rnd rnd, void *ctx);
+
+/* Killed as it lies or gets up (Em10_die05): it stays as it lay, or drops back; the step's -1 is then its end */
+void pe_re2_fall_dies(PeRe2Fall *d);
+
+/* ---- the plant's flower ---- */
+
+enum { PE_RE2_PETALS = 11, PE_RE2_PETAL_PARTS = 3, PE_RE2_FLOWER_FULL = 0x100 };
+typedef struct {
+    int rate, by;                 /* how far open, and by how much more a frame */
+    int shown;                    /* its petals are put by this, not by its clip */
+} PeRe2Flower;
+enum { PE_RE2_FLOWER_SPITS = 0x20, PE_RE2_FLOWER_HURT = 8 };   /* to spit, and once it is down to half its life */
+int pe_re2_flower_step(PeRe2Flower *f);    /* a frame; 1 once it is as open, or as closed, as it was going */
+int pe_re2_flower_hurt(const PeRe2Flower *f, int life, int most);      /* is it time it opened for good? */
+/* The turn of petal `k` (0-2, parts 11 to 13) at that rate: which of its angles are set, a bit each */
+unsigned pe_re2_flower_petal(int rate, int k, int angle[3]);
+#endif

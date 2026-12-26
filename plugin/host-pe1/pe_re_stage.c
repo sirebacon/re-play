@@ -18,6 +18,7 @@
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
+#include "pe_re_walls.h"
 #include "re_host.h"
 #include "pe_re_stage_internal.h"
 #include "pe_re_card_saves.h"
@@ -91,7 +92,7 @@ enum { PE_RE_PAL = 1 };
 #define FIELD_UI_OT_LAST PE_RE_PE1_UI_LAST
 #define RE_PERSON_HEIGHT 3037.0  /* an RE2 person, standing, in room units (Leon's mesh, the model audit) */
 #define PE_AYA_BANK 10           /* her day-1 bundle: the model measured for her height */
-#define AYA_ROOM_RADIUS 280
+#define AYA_ROOM_RADIUS PE_RE_PLAYER_WIDTH
 #define FIELD_MESH_TRIANGLES PE_RE_STAGE_BODY_TRIANGLES
 /* One 128-pixel column of an RE2 atlas (one native texture page): 64 words of 8-bit texels. */
 #define FIELD_TEX_COLUMNS 4
@@ -3728,6 +3729,7 @@ static int on_background(void *ctx, void *user) {
         pe_re_hd_link(&((RenderNativeTag *)b->ordering)[ROOM_BACKGROUND_OT], b->slot, &quads[0]);
         pe_re_hd_link(&((RenderNativeTag *)b->ordering)[ROOM_BACKGROUND_OT], b->slot, &quads[1]);
         draw_battle_shadow((RenderNativeTag *)b->ordering, b->slot);
+        if (s_object_count > 0) draw_scene_objects((RenderNativeTag *)b->ordering, b->slot, 128);
         if ((s_bystanders | s_onlookers) && s_placement_meshes) {
             prepare_field_texture();
             draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);

@@ -292,6 +292,15 @@ typedef struct PeRePlayApi {
     void (*field_strikes)(int on, int life, int most);
     /* The blow a fight led by the enemy of room slot `slot` began with: 1, 0 when it began with none. */
     int (*field_blow)(uint8_t slot, PeReFieldBlow *out);
+    /* The foe of room slot `slot` doesn't stand as its placement says any more: its height and facing in room units and
+     * its Type word, the room's from the end of the fight if it lives. `goes_on`: as one in the middle of it. */
+    void (*battle_foe_stands)(uint8_t slot, int y, int dir, unsigned type, int goes_on);
+    /* That foe spits: the game's effect from (x, z) `up` room units over the floor, facing `dir` (4096 a turn).
+     * 0 started, -1 not. */
+    int (*battle_spit)(uint8_t slot, double x, double z, double up, uint32_t effect, int dir);
+    /* Told each frame of that foe whether its spit may hit her now. 1 once it has: `life`, what it takes in the game's
+     * own scale (0 none), and whether it poisons. */
+    int (*battle_spat)(uint8_t slot, int may, int *life, int *poison);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

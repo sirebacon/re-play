@@ -6,5 +6,6 @@
 
 extern const PeJump pe_re2_licker_jump;  /* both lickers (EM22, EM24) */
 extern const PeJump pe_re2_g4_jump;      /* G's fourth form (EM34) */
+extern const PeJump pe_re2_g4_spring;    /* the same, off a wall */
 
 #endif

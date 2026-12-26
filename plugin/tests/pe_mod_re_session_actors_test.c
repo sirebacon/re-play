@@ -407,7 +407,7 @@ static void test_crow_fly_in(void) {
         free(room);
     }
     const PeReFlyInRule *a = pe_re_fly_in(pe_re_reach_rules("re2"), 0x21);
-    CHECK(a && a->wake_range == 1800 && !pe_re_fly_in(pe_re_reach_rules("re2"), 0x22) &&
+    CHECK(a && !pe_re_fly_in(pe_re_reach_rules("re2"), 0x22) &&
           !pe_re_fly_in(pe_re_reach_rules(NULL), 0x21));
 }
 

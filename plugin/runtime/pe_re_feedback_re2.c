@@ -91,6 +91,7 @@ static const PeReCue k_re2[] = {
     SE(ON, STRUCK, 0x2A, 0x2A, 12, 12, 2),
     SE(ON, STRUCK, 0x2B, 0x2B, 8, 26, 5),
     SE(ON, STRUCK, 0x21, 0x21, 5, 7, 2), V0(ON, STRUCK, 0x21, 0x21, 5, 6, 0), V1(ON, STRUCK, 0x21, 0x21, 5, 4, 150, 1),
+    V0(ON, STRUCK, 0x21, 0x21, 12, 4, 0), V1(ON, STRUCK, 0x21, 0x21, 12, 10, 150, 0),
     SE(ON, STRUCK, 0x28, 0x28, -1, 59, 22), V0(ON, STRUCK, 0x28, 0x28, -1, 3, 0), V1(ON, STRUCK, 0x28, 0x28, -1, 10, 200, 0),
     SE(ON, STRUCK, 0x31, 0x31, 7, 21, 3), V0(ON, STRUCK, 0x31, 0x31, 7, 8, 0), V1(ON, STRUCK, 0x31, 0x31, 7, 8, 250, 4),
     SE(ON, STRUCK, 0x31, 0x31, 6, 21, 3), V0(ON, STRUCK, 0x31, 0x31, 6, 8, 0), V1(ON, STRUCK, 0x31, 0x31, 6, 8, 250, 4),

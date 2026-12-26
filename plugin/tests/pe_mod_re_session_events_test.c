@@ -46,8 +46,12 @@ static void test_ground_enemy_variants(void) {
         PeReEnemyPlacement enemy = {.kind = kind};
         work[PE_RE_MEMBER_ID] = kind;
         s.run.em_alerted[0] = 0;
-        CHECK(!pe_re_session_chase(&s, &room, &enemy, 1, -2400, 0, 0));
-        CHECK(!pe_re_session_chase(&s, &room, &enemy, 1, 2400, 0, 1));
+        if (kind == 0x24) {   /* blind: it walks about until it hears her (Em22_mv00) */
+            CHECK(pe_re_session_chase(&s, &room, &enemy, 1, -2400, 0, 0) == 1 && !s.run.em_alerted[0]);
+            enemy = (PeReEnemyPlacement){.kind = kind};
+            s.run.em_alerted[0] = 1;
+        } else CHECK(!pe_re_session_chase(&s, &room, &enemy, 1, -2400, 0, 0));
+        if (kind != 0x24) CHECK(!pe_re_session_chase(&s, &room, &enemy, 1, 2400, 0, 1));
         enemy.behaviour = 0x4000;
         CHECK(!pe_re_session_chase(&s, &room, &enemy, 1, 2400, 0, 0));
         enemy.behaviour = 0;

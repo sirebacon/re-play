@@ -84,7 +84,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                           {"finish", 9},        {"dying_end", 10}};
     /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
     static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16}};
-    static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}};
+    static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16}};
     /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h) */
     static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},
                                           {"lunge", 11},        {"claws", 12},     {"claws_alt", 13}, {"roar", 14},
@@ -98,25 +98,37 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                            {"dog_17", 17}, {"dog_18", 18}, {"dog_20", 20}, {"dog_21", 21},
                                            {"dog_22", 22}, {"dog_23", 23}, {"dog_24", 24}, {"dog_25", 25}, {"dog_0", 0}};
     /* a zombie on the floor (EM10.C, an odd type; its moves are in its first sub set): lying (0x17), crawling
-     * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03); and one
-     * on its feet that a close shot cuts in half, which crawls on (Em10_dm02); and
-     * its falls as it dies (Em10_die00, 02 to 04); and holding her on its feet (Em10_mv03) */
+     * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03); holding her
+     * on its feet (Em10_mv03); and in one clip (pe_enemy_falls_show) its falls as it dies or a hit knocks it down, and those
+     * of one a close shot cuts in half (Em10_die00, 02 to 04, Em10_dm02), then lying and getting up (Em10_mv06) */
+    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23};
     static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},
                                                {"crawl_die", 7, "sub0"}, {"crawl_grab", 14, "sub0"},
                                                {"crawl_hold", 15, "sub0"}, {"crawl_off", 16, "sub0"},
-                                               {"cut_front", 3, "sub0"}, {"cut_back", 4, "sub0"},
-                                               {"fall_forward", 1, "sub0"}, {"fall_back", 2, "sub0"},
-                                               {"grab_hold", 12, "sub0"}};
+                                               {"grab_hold", 12, "sub0"},
+                                               {"falls", 1, "sub0", k_falls, sizeof k_falls}};
     /* those that get onto her (pe_enemy_grip_re2.c) */
-    static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}};
+    static const uint8_t k_crow_off[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+    static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}, {"off", 0, NULL, k_crow_off, sizeof k_crow_off}};
     static const PeReBattleClip k_young[] = {{"grip_climb", 7}, {"grip_bite", 8}, {"grip_drop", 3}, {"grip_devour", 15}};
-    static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}};
+    static const uint8_t k_moth_off[] = {1, 3, 4, 5, 8};   /* on her way to a wall and on it (pe_enemy_cling_re2.h) */
+    static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}, {"off", 0, NULL, k_moth_off, sizeof k_moth_off}};
+    /* off the floor (pe_enemy_climb_re2.h, pe_enemy_spider_re2.h): a clip of all it plays there (pe_re_enemy_climb_re2.c) */
+    static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34};
+    static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19};
+    static const uint8_t k_spider_off[] = {1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 14};
+    static const PeReBattleClip k_licker[] = {{"off", 0, NULL, k_licker_off, sizeof k_licker_off}};
+    static const PeReBattleClip k_licker2[] = {{"off", 1, NULL, k_licker2_off, sizeof k_licker2_off}};
+    static const PeReBattleClip k_spider[] = {{"off", 0, NULL, k_spider_off, sizeof k_spider_off}};
     *n = 0;
     if (kind >= 0x10 && kind < 0x20) return CLIPS(k_crawler);
     switch (kind) {
     case 0x20: return CLIPS(k_dog);
     case 0x21: return CLIPS(k_crow);
+    case 0x22: return CLIPS(k_licker);
     case 0x23: return CLIPS(k_alligator);
+    case 0x24: return CLIPS(k_licker2);
+    case 0x25: return CLIPS(k_spider);
     case 0x27: return CLIPS(k_young);
     case 0x28: return CLIPS(k_adult);
     case 0x31: return CLIPS(k_g2);
@@ -165,6 +177,7 @@ static int battle_sounds(unsigned kind, unsigned *first) {
 
 /* EM3A.C: the moth flies at her from its perch (Em3a_Move_fly) */
 static int flies_over(const PeReEnemyPlacement *foe) { return foe->kind == 0x3A; }
+static int aloft(const PeReEnemyPlacement *foe) { return pe_re2_aloft(foe->kind, foe->behaviour); }
 
 /* The opening street (1-00) needs no path check: it is open ground, and a wider group comes along */
 static int approach_reach(unsigned stage, unsigned room, int path_check, double *lead, double *group) {
@@ -253,6 +266,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .battle_clips = battle_clips,
     .battle_sounds = battle_sounds,
     .flies_over = flies_over,
+    .aloft = aloft,
     .approach_reach = approach_reach,
     .zone_names = k_zone_names,
     .zone_help = k_zone_help,

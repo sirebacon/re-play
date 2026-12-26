@@ -11,6 +11,7 @@
 #endif
 
 #include "pe_re_battle_call.h"
+#include "pe_re_walls.h"
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
 #include "pe_imp_world.h"
@@ -141,7 +142,8 @@ static void test_licker(const PeReGame *game, unsigned player) {
             CHECK(licker[PE_RE_MEMBER_TYPE] == 0x4510);
         }
     }
-    CHECK(saw_entrance && licker[PE_RE_MEMBER_TYPE] == 0x0510);
+    /* EM22.C Em22_mv10: let go (its 0x4000 off) it drops and lands, and is one on the floor from there */
+    CHECK(saw_entrance && licker[PE_RE_MEMBER_TYPE] == 0x0010 && licker[PE_RE_MEMBER_POS_Y] == 0);
     room.count = pe_re_session_enemies(&scene, enemies, PE_RE_ENEMIES_MAX);
     CHECK(pe_trip_approach(&room, -14869, -3479, 0, clear_approach, nearby) > 0);
     CHECK(nearby[0].kind == 0x22 && nearby[0].slot == 1 && nearby[0].killed_flag == 0x3d && nearby[0].y == 0);
@@ -228,7 +230,7 @@ static void test_call_walls(const PeReGame *game, unsigned player) {
                         for (int gx = -7000; gx <= 7000; gx += 500)
                             for (int gz = -7000; gz <= 7000; gz += 500) {
                                 const double x = e->x + gx, z = e->z + gz;
-                                if (pe_imp_re2_blocked_on(&c, e->floor, x, z, 280) || !in_picture(&v, x, y - 900, z) ||
+                                if (pe_imp_re2_blocked_on(&c, e->floor, x, z, PE_RE_PLAYER_WIDTH) || !in_picture(&v, x, y - 900, z) ||
                                     !pe_re_in_camera_area(s.logic, &s.run, (int)cam, x, z)) continue;
                                 if (pe_re_call_shot_clear(&c, rules->shot_walls, x, y, z, e)) { clear++; continue; }
                                 walled++, here++;
@@ -299,8 +301,8 @@ static void test_licker_variants(const PeReGame *game, unsigned player) {
         unsigned stage, room, cut, setup, entrance;
         uint16_t initial, released;
     } placements[] = {
-        {0, 0x0b, 0, 4, 13, 0x4011, 0x0011},
-        {1, 0x0e, 3, 0, 2, 0x4013, 0x0013},
+        {0, 0x0b, 0, 4, 13, 0x4011, 0x0010},                /* these two land; the third still hangs, held */
+        {1, 0x0e, 3, 0, 2, 0x4013, 0x0010},
         {1, 0x01, 0, 2, 4, 0x4402, 0x4402},
     };
     for (int i = 0; i < 3; i++) {
@@ -323,6 +325,7 @@ static void test_licker_variants(const PeReGame *game, unsigned player) {
             pe_re_scd_exec(scene.logic, &scene.run, 2, placements[i].entrance);
         for (int tick = 0; tick < 1200; tick++) pe_re_scd_tick(scene.logic, flags, NULL, &scene.run);
         CHECK(licker[PE_RE_MEMBER_SCE_FREE0] == 1 && licker[PE_RE_MEMBER_TYPE] == placements[i].released);
+        CHECK((licker[PE_RE_MEMBER_POS_Y] == 0) == !(placements[i].released & 0x4000));
         pe_re_session_end(&scene);
     }
 }
@@ -1297,8 +1300,8 @@ int main(int argc, char **argv) {
             if (data && !pe_imp_re2_collision_all(data, coll, &c)) {
                 const int fl = pe_re_floor_of(d.next_y);
                 double fx = d.next_x, fz = d.next_z;
-                if (pe_imp_re2_blocked_on(&c, (unsigned)fl, fx, fz, 280)) blocked++;
-                if (!pe_re_free_spot(&c, fl, &fx, &fz, 280, 2000)) {      /* as the stage places Aya */
+                if (pe_imp_re2_blocked_on(&c, (unsigned)fl, fx, fz, PE_RE_PLAYER_WIDTH)) blocked++;
+                if (!pe_re_free_spot(&c, fl, &fx, &fz, PE_RE_PLAYER_WIDTH, 2000)) {      /* as the stage places Aya */
                     stuck++;
                     if (getenv("PE_TEST_RE_STUCK"))
                         printf("  stuck: %x%02x door %u -> %x%02x at %d,%d (y %d), %u colliders\n", stage + 1, room, i,

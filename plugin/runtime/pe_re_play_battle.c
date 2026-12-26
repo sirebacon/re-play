@@ -52,6 +52,7 @@
 #define prepare_boss pe_re_play_prepare_boss
 #define report_effects pe_re_play_report_effects
 
+static int s_shown_camera = -1;                            /* the room's camera the battle's picture is now */
 static unsigned s_battle_serial;
 static int battle_current(void) { return s_playing && s_battle_serial && s_battle_serial == s_session_serial; }
 static void battle_owned(void) { s_battle_serial = s_session_serial; }
@@ -204,6 +205,7 @@ static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
             if (pe_re_battle_begin(b, &s_session, rules, &enemies[i], battle_in_view)) return -1;
             battle_owned();
             s_session.strikes.epoch++;
+            s_shown_camera = -1;
             s_session.run.em_spit_may = s_session.run.em_spat = 0;
             battle_cues_off();
             pe_re_play_battle_call_drop();
@@ -227,6 +229,28 @@ static void battle_rumble(void) {
     s_battle_rumbling = running;
 }
 
+/* The room's own models in the battle's picture: by the camera the battle shows, and the water parting about everyone
+ * where the battle has them */
+static void report_objects(double aya_x, double aya_z) {
+    int16_t was[1 + PE_RE_ENEMIES_MAX][2];
+    PeReScdRun *run = &s_session.run;
+    const int camera = s_session.camera, held = s_session.picture_held;
+    for (int i = 0; i <= PE_RE_ENEMIES_MAX; i++) {
+        int16_t *w = run->works[i ? 1 + i : 0];
+        const PeReBattleFoe *f = i ? &battle()->foe[i - 1] : NULL;
+        was[i][0] = w[PE_RE_MEMBER_POS_X], was[i][1] = w[PE_RE_MEMBER_POS_Z];
+        if (f && f->state != PE_RE_BATTLE_FOE_JOINED) continue;
+        w[PE_RE_MEMBER_POS_X] = (int16_t)lround(f ? f->x : aya_x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(f ? f->z : aya_z);
+    }
+    if (s_shown_camera >= 0) s_session.camera = s_shown_camera, s_session.picture_held = 0;
+    pe_re_play_report_objects(0);
+    s_session.camera = camera, s_session.picture_held = held;
+    for (int i = 0; i <= PE_RE_ENEMIES_MAX; i++) {
+        int16_t *w = run->works[i ? 1 + i : 0];
+        w[PE_RE_MEMBER_POS_X] = was[i][0], w[PE_RE_MEMBER_POS_Z] = was[i][1];
+    }
+}
+
 static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyPlacement *joins, int max) {
     PeReBattleEvent ev[PE_RE_ENEMIES_MAX];
     PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
@@ -234,7 +258,10 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
     s_aya_x = aya_x, s_aya_z = aya_z;
     battle_rumble();
     if (s_battle_paused && time_runs) {   /* the room's effects (an enemy's blood) run with the battle's clock */
+        s_session.run.em_spit_her.on = 1;
+        s_session.run.em_spit_her.x = (int16_t)lround(aya_x), s_session.run.em_spit_her.z = (int16_t)lround(aya_z);
         pe_re_session_effects_step(&s_session);
+        s_session.run.em_spit_her.on = 0;
         report_effects();
         const ReHost *host = re_host();
         const int lit = pe_re_scd_glowing(&s_session.run);
@@ -253,6 +280,7 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
         const int dir = facing < 0 ? s_session.cdir_y : (facing + 1024) & 4095;    /* pe_re_facing_of's other way */
         if (pe_re_session_partner_step(&s_session, aya_x, aya_z, dir)) pe_re_play_report_partner();
     }
+    if (s_battle_paused) report_objects(aya_x, aya_z);
     const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
                                     max < PE_RE_ENEMIES_MAX ? max : PE_RE_ENEMIES_MAX);
     const int placed = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
@@ -362,6 +390,27 @@ static int api_battle_flames(int frame, double x, double z, double up, int dir, 
 
 static void api_battle_foe_moved(uint8_t slot, double x, double z) {
     if (battle_current()) pe_re_battle_foe_moved(battle(), slot, x, z);
+}
+static void api_battle_foe_stands(uint8_t slot, int y, int dir, unsigned type, int goes_on) {
+    if (battle_current()) pe_re_battle_foe_stands(battle(), slot, y, dir, type, goes_on);
+}
+static int api_battle_spit(uint8_t slot, double x, double z, double up, uint32_t effect, int dir) {
+    int16_t pos[3];
+    if (effect_place(x, z, up, pos)) return -1;
+    return pe_re_session_spit_start(&s_session, slot, effect, (uint32_t)dir & 4095u, pos);
+}
+static int api_battle_spat(uint8_t slot, int may, int *life, int *poison) {
+    PeReScdRun *run = &s_session.run;
+    if (!battle_current() || slot >= 16) return 0;
+    const uint16_t bit = (uint16_t)(1u << slot);
+    const int hit = may && run->em_spat & bit;
+    run->em_spat &= (uint16_t)~bit, run->em_spit_may &= (uint16_t)~bit;
+    if (!hit) {
+        if (may) run->em_spit_may |= bit;
+        return 0;
+    }
+    *life = run->em_spat_life[slot], *poison = (run->em_spat_poison & bit) != 0;
+    return 1;
 }
 static int api_battle_foe_kind(uint8_t slot);
 /* A foe's kill counts once: it pays the preset's BP for its kind (pe_re_shop.h) */
@@ -812,6 +861,7 @@ static int api_in_camera_area(int camera, double x, double z) {
     return !s_playing || pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z);
 }
 static int api_room_camera(int shown, double x, double z) {
+    s_shown_camera = shown;
     return s_playing ? pe_re_session_camera_for(&s_session, shown, x, z) : shown;
 }
 /* The fight the player calls (pe_re_battle_call.h) */
@@ -972,7 +1022,7 @@ static const PeRePlayApi s_api = {
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
     api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
-    api_field_strikes, api_field_blow
+    api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

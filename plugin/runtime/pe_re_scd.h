@@ -603,6 +603,8 @@ typedef struct {
      * room opens (ROOM.C Em_init_move). Read once, after the scripts' first frame. */
     struct { uint16_t motion, flags; } em_start[2 + 16];
     PeReEnemyRoutine em_routine[16];
+    int16_t em_lies[16][3];                    /* how the surface it is on lies (pSuper), RotMatrix's angles: 0 the floor */
+    uint8_t em_climbs[16];                     /* its game's own routine for that has begun with it */
     /* Bodies that change shape (pe_re_shape.h): how each stands, what moves it, and the blood its change
      * throws this tick, on a part of enemy `slot` (Esp_call's bits and direction). */
     PeReShape em_shape[16];
@@ -615,6 +617,7 @@ typedef struct {
     /* spits (pe_re_scd_enemy_spit): by room slot, those whose spit may hit her now, those whose has, what it takes of her
      * life, and whether it poisons */
     uint16_t em_spit_may, em_spat, em_spat_poison;
+    struct { uint8_t on; int16_t x, z; } em_spit_her;   /* where she is for those, in a fight (her own work stays the room's) */
     int16_t em_spat_life[16];
     /* The Super Tyrant's launcher and end (scd.c boss_end): whether it has been worn down enough for the launcher
      * to be thrown, the step its end is at (0 not begun), that step's frames, and what the end puts back. */
@@ -640,6 +643,7 @@ typedef struct {
     uint16_t em_hidden;
     uint16_t em_half[16];   /* half a body's width where an enemy has changed its own (EM21.C Em21_atd_set); 0: the usual */
     uint32_t em_part_hidden[16];
+    int16_t em_flower[16];                     /* the plant's: how far open it holds its petals, 0 as its clip has them */
     struct { int16_t x, z, dir; uint8_t out_before; } em_home[16];
     uint8_t em_reach[16];
     uint8_t held_by;
@@ -1007,6 +1011,9 @@ int pe_re_scd_route(const PeImpRoomLogic *l, int look, int x, int z, int gx, int
 /* A flame round's burst there (pe_re_esp_flame_burst): 0, or -1 */
 int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                           const int16_t pos[3], int dir);
+/* the same as a spit of the enemy in room slot `by`, which hits her as those do (em_spit_may) */
+int pe_re_scd_spit_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                         unsigned by, uint32_t bit, uint32_t dir, const int16_t pos[3]);
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run);
 /* The partner's life (SaveData Dummy[0]) and whether she's poisoned (Dummy1[1] bit 0). */
 int pe_re_scd_partner_life(const PeReFlags *flags);

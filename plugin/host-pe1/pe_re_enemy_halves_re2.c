@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "pe_re_enemy_internal.h"
+#include "pe_re_battle_rules.h"
 #include "pe_re_enemy_limbs_re2.h"
 #include "pe_enemy_halves_re2.h"
 #include "pe_enemy_limbs_re2.h"
@@ -35,6 +36,28 @@ const PeImpMove *pe_enemy_source_move(const Foe *f, int own, int move) {
     const PeImpAnimation *a = pe_re_clips(pe_enemy_import_store(), id, why, sizeof why);
     return a && move < (int)a->moves && a->move[move].frames && (int)a->bones == f->pack->bones ? &a->move[move] : NULL;
 }
+
+/* where `move` begins in "falls", -1 when it has none */
+static int falls_from(const Foe *f, int move) {
+    unsigned n = 0;
+    const PeReBattleClip *c = pe_re_battle_rules("re2")->battle_clips((unsigned)f->kind, -1, &n);
+    while (n && strcmp(c->name, "falls")) c++, n--;
+    int at = 0;
+    for (unsigned i = 0; n && i <= c->nthen; i++) {
+        const int now = i ? c->then[i - 1] : (int)c->move;
+        const PeImpMove *m = pe_enemy_source_move(f, 0, now);
+        if (!m) return -1;
+        if (now == move) return at;
+        at += (int)m->frames;
+    }
+    return -1;
+}
+int pe_enemy_falls_has(const Foe *f, int move) { return pe_enemy_find_anim(f->pack, "falls") >= 0 && falls_from(f, move) >= 0; }
+void pe_enemy_falls_show(Foe *f, int move, int frame) {
+    const int anim = pe_enemy_find_anim(f->pack, "falls");
+    if (f->anim != anim) pe_enemy_play(f, anim, 0);
+    pe_enemy_ctl()->set_frame(pe_enemy_cur_index(), falls_from(f, move) + frame);
+}
 static const int16_t *frame_of(const Foe *f, const PeImpMove *m, int k) {
     return m->data + (size_t)(k < (int)m->frames ? k : (int)m->frames - 1) * (3 + 3 * (size_t)f->pack->bones);
 }
@@ -62,7 +85,7 @@ static void turn(const double m[3][3], const double v[3], double out[3]) {
 static double floor_y(const Foe *f) { return f->actor ? f->actor->pos_y / 65536.0 : 0; }
 
 int pe_enemy_halves_can(const Foe *f) {
-    return f->halves == WHOLE && pe_enemy_find_anim(f->pack, "cut_front") >= 0 && pe_enemy_find_anim(f->pack, "cut_back") >= 0 &&
+    return f->halves == WHOLE && pe_enemy_falls_has(f, PE_RE2_CUT_FRONT) && pe_enemy_falls_has(f, PE_RE2_CUT_BACK) &&
            pe_enemy_find_anim(f->pack, "crawl_hold") >= 0 && f->pack->bones >= LEGS_END + 1 && f->pack->bones <= 32 &&
            pe_enemy_source_move(f, 0, PE_RE2_LEGS_TWITCH) && pe_enemy_source_move(f, 0, PE_RE2_LEGS_TOPPLE);
 }
@@ -111,14 +134,13 @@ int pe_enemy_halves_step(Foe *f) {
     if (!h->begun) {
         if (f->holding) pe_enemy_let_go(f);
         h->begun = 1, h->facing = f->facing, f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1, f->anim = -1;
-        pe_enemy_play(f, pe_enemy_find_anim(f->pack, h->front ? "cut_front" : "cut_back"), 0);
         pe_re2_cut_begin(&h->cut);
         cut_bleeds(f, 0x1770), cut_bleeds(f, (uint32_t)(rnd256(NULL) + 0x7D0) << 1 | 0x8000000);
         for (int i = (rnd256(NULL) & 3) + 2; i; i--) cut_bleeds(f, (uint32_t)(rnd256(NULL) + 0xC00) | 0x9020000);
         pe_enemy_foe_sound(f, rnd256(NULL) & 1 ? 12 : 13), pe_enemy_foe_sound(f, 9);
     }
     const int k = h->cut.count;
-    ctl->set_frame(me, k);
+    pe_enemy_falls_show(f, move, k);
     const double yaw = ((f->facing + f->pack->yaw) & 0xFFF) * PE_ENEMY_PI / 2048;
     double dx = 0, dz = 0;
     if (!k) dx = h->front ? 100 : -250;

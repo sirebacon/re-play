@@ -946,7 +946,9 @@ static int esp_player_hit(void *ctx, const int32_t pos[3], int radius, unsigned 
     const unsigned by = pe_re_esp_owner();                 /* an enemy's spit: once, and only while it may start a fight */
     if (by && !(by <= 16 && !vm->run->camera_lock && vm->run->em_spit_may >> (by - 1) & 1)) return 0;
     if (!w[0] || radius <= 0) return 0;
-    const int32_t px = w[PE_RE_MEMBER_POS_X], py = w[PE_RE_MEMBER_POS_Y], pz = w[PE_RE_MEMBER_POS_Z];
+    const int fights = by && vm->run->em_spit_her.on;
+    const int32_t px = fights ? vm->run->em_spit_her.x : w[PE_RE_MEMBER_POS_X], py = w[PE_RE_MEMBER_POS_Y];
+    const int32_t pz = fights ? vm->run->em_spit_her.z : w[PE_RE_MEMBER_POS_Z];
     const int64_t dx = (int64_t)pos[0] - px, dz = (int64_t)pos[2] - pz;
     const int32_t dy = pos[1] - py;
     if (dx * dx + dz * dz > (int64_t)radius * radius) return 0;
@@ -1195,10 +1197,11 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     memset(w, 0, sizeof r->works[slot]);
     ++r->em_generation[slot - 2];
     r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
+    memset(r->em_lies[slot - 2], 0, sizeof r->em_lies[slot - 2]), r->em_climbs[slot - 2] = 0;
     r->em_shape[slot - 2].on = 0;
     r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
     r->em_half[slot - 2] = 0;
-    r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0;
+    r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0, r->em_flower[slot - 2] = 0;
     if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
     r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
     r->em_alerted[slot - 2] = 0;
@@ -1207,6 +1210,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_model_type[slot - 2] = ins[8];           /* SCE_EM_SET_WORK.Model_type (DOOR.H) */
     em_model_subs(r, ins[3], &r->em_model_type[slot - 2], r->em_sub_from[slot - 2]);
     r->em_routine[slot - 2] = (PeReEnemyRoutine){0};
+    memset(r->em_lies[slot - 2], 0, sizeof r->em_lies[slot - 2]), r->em_climbs[slot - 2] = 0;
     r->scene[slot - 2] = (PeReSceneMotion){0};
     r->enemy_dest[slot - 2] = (PeReActorDestination){0};
     memset(r->parts[slot], 0, sizeof r->parts[slot]);
@@ -1655,6 +1659,12 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
         int wx = work[PE_RE_MEMBER_POS_X], wy = work[PE_RE_MEMBER_POS_Y], wz = work[PE_RE_MEMBER_POS_Z];
         int wrx = work[14], wry = work[PE_RE_MEMBER_CDIR_Y], wrz = work[16];
         pe_re_scd_world_rot(run, 2 + (int)slot, &wx, &wy, &wz, &wrx, &wry, &wrz);
+        const int16_t *lies = run->em_lies[slot];
+        if (lies[0] || lies[1] || lies[2]) {                 /* on a wall or the ceiling */
+            int16_t as[3];
+            compose_rot_3d(lies[0], lies[1], lies[2], wrx, wry, wrz, as);
+            wrx = as[0], wry = as[1], wrz = as[2];
+        }
         *actor = (PeReSceneActor){
             .slot = (uint8_t)slot, .kind = (uint8_t)kind, .move = motion->move,
             .frame = (uint16_t)(!motion->direct && motion->reverse ?
@@ -2249,32 +2259,6 @@ static void g5_enters(PeReScdRun *run, const PeReScdHost *host, int slot) {
         if (frames > 0 && host->clip_speed(host->ctx, (unsigned)slot, PE_RE_CLIP_OWN, k_moves[i], (unsigned)frames - 1, far) == 1)
             w[PE_RE_MEMBER_POS_X] = (int16_t)(w[PE_RE_MEMBER_POS_X] + far[0]);
     }
-}
-
-/* EM22.C: the window cameo in 2-01 stays scripted. The other marked entrances
- * play their reveal/drop clip and drop into combat after the room script hands off. */
-static void licker_standin(PeReScdRun *run, int slot, unsigned room) {
-    int16_t *w = run->works[2 + slot];
-    PeReSceneMotion *motion = &run->scene[slot];
-    if (run->em_dead[slot] || w[PE_RE_MEMBER_SCE_FREE0] != 1) return;
-    const uint16_t type = (uint16_t)w[PE_RE_MEMBER_TYPE];
-    unsigned proc;
-    int floor_y = (int16_t)(-1800 * w[PE_RE_MEMBER_NFLOOR]);
-    if (room == 0x10b && slot == 0 && type == 0x4011) proc = 13;
-    else if (room == 0x204 && slot == 1 && type == 0x4510) proc = 9;
-    else if (room == 0x20e && slot == 0 && type == 0x4013) proc = 2;
-    else return;
-    if (pe_re_scd_running(run, proc)) {
-        if (!motion->direct) start_enemy_routine(motion, 0, 1);
-        if (w[PE_RE_MEMBER_POS_Y] < floor_y) {
-            const int ny = w[PE_RE_MEMBER_POS_Y] + 90;
-            w[PE_RE_MEMBER_POS_Y] = (int16_t)(ny > floor_y ? floor_y : ny);
-        }
-        return;
-    }
-    if (!motion->direct) *motion = (PeReSceneMotion){0};
-    w[PE_RE_MEMBER_POS_Y] = (int16_t)floor_y;
-    w[PE_RE_MEMBER_TYPE] &= ~0x4000;
 }
 
 PeReZombieMode pe_re_zombie_mode(unsigned type, int routine) {
@@ -3433,84 +3417,13 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
             w[PE_RE_MEMBER_TYPE] &= 0x0fff;
         const PeReFlyInRule *flyer = w[0] && !run->em_dead[n] ? pe_re_fly_in(reach, (unsigned)w[PE_RE_MEMBER_ID]) : NULL;
         if (flyer && !(motion->direct && !motion->routine) && fly_in(run, host, n, flyer)) continue;
-        if (w[0] && w[PE_RE_MEMBER_ID] == 0x21 && !run->em_dead[n] && !motion->direct &&
-            !(w[PE_RE_MEMBER_TYPE] & 0x4000)) {
-            /* EM21.C: crow takeoff and swooping flight toward Aya once alerted (awake within the game's
-             * wake range, Em21_br_wait_i; RE-Play's own guess where the game has no rule). */
-            const int16_t *pl = run->works[0];
-            const double dx = pl[PE_RE_MEMBER_POS_X] - w[PE_RE_MEMBER_POS_X];
-            const double dz = pl[PE_RE_MEMBER_POS_Z] - w[PE_RE_MEMBER_POS_Z];
-            const double dist = hypot(dx, dz);
-            if (dist <= (flyer ? (double)flyer->wake_range : 7500.0)) run->em_alerted[n] = 1;
-            if (run->em_alerted[n]) {
-                start_enemy_routine(motion, 0, 1);
-                int dir = w[PE_RE_MEMBER_CDIR_Y];
-                const int target_dir = dist > 10.0 ? heading_to(w[PE_RE_MEMBER_POS_X], w[PE_RE_MEMBER_POS_Z],
-                                                                pl[PE_RE_MEMBER_POS_X], pl[PE_RE_MEMBER_POS_Z]) : dir;
-                if (dist > 10.0) turn_toward(&dir, target_dir, 0x90);
-                w[PE_RE_MEMBER_CDIR_Y] = (int16_t)dir;
-                if (dist > 600.0 && (((target_dir - dir + 1024) & 4095) < 2048)) {
-                    const double yaw = dir * (acos(-1.0) / 2048.0);
-                    w[PE_RE_MEMBER_POS_X] += (int16_t)lround(55.0 * cos(yaw));
-                    w[PE_RE_MEMBER_POS_Z] -= (int16_t)lround(55.0 * sin(yaw));
-                }
-                const int target_y = pl[PE_RE_MEMBER_POS_Y] - (dist < 1800.0 ? 700 : 1400);
-                const int dy = target_y - w[PE_RE_MEMBER_POS_Y];
-                w[PE_RE_MEMBER_POS_Y] += (int16_t)(dy > 45 ? 45 : dy < -45 ? -45 : dy);
-            } else {
-                start_enemy_routine(motion, 1, 1);
-            }
+        if (flyer) {                                       /* it sits, until the field has it (PeReGamePack.field_enemy) */
+            if (!motion->active) em_joint(run, host, n, flyer->bank, flyer->perch_move, EM_GUESS_FRAMES);
             continue;
         }
-        if (w[0] && (w[PE_RE_MEMBER_ID] == 0x24 || w[PE_RE_MEMBER_ID] == 0x22) && !run->em_dead[n] && !motion->direct &&
-            (w[PE_RE_MEMBER_TYPE] & 0xf) == 2 && !(w[PE_RE_MEMBER_TYPE] & 0x4000)) {
-            /* EM22/EM24: ceiling-vent Lickers (6-05 EM24, HUNK 2-04 EM22) start parked above the room
-             * and drop to the floor when Aya approaches, then pursue on the ground. */
-            const int16_t *pl = run->works[0];
-            const double dist = hypot(pl[PE_RE_MEMBER_POS_X] - w[PE_RE_MEMBER_POS_X],
-                                      pl[PE_RE_MEMBER_POS_Z] - w[PE_RE_MEMBER_POS_Z]);
-            const int floor_y = (int16_t)(-1800 * w[PE_RE_MEMBER_NFLOOR]);
-            if (dist < 4500.0 || run->em_alerted[n]) {
-                run->em_alerted[n] = 1;
-                if (w[PE_RE_MEMBER_POS_Y] < floor_y - 3600)
-                    w[PE_RE_MEMBER_POS_Y] = (int16_t)(floor_y - 3600);
-                if (w[PE_RE_MEMBER_POS_Y] < floor_y) {
-                    start_enemy_routine(motion, 0, 1);
-                    const int ny = w[PE_RE_MEMBER_POS_Y] + 180;
-                    w[PE_RE_MEMBER_POS_Y] = (int16_t)(ny > floor_y ? floor_y : ny);
-                } else {
-                    w[PE_RE_MEMBER_POS_Y] = (int16_t)floor_y;
-                    w[PE_RE_MEMBER_TYPE] &= ~0xf;
-                    *motion = (PeReSceneMotion){0};
-                }
-            }
-            continue;
-        }
-        if (w[0] && w[PE_RE_MEMBER_ID] == 0x25 && !run->em_dead[n] && !motion->direct &&
-            (w[PE_RE_MEMBER_TYPE] & 0xf) != 0 && !(w[PE_RE_MEMBER_TYPE] & 0x4000)) {
-            /* EM25.C: wall/ceiling-mounted spider drops to the floor when Aya approaches (3-02, 6-13). */
-            const int16_t *pl = run->works[0];
-            const double dist = hypot(pl[PE_RE_MEMBER_POS_X] - w[PE_RE_MEMBER_POS_X],
-                                      pl[PE_RE_MEMBER_POS_Z] - w[PE_RE_MEMBER_POS_Z]);
-            const int floor_y = pl[PE_RE_MEMBER_POS_Y];
-            if (dist < 4500.0 || run->em_alerted[n]) {
-                run->em_alerted[n] = 1;
-                if (w[PE_RE_MEMBER_POS_Y] < floor_y) {
-                    start_enemy_routine(motion, 2, 1);
-                    const int ny = w[PE_RE_MEMBER_POS_Y] + 90;
-                    w[PE_RE_MEMBER_POS_Y] = (int16_t)(ny > floor_y ? floor_y : ny);
-                } else {
-                    w[PE_RE_MEMBER_POS_Y] = (int16_t)floor_y;
-                    w[PE_RE_MEMBER_TYPE] &= ~0xf;
-                    *motion = (PeReSceneMotion){0};
-                }
-            }
-            continue;
-        }
-        if (w[0] && w[PE_RE_MEMBER_ID] == 0x22) {
-            licker_standin(run, n, room);
-            continue;
-        }
+        /* one that does its own scene (RE2's lickers off the floor) */
+        if (w[0] && !(motion->direct && !motion->routine) && pack && pack->scene_enemy && pack->scene_enemy(run, host, n)) continue;
+        if (w[0] && w[PE_RE_MEMBER_ID] == 0x22) continue;
         if (w[0] && w[PE_RE_MEMBER_ID] == 0x2a) {
             mr_x_standin(run, host, n);
             continue;
@@ -3666,6 +3579,14 @@ int pe_re_scd_effect_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
     const PeReEspHost h = esp_host(&vm);
     const unsigned slot = pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, bit, dir, pe_re_esp_mat(0, 0), pos, NULL);
     return slot == 0xFF ? -1 : (int)slot;
+}
+
+int pe_re_scd_spit_start(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
+                         unsigned by, uint32_t bit, uint32_t dir, const int16_t pos[3]) {
+    Vm vm;
+    if (by >= 16 || !run->ran || !setup(&vm, l, flags, host, run)) return -1;
+    const PeReEspHost h = esp_host(&vm);
+    return pe_re_esp_call_by(&run->esp, &h, by + 1, PE_RE_ESP_CALL, bit, dir, pe_re_esp_mat(0, 0), pos, NULL) == 0xFF ? -1 : 0;
 }
 
 int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,

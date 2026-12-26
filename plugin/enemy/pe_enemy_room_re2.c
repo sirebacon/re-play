@@ -7,11 +7,13 @@
 #include <string.h>
 
 #include "pe_enemy_jump_re2.h"
+#include "pe_enemy_flinch_re2.h"
+#include "pe_re_walls.h"
 #include "pe_enemy_larva_re2.h"   /* pe_re2_goto */
 
 enum { LICKER = 0x22, LICKER2 = 0x24, SPIDER = 0x25, ADULT_G = 0x28, MR_X = 0x2A, IVY = 0x2E, POISON_IVY = 0x39 };
 enum { BY_BODY, BY_TONGUE, BY_PART, BY_ARC };            /* how a strike is tested */
-enum { PLAYER_WIDTH = 450 };                             /* her Atd[0].At_w */
+enum { PLAYER_WIDTH = PE_RE_PLAYER_WIDTH };
 
 typedef struct {
     int kind, move, damage;
@@ -45,9 +47,6 @@ enum { STRIKES = sizeof k_strikes / sizeof *k_strikes };
 static int faces(int bearing, int step) { return !pe_re2_goto(bearing, step); }   /* Goto00_ck: nothing left to turn */
 static int is_licker(int kind) { return kind == LICKER || kind == LICKER2; }
 static int is_ivy(int kind) { return kind == IVY || kind == POISON_IVY; }
-
-int pe_re2_room_turn(int bearing, int step) { return pe_re2_goto(bearing, step); }
-int pe_re2_room_off(int bearing, int step) { return !faces(bearing, step); }
 
 int pe_re2_room_kind(int kind) {
     if (kind == SPIDER) return 1;
@@ -283,6 +282,7 @@ static PeRe2RoomStep spits(PeRe2Room *r, const PeRe2RoomView *v) {
         if (spider) s.spit_ofs[0] = 1000, s.spit_ofs[2] = -100;
         else s.spit_part = 11, s.sound = 3;
     }
+    if (!spider) s.flower = PE_RE2_FLOWER_SPITS * (!r->hit ? r->at : r->timer < OPENS ? OPENS - 1 - r->timer : 0);   /* (the timer counts it closing) */
     return s;
 }
 

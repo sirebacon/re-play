@@ -1,6 +1,7 @@
 /* Standalone session world, looks, lighting, objects, AOT/doors, audio, and item-pocket unit tests.
  * Split from pe_mod_re_session_test.c so CTest runs them in parallel. */
 #include "pe_mod_re_session_test_helpers.h"
+#include "pe_re_game_re2.h"
 
 static void test_actor_looks(void) {
     const uint8_t code[] = {
@@ -124,7 +125,14 @@ static void test_actor_looks(void) {
               a.edit[0].rot_set == 2 && a.edit[0].rot[1] == 0x100);
         pe_re_scd_part_edits(r, 3, &a);
         CHECK(a.part_hidden == 0 && a.nedits == 1 && a.edit[0].rot[1] == 70);
-        r->looks.nparts = 0;
+        r->looks.nparts = 0, a.nedits = 0;
+        pe_re2_petals(r, 3, &a);                            /* the plant's flower (EM2E.C Set_flower): shut */
+        CHECK(!a.nedits);
+        r->em_flower[3] = 0x40;
+        pe_re2_petals(r, 3, &a);
+        CHECK(a.nedits == 3 && a.edit[0].part == 11 && a.edit[0].rot_set == 4 && a.edit[0].rot[2] == -0x40 &&
+              a.edit[1].rot_set == 6 && a.edit[1].rot[1] == 0x40 && a.edit[1].rot[2] == 0x80);
+        r->em_flower[3] = 0;
     }
     free(logic);
 

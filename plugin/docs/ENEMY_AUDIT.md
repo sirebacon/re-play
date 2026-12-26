@@ -29,12 +29,14 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 - **Elemental reactions & lost limbs** (`enemy/pe_enemy_damage.c`, `enemy/pe_enemy_damage_re2.c`):
   - Fire, acid, and electricity DOT / spark jitter.
   - Severed limbs fold bones on the live pack (`pe_re_shape_pack_fold`), ground winged/spider enemies, and convert legless zombies to crawlers.
-- **Walls, ceilings, ledges & sound-hunting** (`enemy/pe_enemy_perch.c`, `enemy/pe_enemy_perch_re2.c`):
-  - Wall/ceiling/ledge combat and gunfire sound-hunting for lickers, giant spiders, moths, and G4.
+- **Walls, ceilings & sound-hunting**, in the room and in a fight, each by its own routines:
+  - Lickers (`enemy/pe_enemy_climb_re2.c`), the giant spider (`enemy/pe_enemy_spider_re2.c`), crows on the wing (`enemy/pe_enemy_crow_re2.c`).
+  - The moth making for a wall as it is hurt, and G4's jump catching one (`enemy/pe_enemy_cling_re2.c`).
+  - Which side of a wall a body is on: `runtime/pe_re_walls.c`.
 - **Births at death, vine, wall-hits & battle cries**:
   - Giant spider (`0x25`) → small spiders (`0x26`); Adult G (`0x28`) → G young (`0x27`).
   - Small spider stomp-crush when Aya walks over it.
-  - Vine (`0x2F`) ceiling drop, strike, gas, and mid-HP cut.
+  - Vine (`0x2F`) strike, gas, and mid-HP cut.
   - Wall-hit tracking (`s_re.wall`) + throw thud & pad shake.
   - Rate-limited warning, pain, and walk battle cries.
 
@@ -46,8 +48,8 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 |---|---|---|---|
 | [ ] | **Zombies (`0x10`–`0x1F`)** | An arm shot off flies away and one torn off in a grab hangs from Aya, then drops (`pe_enemy_limbs_re2.c`), on that zombie alone. A close shotgun shot cuts it in two: the top crawls on, the legs walk off and topple (`Em10_dm02`, `pe_enemy_halves_re2.c`). It dies by what killed it (`Em10_die00`, `02` to `04`, `pe_enemy_death_re2.c`): a magnum bursts its head, a near rocket, grenade or custom shotgun shot can take head and arms, others throw it or drop it, headless ones may walk on, and one in four that only dropped crawls on. Torn bodies and arms wear the model's own torn parts, 16 and 15 (`pe_enemy_stump_re2.c`). Its legs come off only to low shots in RE2 (`Em10_dm05`), which Aya hasn't. Fire and acid go by RE2's rules (`pe_enemy_burn_re2.c`), but its burnt colours and the flames on it aren't drawn. | `EM10.C` |
 | [x] | **Small spider (`0x26`)** | Sewer water swimming (`step_swim`, at the water's top plus 10), wall/ceiling climbing & dropping, floor leap, stomp-crush on the ground, and sinking when killed in water (`Em26_Die10`, `pe_re2_sink_step`). Still open: its own swimming (straight on and turning about until it meets a wall, drowning after 450 frames) | `EM26.C` |
-| [x] | **Ivy (`0x2E` / `0x39`)** | Ceiling drop (`pe_enemy_perch_re2.c`) and walking backwards after losing both arms (`pe_enemy_damage.c`) | `EM2E.C` |
-| [x] | **Vine (`0x2F`)** | Wall-hole emergence (`pe_enemy_perch_re2.c`), ceiling drop, strike, gas, and mid-HP cut | `EM2F.C` |
+| [x] | **Ivy (`0x2E` / `0x39`)** | Walking backwards after losing both arms (`pe_enemy_damage.c`) | `EM2E.C` |
+| [x] | **Vine (`0x2F`)** | Strike, gas, and mid-HP cut | `EM2F.C` |
 | [x] | **Adult G (`0x28`)** | Two-sided swipe, back-off, eye/breath morphs, and young at death are in. It grows on screen (`pe_re_entrances_re2.c`, `pe_re2_shape_adult_g_grows`), coughs (`Em28_mv06`), and walks up to her until its fight (`Em28_mv01`). Still open: the young it coughs up isn't seen until the fight | `EM28.C` (`Em28_mv08`) |
 | [x] | **G, first form (`0x30`)** | Catch lunge `2000..3300` band (`Em30_mv04`, `pe_re2_g1_blows`), dying swipe (`Em30_die00`), 600 reach, and battle eye morph | `EM30.C` |
 | [x] | **G, third form (`0x33`)** | Jump, combo, and finisher are in. It unfolds and swells as it comes in at 5-09 (`pe_re_entrances_re2.c`, `pe_re2_shape_g3_unfolds`); the frames its move marks for that are written there, as the disc reader does not keep them | `EM33.C` (`Em33_Mv_tojo`) |

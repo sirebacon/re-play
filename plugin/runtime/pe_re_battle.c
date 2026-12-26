@@ -95,6 +95,7 @@ static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2
 /* Could it take her from where it stands? (its attack's own reach and turn; nobody reaches through a wall) */
 static int catches(const PeReBattle *b, const PeReEnemyPlacement *e, double distance2, double contact) {
     int cone = 0;
+    if (b->rules->aloft && b->rules->aloft(e)) return 0;
     const int reach = b->settings.caught_reach(e->kind, e->behaviour, &cone);
     const double near = reach > 0 ? reach : contact;
     if (distance2 > near * near ||
@@ -296,6 +297,10 @@ static void save_foe_position(PeReSession *s, const PeReBattleFoe *foe) {
     if (!work[0] || s->run.em_dead[foe->slot]) return;
     work[PE_RE_MEMBER_POS_X] = room_coord(foe->x);
     work[PE_RE_MEMBER_POS_Z] = room_coord(foe->z);
+    if (!foe->stands.known) return;
+    work[PE_RE_MEMBER_POS_Y] = foe->stands.y, work[PE_RE_MEMBER_CDIR_Y] = foe->stands.dir;
+    work[PE_RE_MEMBER_TYPE] = (int16_t)foe->stands.type;
+    if (foe->slot < 16) s->run.em_climbs[foe->slot] = (uint8_t)foe->stands.goes_on;
 }
 
 static void update_grace(PeReBattle *battle, const PeReEnemyPlacement *enemies, int count,
@@ -459,6 +464,13 @@ int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, in
 void pe_re_battle_foe_moved(PeReBattle *battle, uint8_t slot, double x, double z) {
     if (slot >= PE_RE_ENEMIES_MAX || battle->foe[slot].state != PE_RE_BATTLE_FOE_JOINED) return;
     if (isfinite(x) && isfinite(z)) battle->foe[slot].x = x, battle->foe[slot].z = z;
+}
+
+void pe_re_battle_foe_stands(PeReBattle *battle, uint8_t slot, int y, int dir, unsigned type, int goes_on) {
+    if (slot >= PE_RE_ENEMIES_MAX || battle->foe[slot].state != PE_RE_BATTLE_FOE_JOINED) return;
+    PeReBattleFoe *foe = &battle->foe[slot];
+    foe->stands.known = 1, foe->stands.goes_on = goes_on != 0;
+    foe->stands.y = room_coord(y), foe->stands.dir = (int16_t)(dir & 4095), foe->stands.type = (uint16_t)type;
 }
 
 int pe_re_battle_foe_died(PeReBattle *battle, uint8_t slot) {

@@ -60,7 +60,7 @@ static const PeReFlyInRule k_re2_fly_in[] = {{
     .perch_move = 0, .fly_move = 4, .sound_bank = 7, .se_wing = 1,
     .rush_speed = 300, .rush_climb = -20, .rush_turn = 0x60,
     .rush_point = {{-0x30D4, -0x3234}, {-0xF4F, -0x3000}}, .rush_frames = {4, 61},
-    .crash_speed = 300, .crash_slow = 10, .crash_frames = 7, .wake_range = 1800,
+    .crash_speed = 300, .crash_slow = 10, .crash_frames = 7,
 }};
 
 const PeReReachRules pe_re_reach_re2_rules = {

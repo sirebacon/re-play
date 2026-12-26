@@ -148,3 +148,86 @@ int pe_re_walls_ground(const PeRe2RoomCollision *room, const int pos[3], int r, 
     }
     return (int)ground;
 }
+
+/* The quarter of a box (u0, v0), w by d, that (u, v) is in, its diagonals taken in whole units as the game divides */
+static int quarter(int64_t u, int64_t v, int64_t u0, int64_t v0, int64_t w, int64_t d) {
+    const int64_t rise = w ? d * (u - u0) / w : 0;
+    if (rise < v - v0) return -rise < v - v0 - d ? PE_RE_SIDE_Z_PLUS : PE_RE_SIDE_X_MINUS;
+    return -rise > v - v0 - d ? PE_RE_SIDE_Z_MINUS : PE_RE_SIDE_X_PLUS;
+}
+
+int pe_re_walls_side(const PeRe2Collider *c, const int pos[3]) { return pe_re_walls_side_on(c, pos, PE_RE_ON_FLOOR, 0); }
+
+int pe_re_walls_edge(const PeRe2Collider *c, int side) {
+    switch (side & 3) {
+    case PE_RE_SIDE_X_PLUS: return c->x1;
+    case PE_RE_SIDE_Z_MINUS: return c->z0;
+    case PE_RE_SIDE_X_MINUS: return c->x0;
+    default: return c->z1;
+    }
+}
+
+int pe_re_walls_side_on(const PeRe2Collider *c, const int pos[3], int surface, int turned) {
+    int64_t low, high;
+    int side;
+    wall_heights(c, &low, &high);
+    if (surface <= PE_RE_ON_CEILING) side = quarter(pos[0], pos[2], c->x0, c->z0, c->x1 - c->x0, c->z1 - c->z0);
+    else if (surface <= PE_RE_ON_WALL_X_PLUS) side = quarter(pos[2], pos[1], c->z0, high, c->z1 - c->z0, low - high);
+    else side = quarter(pos[1], pos[0], high, c->x0, low - high, c->x1 - c->x0);
+    return turned && surface & 1 ? -side & 3 : side;
+}
+
+void pe_re_walls_edge_on(const PeRe2Collider *c, const int pos[3], int surface, int out[3]) {
+    /* (across x the game takes y before z here, the other way about from Sca_get_dir_super) */
+    static const uint8_t plane[3][2] = {{0, 2}, {1, 2}, {0, 1}};
+    int64_t low, high;
+    int from[3], to[3], ax[2];
+    wall_heights(c, &low, &high);
+    from[0] = c->x0, from[1] = (int)high, from[2] = c->z0, to[0] = c->x1, to[1] = (int)low, to[2] = c->z1;
+    for (int k = 0; k < 2; k++) ax[k] = plane[surface >> 1][k];
+    const int side = quarter(pos[ax[0]], pos[ax[1]], from[ax[0]], from[ax[1]], to[ax[0]] - from[ax[0]], to[ax[1]] - from[ax[1]]);
+    const int which = ax[side & 1];
+    out[which] = side == PE_RE_SIDE_X_PLUS || side == PE_RE_SIDE_Z_PLUS ? to[which] : from[which];
+}
+
+int pe_re_walls_of(const PeRe2RoomCollision *room, unsigned att, uint32_t floors, const PeRe2Collider **out, int max) {
+    int n = 0;
+    for (unsigned i = 0; room && i < room->count; i++) {
+        const PeRe2Collider *c = &room->entries[i];
+        if (!(c->id & att) || !(c->floors & floors)) continue;
+        if (n < max) out[n] = c;
+        n++;
+    }
+    return n;
+}
+
+int pe_re_walls_at(const PeRe2RoomCollision *room, int x, int z, int r, unsigned att, uint32_t floors,
+                   const PeRe2Collider **out, int max) {
+    int n = 0;
+    for (unsigned i = 0; room && i < room->count; i++) {
+        const PeRe2Collider *c = &room->entries[i];
+        if (x + r < c->x0 || x - r >= c->x1 || z + r < c->z0 || z - r >= c->z1 || !(c->id & att) || !(c->floors & floors)) continue;
+        if (n < max) out[n] = c;
+        n++;
+    }
+    return n;
+}
+
+int pe_re_walls_past(const PeRe2RoomCollision *room, const int pos[3], unsigned att, int *at) {
+    int64_t ceiling = room ? room->ceiling : INT32_MIN, top = 0;
+    int in = pos[1] > 0;
+    for (unsigned i = 0; room && i < room->count; i++) {
+        const PeRe2Collider *c = &room->entries[i];
+        int64_t low, high;
+        if (!(c->id & att) || c->shape == 10) continue;
+        if (pos[0] < c->x0 || pos[0] >= c->x1 || pos[2] < c->z0 || pos[2] >= c->z1) continue;
+        if (c->shape < 11 && !in_shape(c, pos[0], pos[2], 0)) continue;
+        wall_heights(c, &low, &high);
+        if (high > pos[1]) continue;                       /* all of it is below */
+        if (low >= pos[1] && high < pos[1]) in = 1, top = high < top ? high : top;
+        if (low > ceiling) ceiling = low;
+    }
+    if (in && top < pos[1]) { *at = (int)top; return 1; }
+    if (pos[1] < ceiling) { *at = (int)ceiling; return 1; }
+    return 0;
+}

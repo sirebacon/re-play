@@ -532,8 +532,7 @@ static void bar_waits(const Foe *dying) {
 
 /* Its scene for this frame: 1 while one has it (its own rules wait) */
 int pe_enemy_g5_step(Foe *f) {
-    if (f->g5_due && f->g5 != PE_G5_DIES && f->g5 != PE_G5_GONE && f->state != ST_LEAP &&
-        f->perch.phase == PE_PERCH_GROUND) {              /* (a jump is finished first, and it is off its wall) */
+    if (f->g5_due && f->g5 != PE_G5_DIES && f->g5 != PE_G5_GONE && f->state != ST_LEAP) {   /* (a jump is finished first) */
         if (f->holding) pe_enemy_let_go(f);
         f->g5_due = 0, pe_enemy_g5_begin(f, PE_G5_DIES);
         aimable(f, 0);                                   /* no bullets wasted on it as it dies */

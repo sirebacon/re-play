@@ -82,11 +82,34 @@ target_link_libraries(test-enemy-burn PRIVATE re-play-core)
 target_compile_options(test-enemy-burn PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-burn COMMAND test-enemy-burn)
 
-# Shared wall, ceiling, and ledge combat plus sound-hunting.
-add_executable(test-enemy-perch pe_enemy_perch_test.c)
-target_link_libraries(test-enemy-perch PRIVATE re-play-core)
-target_compile_options(test-enemy-perch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
-add_test(NAME enemy-perch COMMAND test-enemy-perch)
+# A standing zombie's sway, reel and fall, and the plant's flower.
+add_executable(test-enemy-flinch pe_enemy_flinch_test.c)
+target_link_libraries(test-enemy-flinch PRIVATE re-play-core)
+target_compile_options(test-enemy-flinch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-flinch COMMAND test-enemy-flinch)
+
+# RE2's moth and G's fourth form taking to a wall.
+add_executable(test-enemy-cling pe_enemy_cling_test.c)
+target_link_libraries(test-enemy-cling PRIVATE re-play-core)
+target_compile_options(test-enemy-cling PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-cling COMMAND test-enemy-cling)
+
+# RE2's lickers on walls and ceilings: hanging, climbing, going round, stepping down and falling off.
+add_executable(test-enemy-climb pe_enemy_climb_test.c)
+target_link_libraries(test-enemy-climb PRIVATE re-play-core)
+target_compile_options(test-enemy-climb PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-climb COMMAND test-enemy-climb)
+
+# RE2's giant spider on ceilings and walls: crossing between them, charging, spitting and falling.
+add_executable(test-enemy-spider pe_enemy_spider_test.c)
+target_link_libraries(test-enemy-spider PRIVATE re-play-core)
+target_compile_options(test-enemy-spider PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-spider COMMAND test-enemy-spider)
+# RE2's crow in the air: waking, taking off, walls, going for her and being shot down.
+add_executable(test-enemy-crow pe_enemy_crow_test.c)
+target_link_libraries(test-enemy-crow PRIVATE re-play-core)
+target_compile_options(test-enemy-crow PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-crow COMMAND test-enemy-crow)
 
 # RE2's dog and moth larvae: when they leap, bite and spit, and that a larva takes no life.
 add_executable(test-enemy-beasts pe_enemy_beasts_test.c)

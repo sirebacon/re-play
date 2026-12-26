@@ -1,0 +1,72 @@
+/* RE2's giant spider off the floor (EM25.C, EM25_S0.C; a reference only, no RE2 code copied): walking the ceiling and
+ * charging along it with poison dripping, going onto a wall she stands near and down it, turning on it, spitting or
+ * running at her along it, climbing back, and falling when a heavy round or its death takes it off. On the floor it is
+ * the host's, and never climbs again.
+ *
+ * Units are RE2's: y grows downward, 30 frames a second, facings 4096 to a circle (0 faces +x, a quarter turn faces -z). */
+#ifndef PE_ENEMY_SPIDER_RE2_H
+#define PE_ENEMY_SPIDER_RE2_H
+
+#include "pe_enemy_climb_re2.h"
+
+enum { PE_RE2_SPIDER = 0x25 };
+enum { PE_RE2_SPIDER_FLOOR, PE_RE2_SPIDER_CEILING, PE_RE2_SPIDER_WALL };
+enum { PE_RE2_SPIDER_FOOT = 12 };     /* the part whose step carries it (Em25_foot_set) */
+
+typedef struct {
+    int place, set;                   /* PE_RE2_SPIDER_*; on a wall, its room put it there and she hasn't come yet */
+    int pos[3];
+    int dir;                          /* its facing; on the ceiling it goes the other way (its Flip) */
+    int side, wall;                   /* the side of its wall (that wall's slot): it stands off it that way */
+    int round, seen;                  /* how far round it has turned on the wall from head down, and as RE2 counts it */
+    int down;                         /* the height it leaves the ceiling at, and climbs back to */
+    int does, at, left, turn, wait;   /* its routine, the step of it and its timers */
+    int next;                         /* what follows its walk down, or that it was hit (Em_next) */
+    int rest, no_wall;                /* frames before it attacks again, and before it takes to a wall */
+    int crosses, turns_over;          /* it is between wall and ceiling: one at a time; and nothing puts it off */
+    int tough;                        /* heavy rounds don't take it off (its Type's low bit) */
+    int spd, roll;                    /* falling: its speed, and how much of its turn over is left */
+    int dies;
+    int move, frame;
+} PeRe2SpiderClimb;
+
+typedef struct {
+    const PeRe2RoomCollision *room;
+    int her[3], dist;                 /* the player, and how far off she is on the ground plan */
+    int may;                          /* she can be hit now */
+    int shot;                         /* a shot was heard (Room_player_flg 1) */
+    int stopped;                      /* it is against another enemy */
+    int stride;                       /* how far its PE_RE2_SPIDER_FOOT went in its own frame since the last frame */
+    int ground, water;                /* the floor's height under it, and the water's, 0 none */
+    struct { int is, place, x, z, crosses; } other;    /* the room's other one, alive */
+    int (*frames)(void *ctx, int move);
+    void *ctx;
+    int (*rnd)(void);                 /* RE2's random byte */
+} PeRe2SpiderView;
+
+typedef struct {
+    int move, frame;                  /* what it shows */
+    int hits;                         /* it runs into her: this much of her 200 */
+    unsigned spit;                    /* poison leaves it: the effect it is, 0 none; it starts 1000 ahead of its first part
+                                       * and -100 across, and goes this way */
+    int spit_dir;
+    int sound;                        /* one of its own, -1 none */
+    int landed;                       /* it is on the floor from now on, and the host's */
+    int over;                         /* dead, and down */
+    int swims;                        /* ... in the water */
+} PeRe2SpiderStep;
+
+/* One as its room places it (Em25_Init): 1 when it starts off the floor */
+int pe_re2_spider_begin(PeRe2SpiderClimb *c, unsigned type, const int pos[3], int facing);
+/* The placement word and facing for where it is now, and one taken up again from those (it goes on from there) */
+unsigned pe_re2_spider_word(const PeRe2SpiderClimb *c, unsigned was, int *facing);
+int pe_re2_spider_resume(PeRe2SpiderClimb *c, unsigned type, const int pos[3], int facing, const PeRe2RoomCollision *room);
+/* How it lies: the surface's angles (RotMatrix) that its facing goes on top of, and that facing */
+int pe_re2_spider_lies(const PeRe2SpiderClimb *c, int16_t rot[3]);
+void pe_re2_spider_matrix(const PeRe2SpiderClimb *c, double m[3][3]);
+/* It is hit, by what has it lose a leg (`heavy`), from up close (`near`: the first of its three ranges). What it does about it: */
+enum { PE_RE2_SPIDER_GOES_ON, PE_RE2_SPIDER_FLINCHES, PE_RE2_SPIDER_TURNS_UP, PE_RE2_SPIDER_FALLS };
+int pe_re2_spider_hit(PeRe2SpiderClimb *c, int heavy, int near, int dead);
+PeRe2SpiderStep pe_re2_spider_step(PeRe2SpiderClimb *c, const PeRe2SpiderView *v);
+
+#endif

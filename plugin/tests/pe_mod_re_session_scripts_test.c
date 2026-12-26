@@ -813,8 +813,7 @@ static void test_enemy_routines(void)
     PeReFlags flags = {0};
     pe_re_scd_run(logic, &flags, NULL, &run);
 
-    /* 1. Crow (0x21): stays put 3000 away, wakes within RE2's 1800 (Em21_br_wait_i) and flies toward
-     * Aya with routine clip 0. */
+    /* 1. Crow (0x21): its scripts only have it sit where it is; the field wakes it (pe_re2_field_crow). */
     run.works[0][PE_RE_MEMBER_POS_X] = 0;
     run.works[0][PE_RE_MEMBER_POS_Y] = 0;
     run.works[0][PE_RE_MEMBER_POS_Z] = 0;
@@ -827,14 +826,14 @@ static void test_enemy_routines(void)
     CHECK(!run.em_alerted[0] && run.works[2][PE_RE_MEMBER_POS_X] == 3000);
     run.works[2][PE_RE_MEMBER_POS_X] = 1700;
     for (int i = 0; i < 20; i++) pe_re_scd_tick(logic, &flags, NULL, &run);
-    CHECK(run.em_alerted[0] && run.scene[0].active && run.scene[0].routine && run.scene[0].move == 0);
-    CHECK(run.works[2][PE_RE_MEMBER_POS_X] < 1700);
+    CHECK(!run.em_alerted[0] && run.scene[0].active && run.scene[0].routine);
+    CHECK(run.works[2][PE_RE_MEMBER_POS_X] == 1700 && run.works[2][PE_RE_MEMBER_POS_Y] == -2400);
     {
         PeReSceneActor actors[16];
         CHECK(pe_re_scd_scene_actors(&run, actors, 16) == 1 && actors[0].kind == 0x21);
     }
 
-    /* 2. Wall-mounted spider (0x25, type low nibble != 0): drops to floor and clears mount bit. */
+    /* 2. A spider on the ceiling (0x25, type low nibble 2) stays there, lying as it hangs. */
     memset(&run.works[2], 0, sizeof run.works[2]);
     run.scene[0] = (PeReSceneMotion){0};
     run.em_alerted[0] = 0;
@@ -844,11 +843,10 @@ static void test_enemy_routines(void)
     run.works[2][PE_RE_MEMBER_POS_X] = 1000;
     run.works[2][PE_RE_MEMBER_POS_Y] = -1800;
     run.works[2][PE_RE_MEMBER_POS_Z] = 0;
-    pe_re_scd_tick(logic, &flags, NULL, &run);
-    CHECK(run.scene[0].active && run.scene[0].routine && run.scene[0].move == 2);
-    CHECK(run.works[2][PE_RE_MEMBER_POS_Y] > -1800);
     for (int i = 0; i < 25; i++) pe_re_scd_tick(logic, &flags, NULL, &run);
-    CHECK(run.works[2][PE_RE_MEMBER_POS_Y] == 0 && (run.works[2][PE_RE_MEMBER_TYPE] & 0xf) == 0);
+    CHECK(run.scene[0].active && run.scene[0].routine && run.em_climbs[0]);
+    CHECK(run.works[2][PE_RE_MEMBER_POS_Y] == -1800 && (run.works[2][PE_RE_MEMBER_TYPE] & 0xf) == 2);
+    CHECK(run.em_lies[0][0] || run.em_lies[0][2]);
 
     /* 3. G2 (0x31) pod exit: plays routine clip 0 then clears bit 0x10. */
     memset(&run.works[2], 0, sizeof run.works[2]);

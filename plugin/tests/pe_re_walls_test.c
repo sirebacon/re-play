@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "pe_re_walls.h"
 
 enum { SHOT = 0x80, ROUND = 0x2000 };
@@ -142,6 +143,41 @@ int main(void) {
     double cy = 1234.0;
     assert(pe_imp_re2_ground(&room, 500, 1000, &cy) && cy > -1.0 && cy < 1.0);   /* center: Low_y - 1000 + 1000 = 0 */
     assert(pe_imp_re2_ground(&room, 500, 0, &cy) && cy > -1001.0 && cy < -999.0); /* rim: -1000 */
+    /* which side of a wall: by the box's diagonals, on the ground plan and in the plane of each surface */
+    PeRe2Collider box = wall(0, 0, 4000, 2000, 0, 0x8200, 1, 20);         /* 2000 high */
+    box.slot = 7;
+    assert(pe_re_walls_side(&box, (int[3]){5000, 0, 1000}) == PE_RE_SIDE_X_PLUS && pe_re_walls_edge(&box, PE_RE_SIDE_X_PLUS) == 4000);
+    assert(pe_re_walls_side(&box, (int[3]){2000, 0, -900}) == PE_RE_SIDE_Z_MINUS && !pe_re_walls_edge(&box, PE_RE_SIDE_Z_MINUS));
+    assert(pe_re_walls_side(&box, (int[3]){-900, 0, 1000}) == PE_RE_SIDE_X_MINUS && !pe_re_walls_edge(&box, PE_RE_SIDE_X_MINUS));
+    assert(pe_re_walls_side(&box, (int[3]){2000, 0, 2900}) == PE_RE_SIDE_Z_PLUS && pe_re_walls_edge(&box, PE_RE_SIDE_Z_PLUS) == 2000);
+    int at[3] = {2000, -900, 2900};
+    pe_re_walls_edge_on(&box, at, PE_RE_ON_FLOOR, at);
+    assert(at[0] == 2000 && at[1] == -900 && at[2] == 2000);
+    /* on a wall across x, over the box's top: z and height are the plane */
+    assert(pe_re_walls_side_on(&box, (int[3]){0, -5000, 1000}, PE_RE_ON_WALL_X_MINUS, 0) == PE_RE_SIDE_Z_MINUS);
+    assert(pe_re_walls_side_on(&box, (int[3]){0, -5000, 1000}, PE_RE_ON_WALL_X_PLUS, 1) == PE_RE_SIDE_Z_PLUS);   /* seen from behind */
+    memcpy(at, (int[3]){0, -5000, 1000}, sizeof at);
+    pe_re_walls_edge_on(&box, at, PE_RE_ON_WALL_X_PLUS, at);
+    assert(at[0] == 0 && at[1] == -2000 && at[2] == 1000);
+    memcpy(at, (int[3]){2000, -5000, 0}, sizeof at);
+    pe_re_walls_edge_on(&box, at, PE_RE_ON_WALL_Z_PLUS, at);
+    assert(at[0] == 2000 && at[1] == -2000 && at[2] == 0);
+    /* the walls of a class, on a floor, and by a place */
+    const PeRe2Collider *found[2];
+    room.count = 3, room.ceiling = -7200;
+    room.entries[0] = box;
+    room.entries[1] = wall(10000, 0, 12000, 2000, 0, 0x8400, 1, 20);
+    room.entries[2] = wall(20000, 0, 22000, 2000, 0, 0x8200, 2, 20);
+    assert(pe_re_walls_of(&room, 0x200, ~0u, found, 2) == 2 && found[0] == &room.entries[0] && found[1] == &room.entries[2]);
+    assert(pe_re_walls_of(&room, 0x200, 1, found, 2) == 1 && pe_re_walls_of(&room, 0x600, 1, found, 1) == 2);
+    assert(pe_re_walls_at(&room, 4300, 1000, 400, 0x200, 1, found, 2) == 1 && !pe_re_walls_at(&room, 4500, 1000, 400, 0x200, 1, found, 2));
+    /* what is over and under a place */
+    int height = 1;
+    assert(!pe_re_walls_past(&room, (int[3]){-5000, -100, 0}, 0x600, &height));
+    assert(pe_re_walls_past(&room, (int[3]){-5000, 100, 0}, 0x600, &height) && !height);
+    assert(pe_re_walls_past(&room, (int[3]){-5000, -7300, 0}, 0x600, &height) && height == -7200);
+    assert(!pe_re_walls_past(&room, (int[3]){100, -2100, 100}, 0x600, &height));               /* on top of the box */
+    assert(pe_re_walls_past(&room, (int[3]){100, -1000, 100}, 0x600, &height) && height == -2000);
     puts("ok");
     return 0;
 }

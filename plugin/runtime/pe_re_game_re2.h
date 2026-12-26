@@ -88,9 +88,18 @@ int pe_re2_field_dog(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCol
                      const PeReFieldSight *sight);
 int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                        const PeReFieldSight *sight);
+/* ... and lickers off the floor, or in a scene (pe_re_climbers_re2.c). `aloft`: whether that word has it so. */
+int pe_re2_field_climber(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                         const PeReFieldSight *sight);
+void pe_re2_petals(const PeReScdRun *run, int slot, PeReSceneActor *actor);
+int pe_re2_scene_climber(PeReScdRun *run, const PeReScdHost *host, int slot);
+int pe_re2_aloft(unsigned kind, unsigned type);
 /* ... and striking at her in the room (pe_re_strikes_re2.c) */
 int pe_re2_field_striker(const PeReSession *s, const PeReEnemyPlacement *e);
 void pe_re2_field_spits(PeReSession *s, const PeReEnemyPlacement *e, const PeReFieldSight *sight);
+/* A crow where it sits and flies (pe_re_crows_re2.c) */
+int pe_re2_field_crow(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                      const PeReFieldSight *sight);
 int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                          const PeReFieldSight *sight);
 /* adult G, and G's third form, before their fights (pe_re_entrances_re2.c) */

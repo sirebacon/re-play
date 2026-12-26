@@ -30,3 +30,9 @@ const PeJump pe_re2_g4_jump = {
               .move = 6, .damage = 15},
              {PE_JUMP_FALL, 0, -1, .below = 2000, .test = PE_JUMP_TEST_PART, .near = 2000, .part = 10, .out = 1000,
               .move = 14, .damage = 30}}};
+
+/* Em34_mv07: off a wall it fell on from (pe_enemy_cling_re2.h) it comes down the same way, and its head bites below 1500 */
+const PeJump pe_re2_g4_spring = {
+    .air_turn = 0x20, .fall_on_drop = 1, .hold_frame = -1, .land_below = 1, .land_stop = 1, .rest = 90,
+    .bite = {{PE_JUMP_FALL, 0, -1, .below = 1500, .test = PE_JUMP_TEST_PART, .near = 2000, .part = 10, .out = 1000,
+              .move = 14, .damage = 30}}};

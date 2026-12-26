@@ -11,7 +11,7 @@
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
-enum { LIMB_VERTICES = 512, PIECES = 4 };
+enum { LIMB_VERTICES = 1024, PIECES = 4 };
 enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN };
 typedef struct {
     int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
@@ -23,6 +23,8 @@ typedef struct {
     Piece piece[PIECES];
     unsigned stumps;                       /* PE_RE2_STUMP_*: the torn parts it wears */
     double hand[3], from_her[3];           /* HELD: its hand from its joint, and where she keeps that */
+    int turned;                            /* each part moved from where its pose has it */
+    struct { double m[3][3], at[3]; } by[PE_ENEMY_MAX_BONES];
     int count;                             /* their corners as they stand now, for the model's own places */
     uint16_t index[LIMB_VERTICES];
     PeEnemyVertex at[LIMB_VERTICES];
@@ -71,6 +73,19 @@ static void fold(PeEnemyPack *p, uint32_t parts) {
     }
 }
 
+static void turn_corners(PeEnemyPack *p, const Limbs *l) {
+    for (int i = 0; i < p->vertices; i++) {
+        PeEnemyVertex *v = &p->vertex[i];
+        if (v->bone >= p->bones) continue;
+        const double own[3] = {v->x, v->y, v->z};
+        int16_t *const out[3] = {&v->x, &v->y, &v->z};
+        for (int r = 0; r < 3; r++) {
+            const double q = l->by[v->bone].at[r] + l->by[v->bone].m[r][0] * own[0] + l->by[v->bone].m[r][1] * own[1] + l->by[v->bone].m[r][2] * own[2];
+            *out[r] = (int16_t)lrint(q > 32767 ? 32767 : q < -32768 ? -32768 : q);
+        }
+    }
+}
+
 void pe_enemy_limbs_drawn(void) {
     PeEnemyPack *p = s_worn.pack;
     if (p) p->vertex = s_worn.own_vertex, p->triangle = s_worn.own_triangle, p->vertices = s_worn.own_vertices, p->triangles = s_worn.own_triangles;
@@ -109,7 +124,7 @@ void pe_enemy_limbs_draw(const Foe *f) {
     const Limbs *l = limbs_of(f);
     PeEnemyPack *p = (PeEnemyPack *)(uintptr_t)f->pack;
     pe_enemy_limbs_drawn();
-    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !l->count && !l->stumps)) return;
+    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !l->count && !l->stumps && !l->turned)) return;
     const PeRe2Stumps *torn = l->stumps ? stumps_of(f) : NULL;
     if (torn && (p->vertices + torn->vertices > PE_ENEMY_MAX_VERTICES || p->triangles + torn->triangles > PE_ENEMY_MAX_TRIANGLES)) torn = NULL;
     if (!room_for(p->vertices + (torn ? torn->vertices : 0), p->triangles + (torn ? torn->triangles : 0))) return;
@@ -122,6 +137,7 @@ void pe_enemy_limbs_draw(const Foe *f) {
     } else memcpy(s_worn.vertex, p->vertex, (size_t)p->vertices * sizeof *p->vertex);
     p->vertex = s_worn.vertex;
     fold(p, f->dmg.hidden_parts);
+    if (l->turned && (f->used || pe_enemy_dying(f))) turn_corners(p, l);
     /* (one that plays its death itself holds the pose it was beaten in) */
     for (int i = 0; (f->used || pe_enemy_dying(f)) && i < l->count; i++)
         if (l->index[i] < p->vertices) p->vertex[l->index[i]] = l->at[i];
@@ -216,6 +232,41 @@ void pe_enemy_limbs_put(const Foe *f, int part, const Bone *now, const Bone *to)
         to_world(to->at, (const double (*)[3])to->m, own, w);
         put_corner(l, i, v, now, w, rest);
     }
+}
+
+/* What each corner moves by is kept in its part's own space, as the pack has it: torn parts and folded ones go along */
+void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double on[3][3]), void *ctx) {
+    const PeEnemyPack *p = f->pack;
+    Limbs *l = limbs_of(f);
+    Bone now[PE_ENEMY_MAX_BONES], to[PE_ENEMY_MAX_BONES];
+    for (int b = 0; b < p->bones; b++) {
+        const int up = p->bone[b].parent;
+        double on[3][3], rest[3], out[3];
+        if (up >= b || bone_now(f, b, &now[b])) return;
+        to[b] = now[b];
+        if (up >= 0) {
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++)
+                    on[r][c] = now[up].m[0][r] * now[b].m[0][c] + now[up].m[1][r] * now[b].m[1][c] + now[up].m[2][r] * now[b].m[2][c];
+            double at[3];
+            to_local(&now[up], now[b].at, at);
+            to_world(to[up].at, (const double (*)[3])to[up].m, at, to[b].at);
+        } else memcpy(on, now[b].m, sizeof on);
+        turns(ctx, b, on);
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                to[b].m[r][c] = up < 0 ? on[r][c] : to[up].m[r][0] * on[0][c] + to[up].m[r][1] * on[1][c] + to[up].m[r][2] * on[2][c];
+        rest_of(p, b, rest);
+        to_local(&now[b], to[b].at, out);
+        for (int r = 0; r < 3; r++) {
+            l->by[b].at[r] = rest[r] + out[r];
+            for (int c = 0; c < 3; c++) {
+                l->by[b].m[r][c] = now[b].m[0][r] * to[b].m[0][c] + now[b].m[1][r] * to[b].m[1][c] + now[b].m[2][r] * to[b].m[2][c];
+                l->by[b].at[r] -= l->by[b].m[r][c] * rest[c];
+            }
+        }
+    }
+    l->turned = 1;
 }
 
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
@@ -354,7 +405,7 @@ static void step_held(Foe *f, const Limbs *l, PeRe2Loose *o) {
 /* A frame, once the enemy stands where it is drawn */
 void pe_enemy_limbs_step(Foe *f) {
     Limbs *l = limbs_of(f);
-    l->count = 0;
+    l->count = l->turned = 0;
     if (f->per <= 0) return;
     for (int k = 0; k < PIECES; k++) {
         Piece *p = &l->piece[k];
@@ -369,5 +420,6 @@ void pe_enemy_limbs_step(Foe *f) {
         }
         if (p->how && o->state) place_loose(f, l, o);
     }
-    pe_enemy_halves_place(f), pe_enemy_death_place(f);
+    pe_enemy_halves_place(f), pe_enemy_death_place(f), pe_enemy_climb_place(f), pe_enemy_crow_place(f), pe_enemy_moth_place(f);
+    pe_enemy_flinch_place(f), pe_enemy_flower_place(f);
 }

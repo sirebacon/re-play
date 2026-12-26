@@ -31,6 +31,7 @@ PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e,
     const int dog = e->kind == 0x20;
     const int licker = e->kind == 0x22;
     const int enhanced_licker = e->kind == 0x24;
+    const int blind = licker || enhanced_licker;
     const int spider = e->kind == 0x25;
     const int ivy = pe_re2_ivy(e->kind);
     const int mr_x = e->kind == 0x2A;
@@ -69,10 +70,12 @@ PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e,
          * after its idle check. */
         .idle_notice = zombie, .idle = mode == PE_RE_ZOMBIE_IDLE,
         .notice_ahead = 5000, .notice_idle = 7500, .idle_ticks = 300,
-        .awareness = dog ? 5200 : spider ? 8000 : enhanced_licker ? 3000 : comes ? 12000 : ivy ? 4200 : 3900,
+        /* EM22, EM24: blind, they walk about until they hear her (pe_re2_field_climber), and from then on they are
+         * after her wherever she is (Em22_mv0f) */
+        .awareness = blind ? 32000 : dog ? 5200 : spider ? 8000 : comes ? 12000 : ivy ? 4200 : 3900,
         /* Standard ground variants acquire a target through presentation cues. The field has no RE2 room
-         * sound flags, so a close forward arc stands in for enhanced Lickers, Ivy and spiders. */
-        .arc_only = enhanced_licker || (ivy && !comes) || spider ? 1600 : 0,
+         * sound flags, so a close forward arc stands in for Ivy and spiders. */
+        .arc_only = (ivy && !comes) || spider ? 1600 : 0,
         .radius = dog ? 210 : spider ? 420 : ivy ? 340 : licker || enhanced_licker ? 310 : 240,
         .stop_distance = spider ? 1500 : 1200,
         /* native walking turns toward a target over successive updates */

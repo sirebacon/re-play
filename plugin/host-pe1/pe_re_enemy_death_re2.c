@@ -16,9 +16,9 @@ static PeRe2Sink s_sink[PE_ENEMY_FOES];
 static PeRe2Death *death_of(const Foe *f) { return &s_death[f - pe_enemy_foes()]; }
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
 
-static int clip_for(const Foe *f, int move) {
-    static const char *const k_clip[] = {NULL, "fall_forward", "fall_back", "cut_front", "cut_back"};
-    return move == PE_RE2_DEATH_WALKS ? f->pack->role[PE_ANIM_WALK] : pe_enemy_find_anim(f->pack, k_clip[move]);
+static int has(const Foe *f, int move) {
+    return pe_enemy_source_move(f, move == PE_RE2_DEATH_WALKS, move) &&
+           (move == PE_RE2_DEATH_WALKS ? f->pack->role[PE_ANIM_WALK] >= 0 : pe_enemy_falls_has(f, move));
 }
 static int frames_of(int move, void *ctx) {
     const PeImpMove *m = pe_enemy_source_move(ctx, move == PE_RE2_DEATH_WALKS, move);
@@ -32,16 +32,16 @@ static int in_water(const Foe *f) {
            api->battle_water(f->x, f->z) > 0;
 }
 
-int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f); }
+int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f) || pe_enemy_climb_dying(f) || pe_enemy_crow_dying(f) || pe_enemy_moth_dying(f); }
 
 int pe_enemy_death_lives(Foe *f, int damage, int hp) {
     if (f->dying) return 1;
-    if (f->kind == SMALL_SPIDER) return f->dying = damage >= hp && f->per > 0 && f->perch.swimming && f->state != ST_LEAP;
+    if (f->kind == SMALL_SPIDER) return f->dying = damage >= hp && f->per > 0 && f->swims && f->state != ST_LEAP;
     if (damage < hp || f->slot < 0 || f->kind < 0x10 || f->kind > 0x1F || f->habit->crawls || f->halves || f->per <= 0) return 0;
     const int lying = f->state == ST_ENTER && f->anim >= 0 && f->anim != pe_enemy_find_anim(f->pack, "start_standing");
     if (lying || f->pack->role[PE_ANIM_WALK] < 0) return 0;             /* (Em10_die05's, from where it lies) */
     for (int move = PE_RE2_DEATH_WALKS; move <= PE_RE2_DEATH_HIT_BACK; move++)
-        if (clip_for(f, move) < 0 || !pe_enemy_source_move(f, move == PE_RE2_DEATH_WALKS, move)) return 0;
+        if (!has(f, move)) return 0;
     f->dying = 1;
     return 1;
 }
@@ -78,7 +78,7 @@ static int sinks(Foe *f) {
     const PeEnemyControlApi *ctl = pe_enemy_ctl();
     const int me = pe_enemy_cur_index();
     if (f->dying == 1) {
-        *s = (PeRe2Sink){.lift = f->perch.lift};
+        *s = (PeRe2Sink){.lift = f->swims};
         f->dying = 2, f->state = ST_STAGGER, f->attack = 0, f->blow = NULL;
         if (f->holding) pe_enemy_let_go(f);
         pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s sinks", f->pack->name);
@@ -130,11 +130,15 @@ int pe_enemy_death_step(Foe *f) {
         f->dying = 2, f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1, f->anim = -1;
     }
     PeRe2DeathPose p;
-    const int news = pe_re2_death_step(d, &p, frames_of, rnd256, f), clip = clip_for(f, p.move);
+    const int news = pe_re2_death_step(d, &p, frames_of, rnd256, f);
     if (news & PE_RE2_DEATH_BEGINS) begins(f, d);
     if (d->stage && !(news == PE_RE2_DEATH_OVER && !p.move)) {
-        if (f->anim != clip) pe_enemy_play(f, clip, 0);
-        ctl->set_frame(me, p.frame);
+        const int walk = f->pack->role[PE_ANIM_WALK];
+        if (p.move != PE_RE2_DEATH_WALKS) pe_enemy_falls_show(f, p.move, p.frame);
+        else {
+            if (f->anim != walk) pe_enemy_play(f, walk, 0);
+            ctl->set_frame(me, p.frame);
+        }
     }
     if (p.turns) {
         const int off = turn_to(f->facing, to_her(f));

@@ -22,7 +22,7 @@
  *   with 4; killed while caught, 2, lying still at its end (Em2e_Pl_die20).
  * Struck by a blow she lives through (Pl_damage, Routine_1 from the enemy: 0 or 1 a stagger, 2 or 3 a
  * push to the side, 4 knocked back, 5 knocked forward; or the enemy's own routine on its second sub set):
- * - a stagger, her own move 5 (pl_dm00): a small spider (EM26), a licker's tongue (move 7), Mr. X's swing
+ * - a stagger, her own move 5 (pl_dm00): a crow flying into her (EM21, Em21_mv_crash_i), a small spider (EM26), a licker's tongue (move 7), Mr. X's swing
  *   (move 12, Em2a_att_w) and the Super Tyrant's single swings (moves 2 and 9, Pl_dm_set).
  * - pushed to the side, her own move 3 from the front, 4 from behind (pl_dm01): dogs (EM20), a licker's
  *   leap (move 32), the spiders (EM25) and moths (EM3A), and G's second to last forms and its arm (EM31,
@@ -184,7 +184,7 @@ static const PeReReactRule k_re2[] = {
     {PE_RE_PLAYER_STRUCK, 0x34, 0x34, 0, 0, 27, SUB1, {{S(1), S(2), UP, E}, {S(1), S(2), UP, E}},
      PE_RE_REACT_END_NONE, {0, 0}},
     STAGGER(0x26, 0x26, ANY),
-    STAGGER(0x22, 0x22, 7), STAGGER(0x24, 0x24, 7),
+    STAGGER(0x21, 0x21, 12), STAGGER(0x22, 0x22, 7), STAGGER(0x24, 0x24, 7),
     PUSH(0x22, 0x22, 32), PUSH(0x24, 0x24, 32),
     PUSH(0x20, 0x20, ANY), PUSH(0x25, 0x25, ANY), PUSH(0x3A, 0x3A, ANY),
     SWEPT(7), SWEPT(8),

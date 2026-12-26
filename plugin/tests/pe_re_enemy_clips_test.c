@@ -120,6 +120,20 @@ int main(void) {
     assert(pe_re_enemy_clips_state(DIR, moved, 4) == PE_RE_CLIPS_STALE);
     assert(pe_re_enemy_clips_state(DIR, clips, 3) == PE_RE_CLIPS_STALE);
 
+    /* several of its moves in one clip, end to end */
+    static const uint8_t k_then[] = {2, 1}, k_gone[] = {2, 9};
+    static const PeReBattleClip joined[] = {{"all", 0, NULL, k_then, 2}, {"gone", 0, NULL, k_gone, 2}};
+    make_pack(), pe_re_enemy_clips_forget(DIR);
+    assert(pe_re_enemy_clips_add(DIR, joined, 2, read_set, NULL, why, sizeof why) == 1);
+    load(&after);
+    const PeEnemyAnim *all = &after.anim[pe_enemy_pack_anim(&after, "all")];
+    assert(all->frames == 2 + 4 + 3 && all->data[2 * WORDS + 1] == 2001 && all->data[6 * WORDS + 1] == 1001);
+    pe_enemy_pack_free(&after);
+    assert(pe_re_enemy_clips_state(DIR, joined, 2) == PE_RE_CLIPS_CURRENT);
+    assert(pe_re_enemy_clips_state(DIR, (PeReBattleClip[]){{"all", 0, NULL, k_then, 1}, joined[1]}, 2) == PE_RE_CLIPS_STALE);
+    make_pack(), pe_re_enemy_clips_forget(DIR);
+    pe_re_enemy_clips_add(DIR, clips, 4, read_set, NULL, why, sizeof why);
+
     /* the room's own moves, one room's after another's under the same name */
     static const PeReRoomClip here[] = {{"own", "feeding_2"}, {"game:other", "feeding_3"}}, there[] = {{"game:other", "feeding_2"}};
     assert(pe_re_enemy_clips_room(DIR, here, 2, read_set, NULL, why, sizeof why) == 2);

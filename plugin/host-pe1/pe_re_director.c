@@ -362,8 +362,9 @@ static void battle_moves(const RoomPacks *p, const char *asset, const PeReEnemyP
     unsigned n = 0;
     const PeReBattleClip *clip = rules && rules->battle_clips ? rules->battle_clips(e->kind, e->behaviour, &n) : NULL;
     for (unsigned i = 0; clip && i < n; i++)
-        if (snprintf(moves, sizeof moves, "%s/%s", asset, clip[i].set ? clip[i].set : "own") >= (int)sizeof moves ||
-            s_eb->add_clip(p->added, moves, clip[i].move, clip[i].name) < 0)
+        if (!clip[i].nthen &&   /* (several moves in one are the pack's own only) */
+            (snprintf(moves, sizeof moves, "%s/%s", asset, clip[i].set ? clip[i].set : "own") >= (int)sizeof moves ||
+            s_eb->add_clip(p->added, moves, clip[i].move, clip[i].name) < 0))
             pe_mod_log(MOD_ID, "battle: %s's move %u couldn't be loaded", asset, clip[i].move);
 }
 

@@ -5,12 +5,12 @@
 
 #include <stdint.h>
 #include "pe_enemy_control.h"
+#include "pe_re_walls.h"
 #include "pe_enemy_blow.h"
 #include "pe_enemy_damage.h"
 #include "pe_enemy_burn_re2.h"
 #include "pe_enemy_grip.h"
 #include "pe_enemy_jump.h"
-#include "pe_enemy_perch.h"
 #include "pe_enemy_stage.h"
 #include "pe_enemy_arm_re2.h"
 #include "pe_enemy_dog_re2.h"
@@ -24,7 +24,7 @@
 #define PE_ENEMY_PI 3.14159265358979323846
 #define PE_ENEMY_TURN_STEP 0x60
 #define PE_ENEMY_FOES 32
-#define PE_ENEMY_PLAYER_WIDTH 450 /* Leon's and Claire's Atd[0].At_w, 0x1C2 */
+#define PE_ENEMY_PLAYER_WIDTH PE_RE_PLAYER_WIDTH
 
 typedef struct Foe Foe;
 
@@ -150,9 +150,8 @@ struct Foe {
     PeDamageState dmg;
     PeRe2Burn burn;                  /* fire and acid on it */
     double burnt;                    /* the part of a life point still owed */
-    const PePerchProfile *perch_prof;
-    PePerchState perch;
-    uint8_t perch_walk_pct, perch_no_leap;
+    int swims;                       /* how far up a small spider swims, 0 it doesn't (source units) */
+    int springs;                     /* G's fourth form: it comes off a wall in this jump */
     int cry_cd, step_sound_cd;
     double neck_up;                  /* its neck above its floor, in room units */
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
@@ -294,6 +293,65 @@ int pe_enemy_g5_lives(Foe *f, int damage, int hp);
 
 int pe_enemy_player_fired(void);
 int pe_enemy_placed_type(int slot);
+const struct PeReEnemyPlacement *pe_enemy_placement(int slot);   /* as the room had it when it joined, NULL: none */
+int pe_enemy_weapon_heavy(void);                                  /* what she holds takes one off its wall (Em25_dm_ftl) */
+void pe_enemy_poison(Foe *f, int damage, int poison);             /* its spit has reached her */
+
+/* What moves off the floor by rules of its own plays one clip of its pack, "off": all of its moves, one after another
+ * (PeReBattleClip.then). -1 a pack without it; a frame of one of those moves; how long one is */
+int pe_enemy_off_clip(const Foe *f);
+void pe_enemy_off_shows(Foe *f, int move, int frame);
+int pe_enemy_off_frames(void *foe, int move);
+void pe_enemy_off_stands(Foe *f, const int pos[3], int floor, int facing, double out[3]);
+void pe_enemy_off_lies(Foe *f, double m[3][3], const double was_at[3]);
+/* It hits her and takes nothing: she staggers all the same */
+int pe_enemy_staggers_her(Foe *f, int move);
+int pe_enemy_start_grip(Foe *f);
+/* A crow on the wing (pe_re_enemy_crow_re2.c) */
+void pe_enemy_crow_begin(Foe *f);
+int pe_enemy_crow_flies(const Foe *f);
+void pe_enemy_crow_grips(Foe *f);
+int pe_enemy_crow_unhurt(const Foe *f);
+int pe_enemy_crow_lives(Foe *f, int damage, int hp);
+int pe_enemy_crow_dying(const Foe *f);
+int pe_enemy_crow_step(Foe *f, int may);      /* 1 as it attacks */
+void pe_enemy_crow_place(Foe *f);
+/* Lickers and the giant spider off the floor (pe_re_enemy_climb_re2.c) */
+/* The moth off on a wall, and G's fourth form catching one as it jumps (pe_re_enemy_cling_re2.c) */
+/* A zombie's falls are one clip of its pack, "falls", a move after another (PeReBattleClip.then): whether `move` is in it,
+ * and showing a frame of that */
+int pe_enemy_falls_has(const Foe *f, int move);
+void pe_enemy_falls_show(Foe *f, int move, int frame);
+/* How a standing zombie takes a hit (pe_re_enemy_flinch_re2.c) */
+void pe_enemy_flinch_begin(Foe *f);
+int pe_enemy_flinch_safe(const Foe *f);
+int pe_enemy_flinch_lives(Foe *f, int damage, int hp);
+int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks);
+void pe_enemy_flinch_place(Foe *f);
+/* The plant's flower (pe_re_enemy_flower_re2.c) */
+int pe_enemy_flower_has(const Foe *f);
+void pe_enemy_flower_begin(Foe *f);
+int pe_enemy_flower_spits(Foe *f, int marked);
+int pe_enemy_flower_spat(Foe *f, int clip_done);
+int pe_enemy_flower_step(Foe *f, int free);
+void pe_enemy_flower_place(Foe *f);
+int pe_enemy_weapon(void);               /* the RE2 weapon (1-19) hers stands for */
+void pe_enemy_cling_begin(Foe *f);
+int pe_enemy_moth_away(const Foe *f);
+int pe_enemy_moth_goes(Foe *f);              /* 1 while that is all it does */
+int pe_enemy_moth_dying(const Foe *f);
+int pe_enemy_moth_lives(Foe *f, int damage, int hp);
+void pe_enemy_moth_place(Foe *f);
+int pe_enemy_g4_clings(Foe *f);              /* a frame of its jump: 1 while a wall has it */
+void pe_enemy_climb_begin(Foe *f);
+int pe_enemy_climb_aloft(const Foe *f);
+int pe_enemy_climb_dying(const Foe *f);
+int pe_enemy_climb_unhurt(const Foe *f);
+int pe_enemy_climb_lives(Foe *f, int damage, int hp);
+void pe_enemy_climb_spat(Foe *f, int may);
+int pe_enemy_climb_step(Foe *f, int may, int *began);
+int pe_enemy_climb_starts(Foe *f);
+void pe_enemy_climb_place(Foe *f);
 
 /* The dog and the larvae (pe_re_enemy_beasts_re2.c): each frame's step, 1 as an attack starts */
 int pe_enemy_beast_is(const Foe *f);

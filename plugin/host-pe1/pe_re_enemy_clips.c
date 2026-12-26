@@ -13,7 +13,38 @@ static const char *set_of(const PeReBattleClip *c) { return c->set ? c->set : "o
 
 /* The clip's line in moves.txt, after its + (in the pack) or - (left out) */
 static int line_of(const PeReBattleClip *c, char *out, size_t n) {
-    return snprintf(out, n, "%s %s %u\n", c->name, set_of(c), c->move);
+    int len = snprintf(out, n, "%s %s %u", c->name, set_of(c), c->move);
+    for (unsigned i = 0; i < c->nthen; i++) len += snprintf(len < (int)n ? out + len : NULL, len < (int)n ? n - (size_t)len : 0, "+%u", c->then[i]);
+    return len + snprintf(len < (int)n ? out + len : NULL, len < (int)n ? n - (size_t)len : 0, "\n");
+}
+
+/* The clip's moves joined into one: its frames' poses only. 0, or -1 when one isn't there */
+static int join(const PeImpAnimation *from, const PeReBattleClip *c, PeImpMove *out) {
+    const size_t words = 3 + 3 * (size_t)from->bones;
+    memset(out, 0, sizeof *out);
+    for (unsigned i = 0; i <= c->nthen; i++) {
+        const unsigned move = i ? c->then[i - 1] : c->move;
+        if (move >= from->moves || !from->move[move].frames) return -1;
+        out->frames += from->move[move].frames;
+    }
+    if (!(out->data = malloc(words * out->frames * sizeof *out->data))) return -1;
+    int16_t *at = out->data;
+    for (unsigned i = 0; i <= c->nthen; i++) {
+        const PeImpMove *m = &from->move[i ? c->then[i - 1] : c->move];
+        memcpy(at, m->data, words * m->frames * sizeof *at);
+        at += words * m->frames;
+    }
+    return 0;
+}
+static int put_in(PeEnemyPack *pack, const PeImpAnimation *moves, const PeReBattleClip *c, char *why, size_t n) {
+    if (!c->nthen) return pe_enemy_add_clip(pack, moves, c->move, c->name, why, n);
+    PeImpMove one;
+    if (join(moves, c, &one)) return -1;
+    PeImpAnimation joined = *moves;
+    joined.moves = 1, joined.move = &one;
+    const int in = pe_enemy_add_clip(pack, &joined, 0, c->name, why, n);
+    free(one.data);
+    return in;
 }
 
 static int path_of(const char *folder, const char *file, char *out, size_t n) {
@@ -39,7 +70,7 @@ static int write_pack(const PeEnemyPack *pack, const char *folder, const char *p
 }
 
 int pe_re_enemy_clips_state(const char *folder, const PeReBattleClip *clips, unsigned count) {
-    char path[1200], text[TEXT], line[96], why[160];
+    char path[1200], text[TEXT], line[160], why[160];
     if (!count) return PE_RE_CLIPS_CURRENT;
     if (path_of(folder, "moves.txt", path, sizeof path)) return PE_RE_CLIPS_MISSING;
     if (read_text(path, text)) return PE_RE_CLIPS_MISSING;
@@ -70,7 +101,7 @@ int pe_re_enemy_clips_add(const char *folder, const PeReBattleClip *clips, unsig
     PeImpAnimation moves;
     const char *set = NULL;               /* the one read last: a kind's clips mostly share one */
     int have = 0, in = 0;
-    char path[1200], text[TEXT] = "", line[96], ignore[160];
+    char path[1200], text[TEXT] = "", line[160], ignore[160];
     size_t used = 0;
     if (path_of(folder, "moves.txt", path, sizeof path) || pe_enemy_pack_load(&pack, folder, why, (unsigned)n)) return -1;
     for (unsigned i = 0; i < count; i++) {
@@ -80,7 +111,7 @@ int pe_re_enemy_clips_add(const char *folder, const PeReBattleClip *clips, unsig
             have = !read(ctx, set, &moves, ignore, sizeof ignore);
         }
         const int ok = pe_enemy_pack_anim(&pack, clips[i].name) >= 0 ||
-                       (have && pe_enemy_add_clip(&pack, &moves, clips[i].move, clips[i].name, ignore, sizeof ignore) >= 0);
+                       (have && put_in(&pack, &moves, &clips[i], ignore, sizeof ignore) >= 0);
         const int len = line_of(&clips[i], line, sizeof line);
         if (len >= (int)sizeof line || used + (size_t)len + 2 > sizeof text) { snprintf(why, n, "too many moves"); in = -1; break; }
         used += (size_t)snprintf(text + used, sizeof text - used, "%c%s", ok ? '+' : '-', line);

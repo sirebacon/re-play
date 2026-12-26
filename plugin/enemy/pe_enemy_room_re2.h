@@ -54,6 +54,7 @@ typedef struct {
      * faces. Whether it hits is the effect's own to say. */
     unsigned spit;
     int spit_part, spit_ofs[3];
+    int flower;                      /* how far open the plant's flower is, 0 shut (pe_enemy_flinch_re2.h) */
 } PeRe2RoomStep;
 
 /* `move` 9 of a plant is its hold. `floor`: the least it leaves her; `turn`: hit or not, it turns by this as it ends */
@@ -73,9 +74,6 @@ int pe_re2_room_hits(PeRe2Room *r, const PeRe2RoomView *v, int count, int ended,
 
 /* its tongue is out (a licker's) */
 int pe_re2_room_tongue(const PeRe2Room *r);
-/* EM_SUB.C Goto00 and Goto00_ck: the turn of `step` toward her, 0 once she is within it; and whether any is left */
-int pe_re2_room_turn(int bearing, int step);
-int pe_re2_room_off(int bearing, int step);
 
 /* Mr. X's choice (EM2A.C Em2a_mv01_br): his next blow's move, or -1. `wait`: frames before each may come again. `roll`
  * 0 to 31. */

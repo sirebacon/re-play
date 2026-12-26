@@ -62,6 +62,7 @@ typedef struct {
 typedef struct {
     unsigned count;
     PeRe2Collider entries[PE_RE2_COLLIDER_MAX];
+    int32_t ceiling;          /* the room's, y down (the list's header, SCA.H SCA_HEAD) */
 } PeRe2RoomCollision;
 
 int pe_imp_re2_collision(const uint8_t *sca, uint32_t size, PeRe2RoomCollision *out);

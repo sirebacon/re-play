@@ -26,8 +26,7 @@
 #include "pe_enemy_death_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_enemy_grip_re2.h"
-#include "pe_enemy_perch.h"
-#include "pe_enemy_perch_re2.h"
+#include "pe_enemy_cling_re2.h"
 #include "pe_mod_api.h"
 #include "pe_game.h"
 #include "re_play_api.h"
@@ -46,6 +45,7 @@
 #include "pe_re_clips.h"
 #include "pe_re_battle_rules.h"
 #include "pe_crowd.h"
+#include "pe_enemy_crow_re2.h"
 #include "pe_re_director.h"
 #include "pe_enemy_battle_api.h"
 #include "pe_imp.h"
@@ -270,6 +270,12 @@ static void hit_with(Foe *f, int power) {
     int damage = b ? (b->damage ? b->damage : -1) : f->habit->damage;
     if (b && b->damage > 0) damage = pe_blow_damage(b, life200());
     land(f, damage, 0, power);
+}
+
+void pe_enemy_poison(Foe *f, int damage, int poison) {
+    f->own_blow = (PeBlow){f->move, damage, poison, 0, 0};
+    f->blow = &f->own_blow;
+    hit_with(f, 1);
 }
 
 /* ---- blood ---- */
@@ -595,6 +601,14 @@ int pe_enemy_part_xz(Foe *f, int part, int out_re2, double out[2]) { return part
 int pe_enemy_leaves_for_scene(void) { return leaves_for_scene(); }
 int pe_enemy_grab_busy(const Foe *f) { return grab_busy(f); }
 void pe_enemy_hit_with(Foe *f, int power) { hit_with(f, power); }
+int pe_enemy_staggers_her(Foe *f, int move) {
+    f->move = move;
+    if (!land(f, -1, 0, 1)) return 0;
+    s_re.strike = s_cur, s_re.strike_blow = move;
+    return 1;
+}
+static int start_grip(Foe *f);
+int pe_enemy_start_grip(Foe *f) { return start_grip(f); }
 PeAttackPace *pe_enemy_pace(void) { return &s_pace; }
 int pe_enemy_fin_foe(void) { return s_fin.foe; }
 void pe_enemy_fin_set_over(int over) { s_fin.over = over; }
@@ -874,6 +888,12 @@ static int re2_weapon(void) {
     return gun && gun->kind == 2 ? 7 : gun && gun->kind == 5 ? 9 : 2;
 }
 
+int pe_enemy_weapon(void) { return re2_weapon(); }
+int pe_enemy_weapon_heavy(void) {
+    const int w = re2_weapon();
+    return (w >= 4 && w <= 8) || w == 16;
+}
+
 /* A hit that took life: the clip it flinches with, or -1. Counts the hit for a PE_FLINCH_COUNT habit
  * even when it then can't flinch. */
 static int flinch(Foe *f) {
@@ -922,14 +942,14 @@ static void step_flinch_count(Foe *f) {
 static int leap_start(Foe *f) {
     const PeLeap *l = f->habit->leap;
     const PeJump *j = f->habit->jump;
-    if (!l || !j || f->leap_rest > 0 || f->perch_no_leap) return 0;
+    if (!l || !j || f->leap_rest > 0) return 0;
     const double re2 = s_v->aya_dist * f->per;
     const int off = abs(s_v->aya_bearing);
     int k = 0;
     while (l[k].least && !(re2 >= l[k].least && re2 < l[k].most && off >= l[k].cone_lo && off < l[k].cone_hi)) k++;
     if (!l[k].least) { f->leap_rolled = 0; return 0; }
     if (f->leap_rolled == k + 1 || pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)) < 0) return 0;
-    f->leap_rolled = k + 1;
+    f->leap_rolled = k + 1, f->springs = 0;
     if ((int)(rnd() * 8) >= (life200() >= l[k].split ? l[k].chance8 : l[k].chance8_low)) return 0;
     const int start = pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_WINDUP));
     f->state = ST_LEAP;
@@ -953,7 +973,8 @@ static int bite_reaches(Foe *f, const PeJumpBite *b) {
 }
 
 static void step_leap(Foe *f) {
-    const PeJump *j = f->habit->jump;
+    if (pe_enemy_g4_clings(f)) return;
+    const PeJump *j = f->springs ? &pe_re2_g4_spring : f->habit->jump;
     const PeEnemyPack *pack = f->pack;
     const int air = pack_anim(pack, pe_jump_clip_name(PE_JUMP_AIR));
     int play_clip = pe_jump_step(j, &f->jump, (int)(f->frame * 30.0 / pack->fps), s_v->clip_done, s_v->aya_dist * f->per, rnd());
@@ -981,6 +1002,7 @@ static void step_leap(Foe *f) {
         }
     }
     if (play_clip == PE_JUMP_PLAY_IDLE) {
+        f->springs = 0;
         s_ctl->set_lift(s_cur, 0);
         f->leap_rest = j->rest;
         idle(f);
@@ -1023,6 +1045,7 @@ static int struck_her(Foe *f, const PeReFieldBlow *blow) {
     if (s_v->aya_hp <= 0 || grab_busy(f)) return 0;
     pe_mod_log(MOD_ID, "battle: opens with %s's blow, move %d", f->pack->name, blow->move);
     pe_attack_started(&s_pace, (unsigned)g_BattleFrameCounter);
+    if (f->habit == pe_enemy_habit_of(0x21) && blow->move == PE_RE2_CROW_HITS) return pe_enemy_staggers_her(f, blow->move);
     if (f->habit->grip) {
         if (!start_grip(f)) return 0;
         if (blow->up > 0) f->grip.up = blow->up;           /* a crow is up at her head */
@@ -1163,7 +1186,9 @@ static int step_still(Foe *f) {
     const PeEnemyAnim *an = &f->pack->anim[f->anim];
     const int mouth = f->habit->mouth && f->shape.on, reaches = mouth && f->bite == PE_RE2_G5_REACHES;
     if (mouth && f->bite == PE_RE2_G5_SHAKES && !f->cried) f->cried = 1, s_ctl->sound(s_cur, f->pack->attack_sound);
-    if (!f->blow_done && (mouth ? reaches : f->frame >= (an->frames - 1) / 2.0)) {
+    const int flower = pe_enemy_flower_has(f);
+    if (!f->blow_done && (flower ? pe_enemy_flower_spits(f, an->event && f->frame < an->frames && an->event[(int)f->frame] & PE_ENEMY_EVENT_HIT) :
+                          mouth ? reaches : f->frame >= (an->frames - 1) / 2.0)) {
         if (!mouth) f->blow_done = 1, s_ctl->sound(s_cur, f->pack->attack_sound);   /* no clip to carry its cue */
         if (s_v->aya_hp > 0 && s_v->aya_dist * f->per <= st->land && abs(s_v->aya_bearing) <= st->cone) {
             f->blow_done = 1;
@@ -1172,7 +1197,7 @@ static int step_still(Foe *f) {
             hit_with(f, 1);
         }
     }
-    if (mouth ? f->bite != PE_RE2_G5_SWAYS : !s_v->clip_done) return 1;
+    if (flower ? !f->blow_done || !pe_enemy_flower_spat(f, s_v->clip_done) : mouth ? f->bite != PE_RE2_G5_SWAYS : !s_v->clip_done) return 1;
     f->cried = 0;
     idle(f);
     return 0;
@@ -1215,6 +1240,13 @@ static int way_to_aya(Foe *f, int *straight) {
 }
 
 /* Walks to Aya, stopping a little inside its shortest reach; on a way round to her it walks on */
+/* how far it walks in a frame */
+static double walk_pace(const Foe *f) {
+    const PeRePlayApi *api = re_api();
+    const double own = s_v->slot >= 0 && api && api->enemy_walk_speed ? api->enemy_walk_speed((uint8_t)s_v->slot) / f->per : 0;
+    return (own > 0 ? own : f->pack->speed) * (f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0);
+}
+
 static void walk(Foe *f, int bearing, int straight) {
     const PeEnemyPack *pack = f->pack;
     double reach = 0;
@@ -1239,11 +1271,7 @@ static void walk(Foe *f, int bearing, int straight) {
     }
     const int far = dist > reach * (moving ? 0.8 : 0.9) && dist - reach * 0.8 >= 1.0;
     if (s_v->aya_hp > 0 && (far || !straight) && abs(bearing) < 0x400) {
-        const PeRePlayApi *api = re_api();
-        const double own = s_v->slot >= 0 && api && api->enemy_walk_speed ? api->enemy_walk_speed((uint8_t)s_v->slot) / f->per : 0;
-        const double scale = f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0;
-        const double pscale = f->perch_walk_pct && f->perch_walk_pct < 100 ? f->perch_walk_pct / 100.0 : 1.0;
-        double speed = (own > 0 ? own : pack->speed) * scale * pscale;
+        double speed = walk_pace(f);
         if (f->kind == 0x25 && (f->burn.legs >> PE_RE2_SPIDER_DRAGS & 1)) speed = 100 / f->per;   /* Em25_mv01_tbl's own push */
         const double left = straight ? dist - reach * 0.8 : speed;
         if (speed > 0 && walk_clear(f, speed < left ? speed : left, reach * 0.8)) {
@@ -1459,7 +1487,7 @@ static struct {
     int detonated;                   /* the canister went up */
     int count;
     PeReEnemyPlacement placed[PE_RE_BATTLE_MAX_FOES * 2];   /* the room's placements, for starts and riders */
-    struct { int used, type; } joined[PE_RE_ENEMIES_MAX];   /* the types of those that joined later, by room slot */
+    struct { int used, type; PeReEnemyPlacement at; } joined[PE_RE_ENEMIES_MAX];   /* those that joined later, by room slot */
     int summon_slot;                 /* the adult G that gives birth this battle (its room slot), -1 none */
     int born;                        /* it has */
     struct { int foe, angle; double out; } births[8]; /* newborns waiting for their first think to step out */
@@ -1500,13 +1528,16 @@ static const PeReEnemyPlacement *placed_at(int slot) {
         if (s_battle.placed[i].slot == slot) return &s_battle.placed[i];
     return NULL;
 }
+const PeReEnemyPlacement *pe_enemy_placement(int slot) {
+    return slot >= 0 && slot < PE_RE_ENEMIES_MAX && s_battle.joined[slot].used ? &s_battle.joined[slot].at : placed_at(slot);
+}
 int pe_enemy_placed_type(int slot) {
     const PeReEnemyPlacement *e = placed_at(slot);
     if (!e && slot >= 0 && slot < PE_RE_ENEMIES_MAX && s_battle.joined[slot].used) return s_battle.joined[slot].type;
     return e ? (int)e->behaviour : -1;
 }
 void pe_re_enemy_rules_joins(const PeReEnemyPlacement *e) {
-    if (e->slot < PE_RE_ENEMIES_MAX) s_battle.joined[e->slot].used = 1, s_battle.joined[e->slot].type = e->behaviour;
+    if (e->slot < PE_RE_ENEMIES_MAX) s_battle.joined[e->slot].used = 1, s_battle.joined[e->slot].type = e->behaviour, s_battle.joined[e->slot].at = *e;
 }
 
 /* The game's enemy_battle: newborns join through it, and an unhurt rider's life is kept full */
@@ -1552,7 +1583,7 @@ static void place_riders(Foe *f) {
 
 /* Its source gives it no life to lose (EM37.C: Life -1): nothing of Aya's aims at it or hurts it */
 static int out_of_reach(const Foe *f) { return f->gripping && f->grip.safe; }   /* RE2's Damage_cnt 0x80: nothing hits it now */
-static int unhurt(const Foe *f) { return f->mount && f->mount->unhurt && f->parent >= 0; }
+static int unhurt(const Foe *f) { return (f->mount && f->mount->unhurt && f->parent >= 0) || pe_enemy_climb_unhurt(f) || pe_enemy_crow_unhurt(f) || pe_enemy_flinch_safe(f); }
 int pe_re_enemy_rules_unhurt(int foe) {
     return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES || pe_enemy_dying(&s_foe[foe]) ||
                                                            pe_enemy_g23_aloft(&s_foe[foe]));
@@ -1625,7 +1656,7 @@ static void keep_rounds(void) {
 /* A zombie falling dead or in two can't be hurt (Damage_cnt |= 0x80 in EM10.C): no target either. One that crawls on
  * is a target again. */
 static void step_dying(Foe *f) {
-    const int dying = pe_enemy_dying(f);
+    const int dying = pe_enemy_dying(f) || pe_enemy_flinch_safe(f);
     FieldActor *a = (FieldActor *)(uintptr_t)f->actor;
     if (!a || (!dying && !f->marked)) return;
     if (dying) a->flags |= 0x4000, f->walled = 0, keep_rounds();
@@ -1758,6 +1789,21 @@ static void seat_jaws(const Foe *f, int anim, const PeImpMove *from) {
         to[3 + 3 * PE_ALLIGATOR_JAW + 2] = (int16_t)(from->data[i * words + 3 + 3 * PE_ALLIGATOR_JAW + 2] + jaw);
     }
 }
+/* One of several moves, end to end: where the source has it over its own place in each, as its rules place it by that */
+static void seat_joined(const Foe *f, int anim, const char *asset, const PeReBattleClip *c) {
+    char why[120];
+    const PeImpAnimation *a = pe_re_clips(import_store(), asset, why, sizeof why);
+    if (!a || (int)a->bones != f->pack->bones || f->pack->source_scale <= 0) return;
+    const PeEnemyAnim *to = &f->pack->anim[anim];
+    const size_t words = 3 + 3 * (size_t)f->pack->bones;
+    int at = 0;
+    for (unsigned k = 0; k <= c->nthen; k++) {
+        const unsigned move = k ? c->then[k - 1] : c->move;
+        if (move >= a->moves) return;
+        for (unsigned i = 0; i < a->move[move].frames && at < to->frames; i++, at++)
+            for (int r = 0; r < 3; r++) to->data[at * words + r] = (int16_t)lround(a->move[move].data[i * words + r] * f->pack->source_scale);
+    }
+}
 /* ... and those its kind always gets (PeReBattleRules.battle_clips) */
 static void seat_clips(const Foe *f) {
     char asset[PE_IMP_ID_MAX], moves[PE_IMP_ID_MAX];
@@ -1768,7 +1814,8 @@ static void seat_clips(const Foe *f) {
     for (unsigned i = 0; i < n; i++)
         if (pack_anim(f->pack, clip[i].name) >= 0 &&
             snprintf(moves, sizeof moves, "%s/%s", asset, clip[i].set ? clip[i].set : "own") < (int)sizeof moves)
-            seat_clip(f, pack_anim(f->pack, clip[i].name), moves, clip[i].move);
+            if (clip[i].nthen) seat_joined(f, pack_anim(f->pack, clip[i].name), moves, &clip[i]);
+            else seat_clip(f, pack_anim(f->pack, clip[i].name), moves, clip[i].move);
     char why[120];
     /* the Alligator's bite moves its jaws too */
     if (f->kind != 0x23 || snprintf(moves, sizeof moves, "%s/own", asset) >= (int)sizeof moves) return;
@@ -1916,7 +1963,9 @@ static void hurt(EnemyCombatant *core, int damage) {
     for (int i = 0; i < FOES; i++)   /* some of G's forms play their deaths */
         if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
             (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive) ||
-             pe_enemy_halves_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_death_lives(&s_foe[i], damage, core->hpAlive)) &&
+             pe_enemy_halves_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_flinch_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_death_lives(&s_foe[i], damage, core->hpAlive) ||
+             pe_enemy_climb_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_crow_lives(&s_foe[i], damage, core->hpAlive) ||
+             pe_enemy_moth_lives(&s_foe[i], damage, core->hpAlive)) &&
             damage >= core->hpAlive)
             damage = core->hpAlive - 1;
     core->hpAlive -= damage;
@@ -2385,7 +2434,9 @@ static int on_enemy_damage(void *ctx, void *user) {
         shot_kills(f, api, flames ? NULL : gun, shot, shot == PE_RE_SHOT_EXPLOSIVE || shot == PE_RE_SHOT_ROCKET ? 0 : -1);
     }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive) ||
-        pe_enemy_halves_lives(f, *hit->damage, core->hpAlive) || pe_enemy_death_lives(f, *hit->damage, core->hpAlive)) {
+        pe_enemy_halves_lives(f, *hit->damage, core->hpAlive) || pe_enemy_flinch_lives(f, *hit->damage, core->hpAlive) || pe_enemy_death_lives(f, *hit->damage, core->hpAlive) ||
+        pe_enemy_climb_lives(f, *hit->damage, core->hpAlive) || pe_enemy_crow_lives(f, *hit->damage, core->hpAlive) ||
+        pe_enemy_moth_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
          * forms until their deaths are over; a dog in the air until it is down */
         core->coreFlags &= ~0x400u;
@@ -2760,9 +2811,6 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     pe_enemy_limbs_begin(f);
     pe_re2_burn_begin(&f->burn);
     f->dmg_prof = pe_re2_damage_profile(kind);
-    f->perch_prof = pe_re2_perch_profile(kind);
-    pe_enemy_perch_init(&f->perch, f->perch_prof);
-    f->perch_walk_pct = 100;
     fit_size(f);
     if (f->habit == pe_enemy_habit_of(0x37)) pe_g_arm_begin(&f->limb, 0), arm_skin_on(pack);
     seat_clips(f);
@@ -2793,75 +2841,20 @@ static void release(void *user, int foe) {
     if (!left) arm_skin_off();             /* the pack as built, for whatever has it next */
 }
 
-/* An enemy that swims goes along the top of the room's water, sunk in it by a little (EM26.C: Pos_y = Water + 10) */
+enum { PE_SPIDER_SWIMS_UNDER = 10 };
+/* A small spider swims: it goes along the top of the room's water, sunk in it by a little (EM26.C: Pos_y = Water + 10) */
 static void step_swim(Foe *f) {
-    if (!f->perch_prof->swims || f->perch.phase != PE_PERCH_GROUND) return;
+    if (f->kind != 0x26 || f->state == ST_LEAP) return;
     const PeRePlayApi *api = re_api();
-    const int deep = api && api->struct_size >= offsetof(PeRePlayApi, battle_water) + sizeof api->battle_water && api->battle_water
-                         ? api->battle_water(f->x, f->z) : 0;
-    const int swam = f->perch.swimming;
-    if (pe_enemy_perch_water(f->perch_prof, &f->perch, -deep, 0)) {
-        s_ctl->set_lift(s_cur, (int)lround(f->perch.lift / f->per));
-        if (!swam) pe_mod_log(MOD_ID, "battle: %s swims (water %d deep)", f->pack->name, deep);
-    } else if (swam) {
-        s_ctl->set_lift(s_cur, 0);
-    }
+    const int deep = RE_API_HAS(api, battle_water) ? api->battle_water(f->x, f->z) : 0;
+    const int swam = f->swims;
+    f->swims = deep > PE_SPIDER_SWIMS_UNDER ? deep - PE_SPIDER_SWIMS_UNDER : 0;
+    if (f->swims || swam) s_ctl->set_lift(s_cur, (int)lround(f->swims / f->per));
+    if (f->swims && !swam) pe_mod_log(MOD_ID, "battle: %s swims (water %d deep)", f->pack->name, deep);
 }
 
 /* A frame of G's arm: its own rules (pe_enemy_arm_re2.h), on RE2's own moves. One on its own, on PE's Fights
  * page, which RE2 hasn't, waves about and sweeps when Aya is as near as its tip goes. */
-/* Wall, ceiling, and ledge combat (lickers, giant spider, giant moth, G fourth form). 1 while the enemy is off
- * the ground and handled by the vertical surface state machine. */
-static int step_perch(Foe *f, int may) {
-    if (!f->perch_prof) return 0;
-    const int loud = pe_re_stage_player_running() || s_re.loud_until > (unsigned)g_BattleFrameCounter;
-    const int base_speed = (int)lround(f->pack->speed * f->per);
-    const int can_climb = may && f->state != ST_ATTACK && f->state != ST_LEAP && f->state != ST_STAGGER && !f->holding;
-    PePerchOut out;
-    const int aloft = pe_enemy_perch_step(f->perch_prof, &f->perch, (int)(s_v->aya_dist * f->per), base_speed, loud,
-                                          s_v->hurt != 0, can_climb, (unsigned)(rnd() * 100), &out);
-    f->perch_walk_pct = out.walk_speed_pct;
-    f->perch_no_leap = out.suppress_leap;
-    if (out.events & PE_PERCH_EVT_CLIMBED) {
-        s_ctl->spend_turn(s_cur);
-        pe_mod_log(MOD_ID, "battle: %s climbs to surface %d", f->pack->name, f->perch_prof->surface);
-    }
-    if (out.events & PE_PERCH_EVT_HOPPED) pe_mod_log(MOD_ID, "battle: %s leaps to another ledge", f->pack->name);
-    if (out.events & PE_PERCH_EVT_DRIP) {
-        f->own_blow = (PeBlow){11, 0, 1, 0, 0};
-        f->blow = &f->own_blow;
-        hit_with(f, 1);
-        pe_mod_log(MOD_ID, "battle: %s drips poison from above", f->pack->name);
-    }
-    if (out.events & PE_PERCH_EVT_DROP_HIT) {
-        land(f, out.damage, 0, 1);
-        pe_mod_log(MOD_ID, "battle: %s drops on Aya for %d", f->pack->name, out.damage);
-    }
-    if (out.events & PE_PERCH_EVT_LANDED) {
-        s_ctl->set_lift(s_cur, 0);
-        const int land_clip = pack_anim(f->pack, "leap_land");
-        if (land_clip >= 0) restart(f, land_clip, 0);
-        else idle(f);
-    }
-    if (!aloft) { step_swim(f); return 0; }
-    turn_by(f, want_facing(), TURN_STEP);
-    s_ctl->set_lift(s_cur, out.lift > 0 ? (int)lround(out.lift / f->per) : 0);
-    if (out.move_fwd) step_along(f, out.move_fwd / f->per);
-    if (out.move_side) {
-        const double ang = f->facing * 2 * PE_PI / 4096.0;
-        go(cos(ang) * out.move_side / f->per, -sin(ang) * out.move_side / f->per);
-    }
-    int clip = -1;
-    if (f->perch.phase == PE_PERCH_LEAP_LEDGE) clip = pack_anim(f->pack, "leap");
-    else if (f->perch.phase == PE_PERCH_DROP) clip = pack_anim(f->pack, "leap_fall");
-    if (clip < 0) {
-        const int walk_c = f->pack->role[PE_ANIM_WALK], idle_c = f->pack->role[PE_ANIM_IDLE];
-        clip = (out.move_fwd || f->perch.phase == PE_PERCH_CLIMB) && walk_c >= 0 ? walk_c : idle_c;
-    }
-    if (clip >= 0) play(f, clip, 1);
-    return 1;
-}
-
 /* Rate-limited enemy battle cries: pain on hurt, warning on approach/entry, and walk cues. */
 static void step_enemy_cries(Foe *f, const PeEnemyFoeView *v) {
     const PeEnemyPack *pack = f->pack;
@@ -2922,8 +2915,6 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             f->habit = pe_enemy_habit_on_floor(kind);
             s_ctl->set_death(foe, pack_anim(f->pack, "crawl_die"));
         }
-        f->perch_prof = f->habit == pe_enemy_habit_g4_upright() ? NULL : pe_re2_perch_profile(f->kind);
-        pe_enemy_perch_init(&f->perch, f->perch_prof);
     }
     f->frames++;
     f->prev_frame = f->frame;
@@ -2937,6 +2928,10 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_limbs_ready(f);
         tune_life(f);
         begin_shape(f);
+        pe_enemy_climb_begin(f);
+        pe_enemy_crow_begin(f);
+        pe_enemy_cling_begin(f);
+        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f);
         double at;
         if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
             f->facing = LANE_FACING, s_ctl->face(s_cur, f->facing);
@@ -2948,14 +2943,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             } else f->lane = LANE_ARRIVES;
         }
         if (f->habit == pe_enemy_habit_of(0x23) && s_battle.canister) pe_toast("The Alligator has the canister. Shoot it.");
-        if (f->habit == pe_enemy_habit_of(0x2F)) s_ctl->set_lift(s_cur, (int)lround(2200.0 / f->per));   /* EM2F.C: drops from ceiling */
         if (start_clip(f)) return PE_CONTROL_DONE;
-    }
-    if (f->habit == pe_enemy_habit_of(0x2F) && f->lift > 0) {
-        const int drop = (int)lround(140.0 / f->per);
-        const int next = f->lift - (drop > 0 ? drop : 1);
-        s_ctl->set_lift(s_cur, next > 0 ? next : 0);
-        if (next > 0) return PE_CONTROL_DONE;
     }
     if (f->habit == pe_enemy_habit_of(0x2F) && !f->vine_cut && v->hp_max > 0 && v->hp * 2 <= v->hp_max) {
         f->vine_cut = 1;
@@ -2981,7 +2969,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (r >= 0) return r;
     }
     /* EM26.C Em26_Mv_walk: Aya crushes a small spider by walking over it on the ground (not one that swims). */
-    if (f->habit == pe_enemy_habit_of(0x26) && f->hp > 0 && f->lift == 0 && !f->perch.swimming && f->frames >= 2 && v->aya_hp > 0 &&
+    if (f->habit == pe_enemy_habit_of(0x26) && f->hp > 0 && f->lift == 0 && !f->swims && f->frames >= 2 && v->aya_hp > 0 &&
         v->aya_dist * f->per <= PE_RE2_PLAYER_WIDTH + 200) {
         pe_mod_log(MOD_ID, "battle: Aya crushed %s", f->pack->name);
         if (!blood(f)) bleed(f, f->habit->bleed);
@@ -3027,8 +3015,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     step_flinch_count(f);
 
     if (f->grip.rest > 0) f->grip.rest--;
-    if (f->gripping) { step_grip(f); return PE_CONTROL_DONE; }
-    if (takes_her(f)) return PE_CONTROL_DONE;
+    if (f->gripping) { step_grip(f); pe_enemy_crow_grips(f); return PE_CONTROL_DONE; }
+    if (!pe_enemy_climb_aloft(f) && !pe_enemy_moth_away(f) && takes_her(f)) return PE_CONTROL_DONE;
     if (f->holding) { step_hold(f); return PE_CONTROL_DONE; }
     if (f->state == ST_SPENT) { step_spent(f); return PE_CONTROL_DONE; }
     if (f->settling) {   /* back up, or down, to where it flies: RE2's 60 a frame */
@@ -3036,7 +3024,11 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->settling = abs(f->lift - f->pack->altitude) > (int)ceil(60 / f->per);
     }
     /* (Etc_flg: a hit as it lunges or backs off isn't counted) */
-    if (v->hurt && (!f->lane || f->lane == LANE_RESTS || f->lane == LANE_ARRIVES)) {
+    const int own_way = pe_enemy_climb_aloft(f) || pe_enemy_crow_flies(f) || pe_enemy_moth_away(f);
+    int sways = 0;
+    if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
+    if (pe_enemy_flower_step(f, f->state == ST_IDLE || f->state == ST_WALK)) return PE_CONTROL_DONE;
+    if (v->hurt && !sways && !own_way && (!f->lane || f->lane == LANE_RESTS || f->lane == LANE_ARRIVES)) {
         f->tally = 0;   /* (the Super Tyrant's Escape_cnt starts again when it's hit) */
         if (f->pack->stagger && f->pack->role[PE_ANIM_HURT] >= 0) {
             const int c = f->habit->crawls ? pack_anim(f->pack, "crawl_hurt") : flinch(f);
@@ -3049,7 +3041,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             }
         }
     }
-    switch (f->state) {
+    if (!own_way) switch (f->state) {
     case ST_STAGGER:
         if (pe_enemy_g23_stagger(f)) return PE_CONTROL_DONE;
         if (f->state == ST_STAGGER && !v->clip_done) { step_travel(f); return PE_CONTROL_DONE; }
@@ -3077,15 +3069,19 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int busy = grab_busy(f);
     if (busy) pe_attack_started(&s_pace, now);   /* the others' gap runs from when she's let go, not from the grab */
     const int may = v->ready && !busy && pe_attack_ready(&s_pace, now);
-    if (f->perch.phase != PE_PERCH_GROUND || (may && f->perch_prof)) {
-        if (step_perch(f, may)) {
-            if (f->perch.phase == PE_PERCH_CLIMB) pe_attack_started(&s_pace, now);
-            return PE_CONTROL_DONE;
-        }
-    } else if (f->perch_prof) {
-        /* Still tick sound-hunter and ground cooldown while on the floor. */
-        step_perch(f, 0);
+    pe_enemy_climb_spat(f, s_v->aya_hp > 0 && !busy);
+    int began = 0;
+    if ((may && pe_enemy_climb_starts(f)) || pe_enemy_climb_aloft(f)) {
+        pe_enemy_climb_step(f, may, &began);
+        if (began) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
     }
+    if (pe_enemy_crow_flies(f)) {
+        if (pe_enemy_crow_step(f, may)) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
+    if (pe_enemy_moth_goes(f)) return PE_CONTROL_DONE;
+    step_swim(f);
     int started = 0;
     if (v->aya_hp > 0 && pe_enemy_g23_step(f, may, &started)) {
         if (started) pe_attack_started(&s_pace, now);

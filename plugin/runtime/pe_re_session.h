@@ -443,6 +443,7 @@ int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const
 int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir);
 int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise);
 void pe_re_session_effects_step(PeReSession *s);
+int pe_re_session_spit_start(PeReSession *s, unsigned slot, uint32_t bit, uint32_t dir, const int16_t pos[3]);   /* one enemy's spit */
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come
  * from one move set of its model, numbered as the game numbers it ("<enemy>/own", "/sub0", "/sub1",
  * pe_src_re2_emd.c), or for a Model_type 0x40 person's own bank the player's moves (EM_SET.C shares

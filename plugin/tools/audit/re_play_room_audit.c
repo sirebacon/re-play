@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "pe_imp.h"
+#include "pe_re_walls.h"
 #include "pe_imp_world.h"
 #include "pe_re_clips.h"
 #include "pe_re_play_internal.h"
@@ -219,7 +220,7 @@ static void check_room(PeReSession *s) {
 
 /* Where a body of Aya's width can walk to from (x, z), a step at a time: whether that is out past every wall */
 static int walks_out(const PeRe2RoomCollision *walls, int floor, double x, double z) {
-    enum { STEP = 100, SIDE = 720, RADIUS = 280 };
+    enum { STEP = 100, SIDE = 720, RADIUS = PE_RE_PLAYER_WIDTH };
     static uint8_t seen[SIDE * SIDE];
     static int queue[SIDE * SIDE];
     static const int k_next[4] = {1, -1, SIDE, -SIDE};
@@ -253,7 +254,7 @@ static void check_way(PeReSession *s, const PeImpDoor *d, unsigned from_stage, u
     const uint8_t *list = pe_imp_logic_section(s->logic, PE_IMP_LOGIC_COLL, &entries, &size);
     if (list && !pe_imp_re2_collision_all(list, size, &walls)) {
         /* inside a wall she walks out of it, as in the game (Sca_hit_box leaves who starts in the box alone) */
-        if (!pe_re_free_spot(&walls, s->floor, &x, &z, 280, 2000)) say(0, "walls", "from %s she lands inside a wall and walks out of it", from);
+        if (!pe_re_free_spot(&walls, s->floor, &x, &z, PE_RE_PLAYER_WIDTH, 2000)) say(0, "walls", "from %s she lands inside a wall and walks out of it", from);
         else if (walks_out(&walls, s->floor, x, z)) say(1, "walls", "from %s she can walk out of the room", from);
     }
     for (int i = 0; i < TICKS; i++) {

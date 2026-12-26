@@ -1,0 +1,165 @@
+/* RE2's crow in the air, in a made-up room */
+#undef NDEBUG
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pe_enemy_crow_re2.h"
+
+static PeRe2RoomCollision s_room;
+static unsigned s_seed;
+static int rnd(void) { return (s_seed = s_seed * 1103515245u + 12345u) >> 16 & 0xFF; }
+static int frames(void *ctx, int move) {
+    static const int k_n[] = {15, 4, 21, 16, 10, 8, 24, 33, 16, 6, 40, 40};
+    (void)ctx;
+    return k_n[move];
+}
+static PeRe2Collider wall(int x0, int z0, int x1, int z1) {
+    return (PeRe2Collider){x0, z0, x1, z1, 0, 4 << 6, 0x1F, 0x8400, (uint16_t)(s_room.count + 1)};
+}
+static void room(int half) {
+    const int out = half + 1000;
+    s_room.count = 0;
+    s_room.entries[s_room.count] = wall(-out, -out, -half, out), s_room.count++;
+    s_room.entries[s_room.count] = wall(half, -out, out, out), s_room.count++;
+    s_room.entries[s_room.count] = wall(-out, -out, out, -half), s_room.count++;
+    s_room.entries[s_room.count] = wall(-out, half, out, out), s_room.count++;
+}
+static PeRe2CrowView view(const PeRe2CrowFlight *c, int x, int z) {
+    PeRe2CrowView v = {.room = &s_room, .her = {x, 0, z}, .dist = (int)hypot(x - c->pos[0], z - c->pos[2]), .alive = 1, .may = 1,
+                       .frames = frames, .rnd = rnd};
+    v.touches = v.dist < 450 + c->radius && -c->pos[1] < 3310;
+    return v;
+}
+
+/* it sits where it is until she is near, runs or shoots; then it is up and stays in the room */
+static void wakes(void) {
+    room(9000);
+    for (int why = 0; why < 4; why++) {
+        PeRe2CrowFlight c;
+        s_seed = 5 + (unsigned)why;
+        pe_re2_crow_begin(&c, 0, (int[3]){0, -250, 0}, 0, 0);
+        for (int i = 0; i < 600; i++) {
+            PeRe2CrowView v = view(&c, 5000, 0);
+            pe_re2_crow_step(&c, &v);
+            assert(c.does == PE_RE2_CROW_WAITS && c.pos[1] == -250 && !c.pos[0]);
+        }
+        int left = 0, most = 0;
+        for (int i = 0; i < 400; i++) {
+            PeRe2CrowView v = view(&c, why == 1 ? 1700 : 5000, 0);
+            v.may = 0, v.runs = why == 2, v.shot = why == 3;
+            pe_re2_crow_step(&c, &v);
+            left |= c.does == PE_RE2_CROW_TAKES_OFF;
+            if (-c.pos[1] > most) most = -c.pos[1];
+            assert(abs(c.pos[0]) < 9000 && abs(c.pos[2]) < 9000);
+        }
+        assert(left == (why > 0) && (why ? most > 1500 : most == 250));
+    }
+}
+
+/* one placed high up glides down, and can't be hit at first */
+static void glides(void) {
+    PeRe2CrowFlight c;
+    room(9000);
+    pe_re2_crow_begin(&c, 0x40, (int[3]){-6000, -4000, 0}, 0, 0);
+    int glided = 0;
+    for (int i = 0; i < 60 && c.does != PE_RE2_CROW_FLIES; i++) {
+        PeRe2CrowView v = view(&c, -4500, 0);
+        const PeRe2CrowStep s = pe_re2_crow_step(&c, &v);
+        assert(c.does != PE_RE2_CROW_TAKES_OFF);
+        if (c.does == PE_RE2_CROW_GLIDES && ++glided <= 12 && glided > 1) assert(s.safe && c.pos[1] == -4000 && s.move == 6);
+        if (glided > 15) assert(!s.safe);
+    }
+    assert(glided > 12 && c.pos[1] > -4000 && !c.glides);
+}
+
+/* flat out into a wall it drops, and gets up; along one it turns away */
+static void walls(void) {
+    int dropped = 0, landed = 0;
+    room(9000);
+    for (unsigned seed = 1; seed < 40; seed++) {
+        PeRe2CrowFlight c;
+        s_seed = seed;
+        pe_re2_crow_begin(&c, 0, (int[3]){7000, -2500, 0}, 0, 1);
+        c.speed = 290;
+        for (int i = 0; i < 300; i++) {
+            PeRe2CrowView v = view(&c, 8500, 0);
+            v.may = 0;
+            const int was = c.does;
+            const PeRe2CrowStep s = pe_re2_crow_step(&c, &v);
+            if (was != PE_RE2_CROW_DROPS && c.does == PE_RE2_CROW_DROPS) dropped++, assert(s.sound == 3 && s.move == 9);
+            if (was == PE_RE2_CROW_DROPS && s.sound == 5) landed++, assert(c.pos[1] == -250);
+            assert(c.pos[0] <= 8651 && c.wall <= 12);
+        }
+    }
+    assert(dropped > 5 && landed > 5);
+}
+
+/* it goes for her when she is before it, not when another has her; and flies into her only at speed */
+static void her(void) {
+    int took = 0, dived = 0;
+    room(9000);
+    for (unsigned seed = 1; seed < 80; seed++) {
+        PeRe2CrowFlight c;
+        s_seed = seed * 77;
+        pe_re2_crow_begin(&c, 0, (int[3]){-3000, -2500, 0}, 0, 1);
+        PeRe2CrowView v = view(&c, 1000, 0);
+        v.taken = 1;
+        PeRe2CrowStep s = pe_re2_crow_step(&c, &v);
+        assert(!s.takes && c.does != PE_RE2_CROW_DIVES);
+        pe_re2_crow_begin(&c, 0, (int[3]){-3000, -2500, 0}, 0, 1);
+        v.taken = 0;
+        s = pe_re2_crow_step(&c, &v);
+        took += s.takes, dived += c.does == PE_RE2_CROW_DIVES;
+        assert(!s.takes || pe_re2_crow_at_her(&c));
+    }
+    assert(took > 50 && dived > 0 && dived < 20);
+    /* told that one has her they come and flutter about her; told it is done they leave */
+    PeRe2CrowFlight c;
+    s_seed = 9;
+    pe_re2_crow_begin(&c, 0, (int[3]){-3000, -2500, 0}, 0, 1);
+    pe_re2_crow_tell(&c, 0);
+    int came = 0;
+    for (int i = 0; i < 200 && !came; i++) {
+        PeRe2CrowView v = view(&c, 1000, 0);
+        v.taken = 1;
+        const PeRe2CrowStep s = pe_re2_crow_step(&c, &v);
+        assert(!s.takes && !s.hits);
+        came = c.does == PE_RE2_CROW_PECKS;
+    }
+    assert(came);
+    pe_re2_crow_tell(&c, 1);
+    pe_re2_crow_begin(&c, 0, (int[3]){-3000, -2500, 0}, 0, 1);
+    pe_re2_crow_let_go(&c, 1, rnd);
+    assert(c.does == PE_RE2_CROW_FLIES && !pe_re2_crow_at_her(&c));
+}
+
+/* shot it falls to the ground, away from her; it gets up, or with its last it stays */
+static void shot(void) {
+    room(9000);
+    for (int last = 0; last < 2; last++) {
+        PeRe2CrowFlight c;
+        double m[3][3];
+        s_seed = 3;
+        pe_re2_crow_begin(&c, 0, (int[3]){0, -3000, 0}, 0, 1);
+        pe_re2_crow_shot(&c, (int[3]){2000, 0, 0}, last);
+        int over = 0, down = 0, rolled = 0;
+        for (int i = 0; i < 100 && !over && c.does == PE_RE2_CROW_IS_SHOT; i++) {
+            PeRe2CrowView v = view(&c, 2000, 0);
+            v.may = 0;
+            over = pe_re2_crow_step(&c, &v).over;
+            down |= c.pos[1] == -250, rolled |= c.roll != 0;
+        }
+        assert(down && rolled && !c.roll && over == last && c.pos[0] < -500);
+        pe_re2_crow_matrix(&c, m);
+        assert(fabs(m[0][0] - cos(c.dir * acos(-1.0) / 2048)) < 1e-9 && fabs(m[1][1] - 1) < 1e-9);
+    }
+}
+
+int main(void) {
+    wakes(), glides(), walls(), her(), shot();
+    puts("crow ok");
+    return 0;
+}

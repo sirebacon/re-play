@@ -83,7 +83,7 @@ typedef struct PeReWindowReachRule {
  * move, climbing a little, turned toward two set points of the room in turn for so many frames each
  * (its wing sound as it sets off and at the second), then free. Crashing in: out of sight until then,
  * then shown flying straight on its flying move, slowing each frame, then free. Any other flyer of the
- * kind wakes with the player within `wake_range`. */
+ * kind sits on its resting move until the field has it (PeReGamePack.field_enemy). */
 typedef struct PeReFlyInRule {
     uint8_t kind;
     uint8_t bank;                    /* PE_RE_CLIP_* its moves are in */
@@ -100,7 +100,6 @@ typedef struct PeReFlyInRule {
     uint8_t rush_frames[2];          /* frames toward each */
     int16_t crash_speed, crash_slow; /* forward each frame at first, less this each frame */
     uint8_t crash_frames;
-    uint16_t wake_range;
 } PeReFlyInRule;
 
 typedef struct PeReReachRules {
