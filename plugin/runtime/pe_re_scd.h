@@ -1056,6 +1056,8 @@ int pe_re_scd_part_fx(const PeReScdRun *run, PeRePartFx *out, int max);
 /* Scene object n (work 18 + n) bursting: drawn as its flying pieces, not whole, until it goes. Its burst
  * (colour and the rest as Sce_parts_bomb gave them) and in *frame the frames it has burst for; NULL if not. */
 const PeRePartCommand *pe_re_scd_object_bursting(const PeReScdRun *run, int object, int *frame);
+/* OM.C Om_explosion_set: trigger a charred (0x404040) flying-parts burst on scene object `object` (work 18 + object). */
+void pe_re_scd_object_explode(PeReScdRun *run, int object);
 
 #define PE_RE_ENEMY_AT 0xFFFFFFu               /* PeReScdRun.enemy's RDT offset */
 static inline int pe_re_scd_enemy_slot(const uint8_t *rdt, uint32_t enemy) {

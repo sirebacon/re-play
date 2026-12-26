@@ -419,16 +419,27 @@ static int within_height(const Box *b, int32_t y) {
     const int32_t c = b->hh - 1;
     return c >= 0 && (uint32_t)(y - b->y + c) <= (uint32_t)(c * 2 + 1);
 }
-/* Somebody stands where she would come to (OMA.C Oma_obj_ck_all, OBA.C Oba_ck_only): round bodies, the partner
- * too, and none that nothing touches (a body on the floor) */
-static int person_at(const PeReScdRun *run, const PeRePushRule *r, double x, double z, int32_t y) {
+int pe_re_solid_actor_at(const PeReScdRun *run, const PeRePushRule *rule, const PeReSolidPlayer *p,
+                         double x, int32_t y, double z, int32_t radius, int32_t half_h) {
+    if (!run || !rule) return 0;
+    if (p) {
+        const int32_t r = radius + rule->half, h = half_h + rule->half_high;
+        if (hypot(p->x - x, p->z - z) < r && abs(-FLOOR * p->floor - y) < h) return 2;
+    }
     for (int e = 1; e < THING_WORK; e++) {
         const int16_t *em = run->works[e];
         if ((flags_of(em) & (ON | PASSABLE)) != ON) continue;
-        if (hypot(em[PE_RE_MEMBER_POS_X] - x, em[PE_RE_MEMBER_POS_Z] - z) < 2 * r->half &&
-            abs(em[PE_RE_MEMBER_POS_Y] - y) < 2 * r->half_high) return 1;
+        const int32_t r = radius + rule->half, h = half_h + rule->half_high;
+        if (hypot(em[PE_RE_MEMBER_POS_X] - x, em[PE_RE_MEMBER_POS_Z] - z) < r &&
+            abs(em[PE_RE_MEMBER_POS_Y] - y) < h) return 1;
     }
     return 0;
+}
+
+/* Somebody stands where she would come to (OMA.C Oma_obj_ck_all, OBA.C Oba_ck_only, Oba_ck_em_at): round
+ * bodies, the partner too, and none that nothing touches (a body on the floor) */
+static int person_at(const PeReScdRun *run, const PeRePushRule *r, double x, double z, int32_t y) {
+    return pe_re_solid_actor_at(run, r, NULL, x, y, z, r->half, r->half_high) != 0;
 }
 
 static int climb_up(const PeReScdRun *run, const PeRePushRule *r, const PeRe2RoomCollision *walls, const PeReSolidPlayer *p,
@@ -507,4 +518,81 @@ void pe_re_solid_landed(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlay
         onto_top(&b, rule, &p->x, &p->z);
         return;
     }
+}
+
+/* OBA.C Oba_ck_em / Oba_ck_em2: push overlapping field actors (works[1..17]) apart from each other and
+ * from the player using cylinder penetration (r - hypot(dx, dz)). */
+uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlayer *p) {
+    if (!run || !rule) return 0;
+    const double r = 2.0 * (double)rule->half;
+    const int32_t h = 2 * rule->half_high;
+    uint16_t hit_mask = 0;
+    for (int i = 1; i < THING_WORK; i++) {
+        int16_t *a = run->works[i];
+        if ((flags_of(a) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
+        if (p && abs(a[PE_RE_MEMBER_POS_Y] - (-FLOOR * p->floor)) < h) {
+            const double dx = p->x - a[PE_RE_MEMBER_POS_X], dz = p->z - a[PE_RE_MEMBER_POS_Z];
+            const double d = hypot(dx, dz);
+            if (d < r) {
+                const double pen = r - d;
+                const double nx = d > 1e-3 ? dx / d : 1.0, nz = d > 1e-3 ? dz / d : 0.0;
+                p->x += nx * pen, p->z += nz * pen;
+                if (i < 16) hit_mask |= (uint16_t)(0x8000u >> i);
+            }
+        }
+        for (int j = i + 1; j < THING_WORK; j++) {
+            int16_t *b = run->works[j];
+            if ((flags_of(b) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
+            if (abs(a[PE_RE_MEMBER_POS_Y] - b[PE_RE_MEMBER_POS_Y]) >= h) continue;
+            const double dx = (double)b[PE_RE_MEMBER_POS_X] - a[PE_RE_MEMBER_POS_X];
+            const double dz = (double)b[PE_RE_MEMBER_POS_Z] - a[PE_RE_MEMBER_POS_Z];
+            const double d = hypot(dx, dz);
+            if (d >= r) continue;
+            const double half_pen = (r - d) * 0.5;
+            const double nx = d > 1e-3 ? dx / d : 1.0, nz = d > 1e-3 ? dz / d : 0.0;
+            a[PE_RE_MEMBER_POS_X] = (int16_t)lround(a[PE_RE_MEMBER_POS_X] - nx * half_pen);
+            a[PE_RE_MEMBER_POS_Z] = (int16_t)lround(a[PE_RE_MEMBER_POS_Z] - nz * half_pen);
+            b[PE_RE_MEMBER_POS_X] = (int16_t)lround(b[PE_RE_MEMBER_POS_X] + nx * half_pen);
+            b[PE_RE_MEMBER_POS_Z] = (int16_t)lround(b[PE_RE_MEMBER_POS_Z] + nz * half_pen);
+        }
+    }
+    return hit_mask;
+}
+
+/* OMA.C Oma_Spl_updown_ck: let a following partner climb up or down a climbable object toward target_floor. */
+int pe_re_solid_partner_climb(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
+                              int16_t *partner, int target_floor) {
+    if (!run || !rule || !partner || !(flags_of(partner) & ON)) return 0;
+    const int pfloor = partner[PE_RE_MEMBER_NFLOOR];
+    if (pfloor == target_floor || pfloor < 0 || pfloor >= 31) return 0;
+    const PeReSolidPlayer sp = {
+        .x = partner[PE_RE_MEMBER_POS_X], .z = partner[PE_RE_MEMBER_POS_Z],
+        .old_x = partner[PE_RE_MEMBER_POS_X], .old_z = partner[PE_RE_MEMBER_POS_Z],
+        .floor = pfloor, .facing = pe_re_facing_of(partner[PE_RE_MEMBER_CDIR_Y]),
+    };
+    const int dir = (dir_of(sp.facing) + 0x200) & 0xC00;
+    PeReSolidClimb out = {0};
+    PeReScdRun tmp = *run;
+    tmp.works[1][0] = 0;                                  /* partner must not block its own climb destination */
+    if (target_floor > pfloor) {
+        if (!climb_up(&tmp, rule, walls, &sp, dir, &out)) return 0;
+    } else {
+        /* Partner can climb down if currently standing on a climbable object's top */
+        tmp.on_thing = 0;
+        for (int n = 0; n < THINGS; n++) {
+            const int16_t *w = thing_c(run, n);
+            if (!climbable(w)) continue;
+            const Box b = box_of(w);
+            if (top_of(&b) == -FLOOR * pfloor && over(&b, sp.x, sp.z, rule->half)) {
+                tmp.on_thing = (uint8_t)(n + 1);
+                break;
+            }
+        }
+        if (!tmp.on_thing || !climb_down(&tmp, rule, walls, &sp, dir, &out)) return 0;
+    }
+    partner[PE_RE_MEMBER_POS_X] = (int16_t)lround(out.x);
+    partner[PE_RE_MEMBER_POS_Y] = (int16_t)(-FLOOR * out.floor);
+    partner[PE_RE_MEMBER_POS_Z] = (int16_t)lround(out.z);
+    partner[PE_RE_MEMBER_NFLOOR] = (int16_t)out.floor;
+    return 1;
 }

@@ -1161,7 +1161,9 @@ static void step_objects(PeReSession *s, double old_x, double old_z) {
     if (pe_re_session_controls_locked(s)) return;
     PeReSolidPlayer p = solid_player(s);
     p.old_x = old_x, p.old_z = old_z;
-    pe_re_solid_step(&s->run, &s->progress.flags, push_rule(s), s->collision ? s->collision() : NULL, &p);
+    const PeRePushRule *rule = push_rule(s);
+    pe_re_solid_step(&s->run, &s->progress.flags, rule, s->collision ? s->collision() : NULL, &p);
+    pe_re_solid_actors_apart(&s->run, rule, &p);
     if (fabs(s->x - p.x) > 0.5 || fabs(s->z - p.z) > 0.5) s->moved = 1;
     s->x = p.x, s->z = p.z;
 }
@@ -1328,6 +1330,8 @@ static void partner_follow(PeReSession *s) {
     else x += dx, z += dz;
     if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return;
     w[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
+    if (w[PE_RE_MEMBER_NFLOOR] != s->floor)
+        pe_re_solid_partner_climb(&s->run, push_rule(s), walls, w, s->floor);
 }
 
 /* Script coordinates are authoritative: these paths may cross room collision
@@ -1906,7 +1910,9 @@ int pe_re_session_canister_win(PeReSession *s, unsigned slot, uint8_t killed_fla
     if (slot != 0 || !pe_re_session_canister_ready(s)) return -1;
     if (pe_re_session_beaten(s, (uint8_t)slot, killed_flag)) return -1;
     /* EM23.C signals the canister grab and explosion separately. Room 4-0A
-     * uses those signals to update the scene and the exit. */
+     * uses those signals to update the scene and the exit; OM.C Om_explosion_set
+     * bursts G.Ob_model[1] (the gas canister) into charred flying pieces. */
+    pe_re_scd_object_explode(&s->run, 1);
     pe_re_flag_set(&s->progress.flags, 5, 0x1d, 1);
     pe_re_flag_set(&s->progress.flags, 5, 0x1e, 1);
     return 0;

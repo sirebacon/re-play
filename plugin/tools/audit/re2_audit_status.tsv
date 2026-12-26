@@ -64,16 +64,16 @@ EM37	Em37_mv0d	covered	pe_enemy_arm_re2.c PE_G_ARM_STABS (stabs(), 15 / 10 dmg)
 EM3A	Em3a_dmg_fire	done	pe_re2_burn_moth: Burn_cnt 30, 15 a flame round and 6 a touch of the flamethrower, then its wings go. The burnt stumps' own model isn't drawn
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
-objects	Oba_ck_em	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
-objects	Oba_ck_em2	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
-objects	Oba_ck_em_at	todo	enemies pushing each other and Aya apart: battles use their own spacing, the field not checked
+objects	Oba_ck_em	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
+objects	Oba_ck_em2	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
+objects	Oba_ck_em_at	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
 objects	Oba_set_ofs	covered	pe_re_solid.c box_of
-objects	Om_explosion_set	todo	the Alligator's gas canister model bursting (EM23.C); the shot, the damage and the death are in
+objects	Om_explosion_set	done	pe_re_scd.c pe_re_scd_object_explode (0x404040 burst on G.Ob_model[1] in pe_re_session_canister_win)
 objects	Om_Jump_ck	na	empty in RE2
 objects	Oma_hit_ck_all	na	nothing in RE2 calls it
 objects	Oma_ob_pull2	covered	pe_re_solid.c onto_top
 objects	Oma_set_ofs	covered	pe_re_solid.c box_of
-objects	Oma_Spl_updown_ck	todo	the partner climbing up and down after the player (SPL_AUTO.C, SPL_SCE.C)
+objects	Oma_Spl_updown_ck	done	pe_re_solid.c pe_re_solid_partner_climb wired in pe_re_session.c partner_follow
 objects	Omd_in_check	covered	pe_re_solid.c over / within_height
 objects	Sce_Item	covered	pe_re_session.c zones; the kneel first (pe_re_player_move.c)
 objects	Sce_Message	covered	pe_re_session.c zones

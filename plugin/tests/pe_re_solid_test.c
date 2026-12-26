@@ -230,6 +230,44 @@ static void test_pad(void) {
     pe_re_pad_frame(&g); CHECK(pe_re_pad_ours(&g, CROSS, 0, STEER) == CROSS);
 }
 
+static void test_actors_and_explode(void) {
+    /* OBA.C Oba_ck_em_at / Oba_ck_em / Oba_ck_em2 */
+    memset(&run, 0, sizeof run), memset(&walls, 0, sizeof walls);
+    p = (PeReSolidPlayer){.x = 0, .z = 0, .floor = 0, .facing = 3072};
+    int16_t *e1 = run.works[2], *e2 = run.works[3];
+    e1[0] = 1, e1[PE_RE_MEMBER_POS_X] = 300, e1[PE_RE_MEMBER_POS_Y] = 0, e1[PE_RE_MEMBER_POS_Z] = 0;
+    e2[0] = 1, e2[PE_RE_MEMBER_POS_X] = 500, e2[PE_RE_MEMBER_POS_Y] = 0, e2[PE_RE_MEMBER_POS_Z] = 0;
+    CHECK(pe_re_solid_actor_at(&run, rule, &p, 0, 0, 0, 100, 100) == 2);
+    CHECK(pe_re_solid_actor_at(&run, rule, NULL, 300, 0, 0, 100, 100) == 1);
+    CHECK(pe_re_solid_actor_at(&run, rule, &p, 5000, 0, 0, 100, 100) == 0);
+    const uint16_t mask = pe_re_solid_actors_apart(&run, rule, &p);
+    CHECK((mask & (0x8000u >> 2)) != 0);
+    CHECK(p.x < -500);                                                   /* pushed away from e1 */
+    CHECK(e2[PE_RE_MEMBER_POS_X] - e1[PE_RE_MEMBER_POS_X] >= 2 * rule->half - 2);
+
+    /* OMA.C Oma_Spl_updown_ck: partner climbs up onto a climbable crate toward floor 1, then down */
+    memset(&run, 0, sizeof run), memset(&walls, 0, sizeof walls);
+    thing(0, 0x181, 2, 2000, 0, 0);
+    int16_t *spl = run.works[1];
+    spl[0] = 1, spl[PE_RE_MEMBER_POS_X] = 649, spl[PE_RE_MEMBER_POS_Y] = 0, spl[PE_RE_MEMBER_POS_Z] = 0;
+    spl[PE_RE_MEMBER_NFLOOR] = 0, spl[PE_RE_MEMBER_CDIR_Y] = 0;
+    CHECK(pe_re_solid_partner_climb(&run, rule, &walls, spl, 1));
+    CHECK(spl[PE_RE_MEMBER_NFLOOR] == 1 && spl[PE_RE_MEMBER_POS_Y] == -1800);
+    spl[PE_RE_MEMBER_POS_X] = 2000 + 675;
+    CHECK(pe_re_solid_partner_climb(&run, rule, &walls, spl, 0));
+    CHECK(spl[PE_RE_MEMBER_NFLOOR] == 0 && spl[PE_RE_MEMBER_POS_Y] == 0);
+
+    /* OM.C Om_explosion_set: charred (0x404040) flying-parts burst on object 1 */
+    memset(&run, 0, sizeof run), memset(&walls, 0, sizeof walls);
+    thing(1, 1, 0, 1000, 0, 0);
+    run.works[19][PE_RE_MEMBER_CDIR_Y] = 0x200;
+    pe_re_scd_object_explode(&run, 1);
+    int frame = -1;
+    const PeRePartCommand *b = pe_re_scd_object_bursting(&run, 1, &frame);
+    CHECK(b && frame == 0 && b->rgb[0] == 0x40 && b->rgb[1] == 0x40 && b->rgb[2] == 0x40 &&
+          b->gravity == -10 && b->heading == 0xA00);
+}
+
 int main(void) {
     const PeReGamePack *pack = pe_re_game_pack("re2");
     CHECK(pack && pack->push_rule);
@@ -241,6 +279,7 @@ int main(void) {
     test_fall();
     test_climb();
     test_pad();
+    test_actors_and_explode();
     printf("re solid %s\n", s_failed ? "FAILED" : "ok");
     return s_failed;
 }

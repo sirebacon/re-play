@@ -4475,6 +4475,21 @@ const PeRePartCommand *pe_re_scd_object_bursting(const PeReScdRun *run, int obje
     return &run->object_burst[object];
 }
 
+void pe_re_scd_object_explode(PeReScdRun *run, int object) {
+    if (!run || object < 0 || object >= PE_RE_OBJECT_WORKS) return;
+    int16_t *w = run->works[PE_RE_OBJECT_WORK0 + object];
+    if (!w[0]) return;
+    /* OM.C Om_explosion_set: Be_flg |= 0x4A, Poly_rgb = 0x404040, Free[0] = Cdir_y + 0x800, Free[1] = -10. */
+    run->object_burst[object] = (PeRePartCommand){
+        .seq = ++run->part_cmd_seq,
+        .action = PE_RE_PART_BURST,
+        .rgb = {0x40, 0x40, 0x40},
+        .heading = (int16_t)((w[PE_RE_MEMBER_CDIR_Y] + 0x800) & 0xFFF),
+        .gravity = -10,
+    };
+    run->object_burst_frames[object] = 0;
+}
+
 /* OM.C: a bursting object is drawn as its flying pieces, Free Cnt0 counted up each frame it's drawn; at
  * 30 the object's Be_flg goes to 0. Here counted each frame (OM counts the frames the object was drawn,
  * so one off the camera's view would take longer there). */

@@ -63,4 +63,16 @@ int pe_re_solid_climb(const PeReScdRun *run, const PeRePushRule *rule, const PeR
  * on the room's own floor. */
 void pe_re_solid_landed(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlayer *p);
 
+/* OBA.C Oba_ck_em_at: test cylinder (x, y, z, radius, half_h) against active actors; returns 2 for player,
+ * 1 for an enemy/partner, 0 for none. */
+int pe_re_solid_actor_at(const PeReScdRun *run, const PeRePushRule *rule, const PeReSolidPlayer *p,
+                         double x, int32_t y, double z, int32_t radius, int32_t half_h);
+/* OBA.C Oba_ck_em / Oba_ck_em2: push overlapping field actors (partner/enemies) apart from each other and
+ * from the player; returns hit bitmask (0x8000 >> slot) of actors touching the player. */
+uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlayer *p);
+/* OMA.C Oma_Spl_updown_ck: let a following partner climb up or down a climbable object toward target_floor.
+ * Returns 1 if partner moved onto the new floor, else 0. */
+int pe_re_solid_partner_climb(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
+                              int16_t *partner, int target_floor);
+
 #endif
