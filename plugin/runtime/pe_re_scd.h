@@ -259,6 +259,7 @@ typedef struct {
 /* An enemy routine a stand-in follows step by step (PeReScdRun.em_routine). */
 typedef struct {
     uint8_t routine, step, bank, move, move_cnt, timer;
+    uint8_t hokan;                             /* Hokan_flg: the frames left of easing out of the pose before */
     int16_t spd_base[3];                       /* EM_SUB.C Spd_get's Spd_base: the travel read last */
     int16_t spd[3];                            /* the step Spd_get gave last (Spd_x, y, z), kept between frames */
     int16_t base[3];                           /* Base_pos: where a clip's own travel is laid from (Null_pos_set) */
@@ -277,6 +278,8 @@ typedef struct PeReSceneActor {
     /* A direct clip's bank (PE_RE_CLIP_*): `move` counts from the start of that bank, not of the
      * actor's whole move list. own_from_player: Model_type 0x40, the own bank is the player's. */
     uint8_t clip_bank, own_from_player;
+    uint16_t ease;                   /* 4096ths of the pose drawn before kept in this one, mixed in once for each `eased` */
+    uint32_t eased;
     /* The model whose clip_bank holds the clip: `kind` itself, or for a sub bank one borrowed from
      * another model (Sce_em_set's Model_type 0x80, or a grabber handing its sub bank to its victim);
      * pe_re_scd_clip_model. */
@@ -337,6 +340,8 @@ typedef struct {
     uint8_t reset_parts, direct, start_frame;
     uint8_t mode, bank, loop, speed, half;     /* plc_motion's mode, PE_RE_CLIP_*, loop, 2 double 0 half 1 normal */
     uint16_t ticks;                            /* frames since it started, whatever its speed */
+    uint16_t ease;                             /* 4096ths of the pose before kept in this one (Joint_move's Hokan) */
+    uint32_t eased;                            /* the tick that pose came with: it is mixed in once */
 } PeReSceneMotion;
 
 typedef struct {
@@ -434,6 +439,7 @@ typedef struct {
      * (its scratch for nodding and shaking), and the head's turn from the body (N_rot_y, N_rot_z) */
     struct { uint8_t set, flags; int16_t point[3]; uint16_t attr; int16_t turn_y, turn_z; } neck[PE_RE_LOOK_ACTORS];
     uint8_t player_neck_cnt;                 /* PLAYER.C Pl_neck: 45-frame target scan cadence */
+    uint8_t quake_ctr;                       /* LINE_SCR.C Line.Quake_ctr0: 0..15 quake table index */
     struct { uint8_t set, rgb[3]; int16_t half_x, half_z, off_x, off_z; } shadow[PE_RE_LOOK_ACTORS];   /* Kage_set */
     PeReColorCycle color_cycle[PE_RE_WORKS];   /* Obj_model_set's Cc_parts slot, Col_chg_set */
     uint8_t item_action[32];                  /* an item zone's object model: its action byte (0 once taken) */
@@ -969,6 +975,10 @@ int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
 /* A new enemy of `parent`'s kind and model (Set_enemy_work): its slot, -1 when the room has no more */
 int pe_re_scd_enemy_child(PeReScdRun *run, const PeImpRoomLogic *l, int parent, unsigned type, int x, int y, int z, int dir);
 int pe_re_scd_routine_clip(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move);
+/* ... the same as Joint_move alone, `guess` its frames when the host doesn't know; and a step gone (Add_speedXZ) */
+int pe_re_scd_routine_frame(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, unsigned guess);
+void pe_re_scd_routine_goes(PeReScdRun *run, int slot, const int16_t spd[3]);
+void pe_re_scd_routine_turns(PeReScdRun *run, int slot, int x, int z, int step);   /* a step toward (x, z) (Goto00) */
 void pe_re_scd_routine_travel(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, int16_t spd[3]);
 void pe_re_scd_routine_end(PeReScdRun *run, int slot);
 void pe_re_scd_enemy_sound(PeReScdRun *run, int bank, unsigned se);

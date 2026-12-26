@@ -243,3 +243,93 @@ collision	Get_axis2	covered	Handled by pe_imp_room.c (blocked, slide, ground_spa
 collision	Sca_get_pos	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
 collision	Sca_get_pos_super	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
 collision	Sca_get_pos_super_tmp	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+flow	Scr_effect	done	scr_effect_step in pe_re_scd.c dispatches STAT_QUAKE_SMALL/LARGE each frame
+flow	Scr_quake	done	scr_effect_step in pe_re_scd.c drives shake_dx/shake_dy from exact quake_tbl1/quake_tbl2
+flow	Game_loop	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Gun_light_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Gun_light_reset	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Set_stage	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Em_init_move	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Computer200	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Computer613	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Computer_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Computer_exit	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Ending_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Ending_timeline	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Ending_result_flg_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Ending_stat_flg_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_task	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_sel_rtn	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_rank_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_score_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_bgm_end	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Result_exit	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Title_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Title_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Title_main_game	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Title_main_option	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Title_ex_init	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Title_ex_main	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Ex_fade	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Ex_rtn1	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Ex_pl_sel	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Ex_mode_sel	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Ex_mode_wait	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Ex_battle_result	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Title_spy_init	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Title_spy_main	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Spy_sub0	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Spy_sel	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Moji_spy_disp	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
+flow	Movie_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Close_movie	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	RuntoImage	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Mdec_callback	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Movie_xa_start	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Movie_xa_stop	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Set_movie_volume2	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	CdReset2	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_trans_wait	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_exit	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_bg_fade_in	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_bg_fade_out	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_draw_idle	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_timeline_a	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_timeline_b	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_timeline_c	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_sprite_draw	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_vis_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Opening_fade_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_fade_wait	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_main_wait	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_moji_disp	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_mode_disp	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_bg_reload	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_bg_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Moji_Sel	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_sel_sound	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_main_information	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_information	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Moji_set_work	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Moji_Sound	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_logo_disp	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Moji_License	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Moji_Sample	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_bg_disp	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Title_moji_tile	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_fade_wait	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_moji_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_moji_draw	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_rank_timeline	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_rank_name_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_rank_time_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_score_timeline	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Result_time_moji_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Ending_fade_set	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Ending_moji_draw	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Game_pad_wait_task	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Scr_rasta	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
+flow	Line_work_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI

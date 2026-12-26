@@ -3924,6 +3924,28 @@ static void boss_end(Vm *vm) {
     }
 }
 
+/* LINE_SCR.C Scr_effect / Scr_quake: STAT_QUAKE_SMALL (bit 3, index 28) and STAT_QUAKE_LARGE (bit 2,
+ * index 29) drive screen shake each frame from RE2's exact quake_tbl1[32] and quake_tbl2[32]. */
+static void scr_effect_step(const PeReFlags *flags, PeReScdRun *run) {
+    static const uint8_t k_quake1[32] = {
+        0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0,
+        0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0,
+    };
+    static const uint8_t k_quake2[32] = {
+        0, 2, 0, 0, 0, 2, 0, 3, 1, 0, 0, 1, 0, 2, 0, 0,
+        0, 2, 0, 0, 2, 1, 0, 2, 0, 2, 0, 0, 1, 1, 0, 2,
+    };
+    const int small = pe_re_flag(flags, PE_RE_FG_STATUS, 31 - 3) != 0;
+    const int large = pe_re_flag(flags, PE_RE_FG_STATUS, 31 - 2) != 0;
+    if (!small && !large) return;
+    run->looks.quake_ctr = (uint8_t)((run->looks.quake_ctr + 1u) & 0xFu);
+    if (run->shake_dx | run->shake_dy) return;
+    const uint8_t *tbl = small ? k_quake1 : k_quake2;
+    const unsigned idx = (unsigned)run->looks.quake_ctr * 2u;
+    run->shake_dx = -(int)tbl[idx];
+    run->shake_dy = (int)tbl[idx + 1u];
+}
+
 void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
@@ -3971,6 +3993,7 @@ void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost
          * handler interrupted by a movie before restarting it next frame. */
         exec_task(&vm, 0, 1);
         schedule(&vm);
+        scr_effect_step(flags, run);
         trace(&vm, PE_RE_TRACE_FRAME_DONE);
         partner_first_move(flags, run);
     }

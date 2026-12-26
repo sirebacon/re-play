@@ -1174,8 +1174,16 @@ static void test_kirakira_and_room_fade(void) {
             run.esp.slot[i].Mag == 0x2800 && run.esp.slot[i].Hot_x == 500 &&
             run.esp.slot[i].Hot_y == -90) glint = 1;
     CHECK(glint);
+    /* LINE_SCR.C Scr_effect / Scr_quake: STAT_QUAKE_LARGE (Status_flg bit 2 -> index 29) drives shake */
+    pe_re_flag_set(&flags, PE_RE_FG_STATUS, 31 - 2, 1);
+    int dx = 0, dy = 0, shook = 0;
+    for (int i = 0; i < 4; i++) {
+        pe_re_scd_tick(logic, &flags, &host, &run);
+        if (pe_re_scd_shake(&run, &dx, &dy) && dy == 3) shook = 1; /* quake_tbl2[7] == 3 on step 3 */
+    }
+    CHECK(shook);
     free(logic);
-    printf("ok: Sce_kirakira_set glint and Sce_fade_chk room fade\n");
+    printf("ok: Sce_kirakira_set glint, Sce_fade_chk room fade, and Scr_quake\n");
 }
 
 int main(void) {
