@@ -122,7 +122,9 @@ static void test_small_spider_and_ivy_ceiling(void) {
     PePerchState st;
     PePerchOut out;
     pe_enemy_perch_init(&st, sp);
-    assert(pe_enemy_perch_water(sp, &st, -400, 0) == 1 && st.swimming == 1 && st.lift == 400);
+    assert(pe_enemy_perch_water(sp, &st, -400, 0) == 1 && st.swimming == 1 && st.lift == 390);
+    assert(pe_enemy_perch_water(sp, &st, -10, 0) == 0);   /* too shallow to float in */
+    assert(pe_enemy_perch_water(sp, &st, -400, 0) == 1);
     assert(pe_enemy_perch_water(sp, &st, 0, 0) == 0 && st.swimming == 0 && st.lift == 0);
     st.timer = 0;
     assert(pe_enemy_perch_step(sp, &st, 1500, 90, 0, 0, 1, 5, &out) == 1);

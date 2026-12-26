@@ -180,6 +180,12 @@ static void test_climb(void) {
     run.works[18][0] = 0x81;
     CHECK(!pe_re_solid_climb(&run, rule, &walls, &p, 0, &to));           /* one to push only */
     run.works[18][0] = 0x181;
+    int16_t *em = run.works[2];                                          /* somebody up there */
+    em[0] = 1, em[PE_RE_MEMBER_POS_X] = to.x, em[PE_RE_MEMBER_POS_Y] = -1800, em[PE_RE_MEMBER_POS_Z] = 0;
+    CHECK(!pe_re_solid_climb(&run, rule, &walls, &p, 0, &to));
+    em[0] = 3;                                                           /* a body nothing touches (Be_flg 2) */
+    CHECK(pe_re_solid_climb(&run, rule, &walls, &p, 0, &to));
+    memset(em, 0, sizeof run.works[2]);
     thing(1, 0x181, 2, 2000, 0, 1);
     CHECK(!pe_re_solid_climb(&run, rule, &walls, &p, 0, &to));           /* another on top of it */
     run.works[19][0] = 0;

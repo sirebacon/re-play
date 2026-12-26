@@ -348,6 +348,7 @@ static PeReChange examine(PeReSession *s, const PeImpZone *zone, char *why, size
         for (int t = 0; t < PE_RE_TASKS; t++) busy[t] = s->run.task[t].status != 0;
         /* a player zone with no button: walking into it; else a press (it may be another record of this id that's live) */
         c = pe_re_session_step(s, s_store, x, z, !((sat & PE_RE_SAT_PLAYER) && !(sat & PE_RE_SAT_MANUAL)), why, n);
+        if (c == PE_RE_OFFER) c = pe_re_session_take_offered(s);   /* a drawer's lock: yes, use the key */
         if (c == PE_RE_ZONE) handed(s);
         if (c == PE_RE_ROOM || c == PE_RE_ZONE || (c == PE_RE_SAID && s->said[0])) return c;
         if (is_event && s->events != events_seen) {            /* its event started: once, as one press (a switch toggles) */
@@ -889,13 +890,16 @@ static int walk_where_waited(PeReSession *s, FILE *log) {
 }
 
 /* Walk through each of the room's camera views, as a player crossing it would: a scene may wait for a
- * view (3-09's G entrance starts on camera 1 in Claire A). Once a room; 1 when that started something. */
+ * view (3-09's G entrance starts on camera 1 in Claire A). Once a room each time she
+ * gets stuck, in whichever room she then comes to; 1 when that started something. */
+static int s_stuck_times;
 static int tour_cameras(PeReSession *s, FILE *log) {
     static int toured[ROOMS];
     uint32_t n = 0;
     char a[8], why[200];
-    if (toured[key_of(s)]++ || !pe_imp_logic_section(s->logic, PE_IMP_LOGIC_CAMZ, &n, NULL)) return 0;
+    if (toured[key_of(s)] == s_stuck_times || !pe_imp_logic_section(s->logic, PE_IMP_LOGIC_CAMZ, &n, NULL)) return 0;
     const int from = key_of(s);
+    toured[from] = s_stuck_times;
     for (uint32_t i = 0; i < n; i++) {
         PeImpCameraZone c;
         if (pe_imp_logic_camera_zone(s->logic, i, &c) || c.to == c.from) continue;
@@ -1097,6 +1101,7 @@ static int run_game(const char *disc) {
             s_progress++;
             continue;
         }
+        if (tour_cameras(&s, log)) { s_progress++; continue; }   /* stuck elsewhere: a view here may be the way on */
         if (s_room[here].typewriter && first_typewriter < 0) first_typewriter = here;
         for (int i = door_count(&s); i < DOORS; i++) s_room[here].door_state[i] = DOOR_OPENS, s_room[here].door_to[i] = here;
         int door, goal;
@@ -1147,6 +1152,7 @@ static int run_game(const char *disc) {
                 if (s_progress == was)
                     for (int k = 0; k < ROOMS; k++) if (s_room[k].seen && s_room[k].foes && k != here) s_room[k].fight = 1;
             }
+            s_stuck_times++;
             if (walk_where_waited(&s, log) || tour_cameras(&s, log)) { s_progress++; continue; }
             for (int k = 0; k < ROOMS; k++)                       /* rooms seen before: search them again */
                 if (s_room[k].seen && k != here) s_room[k].unfinished = 1, s_room[k].searched_at = 0;

@@ -2498,6 +2498,21 @@ static void release(void *user, int foe) {
     if (!left) arm_skin_off();             /* the pack as built, for whatever has it next */
 }
 
+/* An enemy that swims goes along the top of the room's water, sunk in it by a little (EM26.C: Pos_y = Water + 10) */
+static void step_swim(Foe *f) {
+    if (!f->perch_prof->swims || f->perch.phase != PE_PERCH_GROUND) return;
+    const PeRePlayApi *api = re_api();
+    const int deep = api && api->struct_size >= offsetof(PeRePlayApi, battle_water) + sizeof api->battle_water && api->battle_water
+                         ? api->battle_water(f->x, f->z) : 0;
+    const int swam = f->perch.swimming;
+    if (pe_enemy_perch_water(f->perch_prof, &f->perch, -deep, 0)) {
+        s_ctl->set_lift(s_cur, (int)lround(f->perch.lift / f->per));
+        if (!swam) pe_mod_log(MOD_ID, "battle: %s swims (water %d deep)", f->pack->name, deep);
+    } else if (swam) {
+        s_ctl->set_lift(s_cur, 0);
+    }
+}
+
 /* A frame of G's arm: its own rules (pe_enemy_arm_re2.h), on RE2's own moves. One on its own, on PE's Fights
  * page, which RE2 hasn't, waves about and sweeps when Aya is as near as its tip goes. */
 /* Wall, ceiling, and ledge combat (lickers, giant spider, giant moth, G fourth form). 1 while the enemy is off
@@ -2533,7 +2548,7 @@ static int step_perch(Foe *f, int may) {
         if (land_clip >= 0) restart(f, land_clip, 0);
         else idle(f);
     }
-    if (!aloft) return 0;
+    if (!aloft) { step_swim(f); return 0; }
     turn_by(f, want_facing(), TURN_STEP);
     s_ctl->set_lift(s_cur, out.lift > 0 ? (int)lround(out.lift / f->per) : 0);
     if (out.move_fwd) step_along(f, out.move_fwd / f->per);

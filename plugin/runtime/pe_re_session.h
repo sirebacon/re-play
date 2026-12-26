@@ -12,6 +12,7 @@
 #include "pe_imp_logic.h"
 #include "pe_imp_room.h"
 #include "pe_re_rules.h"
+#include "pe_re_fixture.h"
 #include "pe_re_zone.h"
 #include "re_play_api.h"
 
@@ -150,7 +151,8 @@ typedef struct PeReSession {
     PeReQuestion question;            /* with PE_RE_SAID: `said` asks this, and the scripts wait for the answer */
     uint8_t confirm_pickups;          /* the player's choice: ask before an examined pickup is taken (PE_RE_OFFER) */
     uint8_t asking;                   /* inside such an examine */
-    uint8_t offered;                  /* a pickup is waiting for the answer: */
+    uint8_t box_open;                 /* the item box's lid is up: its screen can open */
+    uint8_t offered;                  /* a pickup (1) or a drawer's lock (2) or a used-up key (3) is waiting for the answer: */
     PeImpPickup offer;                /* this one, */
     unsigned offer_room_loads;        /* of this visit to the room */
     PeImpDoor door;                   /* the last door taken (for its transition) */
@@ -203,6 +205,8 @@ typedef struct PeReSession {
     int doors_taken;
     const char *store;                /* the import store (for doors scripts set off) */
     uint32_t key, key_trg;            /* the game's key bits this frame (pe_re_scd_keys), for scripts */
+    PeReFixture fixture;              /* an item box's lid or a drawer on the move (pe_re_fixture.h) */
+    PeReZoneHit fixture_zone;         /* the box or the drawer it is for */
     PeReZoneHit zone;                 /* the last zone acted on (PE_RE_ZONE: what the mod handles) */
     int auto_message;                 /* the walk-in message zone she's in (shown once), -1 */
     int events;                       /* events zones started */
@@ -321,6 +325,9 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
  * takes it if it's still there to take (PE_RE_SAID says so, or that there's no room), else PE_RE_STAY and
  * nothing changes. An item a script or a zone without a button hands over is never asked about. */
 PeReChange pe_re_session_take_offered(PeReSession *s);
+/* The item box just examined (PE_RE_ZONE) opens its lid first: 1, and the tick returns PE_RE_ZONE for the box again
+ * once it is open (`box_open`); 0 when it has no lid to move, and it can open at once. */
+int pe_re_session_box_lid(PeReSession *s);
 /* The item of the room's pickup zone `zone` given to her without walking over it, `count` of it whatever the zone
  * holds: 0, or -1 when there is none left there or it doesn't fit (it then stays). */
 int pe_re_session_hand_over(PeReSession *s, uint8_t zone, uint16_t count);

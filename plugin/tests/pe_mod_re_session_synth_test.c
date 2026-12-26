@@ -240,14 +240,14 @@ int main(void) {
     kd.lock_id = 138, kd.lock_type = 88;
     CHECK(pe_re_door_try(&pr, &kd, NULL, say, sizeof say) == PE_RE_DOOR_LOCKED && !strcmp(say, "It's locked. It needs the item 88."));
     CHECK(!pe_re_give(&pr, 88, 1) && pe_re_has(&pr, 88));
-    CHECK(pe_re_door_try(&pr, &kd, NULL, say, sizeof say) == PE_RE_DOOR_UNLOCKED && strstr(say, "Used the") && strstr(say, "anymore"));
-    CHECK(!pe_re_has(&pr, 88));                                 /* SCE_AT.C Key_lost: 1-use key discarded */
+    CHECK(pe_re_door_try(&pr, &kd, NULL, say, sizeof say) == PE_RE_DOOR_KEY_SPENT && strstr(say, "Used the") && strstr(say, "Throw it away?"));
+    CHECK(pe_re_has(&pr, 88));                                  /* SCE_AT.C Key_lost: hers until she says yes */
     CHECK(pe_re_door_try(&pr, &kd, NULL, say, sizeof say) == PE_RE_DOOR_OPEN && !*say);   /* stays open */
     PeImpDoor kd2 = kd, kd3 = kd;
     kd2.lock_id = 139, kd3.lock_id = 140, kd2.lock_type = kd3.lock_type = 89;
     CHECK(!pe_re_give(&pr, 89, 2));
     CHECK(pe_re_door_try(&pr, &kd2, NULL, say, sizeof say) == PE_RE_DOOR_UNLOCKED && !strstr(say, "anymore") && pe_re_has(&pr, 89));
-    CHECK(pe_re_door_try(&pr, &kd3, NULL, say, sizeof say) == PE_RE_DOOR_UNLOCKED && strstr(say, "anymore") && !pe_re_has(&pr, 89));
+    CHECK(pe_re_door_try(&pr, &kd3, NULL, say, sizeof say) == PE_RE_DOOR_KEY_SPENT && strstr(say, "anymore") && pe_re_has(&pr, 89));
     PeImpDoor far = kd, near = kd;                              /* one lock, two sides */
     far.lock_id = near.lock_id = 131, far.lock_type = PE_RE_LOCK_OTHER_SIDE, near.lock_type = PE_RE_LOCK_BOLT;
     CHECK(pe_re_door_try(&pr, &far, NULL, say, sizeof say) == PE_RE_DOOR_LOCKED && strstr(say, "other side"));

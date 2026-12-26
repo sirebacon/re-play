@@ -44,13 +44,13 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 
 | Status | Enemy / System | What's Still Missing or Partial | RE2 Reference |
 |---|---|---|---|
-| [x] | **Zombies (`0x10`–`0x1F`)** | Detached rolling head / flying severed arm physics (`pe_enemy_severed_spawn`/`step`) and break-free arm-throw stagger | `EM10.C` |
-| [x] | **Small spider (`0x26`)** | Sewer water swimming (`pe_enemy_perch_water`), wall/ceiling climbing & dropping, floor leap, and stomp-crush | `EM26.C` |
+| [ ] | **Zombies (`0x10`–`0x1F`)** | Break-free arm-throw stagger is in. A head or arm shot off does not fly away yet: `pe_enemy_severed_spawn`/`step` is never called and its numbers are not RE2's | `EM10.C` |
+| [x] | **Small spider (`0x26`)** | Sewer water swimming (`step_swim`, at the water's top plus 10), wall/ceiling climbing & dropping, floor leap, and stomp-crush. Still open: swimming straight on until it meets a wall, and sinking when killed in water (`Em26_Die10`) | `EM26.C` |
 | [x] | **Ivy (`0x2E` / `0x39`)** | Ceiling drop (`pe_enemy_perch_re2.c`) and walking backwards after losing both arms (`pe_enemy_damage.c`) | `EM2E.C` |
 | [x] | **Vine (`0x2F`)** | Wall-hole emergence (`pe_enemy_perch_re2.c`), ceiling drop, strike, gas, and mid-HP cut | `EM2F.C` |
-| [x] | **Adult G (`0x28`)** | On-screen growth (`pe_re2_shape_adult_g_grow_*`, `Em28_mv08`), two-sided swipe, back-off, eye/breath morphs, and young at death | `EM28.C` (`Em28_mv08`) |
+| [ ] | **Adult G (`0x28`)** | Two-sided swipe, back-off, eye/breath morphs, and young at death are in. Its growth on screen is not: `pe_re2_shape_adult_g_grow_*` is never called and grows one part where RE2 grows eighteen | `EM28.C` (`Em28_mv08`) |
 | [x] | **G, first form (`0x30`)** | Catch lunge `2000..3300` band (`Em30_mv04`, `pe_re2_g1_blows`), dying swipe (`Em30_die00`), 600 reach, and battle eye morph | `EM30.C` |
-| [x] | **G, third form (`0x33`)** | Entrance part swelling (`pe_re2_shape_g3_enter_*`, parts 20..22), jump, combo, and finisher | `EM33.C` |
+| [ ] | **G, third form (`0x33`)** | Jump, combo, and finisher are in. Its entrance in 5-09 is a 90 frame wait: `pe_re2_shape_g3_enter_*` is never called, and the swelling follows the clip's sequence bits, which the disc reader does not keep | `EM33.C` (`Em33_Mv_tojo`) |
 | [x] | **G, last form (`0x36`)** | Dedicated eye texture page (`k_slide_sets` `page = 3` in `pe_re_shape_re2.c`) and eye morph weights (`pe_re2_shape_g5_eyes`) | `EM36.C` |
 | [x] | **Enemy sounds (all)** | Full per-enemy `ENEMSE` sound bank mapping across all 25 RE2 combat enemy kinds (`pe_re_battle_re2.c` `battle_sounds` + `pe_re_sound_tables.c`) | `SND.C` / `EMxx.C` |
 

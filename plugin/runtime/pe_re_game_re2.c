@@ -300,6 +300,14 @@ static int re2_kill_points(int kind) {
     }
 }
 
+/* SCE_AT.C Item_box_entrance: the lid turns by 1, 4, 7... until it passes 399, then slower by 3 a frame, and is
+ * shut 5 frames after it stops. Hikidashi_entrance: the drawer is looked into from step 0x23 down to 5. */
+static const PeReFixtureRule k_re2_fixtures = {
+    .lid_speed = 1, .lid_add = 3, .lid_half = 399, .lid_rest = 5, .look_frames = 0x23 - 5,
+    .lid_sound = 0x2150000, .unlock_sound = 0x2270000, .open_sound = 0x2280000,
+    .pick = 0x30,
+};
+
 const PeReGamePack pe_re_game_pack_re2 = {
     .game = "re2",
     .items = &pe_re_item_rules_re2,
@@ -324,6 +332,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .menus_hold_room = 1,                                  /* the status screen, map, files, item box */
     .door_scenes = 1,
     .rdt_moves = 22,                                       /* Rbj_set's records (RDT section 22) */
+    .fixtures = &k_re2_fixtures,
     .drawer_key = 0x1F,                                    /* the small key */
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */
     .melee_item = 0x01,                                    /* the knife */

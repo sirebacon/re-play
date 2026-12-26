@@ -396,6 +396,12 @@ static int s_pick;
 
 /* What a room's scripts put up: said, or asked with the game's answers (the scripts wait on the answer).
  * With no box to ask in, the first answer is taken, as the game's cursor starts there. */
+static void say_or_ask(void);
+/* A pickup, a drawer's lock, or throwing a used-up key away: asked first. A host that can't ask: a yes at once. */
+static void ask_offered(void) {
+    if (re_host()->choose(s_session.said, k_yes_no, 2, 0)) s_pick = PICK_PICKUP;
+    else if (pe_re_session_take_offered(&s_session) == PE_RE_SAID) say_or_ask();
+}
 static void say_or_ask(void) {
     const PeReQuestion *q = &s_session.question;
     if (!q->asks || !s_session.run.asking) { say(s_session.said); return; }
@@ -757,7 +763,9 @@ static void zone_handed(void) {
     case PE_RE_ZONE_WINDOWS:                         /* a computer: says, asks to use a card or for a word */
         computer_said(pe_re_session_computer(&s_session, 0));
         break;
-    case PE_RE_ZONE_ITEMBOX: open_item_box(0); break;
+    case PE_RE_ZONE_ITEMBOX:                         /* its lid first; the tick hands it over again once it's up */
+        if (!pe_re_session_box_lid(&s_session)) open_item_box(0);
+        break;
     case PE_RE_ZONE_SAVE: {
         if (!s_registered) say("Saving imported progress is unavailable in this host.");
         else if (save_token() && !pe_re_has(&s_session.progress, save_token())) {
@@ -2357,6 +2365,7 @@ static int room_frame(void) {
     }
     switch (script_change) {
     case PE_RE_SAID: say_or_ask(); break;
+    case PE_RE_OFFER: ask_offered(); break;      /* what was in a drawer */
     case PE_RE_ZONE: zone_handed(); break;
     case PE_RE_CAMERA: break;
     default: break;
@@ -2462,11 +2471,7 @@ static int room_frame(void) {
         say_or_ask();
         snprintf(s_status, sizeof s_status, "%s", s_session.said);
         break;
-    case PE_RE_OFFER:
-        /* a host that can't ask: taken at once, as without the option */
-        if (re_host()->choose(s_session.said, k_yes_no, 2, 0)) s_pick = PICK_PICKUP;
-        else if (pe_re_session_take_offered(&s_session) == PE_RE_SAID) say_or_ask();
-        break;
+    case PE_RE_OFFER: ask_offered(); break;
     case PE_RE_ZONE: zone_handed(); break;          /* the pocket, an item box, a typewriter */
     case PE_RE_STAY:
         if (*why) snprintf(s_status, sizeof s_status, "That door: %s.", why);

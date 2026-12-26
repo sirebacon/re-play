@@ -80,7 +80,8 @@ static const PePerchProfile k_small_spider_perch = {
     .drop_reach = 1800,
     .drop_land_reach = 1100,
     .drop_damage = 1,
-    .swims = 1
+    .swims = 1,
+    .swim_sink = 10                        /* EM26.C: Pos_y = Water + 10 */
 };
 
 /* EM2E.C: ivy / poison ivy can drop from the ceiling onto Aya for 10 damage. */

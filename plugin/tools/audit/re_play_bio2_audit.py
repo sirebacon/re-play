@@ -224,6 +224,8 @@ class RoutineInfo:
 
     @property
     def resolved(self) -> bool:
+        if self.ledger_status == "todo":   # somebody looked: a comment that names it doesn't make it done
+            return False
         return self.cited or self.ledger_status in ("done", "covered", "na", "psx-only", "bonus-mode")
 
     @property

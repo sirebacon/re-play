@@ -1208,11 +1208,25 @@ static void test_pushable_objects_and_puzzles(void) {
     CHECK(!strcmp(s.said, "The drawer is locked."));
     CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_KEY, 5));
 
-    /* Give Leon 1 Small Key (0x1F) and examine again: unlocks drawer, consumes key, takes item. */
+    /* With a Small Key (0x1F): asked first, and a yes unlocks it and uses the key up; the item stays inside
+     * (SCE_AT.C Hikidashi_entrance steps 1 and 2). */
     pe_re_give(&s.progress, 0x1F, 1);
-    CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_SAID);
+    CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_OFFER);
+    CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_KEY, 5) && pe_re_has(&s.progress, 0x1F));
+    CHECK(pe_re_session_take_offered(&s) == PE_RE_SAID);
     CHECK(pe_re_flag(&s.progress.flags, PE_RE_FG_KEY, 5) == 1);
-    CHECK(!pe_re_has(&s.progress, 0x1F));                   /* Small Key consumed */
+    CHECK(!pe_re_has(&s.progress, 0x1F) && !pe_re_has(&s.progress, 0x20));
+    CHECK(pe_re_session_take_offered(&s) == PE_RE_STAY);    /* only once */
+
+    /* The next look opens it: 30 frames through its own camera (Sce_Hikidashi, steps 0x23 to 5), she out of the
+     * picture and held, then the item. */
+    const int camera_was = s.camera;
+    int frames = 0;
+    PeReChange got = pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why);
+    CHECK(got == PE_RE_STAY && s.run.player_hidden && pe_re_session_controls_locked(&s));
+    CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_STAY);   /* it is opening already */
+    do got = pe_re_session_tick(&s), frames++; while (got != PE_RE_SAID && frames < 100);
+    CHECK(frames == 32 && s.camera == camera_was && !s.run.player_hidden && !pe_re_session_controls_locked(&s));
     CHECK(pe_re_has(&s.progress, 0x20));                    /* Got item inside drawer */
     CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_SAID);
     CHECK(!strcmp(s.said, "There is nothing more inside."));
@@ -1221,6 +1235,36 @@ static void test_pushable_objects_and_puzzles(void) {
 }
 
 /* T2-4: with confirm_pickups an examined pickup is offered, and only a yes to one that is still there takes it. */
+/* The last use of a key (SCE_AT.C Key_lost): the door is unlocked and she is asked whether to throw it away. A no
+ * keeps it, a yes takes it, and either way the next press goes on through. */
+static void test_used_up_key(void) {
+    PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0x0C, 0);
+    CHECK(b != NULL);
+    if (!b) return;
+    const PeImpDoor door = {.zone = {.id = 4, .sce = PE_RE_ZONE_DOOR, .sat = PE_RE_SAT_PLAYER | PE_RE_SAT_MANUAL | PE_RE_SAT_FRONT,
+                                     .x = {-1000, -500, -500, -1000}, .z = {-500, -500, 500, 500}},
+                            .stage = PE_RE_STAGE_HERE, .room = 0xEE, .lock_id = 139, .lock_type = 89};
+    CHECK(!pe_imp_logic_add_door(b, &door, 1));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(b);
+    CHECK(logic != NULL);
+    if (!logic) return;
+    char why[200];
+    for (int yes = 0; yes < 2; yes++) {
+        static PeReSession s;
+        memset(&s, 0, sizeof s);
+        s.game = pe_re_game_named("re2"), s.logic = logic, s.x = -200.0, s.facing = 1024;
+        pe_re_give(&s.progress, 89, 1);
+        CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_OFFER && strstr(s.said, "Throw it away?"));
+        CHECK(pe_re_flag(&s.progress.flags, PE_RE_FG_KEY, 139 & 0x3F) && pe_re_has(&s.progress, 89));
+        if (yes) CHECK(pe_re_session_take_offered(&s) == PE_RE_STAY && !pe_re_carries(&s.progress, 89));
+        else s.offered = 0;
+        CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_STAY && *why);   /* on through: no such room */
+        CHECK(pe_re_has(&s.progress, 89) == !yes);
+        s.logic = NULL;
+    }
+    free(logic);
+}
+
 static void test_confirm_pickups(void) {
     PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0x0C, 0);
     CHECK(b != NULL);
@@ -1288,9 +1332,12 @@ static void test_confirm_pickups(void) {
     s.x = -200.0; s.facing = 1024;                          /* the drawer */
     pe_re_give(&s.progress, 0x1F, 1);
     CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_OFFER);
+    CHECK(pe_re_session_take_offered(&s) == PE_RE_SAID);
     CHECK(pe_re_flag(&s.progress.flags, PE_RE_FG_KEY, 5));  /* unlocked, its item still inside */
-    s.confirm_pickups = 0;
-    CHECK(pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why) == PE_RE_SAID);
+    PeReChange got = pe_re_session_step(&s, NULL, -200.0, 0.0, 1, why, sizeof why);
+    for (int f = 0; f < 40 && got != PE_RE_OFFER; f++) got = pe_re_session_tick(&s);
+    CHECK(got == PE_RE_OFFER && !strncmp(s.said, "Take the ", 9));   /* opened, and asked about */
+    CHECK(pe_re_session_take_offered(&s) == PE_RE_SAID);
     const PeReProgress taken = s.progress;
     s.offered = 1;
     CHECK(pe_re_session_take_offered(&s) == PE_RE_STAY);
@@ -1417,6 +1464,7 @@ int main(void) {
     test_weapon_look_id();
     test_pushable_objects_and_puzzles();
     test_confirm_pickups();
+    test_used_up_key();
     test_new_game_modes();
     test_all_weapons();
     if (s_fail) return 1;

@@ -545,6 +545,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     s->entry_bgm_overridden = bgm_index >= 0 && s->bgm_overridden[bgm_index];
     if (s->entry_bgm_overridden) s->entry_bgm = s->bgm_override[bgm_index];
     ++s->room_loads;
+    s->fixture = (PeReFixture){0}, s->box_open = 0;
     s->progress.item_group = stage >= 4 ? PE_RE_FG_ITEM2 : PE_RE_FG_ITEM;   /* Item_flg2 from stage 5 on */
     /* The room she leaves takes its message, its question and every stop with it: Stop_flg is cleared on a
      * room swap (GAME.C ROOM_SWAP), after the message, whose closing puts back the stops from before it. A
@@ -801,9 +802,18 @@ int pe_re_session_entrance(const PeReSession *s, const char *store, uint32_t sta
     return best ? 0 : -1;
 }
 
+/* `offered`, past a pickup (1): a drawer's lock, a key with no use left */
+enum { PE_RE_OFFER_LOCK = 2, PE_RE_OFFER_KEY };
+
 /* Through door `d`: locked says why; else the next room, placed as the door says. */
 static PeReChange take_door(PeReSession *s, const char *store, const PeImpDoor *d, char *why, size_t n) {
-    if (pe_re_door_try(&s->progress, d, s->items, s->said, sizeof s->said) == PE_RE_DOOR_LOCKED) {
+    const PeReDoorAnswer answer = pe_re_door_try(&s->progress, d, s->items, s->said, sizeof s->said);
+    if (answer == PE_RE_DOOR_KEY_SPENT) {                  /* the next press goes through */
+        s->offered = PE_RE_OFFER_KEY, s->offer_room_loads = s->room_loads;
+        s->offer = (PeImpPickup){.item = d->lock_type};
+        return PE_RE_OFFER;
+    }
+    if (answer == PE_RE_DOOR_LOCKED) {
         if (d->lock_type != PE_RE_LOCK_OTHER_SIDE) {
             pe_re_session_exe_tables(s);
             pe_re_map_learn_key(s, d->lock_id, d->lock_type);
@@ -846,6 +856,7 @@ static void start_event(PeReSession *s, const uint8_t data[6], int again) {
     s->events++;
 }
 
+
 static PeReChange take_pickup(PeReSession *s, const PeImpPickup *pk) {
     s->offered = 0;
     if (s->asking && !pe_re_pickup_gone(s->logic, &s->run, &s->progress, pk)) {
@@ -875,13 +886,21 @@ int pe_re_session_hand_over(PeReSession *s, uint8_t zone, uint16_t count) {
     return 0;
 }
 
+static PeReChange unlock_drawer(PeReSession *s);
+
 PeReChange pe_re_session_take_offered(PeReSession *s) {
     const PeImpPickup want = s->offer;
     PeReZoneHit hit;
     PeImpPickup pk;
     const int asked = s->offered && s->game && s->logic && s->offer_room_loads == s->room_loads;
+    const int lock = s->offered == PE_RE_OFFER_LOCK, key = s->offered == PE_RE_OFFER_KEY;
     s->offered = 0;
     s->said[0] = 0;
+    if (asked && lock) return unlock_drawer(s);
+    if (asked && key) {                                    /* thrown away (SCE_AT.C Key_lost) */
+        pe_re_lose(&s->progress, want.item, 0);
+        return PE_RE_STAY;
+    }
     if (!asked || pe_re_zone_by_id(s->logic, &s->run, &s->progress, want.zone.id, &hit) || hit.from != PE_RE_FROM_PICKUP ||
         pe_imp_logic_pickup(s->logic, hit.index, &pk) || pk.item != want.item || pk.count != want.count || pk.flag != want.flag ||
         pe_re_pickup_gone(s->logic, &s->run, &s->progress, &pk)) return PE_RE_STAY;
@@ -889,30 +908,113 @@ PeReChange pe_re_session_take_offered(PeReSession *s) {
     return take_pickup(s, &pk);
 }
 
-/* RE2 SCE_AT.C aotHikidashiCheck / sceAotHikidashi (kind 13: locked desk drawers in 1-0E, 1-13, 1-15, 2-01).
- * data[0..1] = Key_flg bit, data[2..3] = item AOT id inside the drawer, data[4..5] = closeup camera cut. */
+/* ---- fixtures (pe_re_fixture.h) ---- */
+
+static const PeReFixtureRule *fixture_rule(const PeReSession *s) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    return pack ? pack->fixtures : NULL;
+}
+
+int pe_re_session_box_lid(PeReSession *s) {                /* SCE_AT.C Sce_Itembox: the zone names its lid */
+    static const int16_t here[3];
+    const PeReFixtureRule *rule = fixture_rule(s);
+    const unsigned object = (unsigned)s->zone.data[0] | (unsigned)s->zone.data[1] << 8;
+    if (s->zone.sce != PE_RE_ZONE_ITEMBOX || s->box_open ||
+        !pe_re_fixture_lid(&s->fixture, rule, &s->run, &s->progress.flags, object)) return 0;
+    s->fixture_zone = s->zone;
+    pe_re_session_room_sound(s, rule->lid_sound, here);
+    return 1;
+}
+
+static unsigned drawer_bit(const uint8_t *data) { return ((unsigned)data[0] | (unsigned)data[1] << 8) & 0x3Fu; }
+
+/* What opens the locked drawer: the lockpick, else a small key she has; 0: nothing does. `spent`: it is used up */
+static unsigned drawer_opener(const PeReSession *s, int *spent) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    *spent = 0;
+    if (!pack) return 0;
+    if (pack->picks_locks && pack->picks_locks(s)) return pack->fixtures && pack->fixtures->pick ? pack->fixtures->pick : 0xFFFF;
+    if (!pack->drawer_key || !pe_re_has(&s->progress, pack->drawer_key)) return 0;
+    *spent = 1;
+    return pack->drawer_key;
+}
+
+/* The drawer's item, while it is still there */
+static int drawer_item(PeReSession *s, unsigned zone, PeImpPickup *pk) {
+    PeReZoneHit hit;
+    return !pe_re_zone_by_id(s->logic, &s->run, &s->progress, (uint8_t)zone, &hit) && hit.from == PE_RE_FROM_PICKUP &&
+           !pe_imp_logic_pickup(s->logic, hit.index, pk) && !pe_re_pickup_gone(s->logic, &s->run, &s->progress, pk);
+}
+
+/* A locked drawer (SCE_AT.C Sce_Hikidashi, Hikidashi_entrance; kind 13: the desks in 1-0E, 1-13, 1-15, 2-01).
+ * data[0..1] its lock's Key_flg bit, data[2..3] the zone of the item inside, data[4..5] the camera that looks in.
+ * Empty, locked, or a yes to using the key; unlocked, the next look opens it, and the item is taken after. */
 static PeReChange take_drawer(PeReSession *s, const uint8_t data[6]) {
-    const unsigned key_bit = ((unsigned)data[0] | (unsigned)data[1] << 8) & 0x3Fu;
-    const uint8_t item_aot = (uint8_t)((unsigned)data[2] | (unsigned)data[3] << 8);
-    if (!pe_re_flag(&s->progress.flags, PE_RE_FG_KEY, key_bit)) {
-        const PeReGamePack *pack = pe_re_session_pack(s);
-        const unsigned key = pack ? pack->drawer_key : 0;   /* RE2's small key */
-        const int has_lockpick = pack && pack->picks_locks && pack->picks_locks(s);
-        if (!has_lockpick && (!key || !pe_re_has(&s->progress, (uint16_t)key))) {
+    static const int16_t here[3];
+    const PeReFixtureRule *rule = fixture_rule(s);
+    PeImpPickup pk;
+    s->offered = 0;
+    if (!drawer_item(s, data[2], &pk)) {
+        snprintf(s->said, sizeof s->said, "There is nothing more inside.");
+        return PE_RE_SAID;
+    }
+    if (!pe_re_flag(&s->progress.flags, PE_RE_FG_KEY, drawer_bit(data))) {
+        int spent;
+        char name[48];
+        const unsigned opener = drawer_opener(s, &spent);
+        if (!opener) {
             snprintf(s->said, sizeof s->said, "The drawer is locked.");
             return PE_RE_SAID;
         }
-        pe_re_flag_set(&s->progress.flags, PE_RE_FG_KEY, key_bit, 1);
-        if (!has_lockpick) pe_re_lose(&s->progress, (uint16_t)key, 1);
+        pe_re_item_name(s->items, (uint16_t)opener, name, sizeof name);
+        snprintf(s->said, sizeof s->said, "The drawer is locked. Use the %s?", opener == 0xFFFF ? "lockpick" : name);
+        s->offered = PE_RE_OFFER_LOCK, s->offer_room_loads = s->room_loads, s->fixture_zone = s->zone;
+        return PE_RE_OFFER;
     }
-    PeReZoneHit item_hit;
-    PeImpPickup pk;
-    if (!pe_re_zone_by_id(s->logic, &s->run, &s->progress, item_aot, &item_hit) &&
-        item_hit.from == PE_RE_FROM_PICKUP && !pe_imp_logic_pickup(s->logic, item_hit.index, &pk)) {
-        return take_pickup(s, &pk);
+    if (rule && pe_re_fixture_look(&s->fixture, rule, &s->run, &s->progress.flags, pk.model, data[2],
+                                   data[4] | data[5] << 8, s->camera)) {
+        pe_re_session_room_sound(s, rule->open_sound, here);
+        return PE_RE_STAY;                                 /* the tick takes it (fixtures_frame) */
     }
-    snprintf(s->said, sizeof s->said, "There is nothing more inside.");
+    return take_pickup(s, &pk);
+}
+
+/* The yes to a drawer's lock */
+static PeReChange unlock_drawer(PeReSession *s) {
+    static const int16_t here[3];
+    const PeReFixtureRule *rule = fixture_rule(s);
+    int spent;
+    char name[48];
+    const unsigned opener = drawer_opener(s, &spent);
+    if (s->fixture_zone.sce != PE_RE_ZONE_DRAWER || !opener || pe_re_flag(&s->progress.flags, PE_RE_FG_KEY, drawer_bit(s->fixture_zone.data)))
+        return PE_RE_STAY;
+    pe_re_flag_set(&s->progress.flags, PE_RE_FG_KEY, drawer_bit(s->fixture_zone.data), 1);
+    if (rule) pe_re_session_room_sound(s, rule->unlock_sound, here);
+    pe_re_item_name(s->items, (uint16_t)opener, name, sizeof name);
+    if (spent) pe_re_lose(&s->progress, (uint16_t)opener, 1);
+    snprintf(s->said, sizeof s->said, "Unlocked it with the %s.", opener == 0xFFFF ? "lockpick" : name);
     return PE_RE_SAID;
+}
+
+/* A frame of the lid or the drawer, after the scripts: PE_RE_ZONE when the item box can open, SAID or OFFER for
+ * what was in the drawer. */
+static PeReChange fixtures_frame(PeReSession *s) {
+    PeImpPickup pk;
+    s->box_open = 0;
+    switch (pe_re_fixture_frame(&s->fixture, fixture_rule(s), &s->run, &s->progress.flags)) {
+    case PE_RE_FIXTURE_LID_OPEN:
+        s->zone = s->fixture_zone, s->box_open = 1;
+        return PE_RE_ZONE;
+    case PE_RE_FIXTURE_LOOKED: {
+        if (!drawer_item(s, s->fixture.item_zone, &pk)) return PE_RE_STAY;
+        s->said[0] = 0;
+        s->asking = s->confirm_pickups;
+        const PeReChange c = take_pickup(s, &pk);
+        s->asking = 0;
+        return c;
+    }
+    default: return PE_RE_STAY;
+    }
 }
 
 /* ---- the room's solid things (pe_re_solid.h) ---- */
@@ -1230,6 +1332,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
     if (s->run.stop_held && s->run.message < 0 && !s->run.asking && !(s->talking && s->talking()))
         pe_re_scd_message_closed(&s->progress.flags, &s->run);
     pe_re_scd_tick(s->logic, &s->progress.flags, &host, &s->run);
+    const PeReChange fixture = fixtures_frame(s);
     if (s->run.player_set) {                               /* a script put her somewhere */
         const int16_t *me = s->run.works[0];
         s->x = me[PE_RE_MEMBER_POS_X], s->z = me[PE_RE_MEMBER_POS_Z];
@@ -1290,6 +1393,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
         s->picture_held = s->run.picture_kept ? shown + 1 : 0;   /* with 0x80 the picture and view stay (SCE1.C) */
         if (!s->picture_held) return PE_RE_CAMERA;
     }
+    if (fixture != PE_RE_STAY) return fixture;             /* a message the scripts put up waits a frame */
     const int m = s->run.message;
     s->run.message = -1;
     if (m >= 0 && !tell_message(s, (uint32_t)m)) {

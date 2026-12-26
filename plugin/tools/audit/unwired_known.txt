@@ -1,0 +1,84 @@
+# Functions of the plugin nothing in it calls (re_play_unwired.py): name, tab, why.
+# GAP: a feature that never runs in the game. The rest are read by tests or tools, or left over.
+pe_enemy_severed_spawn	GAP a limb shot off flies away (EM10.C); its numbers are not RE2's yet
+pe_enemy_severed_step	GAP with pe_enemy_severed_spawn
+pe_re2_diedemo_cut	GAP the death camera of a fight (DIEDEMO.C Cutinfo)
+pe_re2_shape_adult_g_grow_init	GAP EM28.C Em28_mv08; grows one part only, RE2 grows eighteen, each on its own clock
+pe_re2_shape_adult_g_grow_step	GAP with pe_re2_shape_adult_g_grow_init
+pe_re2_shape_g3_enter_init	GAP EM33.C Em33_Mv_tojo; needs the clip's sequence bits, which the reader does not keep
+pe_re2_shape_g3_enter_step	GAP with pe_re2_shape_g3_enter_init
+pe_re_diedemo_init	GAP the death camera of a fight (DIEDEMO.C); pe_re_diedemo_start sets all it needs
+pe_re_diedemo_spiral_init	GAP the death camera of a fight (DIEDEMO.C Spiral_move)
+pe_re_diedemo_spiral_step	GAP the death camera of a fight (DIEDEMO.C Spiral_move)
+pe_battle_space_to_host	left over: nobody calls it
+pe_battle_space_to_room	left over: nobody calls it
+pe_enemy_fin_foe	left over: nobody calls it
+pe_hd_dump_path	for tests and tools
+pe_hd_layout_register	for tests and tools
+pe_hd_serves	for tests and tools
+pe_re_area_shot	for tests and tools
+pe_re_audio_audit	for tests and tools
+pe_re_audio_clean	for tests and tools
+pe_re_audio_store	for tests and tools
+pe_re_audio_store_free	for tests and tools
+pe_re_battle_anchor	for tests and tools
+pe_re_battle_to_host	for tests and tools
+pe_re_battle_to_room	for tests and tools
+pe_re_box_put	for tests and tools
+pe_re_box_take_routed	for tests and tools
+pe_re_config_draw	for tests and tools
+pe_re_director_boss_effect	left over: nobody calls it
+pe_re_director_busy	left over: nobody calls it
+pe_re_door_scene_playing	left over: nobody calls it
+pe_re_esp_ctrl2	not looked into: effect controls no part of the plugin asks for
+pe_re_esp_ctrl3	not looked into: with pe_re_esp_ctrl2
+pe_re_esp_ctrl4	not looked into: with pe_re_esp_ctrl2
+pe_re_game_pack_register	for tests and tools
+pe_re_game_pack_unregister	for tests and tools
+pe_re_imp_animation_free	for tests and tools
+pe_re_imp_catalog_animation	for tests and tools
+pe_re_imp_catalog_assets	for tests and tools
+pe_re_imp_catalog_imageset	for tests and tools
+pe_re_imp_catalog_model	for tests and tools
+pe_re_imp_catalog_release	for tests and tools
+pe_re_imp_catalog_song	for tests and tools
+pe_re_imp_catalog_sound	for tests and tools
+pe_re_imp_enemy_body	for tests and tools
+pe_re_imp_enemy_cues	for tests and tools
+pe_re_imp_enemy_kind_asset	for tests and tools
+pe_re_imp_enemy_move_hints	for tests and tools
+pe_re_imp_enemy_next_form	for tests and tools
+pe_re_imp_enemy_starts	for tests and tools
+pe_re_imp_enemy_strength	for tests and tools
+pe_re_imp_model_free	for tests and tools
+pe_re_import_kit	for tests and tools
+pe_re_import_shared	for tests and tools
+pe_re_item_rules_register	for tests and tools
+pe_re_item_rules_unregister	for tests and tools
+pe_re_key_pocket_held	for tests and tools
+pe_re_light_sample	for tests and tools
+pe_re_menu_init	for tests and tools
+pe_re_menu_switch_pane	left over: nobody calls it
+pe_re_objects_model_rows_keep	for tests and tools
+pe_re_objects_picture_keep	for tests and tools
+pe_re_objects_surface_keep	for tests and tools
+pe_re_player_reaction	for tests and tools
+pe_re_scd_effect_audit	for tests and tools
+pe_re_scd_take_esp_poison	poison from effects goes through the run itself
+pe_re_scd_trace	for tests and tools
+pe_re_sce_runs	left over: nobody calls it
+pe_re_session_combine	for tests and tools
+pe_re_session_use	for tests and tools
+pe_re_shape_pack	for tests and tools
+pe_re_skip_form_name	for tests and tools
+pe_re_skip_rule	for tests and tools
+pe_re_skip_rules	for tests and tools
+pe_re_stage_backdrop_shown	left over: nobody calls it
+pe_re_take	for tests and tools
+pe_re_title_remember_return	left over: nobody calls it
+pe_re_tuning_enemy_stats	for tests and tools
+pe_re_tuning_get_preset	for tests and tools
+pe_re_tuning_set_preset	for tests and tools
+pe_re_zone_kind_handled	for tests and tools
+pe_re_zone_kind_name	for tests and tools
+pe_trip_won	for tests and tools

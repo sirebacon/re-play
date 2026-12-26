@@ -232,12 +232,16 @@ PeReDoorAnswer pe_re_door_try(PeReProgress *p, const PeImpDoor *d, const PeImpRo
     pe_re_item_name(items, d->lock_type, key, sizeof key);
     if (pe_re_has(p, d->lock_type)) {
         unlock(p, d->lock_id);
-        /* SCE_AT.C Key_lost: each unlock decrements the key's remaining uses and discards it at 0. */
+        /* SCE_AT.C Key_lost: a use fewer; at none left it asks whether to throw the key away, and a no leaves it
+         * at one, so it stays that way until a yes. */
+        int uses = 0;
+        for (int i = 0; i < p->held && !uses; i++) if (p->pocket[i].item == d->lock_type) uses = p->pocket[i].count;
+        if (uses == 1) {
+            snprintf(say, n, "Used the %s. You don't need it anymore. Throw it away?", key);
+            return PE_RE_DOOR_KEY_SPENT;
+        }
         pe_re_lose(p, d->lock_type, 1);
-        if (!pe_re_has(p, d->lock_type))
-            snprintf(say, n, "Used the %s. You don't need it anymore.", key);
-        else
-            snprintf(say, n, "Used the %s.", key);
+        snprintf(say, n, "Used the %s.", key);
         return PE_RE_DOOR_UNLOCKED;
     }
     snprintf(say, n, "It's locked. It needs the %s.", key);

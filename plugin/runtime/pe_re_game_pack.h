@@ -84,6 +84,7 @@ typedef struct PeReGamePack {
     int door_scenes;                               /* a door plays its own scene file */
     unsigned rdt_moves;                            /* the room file's section of scripted moves, 0: none */
     uint16_t drawer_key;                           /* the key a locked drawer takes, 0: drawers don't lock */
+    const struct PeReFixtureRule *fixtures;        /* its item box's lid and its drawers (pe_re_fixture.h); NULL: they open at once */
     uint16_t map_key_first;                        /* the keys the map can name beside a locked door */
     uint8_t map_keys;
     uint16_t melee_item;                           /* the melee weapon a script can put in the hand, 0: none */

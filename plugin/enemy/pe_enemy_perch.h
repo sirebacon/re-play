@@ -49,6 +49,7 @@ typedef struct PePerchProfile {
     uint16_t drip_every;       /* frames between poison drips while perched */
     uint8_t sound_hunter;      /* 1: hunts by sound (slows & holds leaps when target is quiet and far) */
     uint8_t swims;             /* 1: floats and swims on water surface when entering water */
+    uint8_t swim_sink;         /* how far under the surface its feet are, in source units */
     int16_t close_sense;       /* source units within which sound_hunter senses target even if quiet */
 } PePerchProfile;
 

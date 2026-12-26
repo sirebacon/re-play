@@ -714,6 +714,13 @@ static int api_battle_route(int look, double x, double z, double gx, double gz, 
                                     area, at);
     return way == 1 && api_battle_point(0, at[0], at[1], ox, oz) ? -1 : way;
 }
+/* SCE_AT.C Water_ck at a place in the battle, over the floor she stands on */
+static int api_battle_water(double x, double z) {
+    double rx, rz;
+    if (!battle_current() || !s_session.game || !s_session.logic || api_battle_point(1, x, z, &rx, &rz)) return 0;
+    const int surface = pe_re_zone_water(s_session.logic, &s_session.run, rx, rz), floor = pe_re_session_height(&s_session);
+    return surface && surface < floor ? floor - surface : 0;
+}
 static const PeRePlayApi s_api = {
     sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
     api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
@@ -726,7 +733,7 @@ static const PeRePlayApi s_api = {
     api_battle_foe_tuning, api_battle_headshot, api_session_id, api_battle_fire, api_battle_flames,
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
-    api_player, api_battle_route
+    api_player, api_battle_route, api_battle_water
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

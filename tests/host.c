@@ -39,8 +39,10 @@ static void look_at_sets(const char *id, const void *data, uint32_t size) {
     if (!strcmp(set, "/own") || !strcmp(set, "/sub0")) s_wrong_sets += head[0] != 17 || head[2] != 8;
     if (!strcmp(set, "/moves")) s_wrong_sets += head[0] != 17 || head[2] != 16;
 }
+static char s_sounds[512];                                 /* the ids of the sounds found, one after the other */
 int host_emit(uint32_t type, const char *id, const char *name, const void *data, uint32_t size) {
     look_at_sets(id, data, size);
+    if (!strncmp(id, "sound/", 6)) snprintf(s_sounds + strlen(s_sounds), sizeof s_sounds - strlen(s_sounds), "%s ", id);
     note(&type, 4), note(id, strlen(id) + 1), note(name, strlen(name) + 1), note(&size, 4), note(data, size), s_items++;
     return 0;
 }
@@ -119,6 +121,21 @@ static uint8_t *load(const char *p, uint32_t *n) {
     return b;
 }
 
+static void put(uint8_t *p, uint32_t v, int n) { while (n--) *p++ = (uint8_t)v, v >>= 8; }
+/* A made-up RE2 room with three waves in its sound bank, and two sounds that use the third and the first. RE-Play asks
+ * for a wave by the room, the character and its number in the bank ("room2081/wave03"), so that is what they are called,
+ * once each: a name by the sound's own number would put another recording under it. */
+static uint32_t room_with_sounds(uint8_t *b) {
+    const uint32_t edt = 0x100, vh = 0x200, tone = vh + 0x820, table = tone + 512, vb = table + 512, waves = 3;
+    put(b + 8, edt, 4), put(b + 12, vh, 4), put(b + 16, vb, 4);
+    memset(b + edt, 0xFF, vh - edt);
+    put(b + edt, 0, 4), put(b + edt + 4, 0x100000, 4);     /* sound 0: tone 0; sound 1: tone 1 */
+    memcpy(b + vh, "pBAV", 4), put(b + vh + 18, 1, 2), put(b + vh + 22, waves, 2);
+    put(b + tone + 22, 3, 2), put(b + tone + 32 + 22, 1, 2);
+    for (uint32_t k = 1; k <= waves; k++) put(b + table + 2 * k, 32 / 8, 2), b[vb + (k - 1) * 32 + 17] = 1;   /* two blocks, the last marked */
+    return vb + waves * 32;
+}
+
 int main(int argc, char **argv) {
     if (argc != 4) { puts("host <addon.wasm> <made.ems> <made.exe>"); return 2; }
     uint32_t wn;
@@ -144,13 +161,15 @@ int main(int argc, char **argv) {
     if (!a) return 1;
     FILE *f = fopen("manifest.json", "wb");
     if (f) fputs(a, f), fclose(f);
-    int readers = 0, ems = -1;
+    int readers = 0, ems = -1, rooms = -1;
     for (const char *p = a; (p = strstr(p, "{\"is\":\"reader\"")); p++) {
         const char *end = strchr(p, '\n'), *hit = strstr(p, "\"format\":\"ems\"");
         if (hit && end && hit < end) ems = readers;
+        const char *re2 = strstr(p, "\"game\":\"re2\""), *room = strstr(p, "\"format\":\"rdt-logic\"");
+        if (re2 && room && end && re2 < end && room < end) rooms = readers;
         readers++;
     }
-    CHECK(readers > 10 && ems >= 0);
+    CHECK(readers > 10 && ems >= 0 && rooms >= 0);
 
     int32_t w1[9], w2[9];
     const uint32_t gid = give("weapon/pl00w02/held", 20), gout = give(w1, sizeof w1);
@@ -171,6 +190,13 @@ int main(int argc, char **argv) {
     CHECK(s_items == 2 * 57 * 5);                          /* 57 enemies: model, moves and the three move sets, twice */
     CHECK(s_player_sets == 2 * 19 && !s_wrong_sets);       /* a third of them hand the player moves of her own bones */
     printf("%d readers; made-up archive: %d items, the same both ways\n", readers, s_items / 2);
+
+    static uint8_t room[0x2000];
+    const uint32_t room_size = room_with_sounds(room);
+    s_sounds[0] = 0;
+    CHECK(both(rooms, room, room_size, NULL, 0, "PL1/RDT/ROOM2081.RDT"));
+    const char *want = "sound/room2081/wave01 sound/room2081/wave02 sound/room2081/wave03 ";
+    if (strncmp(s_sounds, want, strlen(want)) || strcmp(s_sounds + strlen(want), want)) printf("room sounds: %s(%s)\n", s_sounds, addon_why()), s_fail = 1;
 
     /* damaged files into every reader: the same answer, and nothing breaks */
     uint32_t seed = 1;

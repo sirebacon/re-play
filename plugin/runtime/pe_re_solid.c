@@ -189,10 +189,11 @@ static void keep_on_top(PeReScdRun *run, const PeRePushRule *r, PeReSolidPlayer 
 
 /* ---- pushing: the things' side ---- */
 
+/* Somebody is in the way of the thing pushed (OM.C Om_move: every one from G.pEnemy[1], the partner, on) */
 static int person_there(const PeReScdRun *run, const int16_t *w, const PeRePushRule *r) {
-    for (int e = 2; e < THING_WORK; e++) {
+    for (int e = 1; e < THING_WORK; e++) {
         const int16_t *em = run->works[e];
-        if (!em[0]) continue;
+        if ((flags_of(em) & (ON | NO_THINGS)) != ON) continue;
         double x = em[PE_RE_MEMBER_POS_X], z = em[PE_RE_MEMBER_POS_Z];
         const Body b = {&x, &z, x, z, em[PE_RE_MEMBER_POS_Y], r->half, r->half_high};
         if (body_touches(&b, w)) return 1;
@@ -418,12 +419,13 @@ static int within_height(const Box *b, int32_t y) {
     const int32_t c = b->hh - 1;
     return c >= 0 && (uint32_t)(y - b->y + c) <= (uint32_t)(c * 2 + 1);
 }
+/* Somebody stands where she would come to (OMA.C Oma_obj_ck_all, OBA.C Oba_ck_only): round bodies, the partner
+ * too, and none that nothing touches (a body on the floor) */
 static int person_at(const PeReScdRun *run, const PeRePushRule *r, double x, double z, int32_t y) {
-    for (int e = 2; e < THING_WORK; e++) {
+    for (int e = 1; e < THING_WORK; e++) {
         const int16_t *em = run->works[e];
-        if (!em[0]) continue;
-        if (!outside(em[PE_RE_MEMBER_POS_X] - (int32_t)lround(x), 2 * r->half) &&
-            !outside(em[PE_RE_MEMBER_POS_Z] - (int32_t)lround(z), 2 * r->half) &&
+        if ((flags_of(em) & (ON | PASSABLE)) != ON) continue;
+        if (hypot(em[PE_RE_MEMBER_POS_X] - x, em[PE_RE_MEMBER_POS_Z] - z) < 2 * r->half &&
             abs(em[PE_RE_MEMBER_POS_Y] - y) < 2 * r->half_high) return 1;
     }
     return 0;

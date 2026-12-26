@@ -255,6 +255,9 @@ typedef struct PeRePlayApi {
      * `battle_walk_area(area)` names when `area` isn't -1, places in the battle: 1 with the point to head for now;
      * 0 to keep the last one (looked up again only with `look`, or when both are in one area); -1: no areas. */
     int (*battle_route)(int look, double x, double z, double gx, double gz, int area, double *ox, double *oz);
+    /* Optional. How high the room's water stands over the floor the fight is on at a place in the battle, in the
+     * game's own units; 0: no water there. */
+    int (*battle_water)(double x, double z);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

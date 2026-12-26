@@ -1309,9 +1309,12 @@ int main(int argc, char **argv) {
             printf("1-05 pickup: %s\n", r.said);
             CHECK(!strcmp(r.said, "Picked up the Cabin Key.") && pe_re_has(&r.progress, 88));
             CHECK(pe_re_session_step(&r, s_store, kx, kz, 1, why, sizeof why) != PE_RE_SAID || strcmp(r.said, "Picked up the Cabin Key."));
+            CHECK(pe_re_session_step(&r, s_store, dx, dz, 1, why, sizeof why) == PE_RE_OFFER && r.room == 0x05);
+            printf("1-05 door again: %s\n", r.said);
+            CHECK(!strcmp(r.said, "Used the Cabin Key. You don't need it anymore. Throw it away?"));
+            r.offered = 0;                                  /* no: she keeps it */
             CHECK(pe_re_session_step(&r, s_store, dx, dz, 1, why, sizeof why) == PE_RE_ROOM && r.room == 0x06);
-            printf("1-05 door again: %s -> room %x-%02X\n", r.said, (unsigned)r.stage + 1, (unsigned)r.room);
-            CHECK(!strcmp(r.said, "Used the Cabin Key."));
+            CHECK(pe_re_has(&r.progress, 88));
         }
     }
     if (!pe_re_session_enter(&r, s_store, 0, 0x01, 0, 0, 0, 0, why, sizeof why)) {   /* 1-01's papers */

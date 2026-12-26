@@ -121,7 +121,8 @@ int pe_re_message(const PeImpRoomLogic *room, uint32_t index, char *out, size_t 
  * game's table of answers), or -1 when it only says something. pe_re_message leaves the code out. */
 int pe_re_message_choice(const PeImpRoomLogic *room, uint32_t index);
 
-typedef enum { PE_RE_DOOR_OPEN, PE_RE_DOOR_UNLOCKED, PE_RE_DOOR_LOCKED } PeReDoorAnswer;
+/* PE_RE_DOOR_KEY_SPENT: unlocked, by the key's last use. She still has it: `say` asks whether to throw it away. */
+typedef enum { PE_RE_DOOR_OPEN, PE_RE_DOOR_UNLOCKED, PE_RE_DOOR_LOCKED, PE_RE_DOOR_KEY_SPENT } PeReDoorAnswer;
 /* May the player go through? Unlocks it when they can (the bolt, or the key in the pocket); `say`
  * gets what to tell them ("" when the door is simply open). */
 PeReDoorAnswer pe_re_door_try(PeReProgress *p, const PeImpDoor *d, const PeImpRoomLogic *items, char *say, size_t n);
