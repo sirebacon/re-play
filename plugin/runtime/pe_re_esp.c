@@ -34,6 +34,7 @@ static struct {
     PeReEspPool *pool;
     const PeReEspHost *host;
     PeReEspWork *cur;
+    unsigned owner;          /* HOST: of what moves or starts now */
 } S;
 #define pESP (S.cur)
 #define Esp (S.pool->slot)
@@ -270,6 +271,7 @@ found:;
     pEsp->moves = d.moves, pEsp->move_size = d.moves ? d.move_size : 0;
     pEsp->pMoveseq = first + 4;
     pEsp->tag = d.tag;
+    pEsp->owner = (uint8_t)S.owner;
     MSEQ_LOAD(pEsp, 0);
 
     /* one child per remaining move group, searching on down from the parent's slot; the body (from
@@ -3098,7 +3100,7 @@ static VOID Esp_pos(LONG Run_rtn0) {
 }
 
 static void enter(PeReEspPool *pool, const PeReEspHost *host) {
-    S.pool = pool, S.host = host, S.cur = pool->slot;
+    S.pool = pool, S.host = host, S.cur = pool->slot, S.owner = 0;
     unsigned type = 0;
     int32_t head = 0;
     if (host && host->player) host->player(host->ctx, &type, &head);
@@ -3114,9 +3116,16 @@ void pe_re_esp_init(PeReEspPool *pool) {
     pool->random = (uint16_t)0xD2706CA4u;   /* MAIN.C: G.Random = 0xD2706CA4, kept to its 16 bits */
 }
 
+unsigned pe_re_esp_owner(void) { return S.owner; }
+
 unsigned pe_re_esp_call(PeReEspPool *pool, const PeReEspHost *host, int variant, uint32_t bit, uint32_t dir,
                         PeReEspMat mat, const int16_t svec[3], const int16_t dsv[3]) {
+    return pe_re_esp_call_by(pool, host, 0, variant, bit, dir, mat, svec, dsv);
+}
+unsigned pe_re_esp_call_by(PeReEspPool *pool, const PeReEspHost *host, unsigned owner, int variant, uint32_t bit, uint32_t dir,
+                           PeReEspMat mat, const int16_t svec[3], const int16_t dsv[3]) {
     enter(pool, host);
+    S.owner = owner;
     const SVECTOR sv = {svec ? svec[0] : 0, svec ? svec[1] : 0, svec ? svec[2] : 0, 0};
     const SVECTOR dv = {dsv ? dsv[0] : 0, dsv ? dsv[1] : 0, dsv ? dsv[2] : 0, 0};
     const int threed = variant == PE_RE_ESP_CALL3D || variant == PE_RE_ESP_CALL3D2;
@@ -3218,6 +3227,7 @@ void pe_re_esp_move(PeReEspPool *pool, const PeReEspHost *host, int paused) {
     for (pESP = pBeg; pESP < pEnd; ++pESP) {
         if (paused && !paused_runs(pESP->Id, 1)) continue;
         ESP_WORK *pEsp = pESP;
+        S.owner = pEsp->owner;
         if ((pEsp->Be_flg & 0x8000) != 0) {
             if (pEsp->Wk_no != 0 && Esp[pEsp->Wk_no].Be_flg == 0) pEsp->Routine1 = pEsp->Routine0 = 0, pEsp->Be_flg = 0;
             ESP_RUN(pESP->Routine0);
@@ -3227,6 +3237,7 @@ void pe_re_esp_move(PeReEspPool *pool, const PeReEspHost *host, int paused) {
     /* pass 2: one started by Esp_call3 begins (0xA003, Routine0); a running one moves (Esp_pos) */
     for (pESP = pBeg; pESP < pEnd; ++pESP) {
         if (paused && !paused_runs(pESP->Id, 0)) continue;
+        S.owner = pESP->owner;
         if ((pESP->Be_flg & 0x4000) != 0) {
             pESP->Be_flg = 0xA003;
             ESP_RUN(pESP->Routine0);

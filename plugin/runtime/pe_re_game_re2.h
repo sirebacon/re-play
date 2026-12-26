@@ -90,6 +90,7 @@ int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomC
                        const PeReFieldSight *sight);
 /* ... and striking at her in the room (pe_re_strikes_re2.c) */
 int pe_re2_field_striker(const PeReSession *s, const PeReEnemyPlacement *e);
+void pe_re2_field_spits(PeReSession *s, const PeReEnemyPlacement *e, const PeReFieldSight *sight);
 int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                          const PeReFieldSight *sight);
 /* adult G, and G's third form, before their fights (pe_re_entrances_re2.c) */

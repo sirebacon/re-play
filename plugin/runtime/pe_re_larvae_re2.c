@@ -134,6 +134,7 @@ int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomC
 
 int pe_re2_field_enemy(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                        const PeReFieldSight *sight) {
+    pe_re2_field_spits(s, e, sight);
     return pe_re2_field_dog(s, host, room, e, sight) || pe_re2_field_larva(s, host, room, e, sight) ||
            pe_re2_field_strikes(s, host, room, e, sight) ||
            pe_re2_field_adult_g(s, host, room, e);

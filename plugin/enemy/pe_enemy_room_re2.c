@@ -62,12 +62,13 @@ int pe_re2_room_tongue(const PeRe2Room *r) {
 void pe_re2_room_begin(PeRe2Room *r, int kind) {
     memset(r, 0, sizeof *r);
     r->kind = kind, r->plan = -1;
+    if (kind == SPIDER) r->does = PE_RE2_ROOM_WAITS;
 }
 
 static void does(PeRe2Room *r, int what) { r->does = what, r->at = 0, r->hit = 0, r->parts = 0, r->timer = 0; }
 
 static void over(PeRe2Room *r) {
-    does(r, PE_RE2_ROOM_WALKS);
+    does(r, r->kind == SPIDER ? PE_RE2_ROOM_WAITS : PE_RE2_ROOM_WALKS);
     r->plan = -1;
 }
 
@@ -92,6 +93,8 @@ int pe_re2_mr_x_choose(const int wait[4], int dist, int bearing, int life, int r
     if (!wait[PE_RE2_X_LONG] && life > 0x50 && roll == 8 && dist > 0xC80 && dist < 0xE74 && b < 0xC8) return 3;
     return -1;
 }
+
+static PeRe2RoomStep still(void) { return (PeRe2RoomStep){.clip = -1, .hold = -1, .sound = -1}; }
 
 /* ---- when each strikes ---- */
 
@@ -162,15 +165,49 @@ static void licker_walks(PeRe2Room *r, const PeRe2RoomView *v) {
     if (next >= 0) licker_does(r, v, next);
 }
 
+/* ---- the giant spider on the floor (EM25.C) ---- */
+
+enum { FACES_HER = 2, WHEELS };                            /* its turns: Em25_mv05 and mv04 */
+
+/* Em25_mv000 with Em25_mv_taiki: it stands between one thing and the next, and this is where it picks the next */
+static void spider_waits(PeRe2Room *r, const PeRe2RoomView *v) {
+    if (!r->at) r->at = 1, r->timer = (v->rnd() + 10) & 0x1F;
+    int next = 0, spits = 0, turns = 0;
+    if (!r->timer--) {
+        next = PE_RE2_ROOM_WALKS;
+        if (v->rnd() & 1) next = PE_RE2_ROOM_TURNS, turns = WHEELS;
+    }
+    if (!faces(v->bearing, 0x400) && v->dist < 8000) next = PE_RE2_ROOM_TURNS, turns = FACES_HER;
+    if (v->may && !r->rest && faces(v->bearing, 0x80)) {
+        if (v->dist > 3000 && v->dist < 7500) next = PE_RE2_ROOM_CHARGES;
+        if (v->dist > 1000 && v->dist < 6000) next = PE_RE2_ROOM_CHARGES, spits = 0x340 >> (v->rnd() & 0xF) & 1;
+    }
+    if (!next && !turns && r->timer >= 0) return;
+    does(r, spits ? PE_RE2_ROOM_SPITS : next);
+    r->plan = -1;
+    if (turns == FACES_HER) r->at = turns, r->timer = (v->rnd() & 0x1F) + 0x3C;
+    if (turns == WHEELS) {
+        r->at = turns, r->timer = (v->rnd() + 10) & 0x3F;
+        r->strike = v->rnd() & 1 ? -0x18 : 0x18;
+    }
+}
+
+/* Em25_mv01: how long it walks, and no nearer than 1500 */
+static void spider_walks(PeRe2Room *r, const PeRe2RoomView *v) {
+    if (r->plan < 0) r->plan = 0, r->planned = v->rnd() & 0x2E;
+    if (!r->planned-- || v->dist < 1500) over(r);
+}
+
+static PeRe2RoomStep spider_turns(PeRe2Room *r, const PeRe2RoomView *v) {
+    PeRe2RoomStep s = still();
+    s.clip = r->at == WHEELS ? 3 : 2, s.turn = r->at == WHEELS ? r->strike : pe_re2_goto(v->bearing, 0x80);
+    if (!r->timer-- || (r->at == FACES_HER && !s.turn)) over(r);
+    return s;
+}
+
 static void sets_about(PeRe2Room *r, const PeRe2RoomView *v) {
     if (is_licker(r->kind)) {
         licker_walks(r, v);
-    } else if (r->kind == SPIDER) {
-        /* Em25_mv01, walking: she is near before it, or, at times, further off. The 3 in 16 times it would spit poison
-         * from near by are left to the battle: it only holds off. */
-        const int odd = 0x340 >> (v->rnd() & 0xF) & 1;
-        if (!r->rest && faces(v->bearing, 0x80) && (v->dist < 3000 ? !odd : v->dist > 3000 && v->dist < 7500 && odd))
-            does(r, PE_RE2_ROOM_CHARGES);
     } else if (r->kind == ADULT_G) {
         if (abs(v->bearing) >= 0x338) return;                                          /* Em28_mv00's end */
         if (v->dist < 2000) does(r, PE_RE2_ROOM_BACKS), r->timer = 130 + (v->rnd() & 31);
@@ -181,13 +218,13 @@ static void sets_about(PeRe2Room *r, const PeRe2RoomView *v) {
         if (move == 3) r->wait[PE_RE2_X_LONG] = 200;
         strikes(r, move);
     } else if (is_ivy(r->kind)) {
-        if (!r->rest && v->dist <= 4000 && faces(v->bearing, 0x100)) strikes(r, 2);    /* Em2e_atck_ck */
+        if (!faces(v->bearing, 0x100)) return;             /* Em2e_atck_ck */
+        if (v->dist <= 4000 && !r->rest) strikes(r, 2);
+        else if (v->dist >= 4000 && v->dist <= 9000 && !r->wait[0]) does(r, PE_RE2_ROOM_SPITS);
     }
 }
 
 /* ---- what it does ---- */
-
-static PeRe2RoomStep still(void) { return (PeRe2RoomStep){.clip = -1, .hold = -1, .sound = -1}; }
 
 static int leap_clip(const PeRe2Room *r, int phase) {     /* mv0a's three moves */
     const int first = r->kind == LICKER ? 0x1F : 0x17;
@@ -231,11 +268,34 @@ static PeRe2RoomStep charges(PeRe2Room *r, const PeRe2RoomView *v) {
     return s;
 }
 
+/* Em25_mv08 with Set_poison: the spit goes as it starts, 1000 ahead of its root and 100 to the side. Em2e_Mv_poison00
+ * and poison20: the plant's flower opens over 8 frames, spits, and closes over 8. It goes the way the plant
+ * faces: Rot_neck takes its look at her back off the neck's own yaw. */
+enum { OPENS = 0x100 / 0x20 };
+int pe_re2_room_spit_move(int kind) { return kind == SPIDER ? 11 : 0; }
+static PeRe2RoomStep spits(PeRe2Room *r, const PeRe2RoomView *v) {
+    PeRe2RoomStep s = still();
+    const int spider = r->kind == SPIDER;
+    s.clip = spider ? 11 : 0;
+    if (!r->hit && r->at++ == (spider ? 0 : OPENS)) {
+        r->hit = 1;
+        s.spit = spider ? 0x1D081000u : r->kind == POISON_IVY ? 0x1D080C00u : 0x1D000C00u;
+        if (spider) s.spit_ofs[0] = 1000, s.spit_ofs[2] = -100;
+        else s.spit_part = 11, s.sound = 3;
+    }
+    return s;
+}
+
 PeRe2RoomStep pe_re2_room_step(PeRe2Room *r, const PeRe2RoomView *v) {
     PeRe2RoomStep s = still();
     if (r->rest > 0) r->rest--;
     for (int i = 0; i < 4; i++) if (r->wait[i] > 0) r->wait[i]--;
-    if (r->does == PE_RE2_ROOM_WALKS && v->may) sets_about(r, v);
+    if (r->kind == SPIDER) {
+        if (r->does == PE_RE2_ROOM_WALKS) spider_walks(r, v);
+        else if (r->does == PE_RE2_ROOM_WAITS) spider_waits(r, v);
+    } else if (r->does == PE_RE2_ROOM_WALKS && v->may) {
+        sets_about(r, v);
+    }
     const Strike *k = &k_strikes[r->strike];
     switch (r->does) {
     case PE_RE2_ROOM_LEADS:                                /* a licker's, coming to a stop: move 6 backwards */
@@ -253,7 +313,10 @@ PeRe2RoomStep pe_re2_room_step(PeRe2Room *r, const PeRe2RoomView *v) {
         if (k->test == BY_TONGUE && r->timer == 0x10) s.sound = 5;
         break;
     case PE_RE2_ROOM_LEAPS: return leaps(r, v);
+    case PE_RE2_ROOM_SPITS: return spits(r, v);
+    case PE_RE2_ROOM_WAITS: s.clip = 0; break;
     case PE_RE2_ROOM_TURNS:                                /* Em22_mv02 */
+        if (r->kind == SPIDER) return spider_turns(r, v);
         s.clip = r->at ? 4 : 2, s.turn = r->at ? 0 : pe_re2_goto(v->bearing, 0x60);
         break;
     case PE_RE2_ROOM_CHARGES: return charges(r, v);
@@ -366,7 +429,18 @@ int pe_re2_room_hits(PeRe2Room *r, const PeRe2RoomView *v, int count, int ended,
         if (play == PE_JUMP_PLAY_IDLE) over(r);
         break;
     }
+    case PE_RE2_ROOM_SPITS:
+        if (r->kind == SPIDER ? !ended : !r->hit || ++r->timer <= OPENS) break;
+        if (r->kind == SPIDER) {
+            r->rest = 15;
+        } else {
+            static const unsigned char k_rest[8] = {30, 15, 0, 15, 15, 0, 15, 30};   /* poison_time_tbl */
+            r->wait[0] = k_rest[v->rnd() & 7] + 60;
+        }
+        over(r);
+        break;
     case PE_RE2_ROOM_TURNS:
+        if (r->kind == SPIDER) break;
         if (!r->at) { if (ended) r->at = 1, r->timer = 0; }
         else if (++r->timer >= 5) over(r);
         break;

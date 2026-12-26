@@ -55,6 +55,7 @@ PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e,
         if (mode == PE_RE_ZOMBIE_PRONE) return PE_RE_ENEMY_PRONE;
     }
     const int street = pe_re2_opening_street(s->stage, s->room);
+    const int comes = ivy && s->strikes.on;                /* Em2e_Mv_walk: after her from wherever she is */
     *out = (PeRePursuer){
         .mobile = dog ? type <= 2 || type == 4 || type == 6 || type == 9 :
                   licker ? type == 0 || type == 0x10 || type == 0x11 || type == 0x13 :
@@ -68,10 +69,10 @@ PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e,
          * after its idle check. */
         .idle_notice = zombie, .idle = mode == PE_RE_ZOMBIE_IDLE,
         .notice_ahead = 5000, .notice_idle = 7500, .idle_ticks = 300,
-        .awareness = dog ? 5200 : spider ? 8000 : enhanced_licker ? 3000 : ivy ? 4200 : 3900,
+        .awareness = dog ? 5200 : spider ? 8000 : enhanced_licker ? 3000 : comes ? 12000 : ivy ? 4200 : 3900,
         /* Standard ground variants acquire a target through presentation cues. The field has no RE2 room
          * sound flags, so a close forward arc stands in for enhanced Lickers, Ivy and spiders. */
-        .arc_only = enhanced_licker || ivy || spider ? 1600 : 0,
+        .arc_only = enhanced_licker || (ivy && !comes) || spider ? 1600 : 0,
         .radius = dog ? 210 : spider ? 420 : ivy ? 340 : licker || enhanced_licker ? 310 : 240,
         .stop_distance = spider ? 1500 : 1200,
         /* native walking turns toward a target over successive updates */

@@ -607,8 +607,12 @@ typedef struct {
     struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part; } em_burst[8];
     uint8_t em_burst_count;
     /* blood a field enemy's routine asked for since the last tick, at a part of it (pe_re_scd_enemy_blood) */
-    struct { uint32_t bit; int16_t dir; uint8_t slot, part; } em_drip[8];
+    struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part, spit; } em_drip[8];
     uint8_t em_drip_count;
+    /* spits (pe_re_scd_enemy_spit): by room slot, those whose spit may hit her now, those whose has, what it takes of her
+     * life, and whether it poisons */
+    uint16_t em_spit_may, em_spat, em_spat_poison;
+    int16_t em_spat_life[16];
     /* The Super Tyrant's launcher and end (scd.c boss_end): whether it has been worn down enough for the launcher
      * to be thrown, the step its end is at (0 not begun), that step's frames, and what the end puts back. */
     struct {
@@ -989,6 +993,8 @@ void pe_re_scd_routine_travel(PeReScdRun *run, const PeReScdHost *host, int slot
 void pe_re_scd_routine_end(PeReScdRun *run, int slot);
 void pe_re_scd_enemy_sound(PeReScdRun *run, int bank, unsigned se);
 void pe_re_scd_enemy_blood(PeReScdRun *run, int slot, int part, uint32_t bit, int dir);
+/* The same for a spit of its own, `ofs` off that part: one that reaches her goes to em_spat, and does nothing else */
+void pe_re_scd_enemy_spit(PeReScdRun *run, int slot, int part, const int ofs[3], uint32_t bit, int dir);
 /* The middle (x, z) of the room's walking area `pick`, counted round (ROOT_CK.C Rnd_area): 0, or -1 if it has none */
 int pe_re_scd_walk_area(const PeImpRoomLogic *l, unsigned pick, int out[2]);
 /* The point an enemy at (x, z) heads for to reach (gx, gz) by the room's walking areas, or area `area`'s middle when

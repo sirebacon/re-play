@@ -57,7 +57,7 @@ typedef struct {
     /* G.Player.Type, and the y of the player's head (Pos_y + Atd[0].Ofs_y). Optional: 0, 0. */
     void (*player)(void *ctx, unsigned *type, int32_t *head_y);
     /* Pos_pl_at_ck: whether an ESP projectile/cloud at `pos` within `radius` hits the player.
-     * Optional: never hits. When returning non-zero, fills `out_pos` (if non-NULL) with player pos. */
+     * Optional: never hits. `flags` is what it takes of her life (PL_WEP2.C Down_life). When returning non-zero, fills `out_pos` (if non-NULL) with player pos. */
     int (*player_hit)(void *ctx, const int32_t pos[3], int radius, unsigned flags, int32_t out_pos[3]);
     /* Called when an ESP routine (Esp_20, Esp_38, Esp_4c) poisons the player (`timer` = Poison_timer). Optional. */
     void (*poison_player)(void *ctx, unsigned timer);
@@ -97,6 +97,7 @@ typedef struct {
     const uint8_t *anm, *moves;
     uint32_t anm_count, move_size, pMoveseq;
     uint16_t tag;
+    uint8_t owner;           /* the host's: who sent it out, and with it all that comes of it (pe_re_esp_call_by); 0 nobody */
 } PeReEspWork;
 
 typedef struct {
@@ -137,6 +138,11 @@ unsigned pe_re_esp_rnd(PeReEspPool *pool);
  * out while placing the children (the parent and the children placed stay). */
 unsigned pe_re_esp_call(PeReEspPool *pool, const PeReEspHost *host, int variant, uint32_t bit, uint32_t dir,
                         PeReEspMat mat, const int16_t svec[3], const int16_t dsv[3]);
+/* The same for one an enemy sends out: `owner` stays with it and with every effect it starts */
+unsigned pe_re_esp_call_by(PeReEspPool *pool, const PeReEspHost *host, unsigned owner, int variant, uint32_t bit, uint32_t dir,
+                           PeReEspMat mat, const int16_t svec[3], const int16_t dsv[3]);
+/* The owner of the effect moving now, for PeReEspHost's calls */
+unsigned pe_re_esp_owner(void);
 /* Esp_kill (mat NULL: any matrix), Esp_kill2, Esp_kill_all, Esp_die, Esp_ctrl, Esp_ctrl2/3/4,
  * and Sce_espr_task's kill by matrix */
 void pe_re_esp_kill(PeReEspPool *pool, unsigned id, unsigned type, const PeReEspMat *mat);

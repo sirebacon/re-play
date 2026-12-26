@@ -88,7 +88,9 @@ static int met(const int32_t pos[3], int dir) {
 
 static int s_pl_hits, s_vibs, s_flashes, s_flash_off;
 static unsigned s_poison_timer;
+static unsigned s_owner;
 static int hit_player(void *ctx, const int32_t pos[3], int radius, unsigned flags, int32_t out_pos[3]) {
+    s_owner = pe_re_esp_owner();
     (void)ctx, (void)flags;
     s_pl_hits++;
     CHECK(radius == 800);
@@ -252,6 +254,14 @@ int main(void) {
         pool.slot[95].Free0 = 0x23; /* Esp_23 ends the slot on hit */
         pe_re_esp_move(&pool, &poison_host, 0);
         CHECK(s_pl_hits == 1 && s_poison_timer == 0x1518 && s_vibs == 2 && !pool.slot[95].Be_flg);
+
+        /* whose it is goes with it, and to what it starts; one nobody sent is nobody's */
+        CHECK(!s_owner);
+        CHECK(pe_re_esp_call_by(&pool, &poison_host, 4, PE_RE_ESP_CALL, 0x30000000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);
+        CHECK(pool.slot[95].owner == 4 && pool.slot[94].owner == 4 && pool.slot[94].Be_flg);
+        pool.slot[94].Be_flg = 0, pool.slot[95].Routine0 = 0x20, pool.slot[95].Free0 = 0x23;
+        pe_re_esp_move(&pool, &poison_host, 0);
+        CHECK(s_owner == 4 && !pool.slot[95].Be_flg);
 
         /* Fade_set / Fade_adjust / Fade_off via Esp_0e (Spark Shot flash, cases 1..6) */
         CHECK(pe_re_esp_call(&pool, &poison_host, PE_RE_ESP_CALL, 0x30010000u, 0, pe_re_esp_mat(0, 0), hot, NULL) == 95);

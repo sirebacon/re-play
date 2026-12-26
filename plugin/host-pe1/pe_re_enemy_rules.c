@@ -1033,6 +1033,7 @@ static int struck_her(Foe *f, const PeReFieldBlow *blow) {
     if (b && b->move >= 0 && b->hold && f->habit->hold) return grabs(f);
     f->move = blow->move;
     if (!land(f, blow->damage, blow->floor, 1)) return 0;
+    if (blow->poison && !s_re.poisoned) s_re.poisoned = 1, pe_mod_log(MOD_ID, "battle: Aya is poisoned");
     if (pe_enemy_beast_is(f)) pe_enemy_beast_bit(f, blow);
     else if (f->kind == 0x2A && f->habit->ended) f->habit->ended(f, blow->move);   /* Mr. X's wait before the next */
     s_ctl->spend_turn(s_cur);

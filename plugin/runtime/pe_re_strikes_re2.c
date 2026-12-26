@@ -282,6 +282,7 @@ static int by_its_rules(PeReSession *s, Striker *k, const PeReScdHost *host, con
         if (step.back && s->run.scene[e->slot].routine) s->run.scene[e->slot].reverse = 1;
         sounds(s, e->kind, step.sound);
     }
+    if (step.spit) pe_re_scd_enemy_spit(&s->run, e->slot, step.spit_part, step.spit_ofs, step.spit, e->dir);
     if (licker && (step.tongue || s->run.em_shape[e->slot].on)) licker_tongue(s, e, step.tongue);
     PeRe2RoomHit hit;
     v.x = e->x, v.z = e->z;
@@ -296,6 +297,23 @@ static int by_its_rules(PeReSession *s, Striker *k, const PeReScdHost *host, con
 static void touches(PeReEnemyPlacement *e, const PeReFieldSight *sight, int may, PeReFieldBlow *blow) {
     if (!may) return;
     if (e->kind == YOUNG && sight->dist < 700) blow->move = 8;
+}
+
+/* What its spit did since the last tick: ESP_R.C's Esp_20, Esp_38 and Esp_4c have it hit her (PL_WEP2.C Pos_pl_at_ck),
+ * and what comes of it is the fight's */
+void pe_re2_field_spits(PeReSession *s, const PeReEnemyPlacement *e, const PeReFieldSight *sight) {
+    if (e->slot >= 16) return;
+    PeReScdRun *run = &s->run;
+    const uint16_t bit = (uint16_t)(1u << e->slot);
+    const int hit = (run->em_spat & bit) != 0, may = s->strikes.on && sight->same_floor && s->strikes.life > 0 &&
+                                                     (s->strikes.may & bit) && !s->strikes.struck;
+    run->em_spat &= (uint16_t)~bit, run->em_spit_may &= (uint16_t)~bit;
+    if (!may) return;
+    if (!hit) { run->em_spit_may |= bit; return; }
+    const int life = run->em_spat_life[e->slot];
+    const PeReFieldBlow blow = {.move = pe_re2_room_spit_move(e->kind), .damage = life > 0 ? life : -1,
+                                .poison = (run->em_spat_poison & bit) != 0};
+    pe_re_strikes_land(&s->strikes, e->slot, &blow);
 }
 
 int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,

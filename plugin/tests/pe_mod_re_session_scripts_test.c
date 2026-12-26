@@ -26,6 +26,7 @@
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_game_pack.h"
+#include "pe_re_game_re2.h"
 #include "re_encounter_rooms.h"
 #include "pe_re_computer.h"
 #include "pe_re_question.h"
@@ -1137,6 +1138,78 @@ static int dummy_core_effect(void *ctx, unsigned id, unsigned type, PeImpRe2Core
     return 0;
 }
 
+/* An effect 0x1D of one step: Esp_20 (what a spit is as it flies) moving 300 a frame, gone (Esp_23) as it hits */
+static int spit_effect(void *ctx, unsigned id, unsigned type, PeImpRe2CoreEffect *out) {
+    static const uint8_t k_anm[4 + 16] = {0, 0, 0, 0, 0, 1, 200, 0, 0, 0, 0, 0, 0, 1, 200};
+    static const uint8_t k_moves[] = {4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+                                      0x20, 0, 0x23, 0, 0, 0x10, 0, 0x10, 0, 0, 0, 0, 0x2C, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    (void)ctx, (void)type;
+    if (id != 0x1D) return -1;
+    *out = (PeImpRe2CoreEffect){.sequence = {.frames = k_anm + 4, .frame_count = 2, .moves = k_moves, .move_size = sizeof k_moves}};
+    return 0;
+}
+static int s_no_part;
+static int spit_part(void *ctx, unsigned work, unsigned part, int16_t m[3][3], int32_t t[3]) {
+    (void)ctx;
+    CHECK(work == 2 && part == 11);
+    static const int16_t quarter[3][3] = {{0, 0, 4096}, {0, 4096, 0}, {-4096, 0, 0}};
+    memcpy(m, quarter, sizeof quarter);
+    t[0] = 1000, t[1] = -500, t[2] = 200;
+    return !s_no_part;
+}
+
+/* A spit leaves from where the part is and flies on its own; one that reaches her is a blow of the enemy that spat,
+ * with what RE2 takes for it, and one that may start no fight goes through her */
+static void test_spit_lands(void) {
+    const uint8_t rdt[] = {[8 + 16 * 4] = 100, [8 + 17 * 4] = 104, [100] = 2, 0, 0x01, 0, [104] = 2, 0, 0x01, 0};
+    PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    if (!b) { CHECK(0); return; }
+    CHECK(!pe_imp_logic_add(b, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(b);
+    if (!logic) { CHECK(0); return; }
+    static PeReSession s;
+    const PeReScdHost host = {.core_effect = spit_effect, .part_matrix = spit_part};
+    const PeReEnemyPlacement foe = {.slot = 0, .kind = 0x39};
+    const PeReFieldSight sight = {.x = 4000, .dist = 3000, .same_floor = 1};
+    const int ofs[3] = {0, 0, 100};
+    /* a poison spit; a plain one; none may start a fight; a scene is on; the part isn't known */
+    for (int pass = 0; pass < 5; pass++) {
+        memset(&s, 0, sizeof s);
+        PeReFlags flags = {0};
+        pe_re_scd_run(logic, &flags, &host, &s.run);
+        int16_t *her = s.run.works[0];
+        her[0] = 1, her[PE_RE_MEMBER_POS_X] = 4000, her[PE_RE_MEMBER_POS_Z] = 200;
+        s.strikes.on = pass != 2, s.strikes.life = 200, s.strikes.most = 200, s.strikes.may = 1;
+        s_no_part = pass == 4;
+        pe_re_scd_enemy_blood(&s.run, 0, 11, 0x1D000C00u, 0);           /* blood is nobody's */
+        CHECK(!s.run.em_drip[0].spit);
+        s.run.em_drip_count = 0;
+        pe_re_scd_enemy_spit(&s.run, 0, 11, ofs, pass == 1 ? 0x1D000C00u : 0x1D080C00u, 0);
+        int began = -1, landed = -1, out = 0;
+        for (int i = 0; i < 30; i++) {
+            pe_re2_field_spits(&s, &foe, &sight);
+            if (s.strikes.struck && landed < 0) landed = i;
+            s.run.camera_lock = pass == 3;
+            pe_re_scd_tick(logic, &flags, &host, &s.run);
+            for (int k = 0; k < PE_RE_ESP_SLOTS; k++)
+                if (s.run.esp.slot[k].Be_flg && s.run.esp.slot[k].Id == 0x1D) {
+                    if (began < 0) {
+                        began = i;                                      /* 100 off it, turned with the part */
+                        CHECK(s.run.esp.slot[k].Hot_x == 1100 && s.run.esp.slot[k].Hot_y == -500 && s.run.esp.slot[k].Hot_z == 200);
+                    }
+                    if (s.run.esp.slot[k].Pos_x > 5000) out = 1;
+                }
+        }
+        if (pass == 4) { CHECK(began < 0); continue; }
+        CHECK(!began && !flags.work[PE_RE_WORK_POISON]);
+        if (pass > 1) { CHECK(landed < 0 && out); continue; }
+        CHECK(landed > 6 && landed < 11 && !out && s.strikes.struck == 1);
+        CHECK(s.strikes.blow[0].move == 0 && s.strikes.blow[0].damage == 20 && s.strikes.blow[0].poison == !pass);
+    }
+    free(logic);
+    puts("ok: a spit that reaches her is a blow");
+}
+
 static void test_kirakira_and_room_fade(void) {
     /* SCE0.C Sce_fade_chk (Set Status_flg bit 12 = STAT_ROOM_FADE 1<<19) + Sce_kirakira_set
      * (Obj_model_set slot 0 with Be_flg=1, Free0=0xA0 -> size 1, ESP bit (1*8+7)<<16 | 0x5002800). */
@@ -1195,6 +1268,7 @@ int main(void) {
     test_partner_held();
     test_partner_route();
     test_larva_nest();
+    test_spit_lands();
     test_heal_and_poison_clear();
     test_cut_be_set();
     test_ex_data_groups();

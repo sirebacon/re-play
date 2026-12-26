@@ -162,7 +162,7 @@ uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattl
         const int near = approach(b, e, away2, contact, 1);
         if (b->victory_left <= 1) b->may_strike |= 1u << k;
         /* one that strikes in the room has to land its blow; one that never comes to her starts by nearness in every style */
-        const int caught = !b->settings.caught_reach || b->waits >> k & 1 ? near : b->strikers >> k & 1 ? (int)(b->struck >> k & 1) : catches(b, e, away2, contact);
+        const int caught = !b->settings.caught_reach || b->waits >> k & 1 ? near : b->struck >> k & 1 || (!(b->strikers >> k & 1) && catches(b, e, away2, contact));
         if (caught) b->field_ready |= 1u << k;
         if (b->alert[k] || b->investigating[k]) marks |= 1u << k;
     }

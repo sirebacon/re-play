@@ -941,9 +941,10 @@ static void esp_player(void *ctx, unsigned *type, int32_t *head_y) {
 
 /* Pos_pl_at_ck: test whether an ESP projectile/cloud at `pos` within `radius` hits the player work. */
 static int esp_player_hit(void *ctx, const int32_t pos[3], int radius, unsigned flags, int32_t out_pos[3]) {
-    (void)flags;
     Vm *vm = ctx;
     const int16_t *w = vm->run->works[0];
+    const unsigned by = pe_re_esp_owner();                 /* an enemy's spit: once, and only while it may start a fight */
+    if (by && !(by <= 16 && !vm->run->camera_lock && vm->run->em_spit_may >> (by - 1) & 1)) return 0;
     if (!w[0] || radius <= 0) return 0;
     const int32_t px = w[PE_RE_MEMBER_POS_X], py = w[PE_RE_MEMBER_POS_Y], pz = w[PE_RE_MEMBER_POS_Z];
     const int64_t dx = (int64_t)pos[0] - px, dz = (int64_t)pos[2] - pz;
@@ -951,11 +952,21 @@ static int esp_player_hit(void *ctx, const int32_t pos[3], int radius, unsigned 
     if (dx * dx + dz * dz > (int64_t)radius * radius) return 0;
     if (dy < -1800 || dy > 600) return 0;
     if (out_pos) out_pos[0] = px, out_pos[1] = py, out_pos[2] = pz;
+    if (by) {
+        const uint16_t bit = (uint16_t)(1u << (by - 1));
+        vm->run->em_spit_may &= (uint16_t)~bit, vm->run->em_spat_poison &= (uint16_t)~bit;
+        vm->run->em_spat |= bit, vm->run->em_spat_life[by - 1] = (int16_t)flags;
+    }
     return 1;
 }
 
 static void esp_poison_player(void *ctx, unsigned timer) {
     Vm *vm = ctx;
+    const unsigned by = pe_re_esp_owner();
+    if (by) {                                              /* the fight it starts has her poisoned */
+        if (by <= 16) vm->run->em_spat_poison |= (uint16_t)(1u << (by - 1));
+        return;
+    }
     if (timer > vm->run->esp_poison_timer) vm->run->esp_poison_timer = (uint16_t)(timer > 0xFFFFu ? 0xFFFFu : timer);
     if (vm->flags && timer > 0 && !vm->flags->work[PE_RE_WORK_POISON]) {
         vm->flags->work[PE_RE_WORK_POISON] = (int16_t)(timer > 0x7FFFu ? 0x7FFFu : timer);
@@ -2946,10 +2957,19 @@ static void em_sound(PeReScdRun *run, int bank, unsigned se) {
 }
 
 void pe_re_scd_enemy_sound(PeReScdRun *run, int bank, unsigned se) { em_sound(run, bank, se); }
-void pe_re_scd_enemy_blood(PeReScdRun *run, int slot, int part, uint32_t bit, int dir) {
+static void em_drips(PeReScdRun *run, int slot, int part, const int ofs[3], uint32_t bit, int dir, int spit) {
     if (run->em_drip_count >= sizeof run->em_drip / sizeof *run->em_drip) return;
-    run->em_drip[run->em_drip_count].bit = bit, run->em_drip[run->em_drip_count].dir = (int16_t)(dir & 0xFFF);
-    run->em_drip[run->em_drip_count].slot = (uint8_t)slot, run->em_drip[run->em_drip_count++].part = (uint8_t)part;
+    const unsigned n = run->em_drip_count++;
+    run->em_drip[n].bit = bit, run->em_drip[n].dir = (int16_t)(dir & 0xFFF);
+    run->em_drip[n].slot = (uint8_t)slot, run->em_drip[n].part = (uint8_t)part, run->em_drip[n].spit = (uint8_t)spit;
+    for (int i = 0; i < 3; i++) run->em_drip[n].ofs[i] = (int16_t)ofs[i];
+}
+void pe_re_scd_enemy_blood(PeReScdRun *run, int slot, int part, uint32_t bit, int dir) {
+    static const int none[3];
+    em_drips(run, slot, part, none, bit, dir, 0);
+}
+void pe_re_scd_enemy_spit(PeReScdRun *run, int slot, int part, const int ofs[3], uint32_t bit, int dir) {
+    em_drips(run, slot, part, ofs, bit, dir, 1);
 }
 
 static void em_show(PeReScdRun *run, int slot, int on) {
@@ -3735,9 +3755,22 @@ static void shape_bursts(Vm *vm) {
         pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_burst[i].bit, (uint16_t)run->em_burst[i].dir,
                        pe_re_esp_mat(0xC0u | run->em_burst[i].part, run->em_burst[i].slot), run->em_burst[i].ofs, NULL);
     static const int16_t at_part[3] = {0, 0, 0};
-    for (unsigned i = 0; i < run->em_drip_count; i++)
-        pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_drip[i].bit, (uint16_t)run->em_drip[i].dir,
-                       pe_re_esp_mat(0xC0u | run->em_drip[i].part, run->em_drip[i].slot), at_part, NULL);
+    for (unsigned i = 0; i < run->em_drip_count; i++) {
+        const unsigned slot = run->em_drip[i].slot, part = run->em_drip[i].part;
+        const uint32_t dir = (uint16_t)run->em_drip[i].dir;
+        if (!run->em_drip[i].spit) {
+            pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_drip[i].bit, dir, pe_re_esp_mat(0xC0u | part, slot), at_part, NULL);
+            continue;
+        }
+        /* a spit is let go: it starts where that part is now, and the body takes it no further */
+        int16_t m[3][3], from[3];
+        int32_t t[3];
+        if (!vm->host || !vm->host->part_matrix || vm->host->part_matrix(vm->host->ctx, 2 + slot, part, m, t) <= 0) continue;
+        for (int k = 0; k < 3; k++)
+            from[k] = (int16_t)(t[k] + ((m[k][0] * run->em_drip[i].ofs[0] + m[k][1] * run->em_drip[i].ofs[1] +
+                                         m[k][2] * run->em_drip[i].ofs[2]) >> 12));
+        pe_re_esp_call_by(&run->esp, &h, slot + 1, PE_RE_ESP_CALL, run->em_drip[i].bit, dir, pe_re_esp_mat(0, 0), from, NULL);
+    }
     run->em_drip_count = 0;
 }
 

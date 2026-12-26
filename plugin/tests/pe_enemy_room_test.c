@@ -117,7 +117,7 @@ static void test_spider(void) {
     pe_re2_room_hits(&r, &v, 0, 1, 0, &hit);
     pe_re2_room_step(&r, &v);
     pe_re2_room_hits(&r, &v, 0, 1, 0, &hit);
-    assert(r.does == PE_RE2_ROOM_WALKS && r.rest == 15);
+    assert(r.does == PE_RE2_ROOM_WAITS && r.rest == 15);
     v = ahead(2800);                                       /* a wall ends its charge */
     pe_re2_room_begin(&r, 0x25);
     pe_re2_room_step(&r, &v), pe_re2_room_hits(&r, &v, 0, 1, 0, &hit);
@@ -179,6 +179,60 @@ static void test_mr_x(void) {
     assert(runs(&r, &v, 30, -1, &hit) == -1);
 }
 
+/* How many frames till it spits, its clips `frames` long: -1 not within 200. `out` that step */
+static int spits(PeRe2Room *r, const PeRe2RoomView *v, int frames, PeRe2RoomStep *out) {
+    PeRe2RoomHit hit;
+    for (int i = 0, cnt = 0; i < 200; i++) {
+        *out = pe_re2_room_step(r, v);
+        const int ended = ++cnt >= frames;
+        if (ended) cnt = 0;
+        assert(!pe_re2_room_hits(r, v, cnt, ended, 0, &hit));   /* whether it hits is the effect's to say */
+        if (out->spit) return i;
+    }
+    return -1;
+}
+
+static void test_spits(void) {
+    PeRe2Room r;
+    PeRe2RoomStep s;
+    PeRe2RoomView v = ahead(5000);
+    int spat = 0;
+    for (s_byte = 0; s_byte < 16; s_byte++) {              /* 3 in 16, 1000 to 6000 off (0x340) */
+        pe_re2_room_begin(&r, 0x25);
+        pe_re2_room_step(&r, &v);
+        const int spit = s_byte == 6 || s_byte == 8 || s_byte == 9;
+        assert(r.does == (spit ? PE_RE2_ROOM_SPITS : PE_RE2_ROOM_CHARGES));
+        spat += spit;
+    }
+    assert(spat == 3);
+    s_byte = 6;
+    pe_re2_room_begin(&r, 0x25);
+    assert(!spits(&r, &v, 40, &s) && s.spit == 0x1D081000u && s.clip == 11 && !s.spit_part && s.spit_ofs[0] == 1000 &&
+           s.spit_ofs[1] == 0 && s.spit_ofs[2] == -100);
+    const int again = spits(&r, &v, 40, &s);               /* its clip out, then 15 frames */
+    assert(again >= 39 + 14 && again <= 39 + 17 && pe_re2_room_spit_move(0x25) == 11);
+    v.dist = 7000;                                         /* it only charges from there */
+    pe_re2_room_begin(&r, 0x25);
+    pe_re2_room_step(&r, &v);
+    assert(r.does == PE_RE2_ROOM_CHARGES);
+    for (int kind = 0x2E; kind <= 0x39; kind += 0x39 - 0x2E) {
+        s_byte = 0;                                        /* poison_time_tbl: 30 */
+        v = ahead(4000 + 1);
+        pe_re2_room_begin(&r, kind);
+        assert(spits(&r, &v, 40, &s) == 8 && s.clip == 0 && s.spit_part == 11 && s.sound == 3);
+        assert(s.spit == (kind == 0x2E ? 0x1D000C00u : 0x1D080C00u));   /* 8: poison */
+        assert(spits(&r, &v, 40, &s) >= 90);               /* 90 frames before the next */
+        v.dist = 9001;
+        pe_re2_room_begin(&r, kind);
+        assert(spits(&r, &v, 40, &s) == -1);
+        v.dist = 6000, v.bearing = 0x101;                  /* not facing her */
+        assert(spits(&r, &v, 40, &s) == -1);
+        v = ahead(3999);                                   /* it swings from there */
+        pe_re2_room_begin(&r, kind);
+        assert(pe_re2_room_step(&r, &v).clip == 2);
+    }
+}
+
 static void test_nothing_starts(void) {
     static const int k_kind[] = {0x22, 0x24, 0x25, 0x28, 0x2A, 0x2E, 0x39};
     for (int i = 0; i < 7; i++)
@@ -187,7 +241,10 @@ static void test_nothing_starts(void) {
             PeRe2RoomView v = ahead(3200);
             v.may = 0;                                     /* she has just got away */
             pe_re2_room_begin(&r, k_kind[i]);
-            for (int n = 0; n < 60; n++) assert(pe_re2_room_step(&r, &v).clip < 0);
+            for (int n = 0; n < 60; n++) {
+                const PeRe2RoomStep s = pe_re2_room_step(&r, &v);
+                assert(!s.spit && (k_kind[i] == 0x25 ? s.clip < 4 : s.clip < 0));   /* the spider stands and turns */
+            }
         }
     assert(pe_re2_room_kind(0x22) && pe_re2_room_kind(0x39) && !pe_re2_room_kind(0x10) && !pe_re2_room_kind(0x20) && !pe_re2_room_kind(0x34));
 }
@@ -199,6 +256,7 @@ int main(void) {
     test_spider();
     test_by_parts();
     test_mr_x();
+    test_spits();
     test_nothing_starts();
     puts("ok: RE2's enemies strike in the room");
     return 0;

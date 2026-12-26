@@ -12,7 +12,7 @@
 #include "pe_enemy_jump.h"
 
 enum { PE_RE2_ROOM_WALKS, PE_RE2_ROOM_LEADS, PE_RE2_ROOM_STRIKES, PE_RE2_ROOM_LEAPS, PE_RE2_ROOM_TURNS, PE_RE2_ROOM_CHARGES,
-       PE_RE2_ROOM_BACKS };
+       PE_RE2_ROOM_BACKS, PE_RE2_ROOM_SPITS, PE_RE2_ROOM_WAITS };
 enum { PE_RE2_ROOM_PARTS = 4 };
 
 typedef struct {
@@ -50,10 +50,17 @@ typedef struct {
     int rise;                        /* it is this far up */
     int sound;                       /* one of its own sounds, -1 none */
     int tongue;                      /* a licker's tongue goes out */
+    /* a spit leaves it: the effect it is (Esp_call's bit, 0 none), from this part of it and so far off that, the way it
+     * faces. Whether it hits is the effect's own to say. */
+    unsigned spit;
+    int spit_part, spit_ofs[3];
 } PeRe2RoomStep;
 
 /* `move` 9 of a plant is its hold. `floor`: the least it leaves her; `turn`: hit or not, it turns by this as it ends */
 typedef struct { int move, damage, floor, turn; } PeRe2RoomHit;
+
+/* The move a kind's spit is, and so the blow one that hits is (EM25 11; a plant's is its still pose) */
+int pe_re2_room_spit_move(int kind);
 
 /* Whether one of `kind` strikes in the room by these rules */
 int pe_re2_room_kind(int kind);

@@ -200,6 +200,7 @@ static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
             if (pe_re_battle_begin(b, &s_session, rules, &enemies[i], battle_in_view)) return -1;
             battle_owned();
             s_session.strikes.epoch++;
+            s_session.run.em_spit_may = s_session.run.em_spat = 0;
             battle_cues_off();
             pe_re_play_battle_call_drop();
             report_bystanders(b, enemies, n);

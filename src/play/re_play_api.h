@@ -55,8 +55,9 @@ enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SP
 /* Native combat reports source-room slots, independent of the host's actor IDs.
  * A loss with no defeated slots needs only resume_after_battle(). */
 /* An enemy's blow that landed in the room: the game's number for the move, what it takes of her life and the least it
- * leaves her (its own scale), and how the enemy moved as it landed (up from her floor, ahead and up a frame) */
-typedef struct PeReFieldBlow { int move, damage, floor, up, ahead, rising; } PeReFieldBlow;
+ * leaves her (its own scale), how the enemy moved as it landed (up from her floor, ahead and up a frame), and whether
+ * it poisons her */
+typedef struct PeReFieldBlow { int move, damage, floor, up, ahead, rising, poison; } PeReFieldBlow;
 
 typedef struct PeReBattleResult {
     const char *game;
