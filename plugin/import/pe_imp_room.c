@@ -283,7 +283,7 @@ static int collision(const uint8_t *sca, uint32_t size, unsigned floor, int all,
         const uint8_t *p = sca + i * 16;
         unsigned shape = pe_le16(p + 8) & 15;
         const uint32_t floors = pe_le32(p + 12);
-        if (shape > 12 || (!all && (floor > 31 || !(floors & (1u << floor))))) continue;   /* this floor's */
+        if (shape > 13 || (!all && (floor > 31 || !(floors & (1u << floor))))) continue;   /* this floor's */
         int32_t x = signed16(pe_le16(p)), z = signed16(pe_le16(p + 2));
         out->entries[out->count++] = (PeRe2Collider){
             x, z, x + (int32_t)pe_le16(p + 4), z + (int32_t)pe_le16(p + 6), (uint8_t)shape, (uint16_t)pe_le16(p + 10), floors,
@@ -332,7 +332,11 @@ static int blocked(const PeRe2RoomCollision *room, int floor, double x, double z
         if (dx * dx + dz * dz > radius * radius) continue;
         if (c->shape >= 1 && c->shape <= 4) {
             if (triangle_hit(c, x, z, radius)) return 1;
-        } else if (c->shape == 6 || c->shape == 7) {
+        } else if (c->shape == 5) {                                /* SCA.C Sca_hit_hishi / Sca_ck_hishi */
+            double rx = (c->x1 - c->x0) * .5 + radius, rz = (c->z1 - c->z0) * .5 + radius;
+            double cx = (c->x0 + c->x1) * .5, cz = (c->z0 + c->z1) * .5;
+            if (fabs(x - cx) / fmax(1, rx) + fabs(z - cz) / fmax(1, rz) <= 1.0) return 1;
+        } else if (c->shape == 6 || c->shape == 7 || c->shape == 8) { /* circle, koban_x, koban_z */
             double rx = (c->x1 - c->x0) * .5, rz = (c->z1 - c->z0) * .5;
             double nx = (x - c->x0 - rx) / fmax(1, rx + radius);
             double nz = (z - c->z0 - rz) / fmax(1, rz + radius);
@@ -388,15 +392,24 @@ static int ground_span(const PeRe2RoomCollision *room, double x, double z, doubl
                        int *low, int *high) {
     for (unsigned i = 0; i < room->count; i++) {
         const PeRe2Collider *c = &room->entries[i];
-        if ((c->shape != 11 && c->shape != 12) || x < c->x0 || x > c->x1 || z < c->z0 || z > c->z1) continue;
+        if ((c->shape != 11 && c->shape != 12 && c->shape != 13) || x < c->x0 || x > c->x1 || z < c->z0 || z > c->z1) continue;
         /* the top: its floor level only (the steps field is a box's height, not a ramp's: SCA.C's
          * ground walk sets High_y = level * -1800 for these) */
         const double top = -(double)((c->type >> 6) & 0x1F) * PE_RE2_FLOOR_HEIGHT;
         double bottom = top + PE_RE2_FLOOR_HEIGHT;                 /* a slope: one floor */
-        if (c->shape == 12) {                                      /* stairs: from their lowest floor */
+        if (c->shape == 12 || c->shape == 13) {                    /* stairs / curve: from their lowest floor */
             uint32_t f = c->floors;
             bottom = 0;
             for (int k = 0; f && !(f & 1) && k < 31; k++, f >>= 1) bottom -= PE_RE2_FLOOR_HEIGHT;
+        }
+        if (c->shape == 13) {                                      /* SCA.C Sca_hit_curve / Sca_get_curve_high */
+            const double half = (c->z1 - c->z0) * 0.5;
+            const double dz = (c->z0 + half) - z;
+            const double rad2 = half * half - dz * dz;
+            *y = (bottom - half) + (rad2 > 0 ? sqrt(rad2) : 0.0);
+            *low = *high = (int)lround(-bottom / PE_RE2_FLOOR_HEIGHT);
+            if (*low < 0) *low = *high = 0;
+            return 1;
         }
         const double w = c->x1 - c->x0, d = c->z1 - c->z0;
         double t;                                                  /* 0 at the bottom end, 1 at the top */

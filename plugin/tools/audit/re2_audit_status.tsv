@@ -209,3 +209,37 @@ weapons	pl_w0f_t2_move	na	Leon's and Claire's firing moves: Aya fires with the h
 weapons	pl_w12_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	Pl_water	done	pe_re_play_battle.c api_battle_shake -> pack->player_splash (4 water rings when firing in water)
 weapons	Pl_weapon_vib	done	pe_re_feedback_re2.c k_re2_weapon_vib / pe_re_rumble_weapon (Pl_vib_tbl)
+collision	Sca_hit_hishi	done	Added shape 5 diamond test in pe_imp_room.c blocked() (matching pe_re_walls.c)
+collision	Sca_ck_hishi	done	Added shape 5 diamond test in pe_imp_room.c blocked() (matching pe_re_walls.c)
+collision	Sca_hit_koban_z	done	Added shape 8 Z-capsule/ellipse test in pe_imp_room.c blocked() (matching pe_re_walls.c)
+collision	Sca_ck_koban_z	done	Added shape 8 Z-capsule/ellipse test in pe_imp_room.c blocked() (matching pe_re_walls.c)
+collision	Sca_hit_curve	done	Added shape 13 curved trough decoding and height in pe_imp_room.c ground_span()
+collision	Sca_get_curve_high	done	Exact (Low_y - Half) + sqrt(Half^2 - Dz^2) height in pe_imp_room.c ground_span()
+collision	Sca_get_area	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_search	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_box	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_box2	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hosei_box	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_naname_a	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_ck_naname_a	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_naname_b	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_ck_naname_b	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_naname_c	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_ck_naname_c	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_naname_d	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_ck_naname_d	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_circle	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_ck_circle	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_koban_x	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_ck_koban_x	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_slope	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_hit_stairs	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_stairs_high	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_dir	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_dir_super	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_dir_super_tmp	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Get_axis	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Get_axis2	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_pos	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_pos_super	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c
+collision	Sca_get_pos_super_tmp	covered	Handled by pe_imp_room.c (blocked, slide, ground_span, walk_step), pe_re_walls.c, and pe_re_solid.c

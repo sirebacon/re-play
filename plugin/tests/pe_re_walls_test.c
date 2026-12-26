@@ -56,6 +56,16 @@ int main(void) {
         assert(!pe_re_walls_inside(&room, (int[3]){500, -100, 500}, 0, ROUND));
     }
     assert(!pe_re_walls_inside(NULL, (int[3]){0, 0, 0}, 0, ROUND) && !pe_re_walls_between(NULL, a, b, SHOT, 1));
+    /* pe_imp_re2_blocked_on: diamond (shape 5, Sca_hit_hishi) and Z-capsule (shape 8, Sca_hit_koban_z) */
+    room.entries[0] = wall(0, 0, 1000, 1000, 5, 0x8000, 1, 30);
+    assert(pe_imp_re2_blocked_on(&room, 0, 500, 500, 0) && !pe_imp_re2_blocked_on(&room, 0, 50, 50, 0));
+    room.entries[0] = wall(0, 0, 1000, 3000, 8, 0x8000, 1, 30);
+    assert(pe_imp_re2_blocked_on(&room, 0, 500, 1500, 0) && !pe_imp_re2_blocked_on(&room, 0, 50, 50, 0));
+    /* pe_imp_re2_ground: curved trough (shape 13, Sca_get_curve_high: (Low_y - Half) + sqrt(Half^2 - Dz^2)) */
+    room.entries[0] = wall(0, 0, 1000, 2000, 13, 0x8000, 1, 0);
+    double cy = 1234.0;
+    assert(pe_imp_re2_ground(&room, 500, 1000, &cy) && cy > -1.0 && cy < 1.0);   /* center: Low_y - 1000 + 1000 = 0 */
+    assert(pe_imp_re2_ground(&room, 500, 0, &cy) && cy > -1001.0 && cy < -999.0); /* rim: -1000 */
     puts("ok");
     return 0;
 }
