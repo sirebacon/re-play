@@ -19,7 +19,7 @@ int pe_re2_arm_shot(int *arm_life, int lost, int damage, int bearing);
 int pe_re2_arm_torn(int lost, int (*rnd)(void *ctx), void *ctx);
 
 /* A part off its body, with those after it on the same limb */
-enum { PE_RE2_LOOSE_NONE, PE_RE2_LOOSE_HELD, PE_RE2_LOOSE_FALLS };
+enum { PE_RE2_LOOSE_NONE, PE_RE2_LOOSE_HELD, PE_RE2_LOOSE_FALLS, PE_RE2_LOOSE_BURSTS };
 typedef struct {
     int state, part, last;        /* PE_RE2_LOOSE_*, its first part and its last */
     int32_t at[3];                /* where it is */
@@ -27,13 +27,20 @@ typedef struct {
     int v[3], gravity;            /* a frame */
     int lands, turning;           /* the landings left and the frames it still turns for */
     double to[3][3];              /* the turn it falls into */
-    int hold;                     /* HELD: the frames left */
+    int hold;                     /* HELD, BURSTS: the frames left */
+    int heading, speed;           /* BURSTS: the way it goes and how fast */
 } PeRe2Loose;
 
 /* The forearm a shot takes off (Em10_Damage), or the whole arm she tore off once she drops it (Em10_ude_down) */
 void pe_re2_loose_shot(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_torn(PeRe2Loose *l, int arm, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_drop(PeRe2Loose *l, int her_facing);
+/* One part that acid has eaten through (JOINT.C Parts_ryu, once its PE_RE2_MELTS frames are over): straight down, gone as it lands */
+enum { PE_RE2_MELTS = 50 };
+void pe_re2_loose_melted(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
+/* The lower leg acid takes off the giant spider (Em25_dm_H2SO4), and a part of one a round blows off (Foot_break_set) */
+void pe_re2_loose_spider(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
+void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
 /* A frame of its fall: `floor` below it, `walled` whether a wall is there. 1 it goes on, 2 it also landed, 0 it is gone */
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx);
 #endif

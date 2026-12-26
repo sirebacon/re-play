@@ -8,12 +8,7 @@ These work in the game, but not by RE2's rules.
 
 | Routine | File:Line | What is made up |
 | --- | --- | --- |
-| `EM10:Em10_mv01` | `EM10.C:1131` | burning takes 4% of its full life every 15 frames; RE2 takes 1 every 8 frames (Em10_mv02 the same), and acid takes none over time |
 | `EM10:Em10_dm05` | `EM10.C:4026` | legs come off at 45% life, 40 in 100 on any heavy hit; RE2 takes them by a low shotgun shot, one leg or both (and the near shotgun's Em10_dm02) |
-| `EM22:Em22_dm_flame` | `EM22.C:2864` | fire takes 4% of its life every 15 frames and acid 7%; RE2 takes none over time |
-| `EM25:Em25_dm_H2SO4` | `EM25_S0.C:521` | acid takes parts 10, 11, 14 and 15 at 60% life and 5% of its life every 15 frames; RE2 takes one leg of eight at random while Foot_cnt is 3 or more, and no life over time |
-| `EM2E:Em2e_dmg_fire` | `EM2E.C:2086` | fire takes 6% of its life every 15 frames and acid 4%; RE2 takes none over time |
-| `EM3A:Em3a_dmg_fire` | `EM3A.C:1795` | fire and acid take 5% of its life every 15 frames; RE2 takes none over time |
 
 ## 1. Enemy Coverage Overview (24 Combat Enemies, excluding NPCs)
 
@@ -29,13 +24,13 @@ These work in the game, but not by RE2's rules.
 
 | ID | Enemy | Rtn | Cited | Crit | Open | Limb | Fire | Wep | Spawn | Wall | Vib | SE | ESP |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `EM10` | Zombie (0x10-0x1F) | 80 | 15 | 1/1 | **0** | 1 | 1 | 7 | — | — | 2 | 13 | 93 |
+| `EM10` | Zombie (0x10-0x1F) | 80 | 18 | 1/1 | **0** | 1 | 1 | 7 | — | — | 2 | 13 | 93 |
 | `EM20` | Dog (0x20) | 99 | 13 | 1/1 | **0** | 1 | 2 | — | — | — | 2 | 7 | 2 |
 | `EM21` | Crow (0x21) | 68 | 7 | 1/1 | **0** | — | — | — | — | — | 2 | 6 | 4 |
 | `EM22` | Licker (0x22) | 72 | 5 | 3/3 | **0** | — | 1 | 15 | — | 10 | 3 | 5 | 7 |
 | `EM23` | Alligator (0x23) | 60 | 17 | 1/1 | **0** | 1 | — | — | — | — | 5 | 3 | 24 |
 | `EM24` | Evolved Licker (0x24) | 58 | 3 | 3/3 | **0** | — | 1 | 13 | — | 8 | 3 | 4 | 7 |
-| `EM25` | Giant Spider (0x25) | 104 | 4 | 5/5 | **0** | — | 3 | — | 9 | 21 | 1 | 5 | 5 |
+| `EM25` | Giant Spider (0x25) | 104 | 8 | 5/5 | **0** | — | 3 | — | 9 | 21 | 1 | 5 | 5 |
 | `EM26` | Small Spider (0x26) | 24 | 1 | 1/1 | **0** | — | — | — | — | — | 2 | 1 | 1 |
 | `EM27` | G Young (0x27) | 30 | 5 | 1/1 | **0** | 2 | — | — | — | — | 5 | 6 | 30 |
 | `EM28` | Adult G (0x28) | 47 | 8 | 1/1 | **0** | 2 | 1 | — | — | — | 3 | 4 | 66 |
@@ -52,7 +47,7 @@ These work in the game, but not by RE2's rules.
 | `EM34` | G Fourth Form (0x34) | 82 | 16 | 6/6 | **0** | — | 1 | — | — | — | 13 | 9 | 122 |
 | `EM36` | G Fifth / Last Form (0x36) | 56 | 16 | 3/3 | **0** | — | 1 | — | — | — | 4 | 11 | 46 |
 | `EM37` | G Arms (0x37) | 62 | 12 | 3/3 | **0** | 2 | — | — | 1 | — | 7 | 5 | 9 |
-| `EM3A` | Giant Moth (0x3A) | 79 | 5 | 2/2 | **0** | — | 12 | — | — | 7 | 2 | 5 | 4 |
+| `EM3A` | Giant Moth (0x3A) | 79 | 9 | 2/2 | **0** | — | 12 | — | — | 7 | 2 | 5 | 4 |
 | `EM3B` | Moth Larvae (0x3B) | 25 | 5 | 0/0 | **0** | — | — | — | 2 | 2 | — | 2 | 2 |
 | `EM3E` | Sherry / NPC (0x3E) *(NPC)* | 5 | 1 | 0/0 | **0** | — | — | — | — | — | — | 0 | 0 |
 | `EM3F` | NPC / Ada / Other (0x3F) *(NPC)* | 5 | 1 | 0/0 | **0** | — | — | — | — | — | — | 0 | 0 |
@@ -76,7 +71,6 @@ These work in the game, but not by RE2's rules.
 | `EM21` Crow (0x21) | `EM21.C:1253` | `Em21_mv_crash_i` | pad-vib |
 | `EM22` Licker (0x22) | `EM22.C:206` | `Em22_Wall_escape` | wall/ceil |
 | `EM22` Licker (0x22) | `EM22.C:1071` | `Em22_Init` | wall/ceil |
-| `EM22` Licker (0x22) | `EM22.C:2864` | `Em22_dm_flame` | fire/burn |
 | `EM22` Licker (0x22) | `EM22.C:3108` | `Em22_die_wall` | wall/ceil |
 | `EM22` Licker (0x22) | `EM22.C:3128` | `Em22_die_climb` | wall/ceil |
 | `EM22` Licker (0x22) | `EM22.C:3154` | `Em22_die_wall_v` | wall/ceil |
@@ -160,7 +154,6 @@ These work in the game, but not by RE2's rules.
 | `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:1414` | `Em2e_Mv_neck20` | pad-vib |
 | `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:1631` | `Em2e_Mv_gas` | fire/burn |
 | `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:2073` | `Set_dmg_fire` | fire/burn |
-| `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:2086` | `Em2e_dmg_fire` | fire/burn |
 | `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:2115` | `Em2e_dmg_fire2` | fire/burn |
 | `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:2201` | `Break_parts` | limb |
 | `EM2E` Ivy / Poison Ivy (0x2E/0x39) | `EM2E.C:2295` | `Em2e_Die_fire` | fire/burn |
@@ -190,7 +183,6 @@ These work in the game, but not by RE2's rules.
 | `EM37` G Arms (0x37) | `EM37.C:700` | `Em37_mv02` | pad-vib |
 | `EM37` G Arms (0x37) | `EM37.C:2038` | `Em37_mv0e` | pad-vib |
 | `EM37` G Arms (0x37) | `EM37.C:2694` | `EM37_Set_enemy_work` | spawn |
-| `EM3A` Giant Moth (0x3A) | `EM3A.C:448` | `Em3a_Init` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1137` | `Em3a_Move_wall` | wall/ceil |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1142` | `Em3a_Mv_wall00` | wall/ceil |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1168` | `Em3a_Mv_wall10` | wall/ceil |
@@ -198,13 +190,9 @@ These work in the game, but not by RE2's rules.
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1406` | `Em3a_Move_wallset` | wall/ceil |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1411` | `Em3a_Mv_wallset00` | wall/ceil |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1428` | `Em3a_Mv_wallset10` | wall/ceil |
-| `EM3A` Giant Moth (0x3A) | `EM3A.C:1795` | `Em3a_dmg_fire` | fire/burn |
-| `EM3A` Giant Moth (0x3A) | `EM3A.C:1809` | `Em3a_dmg_fire00` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1857` | `Em3a_dmg_fire10` | fire/burn |
-| `EM3A` Giant Moth (0x3A) | `EM3A.C:1863` | `Em3a_dmg_fire20` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1941` | `Em3a_dmg_fire30` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:1976` | `Em3a_dmg_fire2` | fire/burn |
-| `EM3A` Giant Moth (0x3A) | `EM3A.C:1990` | `Em3a_dmg_fire200` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:2165` | `Em3a_Die_fire` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:2170` | `Em3a_Die_fire00` | fire/burn |
 | `EM3A` Giant Moth (0x3A) | `EM3A.C:2317` | `PLDAMAGE_EM` | pad-vib |

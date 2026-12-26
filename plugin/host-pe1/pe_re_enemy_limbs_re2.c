@@ -1,4 +1,4 @@
-/* The parts an enemy has lost, on it alone, and a zombie's loose arm in the air (enemy/pe_enemy_limbs_re2.h has
+/* The parts an enemy has lost, on it alone, and the loose ones in the air (enemy/pe_enemy_limbs_re2.h has
  * RE2's rules). The game keeps one model for all of a kind, so each body's own is put on only while it is drawn. */
 #include <math.h>
 #include <stdlib.h>
@@ -8,12 +8,17 @@
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
-enum { LIMB_VERTICES = 512 };
+enum { LIMB_VERTICES = 512, PIECES = 4 };
+enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT };
+typedef struct {
+    int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
+    PeRe2Loose loose;                      /* its state 0 until then */
+} Piece;
 typedef struct {
     int arm_life, lost;                    /* EM10.C D_life_c, and whether an arm is gone (its flags 0x20 and 0x40) */
-    PeRe2Loose loose;
+    Piece piece[PIECES];
     double hand[3], from_her[3];           /* HELD: its hand from its joint, and where she keeps that */
-    int count;                             /* its corners as they stand now, for the model's own places */
+    int count;                             /* their corners as they stand now, for the model's own places */
     uint16_t index[LIMB_VERTICES];
     PeEnemyVertex at[LIMB_VERTICES];
 } Limbs;
@@ -70,11 +75,11 @@ void pe_enemy_limbs_draw(const Foe *f) {
     memcpy(s_worn.own, p->vertex, (size_t)p->vertices * sizeof *p->vertex);
     s_worn.pack = p, s_worn.vertices = p->vertices;
     fold(p, f->dmg.hidden_parts);
-    for (int i = 0; f->used && l->loose.state && i < l->count; i++)
+    for (int i = 0; f->used && i < l->count; i++)
         if (l->index[i] < p->vertices) p->vertex[l->index[i]] = l->at[i];
 }
 
-/* ---- the loose arm ---- */
+/* ---- the loose parts ---- */
 
 /* How a part stands now, its step this frame counted in */
 static int bone_now(const Foe *f, int part, Bone *b) {
@@ -110,20 +115,19 @@ static void put_loose(const Foe *f, PeRe2Loose *o, const double at[3]) {
 }
 
 /* Its corners where the loose part is, as places on the bones that carry them */
-static void place_loose(const Foe *f, Limbs *l) {
+static void place_loose(const Foe *f, Limbs *l, const PeRe2Loose *o) {
     const PeEnemyPack *p = f->pack;
     Bone now[3];
     double at[3], rest[3][3];
-    const int first = l->loose.part, n = l->loose.last - first + 1;
-    l->count = 0;
-    if (n < 1 || n > 3 || l->loose.last >= p->bones) return;
+    const int first = o->part, n = o->last - first + 1;
+    if (n < 1 || n > 3 || o->last >= p->bones) return;
     for (int b = 0; b < n; b++) {
         if (bone_now(f, first + b, &now[b])) return;
         rest[b][0] = rest[b][1] = rest[b][2] = 0;
         for (int up = first + b; up >= 0; up = p->bone[up].parent)
             rest[b][0] += p->bone[up].x, rest[b][1] += p->bone[up].y, rest[b][2] += p->bone[up].z;
     }
-    loose_at(f, &l->loose, at);
+    loose_at(f, o, at);
     for (int i = 0; i < p->vertices && l->count < LIMB_VERTICES; i++) {
         const PeEnemyVertex *v = &p->vertex[i];
         const int b = (int)v->bone - first;
@@ -132,7 +136,7 @@ static void place_loose(const Foe *f, Limbs *l) {
         double w[3], q[3];
         to_world(now[b].at, (const double (*)[3])now[b].m, own, w);
         to_local(&now[0], w, q);
-        to_world(at, (const double (*)[3])l->loose.m, q, w);
+        to_world(at, (const double (*)[3])o->m, q, w);
         to_local(&now[b], w, q);
         for (int k = 0; k < 3; k++) {
             q[k] += rest[b][k];
@@ -144,10 +148,10 @@ static void place_loose(const Foe *f, Limbs *l) {
 }
 
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
-static void bleed_at(const Foe *f, uint32_t effect) {
+static void bleed_at(const Foe *f, const PeRe2Loose *o, uint32_t effect) {
     const PeRePlayApi *api = re_api();
     double at[3];
-    loose_at(f, &limbs_of(f)->loose, at);
+    loose_at(f, o, at);
     if (api && api->struct_size >= offsetof(PeRePlayApi, battle_effect) + sizeof api->battle_effect && api->battle_effect)
         api->battle_effect(at[0], at[2], (floor_of(f) - at[1]) * f->per, effect, rnd256(NULL) << 4);
 }
@@ -158,81 +162,118 @@ static int walled(void *ctx, const int32_t at[3]) {
            api->battle_round_inside && api->battle_round_inside(at[0] / f->per, at[2] / f->per, -at[1], 100) == 1;
 }
 
+static void comes_off(const Foe *f, int how, int part, int last, int wait) {
+    Limbs *l = limbs_of(f);
+    int k = 0;
+    while (k < PIECES - 1 && l->piece[k].how) k++;
+    l->piece[k] = (Piece){how, wait, {.part = part, .last = last}};
+}
+static void loses_arm(Foe *f, int arm) {
+    limbs_of(f)->lost = arm;
+    f->dmg.limbs |= arm == PE_RE2_ZOMBIE_ARM_R ? PE_LIMB_ARM_R : PE_LIMB_ARM_L;
+}
+static const char *arm_name(int arm) { return arm == PE_RE2_ZOMBIE_ARM_R ? "right" : "left"; }
+
 /* EM10.C Em10_Damage: a shot on a standing zombie's middle. The arm is off at once; the rest waits for its think. */
 void pe_enemy_limbs_shot(Foe *f, int damage, int bearing) {
     Limbs *l = limbs_of(f);
     const int arm = pe_re2_arm_shot(&l->arm_life, l->lost, damage, bearing);
     if (!arm) return;
-    l->lost = arm, l->loose = (PeRe2Loose){.part = arm + 1, .last = arm + 2};
-    f->dmg.limbs |= arm == PE_RE2_ZOMBIE_ARM_R ? PE_LIMB_ARM_R : PE_LIMB_ARM_L;
-    pe_mod_log("pe_re_play", "battle: a shot takes %s's %s arm off", f->pack->name, arm == PE_RE2_ZOMBIE_ARM_R ? "right" : "left");
+    loses_arm(f, arm), comes_off(f, BY_SHOT, arm + 1, arm + 2, 0);
+    pe_mod_log("pe_re_play", "battle: a shot takes %s's %s arm off", f->pack->name, arm_name(arm));
 }
 
 /* EM10.C Em10_mv03: she tears one off as she breaks free */
 void pe_enemy_limbs_break_free(Foe *f) {
-    Limbs *l = limbs_of(f);
-    const int arm = pe_re2_arm_torn(l->lost, rnd256, NULL);
+    const int arm = pe_re2_arm_torn(limbs_of(f)->lost, rnd256, NULL);
     if (!arm) return;
-    l->lost = arm, l->loose = (PeRe2Loose){.part = arm, .last = arm + 2};
-    f->dmg.limbs |= arm == PE_RE2_ZOMBIE_ARM_R ? PE_LIMB_ARM_R : PE_LIMB_ARM_L;
-    pe_mod_log("pe_re_play", "battle: Aya tears %s's %s arm off", f->pack->name, arm == PE_RE2_ZOMBIE_ARM_R ? "right" : "left");
+    loses_arm(f, arm), comes_off(f, BY_HAND, arm, arm + 2, 0);
+    pe_mod_log("pe_re_play", "battle: Aya tears %s's %s arm off", f->pack->name, arm_name(arm));
 }
 
-static void begin_loose(Foe *f, Limbs *l) {
-    const int part = l->loose.part, torn = part == l->lost;
+/* EM10.C Em10_dm01: acid eats through one, and its forearm and hand drop off, each on its own */
+void pe_enemy_limbs_melt(Foe *f, int arm) {
+    if (f->dmg.limbs & (arm == PE_RE2_ZOMBIE_ARM_R ? PE_LIMB_ARM_R : PE_LIMB_ARM_L)) return;
+    loses_arm(f, arm);
+    comes_off(f, BY_ACID, arm + 1, arm + 1, PE_RE2_MELTS), comes_off(f, BY_ACID, arm + 2, arm + 2, PE_RE2_MELTS);
+    pe_mod_log("pe_re_play", "battle: acid eats through %s's %s arm", f->pack->name, arm_name(arm));
+}
+
+/* EM25_S0.C Em25_dm_H2SO4 (the lower half of the leg), Foot_break_set (both) */
+void pe_enemy_limbs_spider(Foe *f, int leg, int acid) {
+    const int part = 2 * leg + 3;
+    if (!acid) comes_off(f, LEG_BY_SHOT, part, part, 0);
+    comes_off(f, acid ? LEG_BY_ACID : LEG_BY_SHOT, part + 1, part + 1, 0);
+    pe_mod_log("pe_re_play", "battle: %s takes %s's leg %d", acid ? "acid" : "a shot", f->pack->name, leg);
+}
+
+static void begin_loose(Foe *f, Limbs *l, Piece *p) {
+    const int part = p->loose.part, last = p->loose.last, way = f->facing - 0x400;
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     Bone b, hand;
-    f->dmg.hidden_parts |= 7u << l->lost & ~(torn ? 0u : 1u << l->lost);
-    if (bone_now(f, part, &b) || bone_now(f, part + 2 - !torn, &hand)) { l->loose.part = 0; return; }
+    if (part >= 0 && last < 32) f->dmg.hidden_parts |= ((2u << (last - part)) - 1) << part;
+    if (bone_now(f, part, &b) || bone_now(f, last, &hand)) { p->how = 0; return; }
+    const double (*m)[3] = (const double (*)[3])b.m;
     PeRe2Loose at = {0};
     put_loose(f, &at, b.at);
-    pe_enemy_foe_sound(f, 9);
-    if (!torn) {
-        pe_re2_loose_shot(&l->loose, l->lost, f->facing - 0x400, (const double (*)[3])b.m, at.at);
-        pe_enemy_foe_blood(f, 0x1F40, l->lost, rnd256(NULL) << 4);
-        bleed_at(f, 0x1B58);
+    switch (p->how) {
+    case BY_SHOT:
+        pe_enemy_foe_sound(f, 9);
+        pe_re2_loose_shot(&p->loose, part - 1, way, m, at.at);
+        pe_enemy_foe_blood(f, 0x1F40, part - 1, rnd256(NULL) << 4);
+        bleed_at(f, &p->loose, 0x1B58);
         return;
+    case BY_ACID: pe_re2_loose_melted(&p->loose, part, way, m, at.at); return;
+    case LEG_BY_ACID: pe_re2_loose_spider(&p->loose, part, way, m, at.at); return;
+    case LEG_BY_SHOT: pe_re2_loose_burst(&p->loose, part, way, m, at.at); return;
+    default: break;
     }
     /* Em10_ude_down: it hangs on her by its hand, half as far from her and 200 lower */
-    pe_re2_loose_torn(&l->loose, l->lost, (const double (*)[3])b.m, at.at);
+    pe_enemy_foe_sound(f, 9);
+    pe_re2_loose_torn(&p->loose, part, m, at.at);
     to_local(&b, hand.at, l->hand);
     l->from_her[0] = (hand.at[0] - v->aya_x) / 2, l->from_her[2] = (hand.at[2] - v->aya_z) / 2;
     l->from_her[1] = hand.at[1] + 200 / f->per;
-    if (hypot(l->from_her[0], l->from_her[2]) * f->per > 800) l->loose.hold = 0;
+    if (hypot(l->from_her[0], l->from_her[2]) * f->per > 800) p->loose.hold = 0;
 }
 
-static void step_held(Foe *f, Limbs *l) {
+static void step_held(Foe *f, const Limbs *l, PeRe2Loose *o) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
-    if (l->loose.hold-- <= 0) {
-        pe_re2_loose_drop(&l->loose, (g_PlayerEntity ? g_PlayerEntity->rot_y : 0) - 0x400);
+    if (o->hold-- <= 0) {
+        pe_re2_loose_drop(o, (g_PlayerEntity ? g_PlayerEntity->rot_y : 0) - 0x400);
         return;
     }
     const double to[3] = {v->aya_x + l->from_her[0], l->from_her[1], v->aya_z + l->from_her[2]}, none[3] = {0, 0, 0};
     double off[3], at[3];
-    to_world(none, (const double (*)[3])l->loose.m, l->hand, off);
+    to_world(none, (const double (*)[3])o->m, l->hand, off);
     for (int k = 0; k < 3; k++) at[k] = to[k] - off[k];
-    put_loose(f, &l->loose, at);
-    const double a = ((rnd256(NULL) & 15) * (l->loose.hold & 1 ? -1 : 1) - 8) * 3.14159265358979323846 / 2048;
+    put_loose(f, o, at);
+    const double a = ((rnd256(NULL) & 15) * (o->hold & 1 ? -1 : 1) - 8) * 3.14159265358979323846 / 2048;
     for (int r = 0; r < 3; r++) {   /* it twitches about its length */
-        const double x = l->loose.m[r][0], y = l->loose.m[r][1];
-        l->loose.m[r][0] = x * cos(a) + y * sin(a), l->loose.m[r][1] = y * cos(a) - x * sin(a);
+        const double x = o->m[r][0], y = o->m[r][1];
+        o->m[r][0] = x * cos(a) + y * sin(a), o->m[r][1] = y * cos(a) - x * sin(a);
     }
-    if (l->loose.hold & 3) return;
-    bleed_at(f, (uint32_t)((rnd256(NULL) & 1) << 16 | (rnd256(NULL) + 0xC18)));
-    pe_enemy_foe_blood(f, (uint32_t)(rnd256(NULL) & 1) | 0xC18, l->lost, 0);
+    if (o->hold & 3) return;
+    bleed_at(f, o, (uint32_t)((rnd256(NULL) & 1) << 16 | (rnd256(NULL) + 0xC18)));
+    pe_enemy_foe_blood(f, (uint32_t)(rnd256(NULL) & 1) | 0xC18, o->part, 0);
 }
 
 /* A frame, once the enemy stands where it is drawn */
 void pe_enemy_limbs_step(Foe *f) {
     Limbs *l = limbs_of(f);
-    PeRe2Loose *o = &l->loose;
-    if (!o->part || f->per <= 0) return;
-    if (!o->state) begin_loose(f, l);
-    else if (o->state == PE_RE2_LOOSE_HELD) step_held(f, l);
-    if (o->state == PE_RE2_LOOSE_FALLS) {
-        const int goes = pe_re2_loose_fall(o, 0, walled, f);
-        if (goes != 1) bleed_at(f, 2000);
-        if (!goes) o->part = 0;
+    l->count = 0;
+    if (f->per <= 0) return;
+    for (int k = 0; k < PIECES; k++) {
+        Piece *p = &l->piece[k];
+        PeRe2Loose *o = &p->loose;
+        if (!p->how || (!o->state && p->wait-- > 0)) continue;
+        if (!o->state) begin_loose(f, l, p);
+        else if (o->state == PE_RE2_LOOSE_HELD) step_held(f, l, o);
+        if (o->state == PE_RE2_LOOSE_FALLS || o->state == PE_RE2_LOOSE_BURSTS) {
+            const int falls = o->state == PE_RE2_LOOSE_FALLS, goes = pe_re2_loose_fall(o, 0, walled, f);
+            if (falls && goes != 1) bleed_at(f, o, 2000);
+            if (!goes) p->how = 0;
+        }
+        if (p->how && o->state) place_loose(f, l, o);
     }
-    if (o->part && o->state) place_loose(f, l);
 }

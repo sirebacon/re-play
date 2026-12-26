@@ -1168,7 +1168,8 @@ static void walk(Foe *f, int bearing, int straight) {
         const double own = s_v->slot >= 0 && api && api->enemy_walk_speed ? api->enemy_walk_speed((uint8_t)s_v->slot) / f->per : 0;
         const double scale = f->dmg.speed_scale_pct ? f->dmg.speed_scale_pct / 100.0 : 1.0;
         const double pscale = f->perch_walk_pct && f->perch_walk_pct < 100 ? f->perch_walk_pct / 100.0 : 1.0;
-        const double speed = (own > 0 ? own : pack->speed) * scale * pscale;
+        double speed = (own > 0 ? own : pack->speed) * scale * pscale;
+        if (f->kind == 0x25 && (f->burn.legs >> PE_RE2_SPIDER_DRAGS & 1)) speed = 100 / f->per;   /* Em25_mv01_tbl's own push */
         const double left = straight ? dist - reach * 0.8 : speed;
         if (speed > 0 && walk_clear(f, speed < left ? speed : left, reach * 0.8)) {
             f->state = ST_WALK;
@@ -1798,21 +1799,62 @@ static int foe_in_flame(double x, double z, double up, int dir, int reach) {
     return -1;
 }
 
-static int shot_element(int shot, int flames) {
-    if (shot == PE_RE_SHOT_FLAME || flames) return PE_ELEM_FIRE;
-    if (shot == PE_RE_SHOT_ACID) return PE_ELEM_ACID;
-    if (shot == PE_RE_SHOT_SPARK) return PE_ELEM_SPARK;
-    return PE_ELEM_NONE;
+static int shot_burns(int shot) {
+    return shot == PE_RE_SHOT_FLAME ? PE_RE2_BURN_ROUND : shot == PE_RE_SHOT_ACID ? PE_RE2_BURN_ACID : PE_RE2_BURN_NONE;
 }
 
 static int shot_heavy(int shot, const ItemDataRecord *gun) {
+    if (shot_burns(shot) || shot == PE_RE_SHOT_SPARK) return 0;
     return shot >= 0 || (gun && (gun->kind == 2 || gun->kind == 5 || gun->kind == 6));
 }
 
-static void apply_element_and_limbs(Foe *f, int elem, int heavy, int decap, int hp_after, int hp_max) {
+/* Fire or acid (PE_RE2_BURN_*) on one that lives through it; `near`: RE2's nearest column */
+static void burns(Foe *f, int how, int near) {
+    int arm = 0;
+    if (!how) return;
+    if (room_zombie(f)) {
+        if (pe_re2_burn_zombie(&f->burn, how, near, &arm, host_rnd, f))
+            pe_mod_log(MOD_ID, "battle: %s %s", f->pack->name, how == PE_RE2_BURN_ACID ? "melts" : "burns");
+        if (arm && !f->habit->crawls && !f->dmg.crawling) pe_enemy_limbs_melt(f, arm);
+    } else if (f->kind == 0x3A) {
+        uint32_t parts;
+        if (pe_re2_burn_moth(&f->burn, how) && pe_enemy_damage_sever(f->dmg_prof, &f->dmg, PE_LIMB_WINGS, &parts))
+            pe_mod_log(MOD_ID, "battle: %s's wings burn away", f->pack->name);
+    } else if (f->kind == 0x25 && how == PE_RE2_BURN_ACID) {
+        const int leg = pe_re2_spider_leg(&f->burn, host_rnd, f);
+        if (leg >= 0) pe_enemy_limbs_spider(f, leg, 1);
+    }
+}
+/* EM25_S0.C Em25_dm_ftl: the magnums, the shotguns, the grenade and the rocket take one of the giant spider's legs */
+static void breaks_leg(Foe *f, int shot, const ItemDataRecord *gun) {
+    if (f->kind != 0x25 || !(shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_MAGNUM ||
+                             shot == PE_RE_SHOT_EXPLOSIVE || shot == PE_RE_SHOT_ROCKET || (shot < 0 && gun && gun->kind == 4))) return;
+    const int leg = pe_re2_spider_leg(&f->burn, host_rnd, f);
+    if (leg >= 0) pe_enemy_limbs_spider(f, leg, 0);
+}
+/* EM10.C Em10_mv01: a point of its life every 8 frames as it walks, reeling, its walk half as fast again if alight */
+static int steps_burning(Foe *f) {
+    int turn;
+    const int walks = room_zombie(f) && f->state == ST_WALK && !f->habit->crawls && !f->dmg.crawling;
+    const int lost = pe_re2_burn_step(&f->burn, walks, &turn, host_rnd, f);
+    if (turn) pe_enemy_face(f, (f->facing + turn) & 0xFFF);
+    if (walks && f->burn.alight && (int)f->frame % 3 == 2 && f->anim >= 0) {   /* (Joint_move_skip) */
+        const int next = (int)f->frame + 1;
+        s_ctl->set_frame(s_cur, next < f->pack->anim[f->anim].frames ? next : 0);
+    }
+    EnemyCombatant *core = f->actor ? (EnemyCombatant *)f->actor->state : NULL;
+    if (!lost || !core || core->hpAlive <= 0 || f->pack->hp <= 0) return 0;
+    f->burnt += (double)core->hpAliveCap / f->pack->hp;
+    const int whole = (int)f->burnt;
+    f->burnt -= whole;
+    if (whole) hurt(core, whole);
+    return core->hpAlive <= 0;
+}
+
+static void shock_and_limbs(Foe *f, int spark, int heavy, int decap, int hp_after, int hp_max) {
     if (!f || !f->dmg_prof) return;
     uint32_t new_parts = 0;
-    const uint32_t lost = pe_enemy_damage_hit(f->dmg_prof, &f->dmg, elem, heavy, decap, hp_after, hp_max,
+    const uint32_t lost = pe_enemy_damage_hit(f->dmg_prof, &f->dmg, spark ? PE_ELEM_SPARK : PE_ELEM_NONE, heavy, decap, hp_after, hp_max,
                                               (unsigned)(rnd() * 100), &new_parts);
     if (lost) {   /* (drawn without them by pe_enemy_limbs_draw) */
         if (!blood(f)) bleed(f, f->habit->bleed + 4);
@@ -1838,7 +1880,7 @@ static int fire_burns(double x, double z, double up, int dir, int reach) {
     hurt_now(i, HURT_FRAMES);
     pe_mod_log(MOD_ID, "battle: fire burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
     hurt(core, damage);
-    apply_element_and_limbs(f, PE_ELEM_FIRE, 1, 0, core->hpAlive, core->hpAliveCap);
+    if (core->hpAlive > 0) burns(f, PE_RE2_BURN_ROUND, 0);
     return 1;
 }
 
@@ -1855,12 +1897,15 @@ static int flame_burns(double x, double z, double up, int dir) {
     if (i < 0) return 0;
     Foe *f = &s_foe[i];
     hurt_now(i, pe_re_area_flame_safe(f->kind));
-    if (f->actor == s_flames.aimed || !s_flames.damage) return 1;
     EnemyCombatant *core = standing(f);
+    if (f->actor == s_flames.aimed || !s_flames.damage) {
+        if (core && core->hpAlive > 0) burns(f, PE_RE2_BURN_FLAMES, 1);
+        return 1;
+    }
     const int damage = pe_re_area_flame_damage(f->kind, s_flames.damage);
     pe_mod_log(MOD_ID, "battle: flame burns %s (life %d, damage %d)", f->pack->name, core->hpAlive, damage);
     hurt(core, damage);
-    apply_element_and_limbs(f, PE_ELEM_FIRE, 1, 0, core->hpAlive, core->hpAliveCap);
+    if (core->hpAlive > 0) burns(f, PE_RE2_BURN_FLAMES, 1);
     return 1;
 }
 
@@ -2079,7 +2124,11 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         hurt(other, damage);
-        apply_element_and_limbs(&s_foe[index[k]], shot_element(shot, 0), 1, 0, other->hpAlive, other->hpAliveCap);
+        shock_and_limbs(&s_foe[index[k]], shot == PE_RE_SHOT_SPARK, shot_heavy(shot, gun), 0, other->hpAlive, other->hpAliveCap);
+        if (other->hpAlive > 0) {
+            burns(&s_foe[index[k]], shot_burns(shot), foes[k].hit == PE_RE_AREA_DIRECT);
+            breaks_leg(&s_foe[index[k]], shot, gun);
+        }
         shot_at_arms(&s_foe[index[k]], gun, foes[k].hit - PE_RE_AREA_DIRECT, other->hpAlive);
         hurt_now(index[k], HURT_FRAMES), hits++;
         if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
@@ -2138,8 +2187,11 @@ static int on_enemy_damage(void *ctx, void *user) {
                                  api->weapon_role
                              ? area_shot(api, gun)
                              : -1;
-        apply_element_and_limbs(f, shot_element(shot, flames), shot_heavy(shot, gun), decap,
-                                core->hpAlive - *hit->damage, core->hpAliveCap);
+        shock_and_limbs(f, shot == PE_RE_SHOT_SPARK, !flames && shot_heavy(shot, gun), decap, core->hpAlive - *hit->damage, core->hpAliveCap);
+        if (core->hpAlive > *hit->damage) {
+            if (!flames) burns(f, shot_burns(shot), 1);
+            breaks_leg(f, shot, gun);
+        }
         if (!hs) shot_at_arms(f, gun, shot >= 0 && shot <= PE_RE_SHOT_ROCKET ? 0 : -1, core->hpAlive - *hit->damage);
     }
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive)) {
@@ -2515,6 +2567,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     f->mount = pe_re_mount_of("re2", (unsigned)kind);
     pe_enemy_damage_init(&f->dmg);
     pe_enemy_limbs_begin(f);
+    pe_re2_burn_begin(&f->burn);
     f->dmg_prof = pe_re2_damage_profile(kind);
     f->perch_prof = pe_re2_perch_profile(kind);
     pe_enemy_perch_init(&f->perch, f->perch_prof);
@@ -2759,15 +2812,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     step_flecks(foe);
     const int dying = f->g5 == G5_DIES || f->g5 == G5_GONE;   /* its death is all it does: no burning, jerking or cries */
     if (f->dmg_prof && !dying) {
-        int dot = 0, jitter = 0;
-        const int active_elem = pe_enemy_damage_tick(f->dmg_prof, &f->dmg, v->hp_max, &dot, &jitter);
-        if (dot > 0 && f->actor && f->actor->state) {
-            EnemyCombatant *core = (EnemyCombatant *)f->actor->state;
-            if (core->hpAlive > 0) {
-                hurt(core, dot);
-                if (!blood(f)) bleed(f, 4);
-            }
-        }
+        int jitter = 0;
+        const int active_elem = pe_enemy_damage_tick(f->dmg_prof, &f->dmg, &jitter);
+        if (steps_burning(f)) return PE_CONTROL_DONE;
         if (f->dmg.grounded && f->lift > 0) s_ctl->set_lift(s_cur, 0);
         if (active_elem == PE_ELEM_SPARK && jitter != 0) {
             const double ang = f->facing * 2 * PE_PI / 4096.0;

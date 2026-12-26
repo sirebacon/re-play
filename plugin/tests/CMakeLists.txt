@@ -57,6 +57,12 @@ target_link_libraries(test-enemy-limbs PRIVATE re-play-core)
 target_compile_options(test-enemy-limbs PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-limbs COMMAND test-enemy-limbs)
 
+# RE2's fire and acid on its zombies, giant spider and moth.
+add_executable(test-enemy-burn pe_enemy_burn_re2_test.c)
+target_link_libraries(test-enemy-burn PRIVATE re-play-core)
+target_compile_options(test-enemy-burn PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-burn COMMAND test-enemy-burn)
+
 # Shared wall, ceiling, and ledge combat plus sound-hunting.
 add_executable(test-enemy-perch pe_enemy_perch_test.c)
 target_link_libraries(test-enemy-perch PRIVATE re-play-core)

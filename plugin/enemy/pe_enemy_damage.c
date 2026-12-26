@@ -8,13 +8,7 @@ void pe_enemy_damage_init(PeDamageState *st) {
     st->speed_scale_pct = 100;
 }
 
-static void refresh_speed(const PeDamageProfile *prof, PeDamageState *st) {
-    unsigned pct = 100;
-    if (st->crawling) pct = 35;
-    else if ((st->limbs & PE_LIMB_LEGS) && prof && prof->legs_slow_pct) pct = prof->legs_slow_pct;
-    if (st->elem == PE_ELEM_FIRE && pct > 75) pct = 75;
-    st->speed_scale_pct = (uint8_t)pct;
-}
+static void refresh_speed(PeDamageState *st) { st->speed_scale_pct = st->crawling ? 35 : 100; }
 
 static uint32_t sever_limb(const PeDamageProfile *prof, PeDamageState *st, uint32_t limb, uint32_t mask,
                            uint32_t *out_parts) {
@@ -29,7 +23,7 @@ static uint32_t sever_limb(const PeDamageProfile *prof, PeDamageState *st, uint3
         if (prof->arms_no_hold) st->no_hold = 1;
         if (prof->arms_retreat) st->retreating = 1;
     }
-    refresh_speed(prof, st);
+    refresh_speed(st);
     return limb;
 }
 
@@ -39,15 +33,7 @@ uint32_t pe_enemy_damage_hit(const PeDamageProfile *prof, PeDamageState *st, int
     if (!prof || !st) return 0;
     if (st->speed_scale_pct == 0) st->speed_scale_pct = 100;
 
-    /* Elemental application / refresh */
-    if (elem == PE_ELEM_FIRE && prof->burn_frames) {
-        st->elem = PE_ELEM_FIRE, st->elem_frames = prof->burn_frames, st->elem_tick = 0;
-    } else if (elem == PE_ELEM_ACID && prof->acid_frames) {
-        st->elem = PE_ELEM_ACID, st->elem_frames = prof->acid_frames, st->elem_tick = 0;
-    } else if (elem == PE_ELEM_SPARK && prof->spark_frames) {
-        st->elem = PE_ELEM_SPARK, st->elem_frames = prof->spark_frames, st->elem_tick = 0;
-    }
-    refresh_speed(prof, st);
+    if (elem == PE_ELEM_SPARK && prof->spark_frames) st->elem = PE_ELEM_SPARK, st->elem_frames = prof->spark_frames;
 
     uint32_t severed = 0;
     if (decap && prof->head_mask) {
@@ -56,15 +42,9 @@ uint32_t pe_enemy_damage_hit(const PeDamageProfile *prof, PeDamageState *st, int
     }
 
     const int pct = (hp_max > 0 && hp_after > 0) ? (int)((long)hp_after * 100L / (long)hp_max) : 0;
-    const int elemental_heavy = heavy || elem == PE_ELEM_FIRE || elem == PE_ELEM_ACID;
-    if (!elemental_heavy) return severed;
+    if (!heavy) return severed;
 
-    /* Wings first on flying enemies (fire or heavy hits below threshold) */
-    if (prof->wings_mask && prof->wings_hp_pct && pct <= (int)prof->wings_hp_pct &&
-        (elem == PE_ELEM_FIRE || (roll100 % 100u) < 55u)) {
-        severed |= sever_limb(prof, st, PE_LIMB_WINGS, prof->wings_mask, out_new_parts);
-    }
-    /* Legs below threshold (shotgun/explosive/acid) */
+    /* Legs below threshold (shotgun/explosive) */
     if (prof->legs_mask && prof->legs_hp_pct && pct > 0 && pct <= (int)prof->legs_hp_pct &&
         (roll100 % 100u) < 40u) {
         severed |= sever_limb(prof, st, PE_LIMB_LEGS, prof->legs_mask, out_new_parts);
@@ -79,33 +59,21 @@ uint32_t pe_enemy_damage_hit(const PeDamageProfile *prof, PeDamageState *st, int
     return severed;
 }
 
-int pe_enemy_damage_tick(const PeDamageProfile *prof, PeDamageState *st, int hp_max, int *out_dot, int *out_jitter) {
-    if (out_dot) *out_dot = 0;
+uint32_t pe_enemy_damage_sever(const PeDamageProfile *prof, PeDamageState *st, uint32_t limb, uint32_t *out_new_parts) {
+    if (out_new_parts) *out_new_parts = 0;
+    if (!prof || !st) return 0;
+    const uint32_t mask = limb == PE_LIMB_WINGS ? prof->wings_mask : limb == PE_LIMB_LEGS ? prof->legs_mask
+                        : limb == PE_LIMB_HEAD ? prof->head_mask : limb == PE_LIMB_ARM_R ? prof->arm_r_mask : prof->arm_l_mask;
+    return sever_limb(prof, st, limb, mask, out_new_parts);
+}
+
+int pe_enemy_damage_tick(const PeDamageProfile *prof, PeDamageState *st, int *out_jitter) {
     if (out_jitter) *out_jitter = 0;
-    if (!prof || !st || st->elem == PE_ELEM_NONE || !st->elem_frames) {
-        if (st && st->elem != PE_ELEM_NONE) {
-            st->elem = PE_ELEM_NONE;
-            refresh_speed(prof, st);
-        }
-        return PE_ELEM_NONE;
-    }
+    if (!prof || !st || !st->elem) return PE_ELEM_NONE;
+    if (!st->elem_frames) return st->elem = PE_ELEM_NONE;
     const int active = st->elem;
     st->elem_frames--;
-    st->elem_tick++;
-    if (active == PE_ELEM_FIRE && prof->burn_dot_pct && st->elem_tick >= 15) {
-        st->elem_tick = 0;
-        const int dmg = (int)((long)hp_max * (long)prof->burn_dot_pct / 100L);
-        if (out_dot) *out_dot = dmg > 0 ? dmg : 1;
-    } else if (active == PE_ELEM_ACID && prof->acid_dot_pct && st->elem_tick >= 15) {
-        st->elem_tick = 0;
-        const int dmg = (int)((long)hp_max * (long)prof->acid_dot_pct / 100L);
-        if (out_dot) *out_dot = dmg > 0 ? dmg : 1;
-    } else if (active == PE_ELEM_SPARK) {
-        if (out_jitter) *out_jitter = (st->elem_frames & 1u) ? 14 : -14;
-    }
-    if (!st->elem_frames) {
-        st->elem = PE_ELEM_NONE;
-        refresh_speed(prof, st);
-    }
+    if (out_jitter) *out_jitter = (st->elem_frames & 1u) ? 14 : -14;
+    if (!st->elem_frames) st->elem = PE_ELEM_NONE;
     return active;
 }

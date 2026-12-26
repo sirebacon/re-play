@@ -62,9 +62,37 @@ void pe_re2_loose_torn(PeRe2Loose *l, int arm, const double m[3][3], const int32
 
 void pe_re2_loose_drop(PeRe2Loose *l, int her_facing) { falls(l, 0, 0, -20, 30, her_facing, -0x400); }
 
+void pe_re2_loose_melted(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
+    begin(l, part, part, m, at);
+    falls(l, 0, 0, 0, 30, facing, 0x400);
+    l->lands = 1;
+}
+
+void pe_re2_loose_spider(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
+    begin(l, part, part, m, at);
+    falls(l, facing + 0x800, 100, 0, 30, facing, 0x400);
+}
+
+void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
+    begin(l, part, part, m, at);
+    l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;
+    l->v[1] = -120, l->gravity = 10, l->heading = facing + 0x800, l->speed = 600;
+}
+
+/* JOINT.C Parts_bomb: through floor and wall, slower by 100 a frame, for 29 frames */
+static int bursts(PeRe2Loose *l) {
+    if (l->hold-- <= 0) { l->state = PE_RE2_LOOSE_NONE; return 0; }
+    const double a = l->heading * 3.14159265358979323846 / 2048;
+    l->speed = l->speed > 100 ? l->speed - 100 : 0;
+    l->v[1] += l->gravity;
+    l->at[0] += (int32_t)lround(cos(a) * l->speed), l->at[1] += l->v[1], l->at[2] += (int32_t)lround(-sin(a) * l->speed);
+    return 1;
+}
+
 static int quarter(int v) { return v >= 0 ? v / 4 : -((3 - v) / 4); }   /* an arithmetic shift */
 
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx) {
+    if (l->state == PE_RE2_LOOSE_BURSTS) return bursts(l);
     if (l->state != PE_RE2_LOOSE_FALLS) return 0;
     int landed = 0;
     l->v[1] += l->gravity;

@@ -7,6 +7,7 @@
 #include "pe_enemy_control.h"
 #include "pe_enemy_blow.h"
 #include "pe_enemy_damage.h"
+#include "pe_enemy_burn_re2.h"
 #include "pe_enemy_grip.h"
 #include "pe_enemy_jump.h"
 #include "pe_enemy_perch.h"
@@ -145,6 +146,8 @@ struct Foe {
     double box[BODIES][3];
     const PeDamageProfile *dmg_prof;
     PeDamageState dmg;
+    PeRe2Burn burn;                  /* fire and acid on it */
+    double burnt;                    /* the part of a life point still owed */
     const PePerchProfile *perch_prof;
     PePerchState perch;
     uint8_t perch_walk_pct, perch_no_leap;
@@ -174,10 +177,12 @@ struct Foe {
 double pe_enemy_rnd(void);
 void pe_enemy_foe_blood(Foe *f, uint32_t effect, int part, int turn);   /* RE2's effect at a part, `turn` off its facing */
 void pe_enemy_foe_sound(const Foe *f, int se);                          /* one of its kind's own sounds */
-/* Lost parts (pe_re_enemy_limbs_re2.c): f->dmg.hidden_parts on that body alone, and a zombie's arm coming off */
+/* Lost parts (pe_re_enemy_limbs_re2.c): f->dmg.hidden_parts on that body alone, and what comes off one */
 void pe_enemy_limbs_begin(const Foe *f);
 void pe_enemy_limbs_shot(Foe *f, int damage, int bearing);
 void pe_enemy_limbs_break_free(Foe *f);
+void pe_enemy_limbs_melt(Foe *f, int arm);
+void pe_enemy_limbs_spider(Foe *f, int leg, int acid);
 void pe_enemy_limbs_step(Foe *f);
 void pe_enemy_limbs_draw(const Foe *f);
 void pe_enemy_limbs_drawn(void);

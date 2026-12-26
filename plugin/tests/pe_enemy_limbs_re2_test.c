@@ -69,8 +69,24 @@ static void falls(void) {
     assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1 && l.at[0] == 0 && l.at[1] == -1290);
 }
 
+static void acid_and_legs(void) {
+    const double as_is[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const int32_t from[3] = {0, -100, 0};
+    PeRe2Loose l;
+    pe_re2_loose_melted(&l, 11, 0, as_is, from);
+    int frames = 0;
+    while (pe_re2_loose_fall(&l, 0, NULL, NULL)) assert(l.at[0] == 0 && l.at[2] == 0), frames++;
+    assert(frames == 2 && l.at[1] == 0);                              /* 30, 90, 180: gone as it lands */
+    pe_re2_loose_spider(&l, 6, 0, as_is, from);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1 && l.at[0] == -100 && l.at[1] == -70 && l.part == 6 && l.last == 6);
+    pe_re2_loose_burst(&l, 5, 0, as_is, from);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1 && l.at[0] == -500 && l.at[1] == -210);
+    for (frames = 1; pe_re2_loose_fall(&l, 0, NULL, NULL); frames++) {}
+    assert(frames == 29 && l.at[0] == -1500 && l.at[1] > 0);          /* no floor stops it */
+}
+
 int main(void) {
-    shots(), tears(), falls();
+    shots(), tears(), falls(), acid_and_legs();
     puts("enemy limbs ok");
     return 0;
 }

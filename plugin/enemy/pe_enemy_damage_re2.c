@@ -1,4 +1,4 @@
-/* RE2's elemental reactions (fire, acid, electricity) and lost body parts by enemy kind.
+/* RE2's electric shocks and lost body parts by enemy kind; fire and acid are pe_enemy_burn_re2.h's.
  * Bone masks match RE2 EMD part hierarchies (read for behaviour, no RE2 code copied). */
 #include "pe_enemy_damage_re2.h"
 
@@ -7,8 +7,6 @@
 /* EM10..EM1F zombies: the head is part 8 and the legs 2 to 7 (EM10.C Em10_dm05). Losing legs forces crawling.
  * Their arms have rules of their own (pe_enemy_limbs_re2.h). */
 static const PeDamageProfile k_zombie_dmg = {
-    .burn_frames = 90, .burn_dot_pct = 4,
-    .acid_frames = 60, .acid_dot_pct = 5,
     .spark_frames = 36,
     .head_mask = (1u << 8),
     .legs_mask = 0xFCu,
@@ -16,34 +14,23 @@ static const PeDamageProfile k_zombie_dmg = {
     .legs_crawl = 1,
 };
 
-/* EM20 dog & EM21 crow: ordinary elemental reactions, no dismemberment. */
+/* EM20 dog & EM21 crow: no dismemberment. */
 static const PeDamageProfile k_beast_dmg = {
-    .burn_frames = 75, .burn_dot_pct = 4,
-    .acid_frames = 60, .acid_dot_pct = 5,
     .spark_frames = 30,
 };
 
-/* EM22 / EM24 lickers: especially vulnerable to acid rounds (higher acid DoT) and spark shock. */
+/* EM22 / EM24 lickers. */
 static const PeDamageProfile k_licker_dmg = {
-    .burn_frames = 75, .burn_dot_pct = 4,
-    .acid_frames = 75, .acid_dot_pct = 7,
     .spark_frames = 36,
 };
 
-/* EM25 giant spider: burns well, loses rear legs (parts 10,11,14,15) on heavy hits below 60% HP. */
+/* EM25 giant spider: its legs go one at a time (pe_re2_spider_leg). */
 static const PeDamageProfile k_spider_dmg = {
-    .burn_frames = 90, .burn_dot_pct = 5,
-    .acid_frames = 60, .acid_dot_pct = 5,
     .spark_frames = 30,
-    .legs_mask = (1u << 10) | (1u << 11) | (1u << 14) | (1u << 15),
-    .legs_hp_pct = 60,
-    .legs_slow_pct = 65,
 };
 
-/* EM2E / EM39 ivy: highly vulnerable to fire, loses arms (parts 3..8) below 55% HP and stops grabbing. */
+/* EM2E / EM39 ivy: loses arms (parts 3..8) below 55% HP and stops grabbing. */
 static const PeDamageProfile k_ivy_dmg = {
-    .burn_frames = 105, .burn_dot_pct = 6,
-    .acid_frames = 60, .acid_dot_pct = 4,
     .spark_frames = 30,
     .arm_r_mask = (1u << 3) | (1u << 4) | (1u << 5),
     .arm_l_mask = (1u << 6) | (1u << 7) | (1u << 8),
@@ -52,13 +39,10 @@ static const PeDamageProfile k_ivy_dmg = {
     .arms_retreat = 1,
 };
 
-/* EM3A giant moth: burns well, loses wings (parts 3,4) below 55% HP and drops to fight on the ground. */
+/* EM3A giant moth: fire takes its wings, parts 3 to 6 (Em3a_dmg_fire20), and it fights on the ground. */
 static const PeDamageProfile k_moth_dmg = {
-    .burn_frames = 90, .burn_dot_pct = 5,
-    .acid_frames = 60, .acid_dot_pct = 5,
     .spark_frames = 30,
-    .wings_mask = (1u << 3) | (1u << 4),
-    .wings_hp_pct = 55,
+    .wings_mask = 0x78u,
     .wings_ground = 1,
 };
 
