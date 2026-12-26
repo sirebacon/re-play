@@ -100,6 +100,26 @@ SUBSYSTEM_SPECS: Dict[str, Tuple[str, List[str]]] = {
         "Player, Status & Water",
         ["PLAYER.C", "STATUS.C", "MIZU_SYS.C"],
     ),
+    "scripts": (
+        "Script VM & Opcodes",
+        ["SCE0.C", "SCE1.C", "SCE2.C"],
+    ),
+    "partners": (
+        "Partners & NPCs (Ada / Sherry)",
+        ["SPL.C", "SPL_AUTO.C", "SPL_SCE.C", "SPL_SP.C"],
+    ),
+    "collision": (
+        "Collision, Floors & Pathfinding",
+        ["SCA.C", "ROOT_CK.C"],
+    ),
+    "audio": (
+        "Sound, BGM & Voice",
+        ["SND.C"],
+    ),
+    "flow": (
+        "Game Flow, Endings & Events",
+        ["GAME.C", "ROOM.C", "TITLE.C", "OPENING.C", "ENDING.C", "RESULT.C", "MOVIE.C", "PC_EVENT.C", "LINE_SCR.C"],
+    ),
 }
 
 # Recommended CTest regexes per enemy/subsystem so an AI verifies fast without guessing.
@@ -134,6 +154,11 @@ CTEST_HINTS: Dict[str, List[str]] = {
     "doors": ["re-session-world", "re-session-events", "re-audio"],
     "esp": ["re-esp", "re-session-scripts"],
     "player": ["re-session-actors", "re-inv", "re-recovery", "re-solid"],
+    "scripts": ["re-session-scripts", "re-session-events", "re-session-actors"],
+    "partners": ["re-session-actors", "re-solid", "re-session-world"],
+    "collision": ["re-walls", "re-solid", "re-session-world", "re-area"],
+    "audio": ["re-audio", "re-session-events", "re-story"],
+    "flow": ["re-title", "re-results", "re-rank", "re-rewards", "re-session-world", "re-session-events"],
 }
 
 VALID_STATUSES: Set[str] = {"todo", "invented", "done", "covered", "na", "psx-only", "bonus-mode"}
@@ -761,6 +786,30 @@ def extract_header_signatures(
     return out
 
 
+def find_decomp_matches(decomp_root: Optional[Path], routine_names: List[str]) -> List[str]:
+    if not decomp_root or not decomp_root.is_dir():
+        return []
+    hits: List[str] = []
+    seen: Set[str] = set()
+    needles = [re.sub(r"[^a-z0-9]", "", n.lower()) for n in routine_names if len(n) >= 5]
+    if not needles:
+        return []
+    for disc in ("disc1", "disc2"):
+        src_dir = decomp_root / disc / "src"
+        if not src_dir.is_dir():
+            continue
+        for p in sorted(src_dir.glob("*.c")):
+            stem = re.sub(r"[^a-z0-9]", "", p.stem.lower())
+            if any(nd in stem or stem in nd for nd in needles if len(nd) >= 6):
+                rel = f"{disc}/src/{p.name}"
+                if rel not in seen:
+                    seen.add(rel)
+                    hits.append(rel)
+                    if len(hits) >= 12:
+                        return hits
+    return hits
+
+
 def generate_brief(
     target: str,
     bio2_dir: Path,
@@ -770,6 +819,7 @@ def generate_brief(
     max_lines: int,
     include_boilerplate: bool = False,
     replay_root: Optional[Path] = None,
+    decomp_root: Optional[Path] = None,
 ) -> str:
     """Generate a compact, self-contained AI task packet for a target (e.g. EM24, EM24:Em24_mv0a, objects)."""
     group_key = target
@@ -808,6 +858,10 @@ def generate_brief(
     regex = "|".join(tests + ["re-game-names"])
     lines.append(f"- **Verify fast**: `plugin/tools/audit/verify.sh {group.group_id}` (runs `^({regex})$`)")
     lines.append("- **Guardrails**: Keep shared code game-neutral (`*_re2.c` for RE2-specific logic), cite RE2 routine names in comments, and add a focused unit test.")
+    if decomp_root and decomp_root.is_dir():
+        d_hits = find_decomp_matches(decomp_root, [r.name for r in group.routines if not r.resolved][:15])
+        if d_hits:
+            lines.append(f"- **DualShock US decomp cross-refs** (`{decomp_root}`): " + ", ".join(f"`{h}`" for h in d_hits[:8]))
     lines.append("")
 
     if replay_root is not None:
@@ -1160,6 +1214,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     default_ledger = Path(__file__).resolve().parent / "re2_audit_status.tsv"
     ap = argparse.ArgumentParser(description="Systemic RE-Play vs Bio2-DS audit & AI task-packet generator")
     ap.add_argument("--bio2", required=True, type=Path, help="Path to Bio2/prog directory")
+    ap.add_argument("--decomp", default=None, type=Path, help="Optional path to nikitaluger/resident-evil-2-dualshock-decomp")
     ap.add_argument("--replay", default=default_replay, type=Path, help="Path to re-play repo root")
     ap.add_argument("--ledger", default=default_ledger, type=Path, help="Status ledger TSV path")
     ap.add_argument("--init-ledger", action="store_true", help="Create/sync status ledger with open combat-critical gaps")
@@ -1295,7 +1350,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.brief:
         packet = generate_brief(
             args.brief, args.bio2, enemies, subsystems, args.max_funcs, args.max_lines, args.include_boilerplate,
-            replay_root=args.replay,
+            replay_root=args.replay, decomp_root=args.decomp,
         )
         if args.brief_out:
             args.brief_out.parent.mkdir(parents=True, exist_ok=True)

@@ -8,6 +8,7 @@
 #   plugin/tools/audit/refresh.sh compare <group:routine>  # One RE2 routine, its tables and calls, beside our code
 #   plugin/tools/audit/refresh.sh audit-numbers <target>   # Batch-scan cited routines in a group for extra constants not in RE2
 #   plugin/tools/audit/refresh.sh check                    # Verify ledger integrity, 0 open combat-critical, and 0 invented rows
+#   plugin/tools/audit/refresh.sh rdt [--strict]           # Scan all imported retail RE2 RDT rooms for unhandled opcodes/zones/IDs
 #   plugin/tools/audit/refresh.sh suspects [file]     # Our enemy numbers with no RE2 routine named beside them
 #   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status (supports globs like weapons:pl_w*_t2_move)
 #   plugin/tools/audit/refresh.sh verify [target|--full]       # Fast targeted build+CTest (~1s) or full suite + refresh
@@ -17,6 +18,11 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 TOOL="$REPO_ROOT/plugin/tools/audit/re_play_bio2_audit.py"
 BIO2_PROG="${BIO2_PROG:-/mnt/Data/Recomp Games/resident-evil-2-pc/Bio2/prog}"
+DECOMP_DIR="${DECOMP_DIR:-/mnt/Data/Recomp Games/resident-evil-2-dualshock-decomp}"
+DECOMP_ARGS=()
+if [ -d "$DECOMP_DIR" ]; then
+    DECOMP_ARGS=(--decomp "$DECOMP_DIR")
+fi
 
 if [ ! -d "$BIO2_PROG" ]; then
     echo "Bio2/prog directory not found at: $BIO2_PROG" >&2
@@ -40,7 +46,10 @@ case "$cmd" in
         python3 "$TOOL" --bio2 "$BIO2_PROG" --list "$@"
         ;;
     brief)
-        python3 "$TOOL" --bio2 "$BIO2_PROG" --brief "$@"
+        python3 "$TOOL" --bio2 "$BIO2_PROG" "${DECOMP_ARGS[@]}" --brief "$@"
+        ;;
+    rdt)
+        python3 "$REPO_ROOT/plugin/tools/audit/re_play_rdt_audit.py" "$@"
         ;;
     compare)
         python3 "$TOOL" --bio2 "$BIO2_PROG" --compare "$@"
