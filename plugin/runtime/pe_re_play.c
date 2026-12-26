@@ -286,8 +286,8 @@ static void scene_clip_asset(PeReSceneActor *a) {
 
 /* RE2 draws a character only in the shown camera's own area (Joint_trans2): the rest wait out of view. */
 static void hide_outside_camera(const ReHost *host, const PeReEnemyPlacement *placements, int n) {
-    PeReSceneActor actors[16];
-    const int count = pe_re_scd_scene_actors(&s_session.run, actors, 16);
+    PeReSceneActor actors[17];                             /* the partner's comes after the enemies' */
+    const int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
     const int camera = pe_re_session_picture_camera(&s_session);
     uint32_t hidden = 0;
     for (int i = 0; i < n; i++) {
@@ -295,13 +295,34 @@ static void hide_outside_camera(const ReHost *host, const PeReEnemyPlacement *pl
         for (int a = 0; a < count; a++)                    /* a script moving it: where it stands now */
             if (actors[a].slot == placements[i].slot && actors[a].kind == placements[i].kind)
                 x = actors[a].x, z = actors[a].z;
-        if (placements[i].slot < 32 && !pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z))
-            hidden |= 1u << placements[i].slot;
+        const uint32_t bit = placements[i].slot == 0xFF ? RE_HOST_PARTNER : placements[i].slot < 31 ? 1u << placements[i].slot : 0;
+        if (bit && !pe_re_in_camera_area(s_session.logic, &s_session.run, camera, x, z)) hidden |= bit;
         /* and those whose own code has them out of sight (an arm still in its wall) */
         if (placements[i].slot < 16 && (s_session.run.em_hidden & (1u << placements[i].slot)))
             hidden |= 1u << placements[i].slot;
     }
     host->set_hidden_actors(hidden);      /* host: set_hidden_actors checked by the caller */
+}
+
+static void report_scene_actors(const ReHost *host) {
+    if (!RE_HOST_HAS(host, set_scene_actors)) return;
+    PeReSceneActor actors[17];                             /* the enemies' 16 and the partner */
+    const int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
+    for (int i = 0; i < count; i++)
+        if (actors[i].direct) scene_clip_asset(&actors[i]);
+    host->set_scene_actors(actors, count);
+}
+
+/* The partner as she now stands in a battle in the room: her pose, and of the room's shadows hers alone */
+void pe_re_play_report_partner(void) {
+    const ReHost *host = re_host();
+    report_scene_actors(host);
+    if (!RE_HOST_HAS(host, set_shadows)) return;
+    PeReActorShadow shadows[PE_RE_LOOK_ACTORS];
+    const int n = pe_re_scd_shadows(&s_session.run, shadows, PE_RE_LOOK_ACTORS);
+    for (int i = 0; i < n; i++)
+        if (shadows[i].work == 1) { host->set_shadows(&shadows[i], 1); return; }
+    host->set_shadows(NULL, 0);
 }
 
 static void report_enemies(void) {
@@ -316,14 +337,7 @@ static void report_enemies(void) {
     if (host->struct_size >= offsetof(ReHost, set_mask_groups) + sizeof host->set_mask_groups &&
         host->set_mask_groups && (unsigned)pe_re_session_picture_camera(&s_session) < PE_RE_PRI_CAMERAS)
         host->set_mask_groups(s_session.progress.flags.bits[PE_RE_FG_PRI + pe_re_session_picture_camera(&s_session)]);
-    if (host->struct_size >= offsetof(ReHost, set_scene_actors) + sizeof host->set_scene_actors &&
-        host->set_scene_actors) {
-        PeReSceneActor actors[16];
-        const int count = pe_re_scd_scene_actors(&s_session.run, actors, 16);
-        for (int i = 0; i < count; i++)
-            if (actors[i].direct) scene_clip_asset(&actors[i]);
-        host->set_scene_actors(actors, count);
-    }
+    report_scene_actors(host);
     if (RE_HOST_HAS(host, set_actor_shapes)) host->set_actor_shapes(s_session.run.em_shape, 16);
     if (RE_HOST_HAS(host, set_hidden_actors)) hide_outside_camera(host, placements, n);
     report_effects();

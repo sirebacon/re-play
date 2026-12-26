@@ -32,6 +32,7 @@ int pe_re_play_encounter_reachable(double x, double z, double target_x, double t
 int pe_re_play_encounter_boss(void);
 int pe_re_play_prepare_boss(uint8_t slot);
 void pe_re_play_report_effects(void);
+void pe_re_play_report_partner(void);
 
 /* Battle bridge service exported by pe_re_play_battle.c to pe_re_play.c */
 const PeRePlayApi *pe_re_play_battle_api(void);

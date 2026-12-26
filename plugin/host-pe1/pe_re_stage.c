@@ -18,6 +18,7 @@
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
+#include "re_host.h"
 #include "pe_re_stage_internal.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
@@ -222,7 +223,7 @@ static int s_placement_meshes;
 static int s_placement_idle;
 static PeReEnemyPlacement s_placements[PE_RE_ENEMIES_MAX];
 static uint32_t s_last_motion[PE_RE_ENEMIES_MAX];
-static PeReSceneActor s_scene_actors[16];
+static PeReSceneActor s_scene_actors[17];    /* the enemies' and the partner */
 static uint32_t s_bystanders, s_investigating, s_onlookers;
 static struct { uint32_t on, off; int at; } s_picks = {.at = -1};       /* the player choosing whom to fight */
 void pe_re_stage_pick_marks(uint32_t on, uint32_t off, int at) { s_picks.on = on, s_picks.off = off, s_picks.at = at; }
@@ -236,6 +237,7 @@ void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts) {
     s_onlookers = 0;
 }
 void pe_re_stage_battle_onlookers(uint32_t slots) { s_onlookers = slots; }
+static uint32_t slot_bit(unsigned slot) { return slot == 0xFF ? RE_HOST_PARTNER : slot < 31 ? 1u << slot : 0; }
 static uint32_t s_hidden_actors;               /* placements out of the shown camera's area, by slot */
 static int s_scene_count;
 static int s_placement_count;
@@ -361,7 +363,7 @@ static struct {
     char asset[PE_IMP_ID_MAX];
     PeImpAnimation moves;                      /* only for a body with other legs than theirs, fitted to it */
     unsigned kind;                             /* whose body they were loaded for */
-} s_actor_bank[PE_RE_ENEMIES_MAX];
+} s_actor_bank[PE_RE_ENEMIES_MAX + 1];         /* the enemies' slots, then the partner's */
 
 static struct {
     GteMatrix view;
@@ -1986,7 +1988,7 @@ static const PeReShape *shape_of(const PeReEnemyPlacement *p) {
 void pe_re_stage_set_actor_shapes(const PeReShape *shapes, int count) { s_shapes = shapes, s_shape_count = shapes ? count : 0; }
 
 static void clear_actor_banks(void) {
-    for (unsigned i = 0; i < PE_RE_ENEMIES_MAX; i++) {
+    for (unsigned i = 0; i < sizeof s_actor_bank / sizeof *s_actor_bank; i++) {
         s_actor_bank[i].asset[0] = 0;
         pe_imp_animation_free(&s_actor_bank[i].moves);
     }
@@ -1998,8 +2000,9 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
      * index the actor's whole move list, or the room's past its end */
     const int banked = !scene->room_clip && scene->clip_bank >= PE_RE_CLIP_OWN && scene->clip_bank <= PE_RE_CLIP_SUB1;
     if (!scene->direct || (!scene->room_clip && !banked && scene->move < stock->moves)) return stock;
-    if (!scene->bank[0] || scene->slot >= PE_RE_ENEMIES_MAX || !field_rig_supported(model)) return scene->room_clip ? NULL : stock;
-    const unsigned slot = scene->slot;
+    const unsigned slot = scene->slot == 0xFF ? PE_RE_ENEMIES_MAX : scene->slot;
+    if (!scene->bank[0] || slot > PE_RE_ENEMIES_MAX || (slot == PE_RE_ENEMIES_MAX && scene->slot != 0xFF) ||
+        !field_rig_supported(model)) return scene->room_clip ? NULL : stock;
     const int32_t own_legs = s_field_mesh[scene->kind].own_legs, legs = s_field_mesh[scene->kind].legs;
     const int fitted = own_legs && own_legs != legs;      /* another person's body: moves of its own */
     const PeImpAnimation *room = fitted ? &s_actor_bank[slot].moves : NULL;
@@ -2294,6 +2297,10 @@ static void draw_battle_shadow(RenderNativeTag *ordering, int slot) {
         .r = 48, .g = 48, .b = 48
     };
     draw_shadows(ordering, slot, 128, &shadow, 1);
+    for (int i = 0; i < s_shadow_count; i++)               /* and the partner's, while she's in the picture */
+        if (s_shadows[i].work == 1 && (s_onlookers & RE_HOST_PARTNER) && s_placement_meshes &&
+            !pe_re_stage_battle_hides(s_shadows[i].x, s_shadows[i].z))
+            draw_shadows(ordering, slot, 128, &s_shadows[i], 1);
 }
 
 static void free_model_slot(FieldModelSlot *m) {
@@ -3044,9 +3051,9 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         if (!show_placement_mesh(p)) continue;
         int unseen = 0;                                  /* posed all the same: it can still reach her (part_matrix) */
         if (s_backdrop.on) {
-            if (p->slot >= 32 || !((s_bystanders | s_onlookers) & (1u << p->slot))) continue;
-            unseen = pe_re_stage_death_shown() ? s_death_hidden >> p->slot & 1 : pe_re_stage_battle_hides(p->x, p->z);
-        } else unseen = p->slot < 32 && s_hidden_actors >> p->slot & 1;
+            if (!((s_bystanders | s_onlookers) & slot_bit(p->slot))) continue;
+            unseen = pe_re_stage_death_shown() ? (s_death_hidden & slot_bit(p->slot)) != 0 : pe_re_stage_battle_hides(p->x, p->z);
+        } else unseen = (s_hidden_actors & slot_bit(p->slot)) != 0;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
         const PeReShape *shape = shape_of(p);
@@ -3056,7 +3063,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         double world_y = scene && !scene->field_pose ? scene->y : p->y - (double)s_field_mesh[p->kind].foot_y;
         const double world_z = scene ? scene->z : p->z;
         const int alerted = awareness_of(p);
-        const int marked = !(s_backdrop.on && s_onlookers >> p->slot & 1);
+        const int marked = !(s_backdrop.on && (s_onlookers & slot_bit(p->slot)));
         if (!unseen && marked && (s_backdrop.on || alerted) && model->parts)
             draw_awareness(ordering, slot, i, alerted, world_x, p->y, world_z);
         /* Imported meshes and Cdir_y already share RE2's +X forward axis.
@@ -3458,7 +3465,7 @@ static void draw_placement_markers(RenderNativeTag *ordering, int slot, unsigned
                                    (s_placement_meshes == PE_RE_MESH_ENCOUNTERS &&
                                     ((p->kind >= 0x10 && p->kind < 0x20) || pe_re2_proximity_enemy(p, 0)));
         if (placeholder_ok && show_placement_mesh(p) && !s_field_mesh[p->kind].model.parts &&
-            !(p->slot < 32 && (s_hidden_actors >> p->slot & 1))) {
+            !(s_hidden_actors & slot_bit(p->slot))) {
             double head[3];
             if (project_field_point(p->x, p->y - 2000, p->z, head)) {
                 const int height = (int)lround(y - head[1]);
@@ -3900,7 +3907,7 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
     const int z_plane = (s_mirror.flg & 1) != 0;
     for (int i = 0; i < s_placement_count && i < PE_RE_ENEMIES_MAX; i++) {
         const PeReEnemyPlacement *p = &s_placements[i];
-        if (!show_placement_mesh(p) || (p->slot < 32 && s_hidden_actors >> p->slot & 1)) continue;
+        if (!show_placement_mesh(p) || (s_hidden_actors & slot_bit(p->slot))) continue;
         const PeReSceneActor *scene = scene_actor_for(p);
         if (!scene && pe_re_scene_kind(p->kind)) continue;
         const double ox = scene ? scene->x : p->x;
@@ -4036,7 +4043,8 @@ void pe_re_stage_set_placements(const PeReEnemyPlacement *placements, int count)
 }
 void pe_re_stage_set_hidden_actors(uint32_t slots) { s_hidden_actors = slots; }
 void pe_re_stage_set_scene_actors(const PeReSceneActor *actors, int count) {
-    if (count > PE_RE_ENEMIES_MAX) count = PE_RE_ENEMIES_MAX;
+    const int most = (int)(sizeof s_scene_actors / sizeof *s_scene_actors);
+    if (count > most) count = most;
     int changed = count != s_scene_count;
     for (int i = 0; i < count && !changed; i++)
         changed = s_scene_actors[i].slot != actors[i].slot || s_scene_actors[i].kind != actors[i].kind;
@@ -4048,6 +4056,7 @@ void pe_re_stage_set_scene_actors(const PeReSceneActor *actors, int count) {
     }
 }
 void pe_re_stage_player(double *x, double *z, int *facing) { *x = s_walk.x, *z = s_walk.z, *facing = s_walk.yaw; }
+int pe_re_stage_battle_facing(void) { return s_backdrop.on && g_PlayerEntity ? g_PlayerEntity->rot_y & 4095 : -1; }
 int pe_re_stage_floor(void) { return s_walk.floor; }
 
 /* Testing: stand at the foot of the room's next slope or stairs, just outside it. */

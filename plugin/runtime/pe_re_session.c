@@ -1369,39 +1369,55 @@ camera:
 static const uint16_t k_spl_width[28] = {500, 350, 500, 350, 86, 250, 86, 350, 450, 350, 450, 350, 0, 0,
                                           0, 250, 450, 350, 450, 350, 450, 350, 450, 350, 450, 350, 450, 450};
 
-/* The following partner's step (pe_re_scd_partner_follow), slid along the room's walls as the player is. */
-static void partner_follow(PeReSession *s) {
+/* The following partner's step (pe_re_scd_partner_follow), slid along the room's walls as the player is: 1 when she
+ * went somewhere. */
+static int partner_walk(PeReSession *s) {
     int16_t *w = s->run.works[1];
-    if (!w[0]) return;
     const int water = s->logic ? pe_re_zone_water(s->logic, &s->run, w[PE_RE_MEMBER_POS_X], w[PE_RE_MEMBER_POS_Z]) : 0;
     double dx, dz;
-    if (!pe_re_scd_partner_follow(s->logic, &s->run, &s->progress.flags, water, &dx, &dz) || (!dx && !dz)) {
-        /* If an active non-scripted enemy directly overlaps the following partner, apply Spl_Damage */
-        if (s->run.works[1][0] && s->run.works[1][PE_RE_MEMBER_ROUTINE0] == 1 && !pe_re_session_controls_locked(s)) {
-            const int16_t *pw = s->run.works[1];
-            for (int e = 2; e < 18; e++) {
-                const int16_t *ew = s->run.works[e];
-                if (!((uint16_t)ew[0] & 1u) || ((uint16_t)ew[PE_RE_MEMBER_TYPE] & 0xC000u) || s->run.em_dead[e - 2]) continue;
-                const double ex = pw[PE_RE_MEMBER_POS_X] - ew[PE_RE_MEMBER_POS_X];
-                const double ez = pw[PE_RE_MEMBER_POS_Z] - ew[PE_RE_MEMBER_POS_Z];
-                if (ex * ex + ez * ez < 500.0 * 500.0) {
-                    pe_re_scd_partner_hurt(&s->run, &s->progress.flags, 15, ex >= 0 ? 1 : -1);
-                    break;
-                }
-            }
-        }
-        return;
-    }
+    if (!pe_re_scd_partner_follow(s->logic, &s->run, &s->progress.flags, water, &dx, &dz) || (!dx && !dz)) return 0;
     double x = w[PE_RE_MEMBER_POS_X], z = w[PE_RE_MEMBER_POS_Z];
     const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
     const unsigned id = (uint16_t)w[PE_RE_MEMBER_ID];
     const double radius = id >= 0x40 && id < 0x40 + 28 && k_spl_width[id - 0x40] ? k_spl_width[id - 0x40] : 350;
     if (walls) pe_imp_re2_slide_on(walls, (unsigned)w[PE_RE_MEMBER_NFLOOR], &x, &z, dx, dz, radius);
     else x += dx, z += dz;
-    if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return;
+    if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return 1;
     w[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
     if (w[PE_RE_MEMBER_NFLOOR] != s->floor)
         pe_re_solid_partner_climb(&s->run, push_rule(s), walls, w, s->floor);
+    return 1;
+}
+
+/* Her frame in the room: the walk, or while she stands, what an enemy on top of her does to her */
+static void partner_follow(PeReSession *s) {
+    const int16_t *pw = s->run.works[1];
+    if (!pw[0] || partner_walk(s)) return;
+    /* If an active non-scripted enemy directly overlaps the following partner, apply Spl_Damage */
+    if (pw[PE_RE_MEMBER_ROUTINE0] != 1 || pe_re_session_controls_locked(s)) return;
+    for (int e = 2; e < 18; e++) {
+        const int16_t *ew = s->run.works[e];
+        if (!((uint16_t)ew[0] & 1u) || ((uint16_t)ew[PE_RE_MEMBER_TYPE] & 0xC000u) || s->run.em_dead[e - 2]) continue;
+        const double ex = pw[PE_RE_MEMBER_POS_X] - ew[PE_RE_MEMBER_POS_X];
+        const double ez = pw[PE_RE_MEMBER_POS_Z] - ew[PE_RE_MEMBER_POS_Z];
+        if (ex * ex + ez * ez < 500.0 * 500.0) {
+            pe_re_scd_partner_hurt(&s->run, &s->progress.flags, 15, ex >= 0 ? 1 : -1);
+            break;
+        }
+    }
+}
+
+int pe_re_session_partner_step(PeReSession *s, double x, double z, int dir) {
+    if (!s->game || !s->logic || !pe_re_scd_partner_following(&s->run, &s->progress.flags)) return 0;
+    if (!(fabs(x) <= INT16_MAX) || !(fabs(z) <= INT16_MAX)) return 0;
+    int16_t *me = s->run.works[0];                         /* the player's place is the room's again after it: */
+    const int16_t was[3] = {me[PE_RE_MEMBER_POS_X], me[PE_RE_MEMBER_POS_Z], me[PE_RE_MEMBER_CDIR_Y]};
+    me[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), me[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
+    me[PE_RE_MEMBER_CDIR_Y] = (int16_t)(dir & 4095);
+    partner_walk(s);
+    pe_re_scd_partner_animate(&s->run);
+    me[PE_RE_MEMBER_POS_X] = was[0], me[PE_RE_MEMBER_POS_Z] = was[1], me[PE_RE_MEMBER_CDIR_Y] = was[2];
+    return 1;
 }
 
 /* Script coordinates are authoritative: these paths may cross room collision

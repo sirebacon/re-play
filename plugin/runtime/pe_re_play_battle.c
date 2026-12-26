@@ -172,6 +172,7 @@ static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *ene
     uint32_t mask = 0, alerts = 0, onlookers = 0;
     for (int i = 0; i < n; ++i) {
         const PeReEnemyPlacement *e = &enemies[i];
+        if (e->slot == 0xFF) onlookers |= RE_HOST_PARTNER;  /* she waits it out beside her */
         if (e->slot >= PE_RE_ENEMIES_MAX || e->slot >= 32) continue;
         const PeReBattleFoeState state = b->foe[e->slot].state;
         if (state == PE_RE_BATTLE_FOE_NONE && b->rules->onlooker && b->rules->onlooker(&s_session, e))
@@ -245,6 +246,12 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
             host->set_room_light(&light);
         }
         pe_re_music_battle_effects(&s_session);
+    }
+    if (s_battle_paused && time_runs) {   /* the partner goes on following her */
+        const ReHost *host = re_host();
+        const int facing = RE_HOST_HAS(host, battle_facing) ? host->battle_facing() : -1;
+        const int dir = facing < 0 ? s_session.cdir_y : (facing + 1024) & 4095;    /* pe_re_facing_of's other way */
+        if (pe_re_session_partner_step(&s_session, aya_x, aya_z, dir)) pe_re_play_report_partner();
     }
     const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
                                     max < PE_RE_ENEMIES_MAX ? max : PE_RE_ENEMIES_MAX);

@@ -93,6 +93,7 @@ typedef struct ReHostGame {
     uint8_t accent[3];         /* its channel's RGB accent */
 } ReHostGame;
 
+#define RE_HOST_PARTNER (1u << 31)     /* the partner's bit among placement slots (battle_onlookers, set_hidden_actors) */
 typedef struct ReHost {
     uint32_t struct_size;
     void (*init)(const char *mod_id, const char *store);
@@ -415,8 +416,11 @@ typedef struct ReHost {
      * placement slot, with the one the choice is at (-1: none) set apart. Until the next call; 0, 0, -1 ends it. */
     void (*pick_marks)(uint32_t on, uint32_t off, int at);
     /* Optional. Beside battle_bystanders, whose every call ends it: those of the room who take no part in the
-     * battle and never will (a body, somebody hurt), by placement slot. Drawn as they lie, with no mark on them. */
+     * battle and never will (a body, somebody hurt), by placement slot, and RE_HOST_PARTNER for the partner
+     * (placement slot 0xFF), whose shadow set_shadows keeps. Drawn as they are, with no mark on them. */
     void (*battle_onlookers)(uint32_t slots);
+    /* Optional. The way she faces in the battle in the room, as player_pose gives it: -1 when there is none. */
+    int (*battle_facing)(void);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

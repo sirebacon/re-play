@@ -1024,6 +1024,10 @@ int pe_re_scd_partner_poisoned(const PeReFlags *flags);
  * 1 when she's hers to move this frame. */
 int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const PeReFlags *flags, int water,
                              double *dx, double *dz);
+/* 1 while she is there to follow (her own code has her: Routine_0 1, 5 or 6, STAT_SUB_PLAYER, no script clip or walk). */
+int pe_re_scd_partner_following(const PeReScdRun *run, const PeReFlags *flags);
+/* The rest of her frame where no pe_re_scd_tick runs (a battle in the room): her head's turn and her clip. */
+void pe_re_scd_partner_animate(PeReScdRun *run);
 /* The room's walking areas (RDT section 12). The one at (x, z), or -1: in none, or the room has none; `count`:
  * how many it has (NULL: not asked). Area `area`'s box (x0, z0, x1, z1): 0, or -1. */
 int pe_re_scd_area(const PeImpRoomLogic *logic, int x, int z, int *count);

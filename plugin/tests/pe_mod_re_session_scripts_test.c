@@ -407,6 +407,55 @@ static void test_partner_route(void) {
     printf("ok: the partner follows the room's walking areas\n");
 }
 
+/* A battle holds the room's own frame, not the partner's: she walks after the player where the battle has them, at
+ * the room's pace and in her own clips, and the room's player isn't moved for it. A scene's hold on her stands, and
+ * an enemy where she is does nothing (the battle has it, wherever the room last saw it). */
+static void test_partner_in_battle(void) {
+    static uint8_t rdt[200];
+    partner_route_room(rdt, sizeof rdt);
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    CHECK(builder && !pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    if (!builder) return;
+    static PeReSession s, field;
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2");
+    s.logic = pe_imp_logic_finish(builder);
+    CHECK(s.game && s.logic);
+    if (!s.game || !s.logic) return;
+    CHECK(!pe_re_session_partner_step(&s, 6000, 7000, 0));   /* nobody */
+    int16_t *w = s.run.works[1], *pl = s.run.works[0];
+    w[0] = 1, w[PE_RE_MEMBER_ROUTINE0] = 1, w[PE_RE_MEMBER_ID] = 0x45;
+    w[PE_RE_MEMBER_POS_X] = 5000, w[PE_RE_MEMBER_POS_Z] = 5000;
+    pl[0] = 1, pl[PE_RE_MEMBER_POS_X] = 100, pl[PE_RE_MEMBER_POS_Z] = 200, pl[PE_RE_MEMBER_CDIR_Y] = 300;
+    CHECK(!pe_re_session_partner_step(&s, 7000, 7000, 0));   /* placed, not following */
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_STATUS, 3, 1);
+    int16_t *e = s.run.works[2];                             /* a zombie on the very spot */
+    e[0] = 1, e[PE_RE_MEMBER_ID] = 0x10, e[PE_RE_MEMBER_POS_X] = 5000, e[PE_RE_MEMBER_POS_Z] = 5000;
+    field = s;
+    int16_t *fl = field.run.works[0];
+    fl[PE_RE_MEMBER_POS_X] = 7000, fl[PE_RE_MEMBER_POS_Z] = 7000, fl[PE_RE_MEMBER_CDIR_Y] = 0;
+    int same = 1;
+    for (int i = 0; i < 90; i++) {
+        double dx, dz;
+        CHECK(pe_re_session_partner_step(&s, 7000, 7000, 4096));
+        int16_t *fw = field.run.works[1];
+        if (pe_re_scd_partner_follow(field.logic, &field.run, &field.progress.flags, 0, &dx, &dz))
+            fw[PE_RE_MEMBER_POS_X] = (int16_t)lround(fw[PE_RE_MEMBER_POS_X] + dx),
+            fw[PE_RE_MEMBER_POS_Z] = (int16_t)lround(fw[PE_RE_MEMBER_POS_Z] + dz);
+        same &= fw[PE_RE_MEMBER_POS_X] == w[PE_RE_MEMBER_POS_X] && fw[PE_RE_MEMBER_POS_Z] == w[PE_RE_MEMBER_POS_Z];
+    }
+    CHECK(same && hypot(w[PE_RE_MEMBER_POS_X] - 7000, w[PE_RE_MEMBER_POS_Z] - 7000) < 1500);
+    CHECK(s.run.pl_motion[1].active && s.run.pl_motion[1].routine && s.run.pl_motion[1].elapsed > 0);
+    CHECK(w[PE_RE_MEMBER_ROUTINE0] == 1 && !s.run.partner_hurt_left);
+    CHECK(pl[PE_RE_MEMBER_POS_X] == 100 && pl[PE_RE_MEMBER_POS_Z] == 200 && pl[PE_RE_MEMBER_CDIR_Y] == 300);
+    const int16_t x = w[PE_RE_MEMBER_POS_X];
+    CHECK(!pe_re_session_partner_step(&s, NAN, 7000, 0));
+    s.run.actor_stopped[1] = 1;                              /* a script holds her */
+    CHECK(!pe_re_session_partner_step(&s, 100, 100, 0) && w[PE_RE_MEMBER_POS_X] == x);
+    free(s.logic);
+    printf("ok: the partner follows through a battle\n");
+}
+
 /* The nest over 6-14 (pe_re_larvae_re2.c): while the room lets it, it drops two or five larvae where she is, sooner as
  * she moves; they fall, crawl to her and spit, one at a time; no more than the room has slots for, and no fights */
 static void test_larva_nest(void) {
@@ -1308,6 +1357,7 @@ int main(void) {
     test_bgm_control_bytes();
     test_partner_held();
     test_partner_route();
+    test_partner_in_battle();
     test_larva_nest();
     test_spit_lands();
     test_heal_and_poison_clear();

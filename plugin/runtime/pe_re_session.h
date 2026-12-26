@@ -443,6 +443,10 @@ int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const
 int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir);
 int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise);
 void pe_re_session_effects_step(PeReSession *s);
+/* A frame of the partner while a battle holds the room's own frame (pe_re_session_tick): she follows the player,
+ * who is at (x, z) facing `dir` (the game's Cdir_y) in it. Nothing touches her: the battle has the enemies, not
+ * the room. 1 while she follows, 0 when there is none or a scene has her (she stays as she is). */
+int pe_re_session_partner_step(PeReSession *s, double x, double z, int dir);
 /* Sound effect `se` of enemy bank `bank` (the game's own number): its waves' sound ids, up to 8 into
  * out, the count; 0 when the bank or its table isn't imported */
 unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]);

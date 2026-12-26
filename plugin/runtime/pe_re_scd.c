@@ -2772,6 +2772,20 @@ int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int kn
     return 1;
 }
 
+int pe_re_scd_partner_following(const PeReScdRun *run, const PeReFlags *flags) {
+    const int16_t *w = run->works[1];
+    const PeReSceneMotion *clip = &run->pl_motion[1];
+    const int routine = w[PE_RE_MEMBER_ROUTINE0];
+    return w[0] && (routine == 1 || routine == 5 || routine == 6) && pe_re_flag(flags, PE_RE_FG_STATUS, 3) &&
+           !pe_re_flag(flags, PE_RE_FG_STOP, 1) && !run->actor_stopped[1] && !run->partner_dest.owned &&
+           !(clip->active && !clip->routine);
+}
+
+void pe_re_scd_partner_animate(PeReScdRun *run) {
+    pe_re_scd_neck_step(run, 1);
+    clip_step(&run->pl_motion[1]);
+}
+
 int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const PeReFlags *flags, int water,
                              double *dx, double *dz) {
     *dx = *dz = 0;

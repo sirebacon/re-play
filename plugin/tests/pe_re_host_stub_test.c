@@ -262,6 +262,48 @@ static int died(const PeRePlayApi *api, unsigned frames) {
     return api->battle_player_state(&st);
 }
 
+/* The partner through a battle: with the host's onlookers, walking to where the battle has the player, her shadow
+ * kept and only hers. */
+static void test_battle_partner(const char *store) {
+    re_host_stub_reset(RE_STUB_MODE_FULL);
+    ReHostStubState *st = re_host_stub_state();
+    CHECK(pe_re_play_init(store) == 0);
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    CHECK(api != NULL);
+    if (!api) return;
+    pe_re_play_controls()->start();
+    pump_frames(st, 3, 0);
+    PeReSession *s = pe_re_play_session_ptr();
+    static uint8_t rdt[45];                                  /* a room with a zombie and the partner (Sce_em_set) */
+    rdt[1 + 3] = 0x10, rdt[1 + 9] = 3, rdt[23 + 2] = 0xFF, rdt[23 + 3] = 0x45, rdt[23 + 9] = 0xFF;
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, s->stage, s->room, 0);
+    CHECK(builder && !pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    if (!builder) return;
+    PeImpRoomLogic *own = s->logic, *with = pe_imp_logic_finish(builder);
+    s->logic = with;
+    s->run.nenemy = 2, s->run.enemy[0] = 1, s->run.enemy[1] = 23;
+    int16_t *w = s->run.works[1], *e = s->run.works[2];
+    e[0] = 1, e[PE_RE_MEMBER_ID] = 0x10, e[PE_RE_MEMBER_POS_X] = 500, e[PE_RE_MEMBER_POS_Z] = 0;
+    CHECK(api->pause_for_battle() == 1);
+    uint8_t slots[4];
+    PeReEnemyPlacement joins[4];
+    CHECK(api->battle_begin(0, slots, 4) == 1 && st->onlookers == RE_HOST_PARTNER);
+    w[0] = 1, w[PE_RE_MEMBER_ROUTINE0] = 1, w[PE_RE_MEMBER_ID] = 0x45, w[PE_RE_MEMBER_POS_X] = 4000;
+    pe_re_flag_set(&s->progress.flags, PE_RE_FG_STATUS, 3, 1);
+    api->battle_step(0, 0, 0, joins, 4);
+    CHECK(st->onlookers == RE_HOST_PARTNER && w[PE_RE_MEMBER_POS_X] == 4000);   /* the clock stands: so does she */
+    st->shadow_count = -1, st->scene_actors = -1;
+    for (int i = 0; i < 60; i++) api->battle_step(0, 0, 1, joins, 4);
+    CHECK(w[PE_RE_MEMBER_POS_X] < 4000 && st->onlookers == RE_HOST_PARTNER && st->scene_actors == 1);
+    CHECK(st->shadow_count >= 0 && (!st->shadow_count || st->last_shadow_work == 1));
+    api->battle_end(0);
+    api->resume_after_battle();
+    CHECK(st->onlookers == 0);
+    s->logic = own, s->run.nenemy = 0;
+    free(with);
+    pe_re_play_shutdown();
+}
+
 static void test_battle_stop_continue(const char *store) {
     re_host_stub_reset(RE_STUB_MODE_FULL);
     ReHostStubState *st = re_host_stub_state();
@@ -559,6 +601,7 @@ int main(void) {
     test_minimal_host(store);
     test_full_stub_host(store);
     test_battle_stop_continue(store);
+    test_battle_partner(store);
     test_rich_menu_native(store);
     test_tail_sweep(store);
     if (failures) return 1;
