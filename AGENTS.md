@@ -13,6 +13,8 @@ plugin/tools/audit/refresh.sh next 15             # Top 15 open gameplay gaps + 
 plugin/tools/audit/refresh.sh list weapons        # List every open gameplay routine in a subsystem/enemy
 plugin/tools/audit/refresh.sh brief weapons       # Compact AI task packet (RE-Play header signatures + Bio2 C bodies + fast verify cmd)
 plugin/tools/audit/refresh.sh compare EM10:Em10_Damage   # One RE2 routine, its tables and calls, beside our code, and the numbers that differ
+plugin/tools/audit/refresh.sh audit-numbers EM10         # Batch-scan all cited routines in a group for constants not in RE2
+plugin/tools/audit/refresh.sh check                      # Verify ledger integrity, 0 open combat-critical, and 0 invented rows
 plugin/tools/audit/refresh.sh suspects           # Our enemy numbers with no RE2 routine named beside them
 plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c body_touches"
 plugin/tools/audit/refresh.sh triage "weapons:pl_w*_t2_move" psx-only "Aya uses PE1 combat"   # Glob/batch triage

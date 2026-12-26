@@ -23,6 +23,7 @@ if [ "$target" = "--full" ] || [ "$target" = "full" ]; then
     cmake --build "$BUILD_DIR" -j"$JOBS"
     ctest --test-dir "$BUILD_DIR" --output-on-failure -j"$JOBS"
     if [ -d "$BIO2_PROG" ]; then
+        "$REPO_ROOT/plugin/tools/audit/refresh.sh" check
         "$REPO_ROOT/plugin/tools/audit/refresh.sh"
     fi
     exit 0

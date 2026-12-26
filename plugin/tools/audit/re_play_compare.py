@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Set
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 from re_play_chunks import Chunk, PLUGIN, TOKEN, blank, chunks, our_sources, read
 
@@ -23,9 +23,11 @@ class Piece(NamedTuple):
     chunk: Chunk
 
 
-def bio2_index(bio2: Path) -> Dict[str, List[Piece]]:
+def bio2_index(bio2: Path, only_files: Optional[Set[str]] = None) -> Dict[str, List[Piece]]:
     index: Dict[str, List[Piece]] = {}
     for path in sorted(p for p in bio2.iterdir() if p.suffix.upper() == ".C"):
+        if only_files is not None and path.name not in only_files:
+            continue
         for c in chunks(read(path)):
             if c.name and (c.is_function or "=" in blank(c.text)):
                 index.setdefault(c.name, []).append(Piece(path.name, c))
@@ -143,3 +145,57 @@ def compare(target: str, bio2: Path, group_files: List[str], status: str = "", n
         out += ["", "## Numbers", f"- In RE2's, not in ours: {fmt(theirs - mine)}",
                 f"- In ours, not in RE2's: {fmt(mine - theirs)}"]
     return "\n".join(out) + "\n"
+
+
+def audit_numbers(group_id: str, group_files: List[str], routine_names: List[str], bio2: Path,
+                  root: Path = PLUGIN) -> str:
+    """Batch-scan all cited routines in a group and list only those with constants in our code not in RE2's."""
+    index = bio2_index(bio2, only_files=set(group_files))
+    source_chunks: List[Tuple[str, str, List[Chunk]]] = []
+    rules: Dict[str, Piece] = {}
+    for path in our_sources(root):
+        text = read(path)
+        rel = path.relative_to(root).as_posix()
+        cs = chunks(text)
+        source_chunks.append((rel, text, cs))
+        if rel.startswith("enemy/") or "_re2." in rel:
+            rules.update((c.name, Piece(rel, c)) for c in cs if "{" in blank(c.text) and c.name)
+
+    rows: List[Tuple[int, str, str, List[int]]] = []
+    checked = 0
+    for rname in routine_names:
+        own = next((p for p in index.get(rname, []) if p.file in group_files and p.chunk.is_function), None)
+        if not own:
+            continue
+        word = re.compile(r"\b" + re.escape(rname) + r"\b", re.I)
+        ours: List[Piece] = []
+        for rel, text, cs in source_chunks:
+            if word.search(text):
+                ours.extend(Piece(rel, c) for c in cs if word.search(c.text))
+        if not ours:
+            continue
+        checked += 1
+        stem = own.file.split(".")[0].split("_S")[0]
+        used = [n for n in dict.fromkeys(TOKEN.findall(blank(own.chunk.text))) if n != rname and n in index]
+        tables = [p for p in (pick(index[n], own.file, stem) for n in used) if not p.chunk.is_function]
+        named = {p.chunk.name for p in ours if "{" in blank(p.chunk.text)}
+        leaned = dict.fromkeys(t for p in ours for t in TOKEN.findall(blank(p.chunk.text)))
+        helpers = [rules[t] for t in leaned if t in rules and t not in named]
+        theirs = numbers(own.chunk.text).union(*(numbers(p.chunk.text) for p in tables))
+        mine = set().union(*(numbers(p.chunk.text) for p in ours + helpers))
+        extra = sorted(mine - theirs)
+        if extra:
+            rows.append((len(extra), rname, own.file, extra))
+
+    rows.sort(key=lambda x: (-x[0], x[1]))
+    out = [f"=== NUMBER DRIFT AUDIT: {group_id} ({len(rows)}/{checked} cited routines have extra constants) ==="]
+    for count, rname, fname, extra in rows:
+        preview = ", ".join(f"{n}(0x{n:X})" if n > 9 else str(n) for n in extra[:8])
+        if len(extra) > 8:
+            preview += f" (+{len(extra) - 8} more)"
+        out.append(f"  {group_id}:{rname:<26} ({fname:<12}) [{count:>2} extra]  {preview}")
+    if not rows:
+        out.append("  (none — all cited routines' constants match RE2)")
+    else:
+        out.append(f"Inspect any row: plugin/tools/audit/refresh.sh compare {group_id}:{rows[0][1]}")
+    return "\n".join(out)

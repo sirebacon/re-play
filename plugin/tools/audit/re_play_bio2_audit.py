@@ -36,7 +36,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-from re_play_compare import compare
+from re_play_compare import audit_numbers, compare
 
 ENEMY_NAMES: Dict[str, str] = {
     "EM10": "Zombie (0x10-0x1F)",
@@ -1168,6 +1168,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--subsystem", default=None, choices=sorted(SUBSYSTEM_SPECS.keys()), help="Filter to one subsystem")
     ap.add_argument("--brief", default=None, help="Output compact AI task packet (e.g. EM24, EM24:Em24_mv0a, objects)")
     ap.add_argument("--compare", default=None, metavar="GROUP:ROUTINE", help="One RE2 routine beside our code that names it")
+    ap.add_argument("--audit-numbers", default=None, metavar="TARGET", help="Batch-scan cited routines in one enemy/subsystem for constants not in RE2")
+    ap.add_argument("--check", action="store_true", help="Verify ledger entries, 0 open combat-critical gaps, and 0 invented rows (exit non-zero on failure)")
     ap.add_argument("--list", default=None, metavar="TARGET", help="List all open gameplay routines in one enemy or subsystem")
     ap.add_argument("--triage", nargs="+", metavar=("GROUP:ROUTINE", "STATUS"), help="Record triage in ledger (supports globs like weapons:pl_w*_t2_move): --triage group:pattern status [note...]")
     ap.add_argument("--ctest-hints", default=None, metavar="TARGET", help="Print space-separated CTest names for a target (used by verify.sh)")
@@ -1218,7 +1220,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Triaged {grp.group_id}:{exact} -> {t_status}" + (f" ({t_note})" if t_note else ""))
         return 0
 
-    need_all = bool(args.brief or args.compare or args.list or args.next or args.init_ledger)
+    need_all = bool(args.brief or args.compare or args.audit_numbers or args.check or args.list or args.next or args.init_ledger)
     enemies: List[GroupSummary] = []
     subsystems: List[GroupSummary] = []
 
@@ -1234,6 +1236,39 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Synced ledger {args.ledger} (+{added} new rows, {len(ledger) + added} total)")
         ledger = load_ledger(args.ledger)
         apply_ledger(enemies + subsystems, ledger)
+
+    if args.check:
+        issues: List[str] = []
+        by_group = {g.group_id.upper(): {r.name.lower() for r in g.routines} for g in enemies + subsystems}
+        for (gid_u, rtn_l), ent in sorted(ledger.items()):
+            if gid_u not in by_group:
+                issues.append(f"ledger: unknown group '{ent.group_id}' for routine '{ent.routine}'")
+            elif rtn_l not in by_group[gid_u]:
+                issues.append(f"ledger: '{ent.group_id}' has no Bio2 routine '{ent.routine}'")
+        open_crit = [
+            f"{e.group_id}:{r.name}"
+            for e in enemies
+            if e.group_id not in NPC_IDS
+            for r in e.routines
+            if r.is_combat_critical and not r.resolved
+        ]
+        inv = [f"{r.group_id}:{r.name}" for r in invented_rows(enemies + subsystems)]
+        if open_crit:
+            issues.append(f"open combat-critical enemy gaps ({len(open_crit)}): {', '.join(open_crit[:8])}")
+        if inv:
+            issues.append(f"invented-number rows ({len(inv)}): {', '.join(inv[:8])}")
+        if issues:
+            for msg in issues:
+                print(f"FAIL: {msg}", file=sys.stderr)
+            return 1
+        print(f"audit check ok ({len(ledger)} ledger rows valid, 0 open combat-critical, 0 invented)")
+        return 0
+
+    if args.audit_numbers:
+        group = find_group(args.audit_numbers, enemies, subsystems)
+        cited_names = [r.name for r in group.routines if r.cited]
+        print(audit_numbers(group.group_id, group.files, cited_names, args.bio2, args.replay / "plugin"))
+        return 0
 
     if args.list:
         print_list_group(args.list, enemies, subsystems, args.include_boilerplate)
