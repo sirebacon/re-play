@@ -41,4 +41,7 @@ plugin/tools/audit/verify.sh EM24
 
 # Full build + all CTests + refresh BIO2_SYSTEMIC_AUDIT.md before committing
 plugin/tools/audit/verify.sh --full
+
+# Cached disc test run (imports the ISO once into build/plugin/.disc-cache/ and reuses PE_TEST_RE_STORE)
+plugin/tools/audit/test-disc.sh /path/to/RE2.bin
 ```

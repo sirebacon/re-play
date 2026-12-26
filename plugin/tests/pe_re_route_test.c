@@ -117,6 +117,11 @@ static int events_running(const PeReSession *s) {
     return 0;
 }
 
+static int any_task_running(const PeReSession *s) {
+    for (int t = 0; t < PE_RE_TASKS; t++) if (s->run.task[t].status) return 1;
+    return 0;
+}
+
 /* Answers to the scripts' questions ("Will you move it?"): bit k of s_answers answers the k-th question
  * asked since it was set, 1 = No; the game's entry puts it where its scripts read it. Default: always Yes. */
 static unsigned s_answers;
@@ -255,6 +260,8 @@ static PeReChange answer_tick(PeReSession *s) {
 static void settle(PeReSession *s, int frames) {
     char why[200];
     for (int f = 0; f < frames || (events_running(s) && f < 6000); f++) {
+        /* Early-exit once no script task is active or sleeping and no move/prompt is pending */
+        if (f >= 4 && !any_task_running(s) && !s->moved && !s->asking) break;
         /* a scene that waits for a button (sce_trg_ck after a message): a press every half second, as a
          * player moves a message on; nothing pressed otherwise */
         s->key_trg = events_running(s) && f % 30 == 15 ? 0xFFFFFFFFu : 0;
@@ -985,10 +992,10 @@ static void story_problem(void *user, const char *file, int line, const char *wh
     printf("%s line %d: %s\n", file, line, what);
 }
 
-/* The whole run through one game; 0 when it passed. */
+/* The whole run through one game; 0 when it passed. When `disc` is NULL, `s_store` is already imported. */
 static int run_game(const char *disc) {
     char why[200] = "", a[8], b[8], who[64] = "";
-    if (G->import(s_store, disc, why, sizeof why)) { printf("%s: %s\n", G->title, why); return 1; }
+    if (disc && *disc && G->import(s_store, disc, why, sizeof why)) { printf("%s: %s\n", G->title, why); return 1; }
     const PeReGame *g = pe_re_game_named(G->game);
     if (!g) { printf("%s: no RE-Play game named %s\n", G->title, G->game); return 1; }
     const unsigned scenario = G->player ? G->player(s_store, g) : 0;
@@ -1441,10 +1448,20 @@ int main(void) {
     if (pe_re_cover_self_check()) { printf("coverage picker: FAILED\n"); return 1; }
     if (pe_re_heap_self_check()) { printf("memory growth finder: FAILED\n"); return 1; }
     const char *only = getenv("PE_TEST_RE_GAME");
+    const char *pre_store = getenv("PE_TEST_RE_STORE");
     for (int i = 0; pe_re_route_games[i]; i++) {
         G = pe_re_route_games[i];
         const char *disc = getenv(G->disc_env);
         if (only && *only && strcmp(only, G->game)) continue;
+        if (pre_store && *pre_store) {
+            const PeReGame *g = pe_re_game_named(G->game);
+            if (g && pe_re_imported(pre_store, g)) {
+                s_store = pre_store;
+                const int failed = run_game(NULL) || s_fail;
+                printf(failed ? "re route %s FAILED\n" : "re route %s passed\n", G->game);
+                return failed;
+            }
+        }
         if (!disc || !*disc) { printf("%s not set: the %s run skipped\n", G->disc_env, G->title); continue; }
         const int failed = run_game(disc) || s_fail;
         printf(failed ? "re route %s FAILED\n" : "re route %s passed\n", G->game);

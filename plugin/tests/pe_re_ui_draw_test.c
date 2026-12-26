@@ -833,7 +833,7 @@ static void test_disc_window(const char *store, const PeReItemRules *rules) {
     printf("ok: 20 map pages, 25 files (%d pages) and the lists over the whole window\n", pages);
 }
 
-static void test_disc(const char *disc) {
+static void test_disc(const char *disc, const char *pre_store) {
     static PeReSession s;
     static PeReUiFrame f;
     PeImpScan sc;
@@ -841,11 +841,13 @@ static void test_disc(const char *disc) {
     PeReMenu m;
     PeSurface pic = {0};
     PeRePics icons = {0};
-    static const char *const store = "pe-re-ui-draw-test";
+    const char *const store = (pre_store && *pre_store) ? pre_store : "pe-re-ui-draw-test";
     const PeReItemRules *rules = pe_re_item_rules("re2");
-    CHECK(!pe_imp_add_reader(&g_re2_items_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) &&
-          !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) &&
-          !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) && !pe_imp_scan(store, disc, NULL, &sc));
+    if (!pre_store || !*pre_store) {
+        CHECK(!pe_imp_add_reader(&g_re2_items_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) &&
+              !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) &&
+              !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) && !pe_imp_scan(store, disc, NULL, &sc));
+    }
     pocket(&s, (const uint16_t[]){2, 0x0F, 0x14, 0x26, 0x23, 0x35, 0x59}, 7);
     s.progress.pocket[2].count = 30;
     CHECK(!pe_imp_catalog_itemtable(store, "re2:items/all", &s.items, NULL, 0));
@@ -1129,6 +1131,7 @@ static void test_choice(void) {
 
 int main(void) {
     const char *disc = getenv("PE_TEST_RE2_DISC");
+    const char *pre_store = getenv("PE_TEST_RE_STORE");
     test_rules();
     test_image();
     test_draw();
@@ -1141,7 +1144,7 @@ int main(void) {
     test_map_menu();
     test_items_left();
     test_caption();
-    if (disc && *disc) test_disc(disc);
+    if ((pre_store && *pre_store) || (disc && *disc)) test_disc(disc, pre_store);
     printf(s_fail ? "%d checks failed\n" : "re ui draw passed\n", s_fail);
     return s_fail != 0;
 }

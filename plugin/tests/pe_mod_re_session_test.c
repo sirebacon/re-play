@@ -1086,20 +1086,43 @@ int main(int argc, char **argv) {
 
     CHECK(!re_headless_smoke(NULL, 0));
     const char *re2 = getenv("PE_TEST_RE2_DISC");
-    if (!re2 || !*re2) {
-        printf("PE_TEST_RE2_DISC not set: the RE2 walk skipped\n");
+    const char *pre_store = getenv("PE_TEST_RE_STORE");
+    const char *import_only = getenv("PE_TEST_RE_IMPORT_ONLY");
+    if (import_only && *import_only && pre_store && *pre_store && re2 && *re2) {
+        /* One-time shared disc cache builder for test-disc.sh: imports the superset of RE2 readers
+         * used by re-session, re-route, re-ui-draw, and re-shape, then exits without running tests. */
+        PeImpScan sc;
+        pe_imp_registry_reset();
+        CHECK(!pe_imp_add_reader(&g_re2_logic_ps1) && !pe_imp_add_reader(&g_re2_rooms_ps1) && !pe_imp_add_reader(&g_re2_items_ps1) &&
+              !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_objects_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) &&
+              !pe_imp_add_reader(&g_re2_voice_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_add_reader(&g_re2_core_effects_ps1) &&
+              !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_pld_ps1) &&
+              !pe_imp_add_reader(&g_re2_player_moves_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) && !pe_imp_add_reader(&g_re2_maps_ps1) &&
+              !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) &&
+              !pe_imp_add_reader(&g_re2_emd_ps1));
+        CHECK(!pe_imp_set_naming("re2", g_re2_naming));
+        CHECK(!pe_imp_scan(pre_store, re2, NULL, &sc));
+        printf(s_fail ? "re disc cache import FAILED\n" : "re disc cache imported -> %s\n", pre_store);
+        return s_fail;
+    }
+    if ((!pre_store || !*pre_store) && (!re2 || !*re2)) {
+        printf("PE_TEST_RE2_DISC / PE_TEST_RE_STORE not set: the RE2 walk skipped\n");
         printf(s_fail ? "re session FAILED\n" : "re session passed\n");
         return s_fail;
     }
-    PeImpScan sc;
-    pe_imp_registry_reset();
-    CHECK(!pe_imp_add_reader(&g_re2_logic_ps1) && !pe_imp_add_reader(&g_re2_rooms_ps1) && !pe_imp_add_reader(&g_re2_items_ps1) &&
-          !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) && !pe_imp_add_reader(&g_re2_voice_ps1) &&
-          !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_add_reader(&g_re2_core_effects_ps1) &&
-          !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) &&
-          !pe_imp_add_reader(&g_re2_pld_ps1) && !pe_imp_add_reader(&g_re2_player_moves_ps1));
-    CHECK(!pe_imp_set_naming("re2", g_re2_naming));
-    CHECK(!pe_imp_scan(s_store, re2, NULL, &sc));
+    if (pre_store && *pre_store) {
+        s_store = pre_store;
+    } else {
+        PeImpScan sc;
+        pe_imp_registry_reset();
+        CHECK(!pe_imp_add_reader(&g_re2_logic_ps1) && !pe_imp_add_reader(&g_re2_rooms_ps1) && !pe_imp_add_reader(&g_re2_items_ps1) &&
+              !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) && !pe_imp_add_reader(&g_re2_voice_ps1) &&
+              !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_add_reader(&g_re2_core_effects_ps1) &&
+              !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) &&
+              !pe_imp_add_reader(&g_re2_pld_ps1) && !pe_imp_add_reader(&g_re2_player_moves_ps1));
+        CHECK(!pe_imp_set_naming("re2", g_re2_naming));
+        CHECK(!pe_imp_scan(s_store, re2, NULL, &sc));
+    }
     const PeReGame *g = pe_re_game_named("re2");
     CHECK(pe_re_imported(s_store, g) && !pe_re_imported(s_store, pe_re_game_named("re3")));
     test_disc_exe_tables();
