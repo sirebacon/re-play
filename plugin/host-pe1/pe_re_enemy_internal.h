@@ -155,6 +155,7 @@ struct Foe {
     int cry_cd, step_sound_cd;
     double neck_up;                  /* its neck above its floor, in room units */
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
+    int marked;                      /* it plays its death or its cut: marked as no target */
     int vine_cut, mr_x_downed;
     int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */
     int dying;                       /* a zombie playing its own death (pe_re_enemy_death_re2.c) */

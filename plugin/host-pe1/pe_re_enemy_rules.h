@@ -15,6 +15,8 @@ void pe_re_enemy_rules_joins(const PeReEnemyPlacement *e);
 int pe_re_enemy_rules_unhurt(int foe);
 /* 1 when a wall hides foe number `foe` from Aya's gun: she can't aim at it, and nothing points to it */
 int pe_re_enemy_rules_walled(int foe);
+/* It is falling dead or in two, and can't be hurt or aimed at. */
+int pe_re_enemy_rules_dying(int foe);
 /* The last battle's boss went up with the alligator's gas canister */
 int pe_re_enemy_rules_canister_detonated(void);
 #endif

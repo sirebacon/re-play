@@ -1358,6 +1358,7 @@ static int on_battle_update(void *ctx, void *user) {
 }
 
 static const void *s_spared;         /* an enemy the game's rocket is hitting, out of RE2's reach (area_hit) */
+static int s_struck = -1;            /* the foe her gun last struck */
 static const void *s_target;         /* the enemy last picked: its render object, inside its actor */
 
 /* The battle is over: she is free, her poison gone */
@@ -1370,6 +1371,7 @@ static int on_frame(void *ctx, void *user) {
     memset(s_foe, 0, sizeof s_foe);
     memset(&s_pace, 0, sizeof s_pace);
     s_target = s_spared = NULL;
+    s_struck = -1;
     memset(&s_flames, 0, sizeof s_flames);
     finish_reset();
     pe_re_death_reset();
@@ -1490,6 +1492,57 @@ static void step_walled(Foe *f) {
     else if (f->walled) a->flags &= ~0x4000u;
     if (walled != f->walled) pe_mod_log(MOD_ID, "battle: %s %s", f->pack->name, walled ? "goes behind a wall" : "is in the open");
     f->walled = walled;
+}
+
+int pe_re_enemy_rules_dying(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]); }
+
+/* How far off her aim the foe stands: the game turns Aya to the aim point of each round's target as she fires it
+ * (Battle_CalcAngleToTarget, half a turn on) */
+static int off_aim(const Foe *f) {
+    const FieldActor *aya = g_PlayerEntity;
+    const RenderObjectEntity *at = &f->actor->render_object;
+    const int to = angle_to(aya->pos_x >> 16, aya->pos_z >> 16, at->target_x, at->target_z, aya->rot_y + 0x800);
+    return abs(turn_diff((aya->rot_y + 0x800) & 0xFFF, to));
+}
+
+/* 1 when the round she fires is for one dying, so it isn't fired. With two in line it is for the one her burst struck
+ * last. (Flames go out all the same: they burn whoever stands in them.) */
+static int flames_in_hand(const PeRePlayApi *api, const ItemDataRecord *gun);
+static int round_spared(void) {
+    enum { IN_LINE = 4 };
+    int best = -1, off = 0x1000;
+    if (!g_PlayerEntity || flames_in_hand(re_api(), Inv_EquippedWeaponRecord())) return 0;
+    for (int i = 0; i < FOES; i++) {
+        const int d = s_foe[i].used && s_foe[i].actor ? off_aim(&s_foe[i]) : 0x1000;
+        if (d < off) best = i, off = d;
+    }
+    if (best >= 0 && s_struck >= 0 && s_foe[s_struck].used && s_foe[s_struck].actor && off_aim(&s_foe[s_struck]) <= off + IN_LINE)
+        best = s_struck;
+    return best >= 0 && pe_enemy_dying(&s_foe[best]);
+}
+
+/* The game ends a burst only when its target has no life left, and one dying still has some: the rounds it goes on to
+ * take for that one stay in the gun (on_weapon_shot leaves out their flash and sound). Once a frame. */
+static struct { int frame, left; } s_rounds;
+static void keep_rounds(void) {
+    BattleAction *gun = g_PlayerEntity && g_PlayerEntity->state ? ((Combatant *)g_PlayerEntity->state)->action : NULL;
+    const int frame = (int)g_BattleFrameCounter, since = frame - s_rounds.frame;
+    if (!gun || !since) return;
+    int left = (int)(gun->attackWord & 0x3FF);
+    if (since > 0 && since <= 4 && left == s_rounds.left - 1 && round_spared()) gun->attackWord++, left++;
+    s_rounds.frame = frame, s_rounds.left = left;
+}
+
+/* A zombie falling dead or in two can't be hurt (Damage_cnt |= 0x80 in EM10.C): no target either. One that crawls on
+ * is a target again. */
+static void step_dying(Foe *f) {
+    const int dying = pe_enemy_dying(f);
+    FieldActor *a = (FieldActor *)(uintptr_t)f->actor;
+    if (!a || (!dying && !f->marked)) return;
+    if (dying) a->flags |= 0x4000, f->walled = 0, keep_rounds();
+    else a->flags &= ~0x4000u;
+    if (dying != f->marked) pe_mod_log(MOD_ID, "battle: %s is %s", f->pack->name, dying ? "no target now" : "a target again");
+    f->marked = dying;
 }
 
 /* A rider at its seat; when its parent is beaten an unhurt one goes with it, as nothing to beat. 1 while
@@ -1962,6 +2015,7 @@ static int on_weapon_shot(void *ctx, void *user) {
     (void)user;
     PeHookWeaponShot *shot = ctx;
     const PeRePlayApi *api = re_api();
+    if (shot && shot->part == PE_SHOT_ROUND && round_spared()) { shot->effect = shot->sound = 0; return 0; }
     if (!shot || !s_re.active || !api || api->struct_size < offsetof(PeRePlayApi, weapon_role) + sizeof api->weapon_role ||
         !api->weapon_role)
         return 0;
@@ -1979,6 +2033,7 @@ static int on_weapon_shot(void *ctx, void *user) {
 
 static int on_weapon_fired(void *ctx, void *user) {
     (void)ctx, (void)user;
+    if (round_spared()) return 0;
     s_fired_at = (unsigned)g_BattleFrameCounter;
     if (s_re.active) {
         s_re.fired_at = (unsigned)g_BattleFrameCounter + 1u;
@@ -2199,6 +2254,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     Foe *f = hit && *hit->damage > 0 ? foe_of_actor(hit->target) : NULL;
     EnemyCombatant *core = f && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     if (!core || core->hpAlive <= 0) return 0;
+    if (g_PlayerEntity && hit->source == g_PlayerEntity->state && hit->ordinary) s_struck = (int)(f - s_foe);
     if (unhurt(f) || pe_enemy_g23_unhurt(f) || pe_enemy_dying(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
@@ -2829,6 +2885,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
+    step_dying(f);
     if (pe_enemy_halves_step(f) || pe_enemy_death_step(f)) return PE_CONTROL_DONE;
     if (v->aya_hp <= 0) {
         const int r = finish(f);
