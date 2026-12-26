@@ -1922,6 +1922,7 @@ static void step_flames(const FieldActor *aya) {
 static int area_shot(const PeRePlayApi *api, const ItemDataRecord *gun) {
     const int item = api->struct_size >= offsetof(PeRePlayApi, weapon_item) + sizeof api->weapon_item && api->weapon_item
                          ? api->weapon_item(gun) : 0;
+    if (item == 0x0C) return PE_RE_SHOT_BOWGUN;   /* PL_WEP2.C pl_bow: 3-bolt fan */
     switch (api->weapon_role(gun)) {
     case PE_RE_WEAPON_CLOSE_SHOTGUN: return item == 8 ? PE_RE_SHOT_CUSTOM_SHOTGUN : PE_RE_SHOT_SHOTGUN;
     case PE_RE_WEAPON_SPARK_BEAM: return PE_RE_SHOT_SPARK;

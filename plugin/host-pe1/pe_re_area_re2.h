@@ -4,7 +4,7 @@
  * ESP_R.C). RE2 units, seen from the player: `ahead` along the shot,
  * `side` across it. */
 enum { PE_RE_SHOT_EXPLOSIVE, PE_RE_SHOT_FLAME, PE_RE_SHOT_ACID, PE_RE_SHOT_SPARK, PE_RE_SHOT_ROCKET,
-       PE_RE_SHOT_SHOTGUN, PE_RE_SHOT_CUSTOM_SHOTGUN, PE_RE_SHOT_CUSTOM_MAGNUM };
+       PE_RE_SHOT_BOWGUN, PE_RE_SHOT_SHOTGUN, PE_RE_SHOT_CUSTOM_SHOTGUN, PE_RE_SHOT_CUSTOM_MAGNUM };
 /* The damage tables' three columns: a direct or near hit, a burst's or one at middle range, one far off
  * (or the fire a flame round leaves) */
 enum { PE_RE_AREA_MISS, PE_RE_AREA_DIRECT, PE_RE_AREA_BLAST, PE_RE_AREA_FAR };

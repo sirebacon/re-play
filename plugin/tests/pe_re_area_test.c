@@ -145,6 +145,21 @@ int main(void) {
         printf("walls: open %d, walled %d\n", open, w[1].hit);
         assert(open && !w[1].hit && w[0].hit);
     }
+    /* PL_WEP2.C pl_bow: Claire's Bowgun fires 3 bolts (-100, 0, +100 yaw spread), hitting spread foes and stopping at walls */
+    {
+        PeReAreaFoe b[4] = {
+            {0x10, 6000, 0, 500, 0},       /* aimed center */
+            {0x10, 6000, -850, 500, 0},    /* left bolt (~-830 at 6000) */
+            {0x10, 6000, 850, 500, 0},     /* right bolt (~+830 at 6000) */
+            {0x10, 6000, 4500, 500, 0},    /* far outside fan */
+        };
+        pe_re_area_shot(PE_RE_SHOT_BOWGUN, b, 4, 0, low, NULL);
+        assert(b[0].hit == PE_RE_AREA_DIRECT && b[1].hit == PE_RE_AREA_DIRECT &&
+               b[2].hit == PE_RE_AREA_DIRECT && b[3].hit == PE_RE_AREA_MISS);
+        assert(pe_re_area_damage(PE_RE_SHOT_BOWGUN, 0x10, PE_RE_AREA_DIRECT, 25, PE_RE_AREA_DIRECT) == 25);
+        pe_re_area_shot_walls(PE_RE_SHOT_BOWGUN, b, 4, 0, low, NULL, wall_at_3000, NULL);
+        assert(b[0].hit == PE_RE_AREA_DIRECT && !b[1].hit && b[2].hit == PE_RE_AREA_DIRECT);
+    }
 
     puts("ok");
     return 0;

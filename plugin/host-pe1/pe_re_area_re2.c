@@ -55,8 +55,8 @@ static void burst(int shot, double ahead, double side, double up, PeReAreaFoe *f
                     shot == PE_RE_SHOT_FLAME ? PE_RE_AREA_DIRECT : PE_RE_AREA_BLAST, shot != PE_RE_SHOT_EXPLOSIVE);
 }
 
-/* The boxes of a level shot (PL_WEP.C *_W[1]): near, middle and far, from the player. A foe widens them by its
- * body, the near one's reach by its Eff_at_r. */
+/* The boxes of a level shot (PL_WEP.C *_W[1], Attack_r_ck0, Attack_r_ck1): near, middle and far, from the
+ * player. A foe widens them by its body, the near one's reach by its Eff_at_r. */
 typedef struct { double from, to, side; } Reach;
 static int in_reach(const Reach reach[3], const PeReAreaFoe *f) {
     for (int k = 2; k >= 0; k--)
@@ -113,6 +113,26 @@ static void rocket(PeReAreaFoe *foes, int count, int aimed) {
     }
 }
 
+/* PL_WEP2.C pl_bow (Bow_Lim_dir_ck, Bow_3D): Claire's Bowgun fires 3 bolts in a fan (Pos_z -100, 0, +100
+ * with yaw offsets -100, 0, +100 in 4096ths) at 800 units/frame, each testing atk_wk {-500, 0, 375, 25}
+ * against enemies until it strikes one or hits a wall. */
+static void bowgun(PeReAreaFoe *foes, int count, int aimed, PeReAreaWall wall, void *ctx) {
+    static const double k_spread[3] = {-100.0, 0.0, 100.0};
+    const double k_rad = 3.14159265358979323846 / 2048.0;
+    for (int b = 0; b < 3; b++) {
+        const double ang = k_spread[b] * k_rad;
+        const double da = 800.0 * cos(ang), ds = 800.0 * sin(ang);
+        double ahead = MUZZLE_AHEAD, side = k_spread[b];
+        for (int f = 0; f < 30; f++) {
+            ahead += da, side += ds;
+            if (wall && wall(ctx, ahead, side, MUZZLE_UP)) break;
+            Box box = {500, 375, 25};
+            if (box_hits_at(&box, ahead, side, MUZZLE_UP, foes, count, PE_RE_AREA_DIRECT, 1)) break;
+        }
+    }
+    foes[aimed].hit = PE_RE_AREA_DIRECT;
+}
+
 void pe_re_area_shot(int shot, PeReAreaFoe *foes, int count, int aimed, double (*random)(void), PeReAreaBurst *at) {
     pe_re_area_shot_walls(shot, foes, count, aimed, random, at, NULL, NULL);
 }
@@ -127,6 +147,10 @@ void pe_re_area_shot_walls(int shot, PeReAreaFoe *foes, int count, int aimed, do
     }
     if (shot == PE_RE_SHOT_ROCKET) {
         rocket(foes, count, aimed);
+        return;
+    }
+    if (shot == PE_RE_SHOT_BOWGUN) {
+        bowgun(foes, count, aimed, wall, ctx);
         return;
     }
     if (shot == PE_RE_SHOT_SPARK) {
@@ -238,7 +262,8 @@ int pe_re_area_band(int shot, int kind, double *low, double *high) {
 static const short *damage_row(int shot, int kind) {
     static const signed char k_row[] = {
         [PE_RE_SHOT_EXPLOSIVE] = 0, [PE_RE_SHOT_FLAME] = 1, [PE_RE_SHOT_ACID] = 2, [PE_RE_SHOT_SPARK] = -1,
-        [PE_RE_SHOT_ROCKET] = -1, [PE_RE_SHOT_SHOTGUN] = 3, [PE_RE_SHOT_CUSTOM_SHOTGUN] = 4, [PE_RE_SHOT_CUSTOM_MAGNUM] = 5,
+        [PE_RE_SHOT_ROCKET] = -1, [PE_RE_SHOT_BOWGUN] = -1, [PE_RE_SHOT_SHOTGUN] = 3, [PE_RE_SHOT_CUSTOM_SHOTGUN] = 4,
+        [PE_RE_SHOT_CUSTOM_MAGNUM] = 5,
     };
     if (shot < 0 || shot >= (int)sizeof k_row || k_row[shot] < 0 || kind < 0x10 || kind > 0x3F) return NULL;
     return k_damage[k_table[kind - 0x10]][k_row[shot]];
