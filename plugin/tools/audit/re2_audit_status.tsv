@@ -20,8 +20,9 @@ diedemo	Die_spr_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c,
 diedemo	Die_spr_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_vcut_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Spiral_move	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
-EM10	Em10_dm02	todo	the cut is in (pe_enemy_limbs_re2.c pe_re2_zombie_cut); open: the lower half falling, and one kill in four crawling on with 10 life
+EM10	Em10_dm02	done	pe_enemy_halves_re2.c, pe_re_enemy_halves_re2.c: the top tips, sinks and crawls on, one shotgun kill in four with 10 life; the legs walk on, topple and twitch (Em10_Kahannsin_walk)
 EM10	Em10_dm05	na	only a shot that strikes low (Damage_no 0, 3, 6) takes its legs: Aya's are level
+EM10	Em10_Kahannsin_walk	done	pe_re2_legs_step (pe_enemy_halves_re2.c)
 EM10	Em10_mv01	done	pe_enemy_burn_re2.c: alight or melting it loses 1 life every 8 frames as it walks, and reels. Its burnt colours and the flames on it aren't drawn
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM22	Em22_dm_flame	done	takes no life over time, as RE2

@@ -408,7 +408,7 @@ static int on_actor_render(void *ctx, void *user) {
     }
     for (int i = 0, live = 0; i < 2 * FOES && !live; i++) {   /* one still fighting first: a beaten one's actor may serve again */
         const Foe *f = &s_foe[i % FOES];
-        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->gone)) live = 1, pe_enemy_limbs_draw(f);
+        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->lies)) live = 1, pe_enemy_limbs_draw(f);
     }
     const double x = a->pos_x / 65536.0, z = a->pos_z / 65536.0;
     int best = -1;
@@ -1763,6 +1763,7 @@ static EnemyCombatant *standing(const Foe *f) {
     if (!core || core->hpAlive <= 0) return NULL;
     if (pe_enemy_g23_unhurt(f)) return NULL;
     if (tyrant_stands(f)) return NULL;   /* it stays alive for the launcher */
+    if (pe_enemy_halves_safe(f)) return NULL;
     return core;
 }
 
@@ -1771,7 +1772,8 @@ static EnemyCombatant *standing(const Foe *f) {
 static void hurt(EnemyCombatant *core, int damage) {
     for (int i = 0; i < FOES; i++)   /* some of G's forms play their deaths */
         if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
-            (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive)) &&
+            (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive) ||
+             pe_enemy_halves_lives(&s_foe[i], damage, core->hpAlive)) &&
             damage >= core->hpAlive)
             damage = core->hpAlive - 1;
     core->hpAlive -= damage;
@@ -1871,18 +1873,25 @@ static void shot_at_arms(Foe *f, const ItemDataRecord *gun, int column, int hp_a
     pe_enemy_limbs_shot(f, pe_re2_arm_damage(gun && gun->kind <= 1, column), turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing)));
 }
 
-/* EM10.C Em10_dm02: a near shotgun hit cuts a standing zombie in half */
-static void shot_cuts(Foe *f, int shot, int column, int hp_after) {
-    if (!room_zombie(f) || f->habit->crawls || f->dmg.crawling || hp_after <= 0 || !g_PlayerEntity || f->per <= 0) return;
+/* EM10.C Em10_dm02: a near shotgun hit cuts a standing zombie in half, if it lives through it or one time in four that
+ * it doesn't: that one goes on with 10 life. In water it only dies. */
+static void shot_cuts(Foe *f, int shot, int column, EnemyCombatant *core, int *damage) {
+    if (!room_zombie(f) || f->habit->crawls || !g_PlayerEntity || f->per <= 0 || f->pack->hp <= 0 || !pe_enemy_halves_can(f)) return;
     const double ax = g_PlayerEntity->pos_x / 65536.0, az = g_PlayerEntity->pos_z / 65536.0;
     if (column < 0) column = pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per);
-    const uint32_t off = pe_re2_zombie_cut(shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN, column);
-    uint32_t parts;
-    if (!off || !pe_enemy_damage_sever(f->dmg_prof, &f->dmg, PE_LIMB_LEGS, &parts)) return;
-    f->dmg.hidden_parts |= off;
-    pe_enemy_foe_sound(f, 9);
-    if (!blood(f)) bleed(f, f->habit->bleed);
-    pe_mod_log(MOD_ID, "battle: a close shot cuts %s in half", f->pack->name);
+    if (!pe_re2_zombie_cut(shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN, column)) return;
+    const PeRePlayApi *api = re_api();
+    if (RE_API_HAS(api, battle_water) && api->battle_water(f->x, f->z) > 0) {
+        if (*damage < core->hpAlive) *damage = core->hpAlive;
+        return;
+    }
+    if (*damage >= core->hpAlive) {
+        if (shot != PE_RE_SHOT_SHOTGUN || host_rnd(NULL) & 3) return;   /* (the custom one's kills are Em10_die02's) */
+        const int left = core->hpAliveCap * 10 / f->pack->hp;
+        core->hpAlive = *damage + (left > 0 ? left : 1);
+        core->coreFlags &= ~0x400u;
+    }
+    pe_enemy_halves_cut(f, abs(turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing))) < 0x400);
 }
 
 static int fire_burns(double x, double z, double up, int dir, int reach) {
@@ -2139,6 +2148,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
             damage = other->hpAlive;
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
+        shot_cuts(&s_foe[index[k]], shot, foes[k].hit - PE_RE_AREA_DIRECT, other, &damage);
         hurt(other, damage);
         shock_and_limbs(&s_foe[index[k]], shot == PE_RE_SHOT_SPARK, shot_heavy(shot, gun), 0, other->hpAlive, other->hpAliveCap);
         if (other->hpAlive > 0) {
@@ -2146,7 +2156,6 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
             breaks_leg(&s_foe[index[k]], shot, gun);
         }
         shot_at_arms(&s_foe[index[k]], gun, foes[k].hit - PE_RE_AREA_DIRECT, other->hpAlive);
-        shot_cuts(&s_foe[index[k]], shot, foes[k].hit - PE_RE_AREA_DIRECT, other->hpAlive);
         hurt_now(index[k], HURT_FRAMES), hits++;
         if (bolts) api->battle_bolt(px, pz, foe->actor->pos_x / 65536.0, foe->actor->pos_z / 65536.0, 18);
     }
@@ -2173,7 +2182,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     Foe *f = hit && *hit->damage > 0 ? foe_of_actor(hit->target) : NULL;
     EnemyCombatant *core = f && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
     if (!core || core->hpAlive <= 0) return 0;
-    if (unhurt(f) || pe_enemy_g23_unhurt(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
+    if (unhurt(f) || pe_enemy_g23_unhurt(f) || pe_enemy_halves_safe(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
@@ -2210,9 +2219,10 @@ static int on_enemy_damage(void *ctx, void *user) {
             breaks_leg(f, shot, gun);
         }
         if (!hs) shot_at_arms(f, gun, shot >= 0 && shot <= PE_RE_SHOT_ROCKET ? 0 : -1, core->hpAlive - *hit->damage);
-        if (!hs) shot_cuts(f, shot, -1, core->hpAlive - *hit->damage);
+        if (!hs) shot_cuts(f, shot, -1, core, hit->damage);
     }
-    if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive)) {
+    if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive) ||
+        pe_enemy_halves_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
          * forms until their deaths are over; a dog in the air until it is down */
         core->coreFlags &= ~0x400u;
@@ -2614,7 +2624,7 @@ static void release(void *user, int foe) {
         if (core && core->hpAlive <= 0) spawn_death_young(&s_foe[foe]);
     }
     if (s_foe[foe].slot >= 0) pe_re_stage_battle_parts_off((unsigned)s_foe[foe].slot);
-    s_foe[foe].used = 0, s_foe[foe].gone = 1;
+    s_foe[foe].used = 0, s_foe[foe].gone = s_foe[foe].lies = 1;
     int left = 0;
     for (int i = 0; i < FOES; i++) left += s_foe[i].used && s_foe[i].pack == pe_enemy_g5_arm_skin_pack();
     if (!left) arm_skin_off();             /* the pack as built, for whatever has it next */
@@ -2800,6 +2810,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
+    if (pe_enemy_halves_step(f)) return PE_CONTROL_DONE;
     if (v->aya_hp <= 0) {
         const int r = finish(f);
         if (r >= 0) return r;

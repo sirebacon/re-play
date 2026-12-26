@@ -89,16 +89,18 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                            {"dog_17", 17}, {"dog_18", 18}, {"dog_20", 20}, {"dog_21", 21},
                                            {"dog_22", 22}, {"dog_23", 23}, {"dog_24", 24}, {"dog_25", 25}, {"dog_0", 0}};
     /* a zombie on the floor (EM10.C, an odd type; its moves are in its first sub set): lying (0x17), crawling
-     * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03) */
+     * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03); and one
+     * on its feet that a close shot cuts in half, which crawls on (Em10_dm02) */
     static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},
                                                {"crawl_die", 7, "sub0"}, {"crawl_grab", 14, "sub0"},
-                                               {"crawl_hold", 15, "sub0"}, {"crawl_off", 16, "sub0"}};
+                                               {"crawl_hold", 15, "sub0"}, {"crawl_off", 16, "sub0"},
+                                               {"cut_front", 3, "sub0"}, {"cut_back", 4, "sub0"}};
     /* those that get onto her (pe_enemy_grip_re2.c) */
     static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}};
     static const PeReBattleClip k_young[] = {{"grip_climb", 7}, {"grip_bite", 8}, {"grip_drop", 3}, {"grip_devour", 15}};
     static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}};
     *n = 0;
-    if (kind >= 0x10 && kind < 0x20) return behaviour < 0 || (behaviour & 1) ? CLIPS(k_crawler) : NULL;
+    if (kind >= 0x10 && kind < 0x20) return CLIPS(k_crawler);
     switch (kind) {
     case 0x20: return CLIPS(k_dog);
     case 0x21: return CLIPS(k_crow);

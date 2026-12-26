@@ -57,6 +57,12 @@ target_link_libraries(test-enemy-limbs PRIVATE re-play-core)
 target_compile_options(test-enemy-limbs PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-limbs COMMAND test-enemy-limbs)
 
+# RE2's zombie cut in half.
+add_executable(test-enemy-halves pe_enemy_halves_re2_test.c)
+target_link_libraries(test-enemy-halves PRIVATE re-play-core)
+target_compile_options(test-enemy-halves PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-halves COMMAND test-enemy-halves)
+
 # RE2's fire and acid on its zombies, giant spider and moth.
 add_executable(test-enemy-burn pe_enemy_burn_re2_test.c)
 target_link_libraries(test-enemy-burn PRIVATE re-play-core)

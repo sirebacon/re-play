@@ -132,7 +132,8 @@ struct Foe {
     int parent;
     const FieldActor *actor;
     double radius;
-    int gone;
+    int gone;                        /* beaten, its blood still in the air */
+    int lies;                        /* beaten: its body, less what it lost, for as long as it is drawn */
     int death_born;
     int finish_last;
     int enter_frames;
@@ -155,6 +156,7 @@ struct Foe {
     double neck_up;                  /* its neck above its floor, in room units */
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int vine_cut, mr_x_downed;
+    int halves;                      /* a zombie cut in half: 0 whole (pe_re_enemy_halves_re2.c) */
     PeRe2Larva larva;                /* the moth's larvae */
     PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
     double dog_x, dog_z, dog_goal[2];
@@ -186,6 +188,13 @@ void pe_enemy_limbs_spider(Foe *f, int leg, int acid);
 void pe_enemy_limbs_step(Foe *f);
 void pe_enemy_limbs_draw(const Foe *f);
 void pe_enemy_limbs_drawn(void);
+/* A zombie cut in half (pe_re_enemy_halves_re2.c) */
+int pe_enemy_halves_can(const Foe *f);
+void pe_enemy_halves_cut(Foe *f, int front);
+int pe_enemy_halves_safe(const Foe *f);
+int pe_enemy_halves_lives(Foe *f, int damage, int hp);
+int pe_enemy_halves_step(Foe *f);
+void pe_enemy_halves_place(Foe *f);
 int pe_enemy_life200(void);
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);

@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include "pe_re_enemy_internal.h"
+#include "pe_re_enemy_limbs_re2.h"
 #include "pe_enemy_limbs_re2.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
@@ -25,7 +25,8 @@ typedef struct {
 static Limbs s_limbs[PE_ENEMY_FOES];
 static struct { PeEnemyPack *pack; PeEnemyVertex *own; int vertices, room; } s_worn;
 
-typedef struct { double at[3], m[3][3]; } Bone;
+typedef PeEnemyBone3 Bone;
+#define bone_now pe_enemy_limbs_bone
 static const PeRePlayApi *re_api(void) { return pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION); }
 
 static Limbs *limbs_of(const Foe *f) { return &s_limbs[f - pe_enemy_foes()]; }
@@ -66,7 +67,7 @@ void pe_enemy_limbs_draw(const Foe *f) {
     const Limbs *l = limbs_of(f);
     PeEnemyPack *p = (PeEnemyPack *)(uintptr_t)f->pack;
     pe_enemy_limbs_drawn();
-    if (!p || p->bones > PE_ENEMY_MAX_BONES || !f->dmg.hidden_parts) return;
+    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !l->count)) return;
     if (p->vertices > s_worn.room) {
         PeEnemyVertex *more = realloc(s_worn.own, (size_t)p->vertices * sizeof *more);
         if (!more) return;
@@ -75,14 +76,15 @@ void pe_enemy_limbs_draw(const Foe *f) {
     memcpy(s_worn.own, p->vertex, (size_t)p->vertices * sizeof *p->vertex);
     s_worn.pack = p, s_worn.vertices = p->vertices;
     fold(p, f->dmg.hidden_parts);
-    for (int i = 0; f->used && i < l->count; i++)
+    /* (one in halves holds the pose it was beaten in, and its legs with it) */
+    for (int i = 0; (f->used || pe_enemy_halves_safe(f)) && i < l->count; i++)
         if (l->index[i] < p->vertices) p->vertex[l->index[i]] = l->at[i];
 }
 
 /* ---- the loose parts ---- */
 
 /* How a part stands now, its step this frame counted in */
-static int bone_now(const Foe *f, int part, Bone *b) {
+int bone_now(const Foe *f, int part, Bone *b) {
     static const double none[3] = {0, 0, 0};
     enum { ARM = 512 };
     const PeEnemyControlApi *ctl = pe_enemy_ctl();
@@ -114,6 +116,22 @@ static void put_loose(const Foe *f, PeRe2Loose *o, const double at[3]) {
     o->at[2] = (int32_t)lround(at[2] * f->per);
 }
 
+static void rest_of(const PeEnemyPack *p, int part, double out[3]) {
+    out[0] = out[1] = out[2] = 0;
+    for (int up = part; up >= 0; up = p->bone[up].parent) out[0] += p->bone[up].x, out[1] += p->bone[up].y, out[2] += p->bone[up].z;
+}
+/* Corner `i` at `w` in the field, as a place on the bone that carries it */
+static void put_corner(Limbs *l, int i, const PeEnemyVertex *v, const Bone *now, const double w[3], const double rest[3]) {
+    double q[3];
+    to_local(now, w, q);
+    for (int k = 0; k < 3; k++) {
+        q[k] += rest[k];
+        q[k] = q[k] > 32767 ? 32767 : q[k] < -32768 ? -32768 : q[k];
+    }
+    l->index[l->count] = (uint16_t)i;
+    l->at[l->count++] = (PeEnemyVertex){(int16_t)lrint(q[0]), (int16_t)lrint(q[1]), (int16_t)lrint(q[2]), v->bone, PE_ENEMY_NO_BONE};
+}
+
 /* Its corners where the loose part is, as places on the bones that carry them */
 static void place_loose(const Foe *f, Limbs *l, const PeRe2Loose *o) {
     const PeEnemyPack *p = f->pack;
@@ -123,9 +141,7 @@ static void place_loose(const Foe *f, Limbs *l, const PeRe2Loose *o) {
     if (n < 1 || n > 3 || o->last >= p->bones) return;
     for (int b = 0; b < n; b++) {
         if (bone_now(f, first + b, &now[b])) return;
-        rest[b][0] = rest[b][1] = rest[b][2] = 0;
-        for (int up = first + b; up >= 0; up = p->bone[up].parent)
-            rest[b][0] += p->bone[up].x, rest[b][1] += p->bone[up].y, rest[b][2] += p->bone[up].z;
+        rest_of(p, first + b, rest[b]);
     }
     loose_at(f, o, at);
     for (int i = 0; i < p->vertices && l->count < LIMB_VERTICES; i++) {
@@ -137,13 +153,22 @@ static void place_loose(const Foe *f, Limbs *l, const PeRe2Loose *o) {
         to_world(now[b].at, (const double (*)[3])now[b].m, own, w);
         to_local(&now[0], w, q);
         to_world(at, (const double (*)[3])o->m, q, w);
-        to_local(&now[b], w, q);
-        for (int k = 0; k < 3; k++) {
-            q[k] += rest[b][k];
-            q[k] = q[k] > 32767 ? 32767 : q[k] < -32768 ? -32768 : q[k];
-        }
-        l->index[l->count] = (uint16_t)i;
-        l->at[l->count++] = (PeEnemyVertex){(int16_t)lrint(q[0]), (int16_t)lrint(q[1]), (int16_t)lrint(q[2]), v->bone, PE_ENEMY_NO_BONE};
+        put_corner(l, i, v, &now[b], w, rest[b]);
+    }
+}
+void pe_enemy_limbs_put(const Foe *f, int part, const Bone *now, const Bone *to) {
+    const PeEnemyPack *p = f->pack;
+    Limbs *l = limbs_of(f);
+    double rest[3];
+    if (part < 0 || part >= p->bones) return;
+    rest_of(p, part, rest);
+    for (int i = 0; i < p->vertices && l->count < LIMB_VERTICES; i++) {
+        const PeEnemyVertex *v = &p->vertex[i];
+        if (v->bone != part) continue;
+        const double own[3] = {v->x - rest[0], v->y - rest[1], v->z - rest[2]};
+        double w[3];
+        to_world(to->at, (const double (*)[3])to->m, own, w);
+        put_corner(l, i, v, now, w, rest);
     }
 }
 
@@ -276,4 +301,5 @@ void pe_enemy_limbs_step(Foe *f) {
         }
         if (p->how && o->state) place_loose(f, l, o);
     }
+    pe_enemy_halves_place(f);
 }
