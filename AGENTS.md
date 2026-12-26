@@ -46,5 +46,7 @@ plugin/tools/audit/verify.sh --full
 
 # Cached disc test run (imports the ISO once into build/plugin/.disc-cache/ and reuses PE_TEST_RE_STORE)
 plugin/tools/audit/test-disc.sh /path/to/RE2.bin
+plugin/tools/audit/test-disc.sh --list-presets
+plugin/tools/audit/test-disc.sh --preset alligator /path/to/RE2.bin
 plugin/tools/audit/test-disc.sh --warp 4-05 --give "0C:18" --moves 20 /path/to/RE2.bin
 ```

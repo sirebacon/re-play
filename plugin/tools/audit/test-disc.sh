@@ -5,6 +5,8 @@
 #
 # Usage:
 #   plugin/tools/audit/test-disc.sh /path/to/RE2.bin [ctest-regex]
+#   plugin/tools/audit/test-disc.sh --list-presets
+#   plugin/tools/audit/test-disc.sh --preset alligator /path/to/RE2.bin
 #   plugin/tools/audit/test-disc.sh --warp 4-05 --give "0C:18" --moves 20 /path/to/RE2.bin
 #   plugin/tools/audit/test-disc.sh --room 3-0A /path/to/RE2.bin   # Resumes cached checkpoint if present, else warps
 #   plugin/tools/audit/test-disc.sh --checkpoints /path/to/RE2.bin # Save per-room checkpoints into cache
@@ -15,17 +17,86 @@ REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$REPO_ROOT/build/plugin}"
 JOBS="$(nproc 2>/dev/null || echo 4)"
 
+print_presets() {
+    cat <<'EOF'
+DISC_CHECKS.md presets (use: plugin/tools/audit/test-disc.sh --preset <name> /path/to/RE2.bin):
+
+  Fights & Enemies:
+    kendo          1-01  Kendo's gunshop scene & zombies
+    claire-103     1-03  Claire's 255-step loop / 9 zombies
+    crows          1-09  Crows hanging/pecking
+    crawler        2-0B  Floor zombie ankle-bite
+    dogs           2-11  Dogs leap, corridor LOS, wall-shot checks
+    kennels        2-1A  Kennels pacing/bars
+    moth           6-13  Giant moth & larvae
+    larvae-nest    6-14  Larvae dropping from ceiling
+
+  Bosses:
+    adult-g        3-03  Adult G + young / G1 (Leon)
+    g1-claire      3-09  G1 / Adult G (Claire)
+    alligator      4-0A  Alligator + canister
+    g2-g3          5-09  G2 lunge/claws/roar & G3 combo/jump/finish
+    g4             6-17  G4 upright/all-fours, head swells
+    super-tyrant   7-02  Super Tyrant + rocket launcher
+    g5             7-04  G5 + 4 arms, tunnel entrance, eyes, death
+
+  Puzzles & Rooms:
+    push-statues   1-0C  2F statues pushing puzzle
+    kneel-pickup   1-16  Floor herb/ammo kneel pickup
+    push-ladder    2-03  Pushing & climbing ladder
+    push-crates    3-06  Sewer crates + water + falling crate
+    script-door    5-03  Script-opened door into 5-08 (Claire)
+    falling-crate  6-03  Lab crate drop puzzle
+    lift-lab       6-05  Lab lift ride & walkway fight
+EOF
+}
+
+apply_preset() {
+    case "$1" in
+        kendo)         room_target="1-01"; preset_moves="25" ;;
+        claire-103)    room_target="1-03"; preset_moves="25" ;;
+        crows)         room_target="1-09"; preset_moves="25" ;;
+        crawler)       room_target="2-0B"; preset_moves="25" ;;
+        dogs)          room_target="2-11"; preset_moves="25" ;;
+        kennels)       room_target="2-1A"; preset_moves="25" ;;
+        moth)          room_target="6-13"; preset_moves="25" ;;
+        larvae-nest)   room_target="6-14"; preset_moves="25" ;;
+        adult-g|g1-leon) room_target="3-03"; preset_moves="25" ;;
+        g1-claire)     room_target="3-09"; preset_moves="25" ;;
+        alligator)     room_target="4-0A"; preset_moves="25" ;;
+        g2-g3)         room_target="5-09"; preset_moves="25" ;;
+        g4)            room_target="6-17"; preset_moves="25" ;;
+        super-tyrant)  room_target="7-02"; preset_moves="25" ;;
+        g5)            room_target="7-04"; preset_moves="25" ;;
+        push-statues)  room_target="1-0C"; preset_moves="25" ;;
+        kneel-pickup)  room_target="1-16"; preset_moves="25" ;;
+        push-ladder)   room_target="2-03"; preset_moves="25" ;;
+        push-crates)   room_target="3-06"; preset_moves="25" ;;
+        script-door)   room_target="5-03"; preset_moves="25" ;;
+        falling-crate) room_target="6-03"; preset_moves="25" ;;
+        lift-lab)      room_target="6-05"; preset_moves="25" ;;
+        *)
+            echo "Unknown preset: $1" >&2
+            print_presets >&2
+            exit 1
+            ;;
+    esac
+}
+
 force_rebuild=0
 save_ckpts=0
 room_target=""
 warp_target=""
 give_items=""
 moves_cap=""
+preset_moves=""
 stop_at=""
 set_flags=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --list-presets) print_presets; exit 0 ;;
+        --preset) apply_preset "$2"; shift 2 ;;
         --rebuild) force_rebuild=1; shift ;;
         --checkpoints) save_ckpts=1; shift ;;
         --room) room_target="$2"; shift 2 ;;
@@ -40,10 +111,12 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+[ -z "$moves_cap" ] && [ -n "$preset_moves" ] && moves_cap="$preset_moves"
+
 disc="${1:-${PE_TEST_RE2_DISC:-}}"
 if [ -z "$disc" ] || [ ! -e "$disc" ]; then
     echo "Usage: $0 [options] /path/to/RE2_disc [ctest-regex]" >&2
-    echo "Or set PE_TEST_RE2_DISC=/path/to/RE2_disc." >&2
+    echo "Or set PE_TEST_RE2_DISC=/path/to/RE2_disc. Run --list-presets to see named DISC_CHECKS presets." >&2
     exit 1
 fi
 regex="${2:-}"
