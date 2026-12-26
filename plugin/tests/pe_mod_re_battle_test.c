@@ -373,6 +373,57 @@ static void test_called_only(void) {
         }
 }
 
+static int s_reach;
+static int caught_reach(unsigned kind, int behaviour, int *cone) { (void)kind, (void)behaviour; *cone = 0x100; return s_reach; }
+
+/* A fight that starts only when she is caught: not at a distance however long, nor behind its back or past a wall */
+static int no_way(double x, double z, double tx, double tz) { (void)x, (void)z, (void)tx, (void)tz; return 0; }
+static void test_caught(void) {
+    PeReSession s;
+    battle_room(&s);
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    PeReBattle b = {0};
+    PeReEnemyPlacement foe = lead_at(0, 1500);                           /* she stands at 0: that way is 2048 */
+    foe.dir = 2048;
+    s_reach = 1200;
+    for (int near = 0; near < 2; near++) {
+        pe_re_battle_reset(&b);
+        b.settings.caught_reach = near ? NULL : caught_reach;
+        uint32_t marks = 0;
+        for (int i = 0; i < 120; i++) marks = pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+        CHECK(marks == 1 && b.field_ready == (uint32_t)near);            /* it has seen her either way */
+    }
+    b.settings.caught_reach = caught_reach;
+    foe.x = 1200;
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == 1);                                           /* where a zombie stops walking (1200) */
+    for (int turn = -1; turn <= 1; turn += 2) {
+        foe.dir = (int16_t)(2048 + turn * 0x100);
+        pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+        CHECK(b.field_ready == 1);
+        foe.dir = (int16_t)(2048 + turn * 0x101);
+        pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+        CHECK(!b.field_ready);
+    }
+    s_reach = 0;                                                         /* one with no such distance: contact, any side */
+    foe.dir = 0;
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == (rules->encounter_radius(&s) >= 1200));
+    foe.x = 900;
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == 1);
+    b.reachable = no_way;
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(!b.field_ready);
+    b.reachable = NULL;                                                  /* and her own call asks for none of it */
+    foe.x = 6000;
+    const uint8_t slot = 0;
+    pe_re_battle_call(&b, &slot, 1);
+    pe_re_battle_field(&b, &s, rules, &foe, 1, 0, 0, 0);
+    CHECK(b.field_ready == 1);
+    free(s.logic);
+}
+
 static void test_tally(void) {
     PeReBattleTally t = {0};
     pe_re_battle_tally(&t, 0, 0);
@@ -1165,6 +1216,7 @@ int main(void) {
     test_call_button();
     test_pick();
     test_called_only();
+    test_caught();
     test_tally();
     test_called_fight();
     test_recovery_and_spacing();

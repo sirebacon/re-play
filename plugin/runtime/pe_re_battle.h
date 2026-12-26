@@ -24,6 +24,10 @@ typedef struct {
     double seconds, distance;
     int halve_on_repeat;
     int outside_pace; /* percent added to the field pace of whoever isn't in the fight; -100: they stand */
+    /* A fight starts only once an enemy could take her: within its own reach, with her ahead of it. How near that is
+     * for one placed so, in source units, and the turn either side of its facing; 0: contact as the rules have it.
+     * NULL: a fight starts as she comes near. The mark over those that have seen her is the same either way. */
+    int (*caught_reach)(unsigned kind, int behaviour, int *cone);
     int called_only;  /* a fight the player called for is with those called alone: the others keep where they are */
 } PeReBattleSettings;
 

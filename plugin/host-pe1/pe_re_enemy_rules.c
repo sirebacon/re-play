@@ -1494,6 +1494,11 @@ static void step_walled(Foe *f) {
     f->walled = walled;
 }
 
+int pe_re_enemy_rules_reach(unsigned kind, int behaviour, int *cone) {
+    const PeHabit *h = kind >= 0x10 && kind <= 0x1F && (behaviour & 1) ? pe_enemy_habit_on_floor((int)kind) : pe_habit_of((int)kind);
+    *cone = h && h->cone ? h->cone : 0x200;      /* as an attack starts */
+    return h ? h->reach : 0;
+}
 int pe_re_enemy_rules_dying(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]); }
 
 /* How far off her aim the foe stands: the game turns Aya to the aim point of each round's target as she fires it

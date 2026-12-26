@@ -17,6 +17,9 @@ int pe_re_enemy_rules_unhurt(int foe);
 int pe_re_enemy_rules_walled(int foe);
 /* It is falling dead or in two, and can't be hurt or aimed at. */
 int pe_re_enemy_rules_dying(int foe);
+/* How near one of `kind`, placed with `behaviour`, takes her (RE2 units; 0: its rules give no one distance), and the turn
+ * either side of its facing she must be in for it */
+int pe_re_enemy_rules_reach(unsigned kind, int behaviour, int *cone);
 /* The last battle's boss went up with the alligator's gas canister */
 int pe_re_enemy_rules_canister_detonated(void);
 #endif

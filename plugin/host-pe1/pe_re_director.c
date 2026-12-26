@@ -53,6 +53,8 @@ static int s_zone_on[ZONES_MAX] = {1, 1, 1, 1, 1, 1, 1, 1};
 static int s_grace_seconds = 3, s_grace_distance = 4000, s_grace_halve = 1;
 static int s_outside_pace = 100;    /* percent of their field pace, for the enemies outside a fight */
 static int s_join_sound;
+static int s_starts_caught;                      /* a fight starts once one could take her, not as she comes near */
+static int s_call_ready = 1;                     /* she begins a fight of her own with a full AT bar */
 static int s_call_pick = 1;                      /* holding it chooses whom (pe_re_battle_pick.h) */
 static int s_call_only;                          /* and nobody else joins that fight */
 static int s_call_button = 1;                    /* the ready button starts a fight (pe_re_battle_call.h) */
@@ -64,6 +66,7 @@ static struct {
     PeReBattleTally tally;
     int paused;                     /* the imported room paused for the battle */
     int readied;                    /* Aya's AT bar has been full once: she could act */
+    int called, primed;             /* she called for this one, and has been given her full bar */
     int directed;                   /* RE-Play's director runs it */
     int confirmed;                  /* its first foes handed over from the room */
     int entering;                   /* the game's steps into the battle aren't done, though it may be on */
@@ -474,9 +477,10 @@ static int roster(const PeRePlayApi *api) {
     room.count = s.kind == SCRIPTED ? pe_trip_select_boss(api, &room, close) : available_approach(api, &room, x, z, floor, close);
     room.enemies = close;
     if (!room.count) return 0;
-    s.directed = 0, s.dead = 0, s.reported = 0, s.confirmed = 0;
+    s.directed = 0, s.called = s.primed = 0, s.dead = 0, s.reported = 0, s.confirmed = 0;
     if (director(api)) {
         uint8_t slots[FOES];
+        s.called = s_call_button && HAS(api, battle_called) && api->battle_called(1) > 0;
         if (api->battle_settings) api->battle_settings(s_grace_seconds, s_grace_distance, s_grace_halve);
         const int n = api->battle_begin(close[0].slot, slots, FOES);
         for (int i = 0; i < n; ++i) handoff(api, slots[i], 0);
@@ -765,6 +769,7 @@ static void check_approach(void) {
     const int fights = battles_on(&room);
     /* one she calls for herself waits for nothing the last fight left behind */
     if (HAS(api, battle_call_rules)) api->battle_call_rules(s_call_pick, s_call_only);
+    if (HAS(api, battle_starts)) api->battle_starts(s_starts_caught ? pe_re_enemy_rules_reach : NULL);
     if (calls && api->battle_called(fights && s_call_button)) s_ap.latched = s_ap.retry = 0;
     if (!fights) {
         s_ap.latched = 0;
@@ -819,10 +824,10 @@ static int on_frame(void *ctx, void *user) {
     return 0;
 }
 
+enum { AT_FULL = 0x2328 };                              /* the game's own limit (Battle_Update) */
 /* The half frames this battle frame takes of the escape clock (battle_clock). None before Aya's AT bar is
  * first full: until then she can't answer an attack, and RE2 had no such wait. */
 static int escape_time(void) {
-    enum { AT_FULL = 0x2328 };                          /* the game's own limit (Battle_Update) */
     const Combatant *aya = pe_aya_core();
     if (clock_runs() && aya && aya->atb >= AT_FULL) s.readied = 1;
     if (!s.readied || !clock_runs() || s_clock_fight == CLOCK_STOPPED) return 0;
@@ -833,6 +838,10 @@ static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
+    if (s.called && s_call_ready && !s.primed && !s.entering && clock_runs()) {
+        Combatant *aya = pe_aya_core();
+        if (aya) aya->atb = AT_FULL, s.primed = 1;
+    }
     if (g_BattleModeState == RUNNING_AWAY) pe_re_battle_tally(&s.tally, 0, 1);
     if (s.directed && s_eb->active()) direct(api_of());
     const PeRePlayApi *api = api_of();
@@ -880,6 +889,10 @@ void pe_re_director_menu(const char *sub) {
     for (unsigned i = 0; rules && rules->zone_names && i < rules->nzones && i < ZONES_MAX; i++)
         pe_menu_register_toggle(sub, rules->zone_names[i], rules->zone_help ? rules->zone_help[i] : "", &s_zone_on[i], NULL);
     pe_menu_register_toggle(sub, "R1 starts a fight", "Tap R1 to fight the nearest enemy you can see, hold it to fight several (up to 7).", &s_call_button, NULL);
+    static const char *const k_starts[] = {"When you get close", "When you're caught"};
+    pe_menu_register_choice(sub, "Fights start", "When you get close: as soon as an enemy near you has noticed you. When you're caught: only once one is near enough to grab or strike you and faces you, so you can run past. R1 and bosses start fights either way.",
+                            &s_starts_caught, k_starts, 2);
+    pe_menu_register_toggle(sub, "R1 fights start ready", "A fight you start with R1 begins with your AT bar full, so you shoot first.", &s_call_ready, NULL);
     pe_menu_register_toggle(sub, "Hold R1 to choose", "Holding R1 stops the room while you choose whom to fight: Left and Right move, Cross switches one on or off, Square all of them, Circle backs out, letting go of R1 fights. Off: holding R1 fights all you can see.", &s_call_pick, NULL);
     static const char *const k_who[] = {"Anyone close", "Only who I pick"};
     pe_menu_register_choice(sub, "Who joins a fight you start", "In a fight you start with R1. Anyone close: the room's other enemies come and join as they reach you. Only who I pick: they keep where they are until it's over. Bosses keep their own rules.",

@@ -278,6 +278,10 @@ typedef struct PeRePlayApi {
     int (*battle_called)(int on);
     /* The player's own fights: `choose`, holding the ready button lets her choose whom; `only`, nobody else joins one. */
     void (*battle_call_rules)(int choose, int only);
+    /* When a field fight starts: `caught_reach` how near an enemy of a kind, placed with `behaviour`, takes the player
+     * (room units, 0: not known) and the turn either side of its facing (of 4096), and it starts once one could. NULL:
+     * as soon as she comes near. */
+    void (*battle_starts)(int (*caught_reach)(unsigned kind, int behaviour, int *cone));
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

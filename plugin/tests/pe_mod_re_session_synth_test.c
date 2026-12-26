@@ -565,6 +565,21 @@ int main(void) {
     CHECK(pe_re_session_chase(&chase, &chase_room, foes + 4, 1, zombie_x - 2500, 0, 0) == 1);
     CHECK(foes[4].dir == 4096 - 24 && foes[4].x > zombie_x);
 
+    /* Near enough to stop walking, each still turns to her as she goes round it: a zombie bit by bit, a dog at once */
+    foes[4].dir = 0, chase.run.em_alerted[4] = 1;
+    const int near_x = foes[4].x, near_z = foes[4].z;
+    CHECK(pe_re_session_chase(&chase, &chase_room, foes + 4, 1, near_x - 900, near_z, 0) == 1);
+    CHECK(foes[4].dir == 24 || foes[4].dir == 4096 - 24);
+    for (int tick = 0; tick < 100; tick++) pe_re_session_chase(&chase, &chase_room, foes + 4, 1, near_x - 900, near_z, 0);
+    CHECK(foes[4].dir == 2048 && chase.run.works[6][PE_RE_MEMBER_CDIR_Y] == 2048);
+    CHECK(foes[4].x == near_x && foes[4].z == near_z && chase.enemy_state[4] == PE_RE_ENEMY_CLOSE);
+    CHECK(!pe_re_session_chase(&chase, &chase_room, foes + 4, 1, near_x - 900, near_z, 0));
+    PeReEnemyPlacement near_dog = foes[1];
+    near_dog.dir = 0;
+    chase.run.em_alerted[1] = 1;
+    CHECK(pe_re_session_chase(&chase, &chase_room, &near_dog, 1, near_dog.x - 900, near_dog.z, 0) == 1);
+    CHECK(near_dog.dir == 2048 && near_dog.x == foes[1].x);
+
     /* A no-defeat-flag crawler animates and advances as field scenery. */
     foes[4].behaviour = 0x2003, foes[4].killed_flag = 0xff, foes[4].dir = 0;
     CHECK(!pe_re2_proximity_enemy(&foes[4], 0));

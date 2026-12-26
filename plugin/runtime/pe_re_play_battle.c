@@ -815,6 +815,9 @@ static void api_battle_call_rules(int choose, int only) {
     s_call_choose = choose != 0;
     battle()->settings.called_only = only != 0;
 }
+static void api_battle_starts(int (*caught_reach)(unsigned kind, int behaviour, int *cone)) {
+    battle()->settings.caught_reach = caught_reach;
+}
 static int call_seen(const PeReEnemyPlacement *e) {   /* drawn, and in the picture */
     if (e->slot < 16 && (s_session.run.em_hidden & (1u << e->slot))) return 0;
     return battle_in_view(e) == 1 &&
@@ -946,7 +949,7 @@ static const PeRePlayApi s_api = {
     api_battle_clock, api_battle_outside_pace, api_battle_shot_blocked, api_battle_round_inside,
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
-    api_room_camera, api_battle_called, api_battle_call_rules
+    api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

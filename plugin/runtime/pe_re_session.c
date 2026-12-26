@@ -1902,8 +1902,17 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
         const double radius = how.radius;
         const double speed = pack->walk_speed ? pack->walk_speed(e, how.zombie_mode) * (1 + s->chase_pace / 100.0) : 0;
         const int heading = chase_heading(s, e->slot, collision, floor, radius, speed, e->x, e->z, x, z, target_dir);
-        if (heading == target_dir && distance <= how.stop_distance) continue;
         const int steering = ((heading - e->dir + 2048) & 4095) - 2048;
+        if (heading == target_dir && distance <= how.stop_distance) {
+            /* near enough to stop walking, it still turns to face her as she goes round it */
+            const int most = how.gradual ? how.turn_near : 4096;
+            if (steering) {
+                work[PE_RE_MEMBER_CDIR_Y] = e->dir =
+                    (int16_t)((e->dir + (steering < -most ? -most : steering > most ? most : steering)) & 4095);
+                moved++;
+            }
+            continue;
+        }
         *state = PE_RE_ENEMY_BLOCKED;
         double next_x = e->x, next_z = e->z, ground = -(double)floor * PE_RE2_FLOOR_HEIGHT;
         /* Native walking turns toward a target over successive updates and

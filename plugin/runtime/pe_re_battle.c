@@ -1,5 +1,6 @@
 #include <limits.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pe_imp_enemy.h"
@@ -91,6 +92,18 @@ static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2
     return distance2 <= contact * contact || *ticks >= delay;
 }
 
+/* Could it take her from where it stands? (its attack's own reach and turn; nobody reaches through a wall) */
+static int catches(const PeReBattle *b, const PeReEnemyPlacement *e, double distance2, double contact) {
+    int cone = 0;
+    const int reach = b->settings.caught_reach(e->kind, e->behaviour, &cone);
+    const double near = reach > 0 ? reach : contact;
+    if (distance2 > near * near ||
+        (b->reachable && !(b->rules->flies_over && b->rules->flies_over(e)) && !b->reachable(b->aya_x, b->aya_z, e->x, e->z))) return 0;
+    if (reach <= 0 || distance2 < 1) return 1;
+    const int to_her = (int)lround(atan2(e->z - b->aya_z, b->aya_x - e->x) * (2048.0 / acos(-1.0))) & 4095;
+    return abs(((to_her - e->dir + 2048) & 4095) - 2048) <= cone;
+}
+
 enum { CALL_STANDS = 30 };                                  /* field ticks for the host to begin the fight */
 
 void pe_re_battle_call(PeReBattle *b, const uint8_t *slots, int count) {
@@ -144,8 +157,9 @@ uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattl
             b->alert[k] = b->investigating[k] = 0;
         }
         if (b->grace[k].frames) { b->alert[k] = 0; continue; }
-        if (approach(b, e, distance_squared(x, z, e->x, e->z), contact, 1))
-            b->field_ready |= 1u << k;
+        const double away2 = distance_squared(x, z, e->x, e->z);
+        const int near = approach(b, e, away2, contact, 1);
+        if (b->settings.caught_reach ? catches(b, e, away2, contact) : near) b->field_ready |= 1u << k;
         if (b->alert[k] || b->investigating[k]) marks |= 1u << k;
     }
     for (unsigned k = 0; k < PE_RE_ENEMIES_MAX; ++k)
