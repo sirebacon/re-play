@@ -46,6 +46,18 @@ static void re2_partner_tick(PeReSession *s) {
 
 static int re2_is_extra_run(const PeReFlags *f) { return pe_re_flag(f, PE_RE_FG_STATUS, 6) != 0; }
 
+/* STATUS.C St_chenge_pl / init_item_tbl_Ada: Ada (0x0E) and Sherry (0x0F) swap the main pocket for their own. */
+static int re2_sub_player_items(unsigned pl_id, PeReHeld *out, int max) {
+    static const PeReHeld k_ada[] = {{0x03, 13}, {0x14, 45}, {0x23, 1}, {0x57, 15}};
+    static const PeReHeld k_sherry[] = {{0x23, 1}, {0x31, 1}};
+    const PeReHeld *src = pl_id == 0x0E ? k_ada : pl_id == 0x0F ? k_sherry : NULL;
+    const int n = pl_id == 0x0E ? 4 : pl_id == 0x0F ? 2 : 0;
+    if (!src || !out || max <= 0) return n;
+    const int take = n < max ? n : max;
+    memcpy(out, src, (size_t)take * sizeof *out);
+    return take;
+}
+
 /* What he starts with (STATUS.C init_item_tbl_Leon's third set, "Hunk"), the handgun in hand. */
 static void hunk_kit(PeReProgress *p) {
     static const PeReOwnedWeapon k_guns[] = {{0x02, 18, 0x14, 0}, {0x07, 5, 0x15, 0}, {0x05, 8, 0x16, 0}};
@@ -399,6 +411,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .rewards = &pe_re_rewards_re2,
     .deaths = &pe_re2_death_rules,
     .is_extra_run = re2_is_extra_run,
+    .sub_player_items = re2_sub_player_items,
     .pursuer = pe_re2_pursuer,
     .field_enemy = pe_re2_field_enemy,
     .list_enemy = pe_re2_list_enemy,

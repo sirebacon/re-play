@@ -4394,6 +4394,48 @@ int pe_re_scd_neck_turn(const PeReScdRun *run, int work, int16_t *yaw, int16_t *
     return *yaw || *pitch;
 }
 
+/* PLAYER.C Pl_neck: every 45 frames, track nearest active enemy/partner within 7000 units and +-0x400
+ * of the player's facing with clear line of sight, unless a cutscene holds NECK_SCE. */
+int pe_re_scd_player_neck(PeReScdRun *run, const PeRe2RoomCollision *room) {
+    if (!run) return 0;
+    __typeof__(run->looks.neck[0]) *nk = &run->looks.neck[0];
+    if (nk->set && (nk->flags & NECK_SCE)) return 0;
+    if (run->looks.player_neck_cnt) {
+        run->looks.player_neck_cnt--;
+        return (nk->set && (nk->flags & NECK_TARGET) && nk->point[1] == -0x8000) ? (int)nk->point[0] : 0;
+    }
+    run->looks.player_neck_cnt = 44;
+    const int16_t *me = run->works[0];
+    if (!me[0]) return 0;
+    const int px = me[PE_RE_MEMBER_POS_X], py = me[PE_RE_MEMBER_POS_Y], pz = me[PE_RE_MEMBER_POS_Z];
+    const int pdir = me[PE_RE_MEMBER_CDIR_Y];
+    const int pa[3] = {px, py, pz};
+    int best_w = 0;
+    double best_d = 7000.0;
+    for (int w = 1; w < 18; w++) {
+        const int16_t *e = run->works[w];
+        if (!((uint16_t)e[0] & 1u) || ((uint16_t)e[PE_RE_MEMBER_TYPE] & 0xC000u)) continue;
+        if (w >= 2 && run->em_dead[w - 2]) continue;
+        const double dx = e[PE_RE_MEMBER_POS_X] - px, dz = e[PE_RE_MEMBER_POS_Z] - pz;
+        const double d = hypot(dx, dz);
+        if (d < 1.0 || d > best_d) continue;
+        const int to = (int)lround(atan2(-dz, dx) * 2048.0 / acos(-1.0));
+        if (abs(signed12(to - pdir)) > 0x400) continue;
+        if (room) {
+            const int pb[3] = {e[PE_RE_MEMBER_POS_X], e[PE_RE_MEMBER_POS_Y], e[PE_RE_MEMBER_POS_Z]};
+            if (pe_re_walls_between(room, pa, pb, 7000, 0)) continue;
+        }
+        best_d = d, best_w = w;
+    }
+    if (best_w) {
+        nk->set = 1, nk->flags = NECK_TARGET, nk->point[0] = (int16_t)best_w;
+        nk->point[1] = -0x8000, nk->point[2] = 0, nk->attr = 0;
+        return best_w;
+    }
+    if (nk->set) nk->flags &= (uint8_t)~NECK_TARGET;
+    return 0;
+}
+
 void pe_re_scd_part_edits(const PeReScdRun *run, int work, PeReSceneActor *actor) {
     actor->part_hidden = 0, actor->nedits = 0;
     if (!run || work < 0) return;

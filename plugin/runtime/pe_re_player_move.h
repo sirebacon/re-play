@@ -39,4 +39,17 @@ typedef struct PeReClimbFrame { int part, frame, left; } PeReClimbFrame;
 int pe_re_drop_at(const PeRePlayerMoveRule *rule, int n);
 int pe_re_drop_frames(const PeRePlayerMoveRule *rule, int down);
 
+/* ---- multi-floor climb (PLAYER.C pl_mv07: pl_mv07_mot[2] = {0, 3}) ---- */
+/* Room moves 0..2 climb up (start, repeat per floor, finish); 3..5 climb down. */
+typedef struct {
+    uint8_t active;                  /* 0: idle, 1: start, 2: repeat, 3: finish */
+    uint8_t down;                    /* 0: up, 1: down */
+    uint8_t floors_left;             /* floors still to cross in the repeat move */
+    uint8_t move;                    /* current room move index (0..5) */
+    uint16_t frame;                  /* current frame within `move` */
+} PeReFloorClimb;
+int pe_re_floor_climb_start(PeReFloorClimb *c, int down, int floors);
+/* One frame; `move_frames` is the length of `c->move`. Returns 1 when a floor is crossed, 2 when done, 0 else. */
+int pe_re_floor_climb_step(PeReFloorClimb *c, int move_frames, unsigned *out_move, unsigned *out_frame);
+
 #endif

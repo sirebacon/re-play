@@ -178,6 +178,9 @@ typedef struct PeReGamePack {
     const struct PeReRewardRules *rewards;         /* what a run wins (pe_re_rewards.h); NULL: nothing */
     /* a saved run of the extra scenario, by its flags: its player is extra_player */
     int (*is_extra_run)(const PeReFlags *f);
+    /* STATUS.C St_chenge_pl: a playable sub-character's starting pocket (e.g. RE2's Ada 0x0E, Sherry 0x0F).
+     * Returns item count (>0) and fills `out` (up to `max`) when `pl_id` is a sub-player; 0 for main players. */
+    int (*sub_player_items)(unsigned pl_id, PeReHeld *out, int max);
     /* optional display name and game-specific menu options (toggles/choices) for this game's own F1 subpage */
     const char *menu_title;
     const PeReGameOption *options;

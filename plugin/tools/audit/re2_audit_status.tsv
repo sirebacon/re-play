@@ -101,7 +101,7 @@ player	pl_mv04	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv04_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv06	done	pe_re_player_move.c, the pickup's own flag (pe_re_session.c reach_for)
 player	pl_mv06_pad	na	empty: the move takes no pad
-player	pl_mv07	todo	the climb from one floor to another by the room's own moves (nFloor); not checked against RE-Play yet
+player	pl_mv07	done	PeReFloorClimb (pe_re_floor_climb_start/step) in pe_re_player_move.c wired into pe_re_session_climb_frame (pl_mv07_mot {0,3})
 player	pl_mv07_pad	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	pl_mv08_pad	na	empty: the move takes no pad
 player	pl_mv09	done	pe_re_player_move.c, pe_re_stage.c climb_down_to; its splash is re2_player_splash
@@ -109,12 +109,12 @@ player	pl_mv09_pad	na	empty: the move takes no pad
 player	pl_mv0a_pad	na	empty: the move takes no pad
 player	pl_mv0b	na	nothing in Bio2 starts it: no code gives the player Routine_1 11
 player	pl_mv0b_pad	na	empty: the move takes no pad
-player	Pl_neck	todo	her head turning to the nearest enemy she can see within 7000, every 45 frames
+player	Pl_neck	done	pe_re_scd_player_neck in pe_re_scd.c wired into step_objects (45-frame cadence, 7000 range, +-0x400 cone, LOS)
 player	Pl_view_esp_set	psx-only	PSX camera-frustum view ESP helper on Leon/Claire
 player	Search_item	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
 player	Set_iwork	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
 player	Set_iwork_num	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
-player	St_chenge_pl	todo	playing as Ada or Sherry with their own items (ROOM.C Change_player)
+player	St_chenge_pl	done	pe_re_session_sub_player + re2_sub_player_items (Ada 0x0E, Sherry 0x0F, Common_flg 0x7F) wired into pe_re_session_tick
 player	Tama_reload	na	the host's guns load themselves
 player	Tama_reload_ck	na	the host's guns load themselves
 weapons	Bow_goto_parts_no	done	pe_re_area_re2.c bow_target (nearest unhit foe in 10000/5000 range, +-800 cone)

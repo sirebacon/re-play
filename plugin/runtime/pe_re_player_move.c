@@ -42,3 +42,31 @@ int pe_re_drop_frames(const PeRePlayerMoveRule *rule, int down) {
     while (n < 600 && pe_re_drop_at(rule, n) <= down - rule->drop_near) n++;
     return n + 1;
 }
+
+/* PLAYER.C pl_mv07: multi-floor ladder/stairs climb using room moves pl_mv07_mot[2] = {0, 3}. */
+int pe_re_floor_climb_start(PeReFloorClimb *c, int down, int floors) {
+    static const uint8_t k_mot[2] = {0, 3};
+    if (!c || c->active || floors <= 0) return 0;
+    const int d = down != 0;
+    *c = (PeReFloorClimb){.active = 1, .down = (uint8_t)d, .floors_left = (uint8_t)floors, .move = k_mot[d]};
+    return 1;
+}
+
+int pe_re_floor_climb_step(PeReFloorClimb *c, int move_frames, unsigned *out_move, unsigned *out_frame) {
+    if (!c || !c->active || move_frames <= 0) return 0;
+    if (out_move) *out_move = c->move;
+    if (out_frame) *out_frame = c->frame;
+    if (++c->frame < (uint16_t)move_frames) return 0;
+    c->frame = 0;
+    const uint8_t base = c->down ? 3 : 0;
+    if (c->active == 1) {
+        c->active = 2, c->move = (uint8_t)(base + 1);
+        return 0;
+    }
+    if (c->active == 2) {
+        if (--c->floors_left == 0) c->active = 3, c->move = (uint8_t)(base + 2);
+        return 1;
+    }
+    *c = (PeReFloorClimb){0};
+    return 2;
+}

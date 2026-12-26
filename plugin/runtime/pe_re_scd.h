@@ -433,6 +433,7 @@ typedef struct {
     /* Plc_neck: the record, then EM_SUB.C Rot_neck's state, stepped each frame: Neck_flg, the point
      * (its scratch for nodding and shaking), and the head's turn from the body (N_rot_y, N_rot_z) */
     struct { uint8_t set, flags; int16_t point[3]; uint16_t attr; int16_t turn_y, turn_z; } neck[PE_RE_LOOK_ACTORS];
+    uint8_t player_neck_cnt;                 /* PLAYER.C Pl_neck: 45-frame target scan cadence */
     struct { uint8_t set, rgb[3]; int16_t half_x, half_z, off_x, off_z; } shadow[PE_RE_LOOK_ACTORS];   /* Kage_set */
     PeReColorCycle color_cycle[PE_RE_WORKS];   /* Obj_model_set's Cc_parts slot, Col_chg_set */
     uint8_t item_action[32];                  /* an item zone's object model: its action byte (0 once taken) */
@@ -716,6 +717,11 @@ int pe_re_scd_neck(const PeReScdRun *run, int work, int x, int y, int z, int dir
 int pe_re_scd_neck_turn(const PeReScdRun *run, int work, int16_t *yaw, int16_t *pitch);
 /* One frame of Rot_neck for `work` (pe_re_scd_tick does this for every look actor). */
 void pe_re_scd_neck_step(PeReScdRun *run, int work);
+/* PLAYER.C Pl_neck: every 45 frames when no script holds the player's neck (NECK_SCE), scan active field
+ * works (1..17) within 7000 units and +-0x400 of her facing with clear line of sight (pe_re_walls_between),
+ * aiming looks.neck[0] at the nearest target (or clearing it when none is in range). Returns the tracked
+ * work index (1..17), or 0 when looking ahead or held by a script. */
+int pe_re_scd_player_neck(PeReScdRun *run, const PeRe2RoomCollision *room);
 
 /* Parts_set for `work` into `actor`'s part_hidden and edit list (see PeReSceneActor). */
 void pe_re_scd_part_edits(const PeReScdRun *run, int work, PeReSceneActor *actor);

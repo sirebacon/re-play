@@ -883,6 +883,51 @@ static void test_background_scroll(void) {
     printf("ok: the background scroll as Swap_Cbuff draws it\n");
 }
 
+static void test_player_neck_and_sub_player(void) {
+    /* PLAYER.C Pl_neck: 45-frame cadence, 7000 range, +-0x400 front cone, NECK_SCE respected */
+    static PeReScdRun run;
+    memset(&run, 0, sizeof run);
+    run.works[0][0] = 1;
+    run.works[0][PE_RE_MEMBER_POS_X] = 0, run.works[0][PE_RE_MEMBER_POS_Z] = 0, run.works[0][PE_RE_MEMBER_CDIR_Y] = 0;
+    /* work 2: behind player (-2000, 0); work 3: ahead (+4000, -1000); work 4: too far (+8000, 0) */
+    run.works[2][0] = 1, run.works[2][PE_RE_MEMBER_POS_X] = -2000;
+    run.works[3][0] = 1, run.works[3][PE_RE_MEMBER_POS_X] = 4000, run.works[3][PE_RE_MEMBER_POS_Z] = -1000;
+    run.works[4][0] = 1, run.works[4][PE_RE_MEMBER_POS_X] = 8000;
+    CHECK(pe_re_scd_player_neck(&run, NULL) == 3);
+    CHECK(run.looks.neck[0].set && run.looks.neck[0].point[0] == 3);
+    pe_re_scd_neck_step(&run, 0);
+    int16_t yaw = 0, pitch = 0;
+    CHECK(pe_re_scd_neck_turn(&run, 0, &yaw, &pitch) && yaw > 0);
+    /* During the next 44 frames, cadence holds work 3 without rescanning */
+    run.works[3][0] = 0;
+    for (int i = 0; i < 44; i++) CHECK(pe_re_scd_player_neck(&run, NULL) == 3);
+    /* On the 45th frame, rescan sees no valid target and clears NECK_TARGET */
+    CHECK(pe_re_scd_player_neck(&run, NULL) == 0);
+    /* Cutscene lock (NECK_SCE = 0x80) prevents Pl_neck from overriding */
+    run.works[3][0] = 1;
+    run.looks.player_neck_cnt = 0;
+    run.looks.neck[0].set = 1, run.looks.neck[0].flags = 0x80;
+    CHECK(pe_re_scd_player_neck(&run, NULL) == 0);
+
+    /* STATUS.C St_chenge_pl: Ada (0x0E) & Sherry (0x0F) pocket swap + restore with Common_flg 0x7F */
+    static PeReSession s;
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2");
+    pe_re_give(&s.progress, 0x20, 2);   /* Leon's Green Herb */
+    CHECK(pe_re_session_sub_player(&s, 0x00) == 0);
+    CHECK(pe_re_session_sub_player(&s, 0x0E) == 1);
+    CHECK(pe_re_flag(&s.progress.flags, 4, 0x7F) == 1);
+    CHECK(!pe_re_has(&s.progress, 0x20) && pe_re_has(&s.progress, 0x03) && pe_re_has(&s.progress, 0x14) &&
+          pe_re_has(&s.progress, 0x23) && pe_re_has(&s.progress, 0x57));
+    CHECK(pe_re_session_sub_player(&s, 0x0E) == 0);
+    CHECK(pe_re_session_sub_player(&s, 0x00) == 2);
+    CHECK(pe_re_flag(&s.progress.flags, 4, 0x7F) == 0 && pe_re_has(&s.progress, 0x20) && !pe_re_has(&s.progress, 0x57));
+    CHECK(pe_re_session_sub_player(&s, 0x0F) == 1);
+    CHECK(pe_re_has(&s.progress, 0x23) && pe_re_has(&s.progress, 0x31) && !pe_re_has(&s.progress, 0x20));
+    CHECK(pe_re_session_sub_player(&s, 0x01) == 2 && pe_re_has(&s.progress, 0x20));
+    printf("ok: Pl_neck target tracking and St_chenge_pl sub-player pocket swap\n");
+}
+
 
 int main(void) {
     test_cutscene_turn();
@@ -906,6 +951,7 @@ int main(void) {
     test_movie_rules();
     test_cut_chg_keeps_picture();
     test_background_scroll();
+    test_player_neck_and_sub_player();
     if (s_fail) return 1;
     puts("re-session-actors: ok");
     return 0;

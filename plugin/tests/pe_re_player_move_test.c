@@ -35,6 +35,25 @@ int main(void) {
     for (int i = 0; i < 5; i++) CHECK(pe_re_drop_at(r, i) == height[i]);
     CHECK(pe_re_drop_frames(r, 1800) == 5);                   /* within 300 of the ground */
     CHECK(pe_re_drop_frames(r, 3600) == 10);                  /* 3250 at the ninth, 3600 past 3300 at the tenth */
+
+    /* PLAYER.C pl_mv07: multi-floor climb (up: moves 0, 1, 2; down: moves 3, 4, 5) */
+    PeReFloorClimb fc = {0};
+    unsigned mv = 99, fr = 99;
+    CHECK(!pe_re_floor_climb_start(&fc, 0, 0) && pe_re_floor_climb_start(&fc, 0, 2));
+    CHECK(!pe_re_floor_climb_start(&fc, 0, 1));
+    CHECK(pe_re_floor_climb_step(&fc, 2, &mv, &fr) == 0 && mv == 0 && fr == 0);
+    CHECK(pe_re_floor_climb_step(&fc, 2, &mv, &fr) == 0 && mv == 0 && fr == 1 && fc.move == 1);
+    CHECK(pe_re_floor_climb_step(&fc, 2, &mv, &fr) == 0 && mv == 1 && fr == 0);
+    CHECK(pe_re_floor_climb_step(&fc, 2, &mv, &fr) == 1 && mv == 1 && fr == 1 && fc.move == 1);
+    CHECK(pe_re_floor_climb_step(&fc, 2, &mv, &fr) == 0 && mv == 1 && fr == 0);
+    CHECK(pe_re_floor_climb_step(&fc, 2, &mv, &fr) == 1 && mv == 1 && fr == 1 && fc.move == 2);
+    CHECK(pe_re_floor_climb_step(&fc, 1, &mv, &fr) == 2 && mv == 2 && fr == 0 && !fc.active);
+
+    CHECK(pe_re_floor_climb_start(&fc, 1, 1) && fc.move == 3);
+    CHECK(pe_re_floor_climb_step(&fc, 1, &mv, &fr) == 0 && mv == 3 && fc.move == 4);
+    CHECK(pe_re_floor_climb_step(&fc, 1, &mv, &fr) == 1 && mv == 4 && fc.move == 5);
+    CHECK(pe_re_floor_climb_step(&fc, 1, &mv, &fr) == 2 && mv == 5 && !fc.active);
+
     if (!s_failed) puts("player moves: ok");
     return s_failed;
 }

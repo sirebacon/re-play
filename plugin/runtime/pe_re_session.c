@@ -1155,6 +1155,38 @@ void pe_re_session_climb_frame(PeReSession *s, const PeReClimbFrame *at, double 
     if ((at->part == PE_RE_CLIMB_LANDS && (at->frame == rule->land_from || at->frame == rule->land_foot)) ||
         (at->part == PE_RE_CLIMB_UP && room_move_steps(s, 0, 6, (unsigned)at->frame)))
         pe_re_session_walk_sound(s, x, z, 1);
+    if (at->part == PE_RE_CLIMB_UP && at->frame == 0 && !s->floor_climb.active)
+        pe_re_floor_climb_start(&s->floor_climb, 0, 1);
+    if (s->floor_climb.active)
+        pe_re_floor_climb_step(&s->floor_climb, at->frame + at->left + 1, NULL, NULL);
+}
+
+/* STATUS.C St_chenge_pl: swap the main player's pocket for a sub-player's starting kit and back,
+ * tracking the active swap in Common_flg 0x7F. */
+int pe_re_session_sub_player(PeReSession *s, unsigned pl_id) {
+    const PeReGamePack *pack = s ? pe_re_session_pack(s) : NULL;
+    if (!pack || !pack->sub_player_items) return 0;
+    const int is_sub = pack->sub_player_items(pl_id, NULL, 0) > 0;
+    const int active = pe_re_flag(&s->progress.flags, 4, 0x7F) != 0;
+    if (is_sub && !active) {
+        memcpy(s->sub_backup, s->progress.pocket, sizeof s->sub_backup);
+        s->sub_backup_held = s->progress.held;
+        memset(s->progress.pocket, 0, sizeof s->progress.pocket);
+        s->progress.held = 0;
+        PeReHeld kit[PE_RE_POCKET_MAX];
+        const int n = pack->sub_player_items(pl_id, kit, PE_RE_POCKET_MAX);
+        for (int i = 0; i < n; i++) pe_re_give(&s->progress, kit[i].item, kit[i].count);
+        pe_re_flag_set(&s->progress.flags, 4, 0x7F, 1);
+        return 1;
+    }
+    if (!is_sub && active) {
+        memcpy(s->progress.pocket, s->sub_backup, sizeof s->progress.pocket);
+        s->progress.held = s->sub_backup_held;
+        s->sub_backup_held = 0;
+        pe_re_flag_set(&s->progress.flags, 4, 0x7F, 0);
+        return 2;
+    }
+    return 0;
 }
 
 static void step_objects(PeReSession *s, double old_x, double old_z) {
@@ -1162,8 +1194,10 @@ static void step_objects(PeReSession *s, double old_x, double old_z) {
     PeReSolidPlayer p = solid_player(s);
     p.old_x = old_x, p.old_z = old_z;
     const PeRePushRule *rule = push_rule(s);
-    pe_re_solid_step(&s->run, &s->progress.flags, rule, s->collision ? s->collision() : NULL, &p);
+    const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
+    pe_re_solid_step(&s->run, &s->progress.flags, rule, walls, &p);
     pe_re_solid_actors_apart(&s->run, rule, &p);
+    pe_re_scd_player_neck(&s->run, walls);
     if (fabs(s->x - p.x) > 0.5 || fabs(s->z - p.z) > 0.5) s->moved = 1;
     s->x = p.x, s->z = p.z;
 }
@@ -1415,6 +1449,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
     if (s->run.stop_held && s->run.message < 0 && !s->run.asking && !(s->talking && s->talking()))
         pe_re_scd_message_closed(&s->progress.flags, &s->run);
     pe_re_scd_tick(s->logic, &s->progress.flags, &host, &s->run);
+    pe_re_session_sub_player(s, (uint16_t)s->run.works[0][PE_RE_MEMBER_ID]);
     const PeReChange fixture = fixtures_frame(s);
     if (s->run.player_set) {                               /* a script put her somewhere */
         const int16_t *me = s->run.works[0];
