@@ -123,8 +123,8 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const uint8_t k_moth_off[] = {1, 3, 4, 5, 8};   /* on her way to a wall and on it (pe_enemy_cling_re2.h) */
     static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}, {"off", 0, NULL, k_moth_off, sizeof k_moth_off}};
     /* off the floor (pe_enemy_climb_re2.h, pe_enemy_spider_re2.h): a clip of all it plays there (pe_re_enemy_climb_re2.c) */
-    static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34};
-    static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19};
+    static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34, 28, 29};
+    static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19, 20, 21};
     static const uint8_t k_spider_off[] = {1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 14};
     /* all the plant does (pe_enemy_ivy_re2.h) */
     static const uint8_t k_ivy_moves[] = {1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 24, 25};

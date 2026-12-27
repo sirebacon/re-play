@@ -214,6 +214,8 @@ int pe_enemy_mr_x_walk(Foe *f, int way);
 void pe_enemy_mr_x_begin(Foe *f);
 int pe_enemy_mr_x_lives(Foe *f, int damage, int hp);
 int pe_enemy_mr_x_step(Foe *f, int hurt);
+int pe_enemy_licker_lives(Foe *f, int damage, int hp);
+int pe_enemy_licker_death(Foe *f);
 int pe_enemy_death_lives(Foe *f, int damage, int hp);   /* its last hit: 1 to leave it a life for now */
 int pe_enemy_death_step(Foe *f);                        /* 1 while its death is all it does */
 void pe_enemy_death_place(Foe *f);                       /* once it stands where it is drawn */
