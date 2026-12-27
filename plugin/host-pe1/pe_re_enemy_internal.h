@@ -209,6 +209,8 @@ void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other);
 void pe_enemy_limbs_head_melts(Foe *f);
 void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading);
 int pe_enemy_limbs_flying(const Foe *f);   /* a part of it is loose still */
+int pe_enemy_mr_x_finish(Foe *f, int age);
+int pe_enemy_mr_x_walk(Foe *f, int way);
 void pe_enemy_mr_x_begin(Foe *f);
 int pe_enemy_mr_x_lives(Foe *f, int damage, int hp);
 int pe_enemy_mr_x_step(Foe *f, int hurt);

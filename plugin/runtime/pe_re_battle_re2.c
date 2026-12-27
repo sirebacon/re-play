@@ -132,7 +132,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const PeReBattleClip k_licker[] = {{"off", 0, NULL, k_licker_off, sizeof k_licker_off}};
     static const PeReBattleClip k_licker2[] = {{"off", 1, NULL, k_licker2_off, sizeof k_licker2_off}};
     static const PeReBattleClip k_spider[] = {{"off", 0, NULL, k_spider_off, sizeof k_spider_off}};
-    static const uint8_t k_mr_x_moves[] = {5, 9, 10, 11};
+    static const uint8_t k_mr_x_moves[] = {5, 9, 10, 11, 1, 8, 13, 2, 12};
     static const PeReBattleClip k_mr_x[] = {{"mr_x", 4, "sub0", k_mr_x_moves, sizeof k_mr_x_moves}};
     *n = 0;
     if (kind >= 0x10 && kind < 0x20) return CLIPS(k_crawler);

@@ -2650,6 +2650,10 @@ static int finish(Foe *f) {
     f->gripping = 0;
     const PeEnemyPack *p = f->pack;
     const int age = s_fin.asked - 1;
+    if (f->kind == 0x2A && pe_enemy_joined_has(f, "mr_x", 0, 13)) {
+        if (!pe_enemy_mr_x_finish(f, age)) s_fin.over = 1;
+        return PE_CONTROL_DONE;
+    }
     if (s_fin.crow && age < 120) {   /* EM21: the flock waits 120 frames before landing near the body */
         lift_toward(f, p->altitude, 12);
         turn_by(f, want_facing(), 0x90);
@@ -3226,6 +3230,13 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (may && pe_enemy_gait_grabs(f) ? choose_attack(f) || pe_enemy_gait_step(f, way, may) : pe_enemy_gait_step(f, way, may))
             pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
+    }
+    if (!riding && f->kind == 0x2A) {
+        if (may && choose_attack(f)) {
+            pe_attack_started(&s_pace, now);
+            return PE_CONTROL_DONE;
+        }
+        if (pe_enemy_mr_x_walk(f, way)) return PE_CONTROL_DONE;
     }
     if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, f->facing + way, TURN_STEP);   /* a rider turns as its seat does */
     if (summon_starts(f)) return PE_CONTROL_DONE;

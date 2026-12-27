@@ -88,6 +88,9 @@ EM26	Em26_Mv_fall	done	pe_enemy_spider_re2.c pe_re2_young_falls: down from the g
 EM28	Em28_mv08	done	pe_re_entrances_re2.c adult_g_step + pe_re_shape_re2.c pe_re2_shape_adult_g_grows
 EM2A	Em2a_add_dm	covered	pe_re_enemy_habits_re2.c k_mr_x_blows (20/30/40/50 dmg)
 EM2A	Em2a_Damage	done	pe_enemy_mr_x_test.c: four-hit selection, reserve threshold and scripted knockdown handoff
+EM2A	Em2a_walk	todo	pe_enemy_mr_x_walk_test.c: distance thresholds and turns, wall escape pending
+EM2A	Em2a_where	todo	pe_enemy_mr_x_where_test.c: turn after player death, camera condition pending
+EM2A	Em2a_cri	todo	pe_enemy_mr_x_cri_test.c: pose sequence, player positioning and effects pending
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
 EM2E	Em2e_dmg_fire	done	takes no life over time, as RE2; Em2e_dmg_H2SO4 the same
