@@ -518,7 +518,8 @@ def write_ledger_file(path: Path, entries: Dict[Tuple[str, str], LedgerEntry]) -
         "# invented: built and working, but on numbers that are not RE2's. It stays open whatever comments name it.",
         "# Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.",
     ]
-    for key in sorted(entries.keys()):
+    groups = list(dict.fromkeys(gid for gid, _ in entries))      # rows stay where they are; a new one goes last in its group
+    for key in sorted(entries, key=lambda k: groups.index(k[0])):
         ent = entries[key]
         out.append(f"{ent.group_id}\t{ent.routine}\t{ent.status}\t{ent.note}")
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
@@ -993,6 +994,27 @@ def print_next_queue(enemies: List[GroupSummary], subsystems: List[GroupSummary]
         )
 
 
+def unmatched(bio2_dir: Path, count: int) -> List[str]:
+    """The routines nothing names, sorted (re_play_sort.py), and the first behaviours with a move ours never plays."""
+    import re_play_sort as sort     # it reads this module
+    found = sort.sort_all(bio2_dir)
+    jobs = [j for f in found for j in f.jobs if not j.built and j.unplayed]
+    jobs.sort(key=lambda j: (sort.FIGHT.get(j.category, 4), j.group, j.root))
+    return sort.headline(found) + [sort.line(j) for j in jobs[:count]] + ["  one of them: plugin/tools/audit/refresh.sh hook <group:routine>"]
+
+
+def move_table(bio2_dir: Path) -> List[str]:
+    import re_play_moves as moves
+    import re_play_sort as sort
+    out = ["## Animations", "", *sort.headline(sort.sort_all(bio2_dir)), "",
+           "| Enemy | RE2 plays, ours never does | Ours plays, RE2's code never does |", "| --- | --- | --- |"]
+    for r in moves.reports(bio2_dir):
+        if r.missing or r.strange:
+            out.append(f"| `{r.group}` | " + (", ".join(f"{b}:{n}" for b, n in r.missing) or "none") + " | "
+                       + (", ".join(f"{b}:{n}" for b, n in r.strange) or "none") + " |")
+    return out + ["", "Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: `refresh.sh hook <group:routine>`.", ""]
+
+
 def write_csv(groups: List[GroupSummary], out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", newline="", encoding="utf-8") as f:
@@ -1064,6 +1086,7 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
         lines.append("")
 
     if enemies:
+        lines += move_table(bio2_dir)
         combat = [e for e in enemies if e.group_id not in NPC_IDS]
         total_funcs = sum(len(e.routines) for e in combat)
         total_crit = sum(sum(1 for r in e.routines if r.is_combat_critical) for e in combat)
@@ -1379,6 +1402,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.next > 0:
         print_next_queue(enemies, subsystems, args.next)
+        print("\n=== ENEMY BEHAVIOURS NOTHING OF OURS NAMES ===")
+        print("\n".join(unmatched(args.bio2, args.next)))
         return 0
 
     print_summary(enemies, subsystems)

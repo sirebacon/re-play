@@ -1,5 +1,6 @@
 /* pe-re-enemy-audit: the enemy animation audit (pe_re_enemy_audit.h) from the command line.
  *   pe-re-enemy-audit --audit-catalog <store root> <game>    rebuild each enemy pack from the store
+ *   pe-re-enemy-audit --audit-moves <store root> <game>      which source move each role of each enemy plays
  *   pe-re-enemy-audit --audit-pack <pack folder>             an installed pack
  * tools/re_play_animation_audit.py runs it and sorts the rows. */
 #include <stdarg.h>

@@ -8,7 +8,8 @@
 void pe_re_enemy_audit_to(FILE *out);
 /* The rows for `pack`, its id `asset`. */
 void pe_re_enemy_audit_pack(const char *asset, const PeEnemyPack *pack);
-/* The command line: --audit-pack DIRECTORY or --audit-catalog STORE GAME. 0 when the rows were written,
+/* The command line: --audit-pack DIRECTORY --audit-catalog STORE GAME, or
+ * --audit-moves STORE GAME (which move of the source each role plays). 0 when the rows were written,
  * 1 if the store or the game can't be read, 2 on a usage error. */
 int pe_re_enemy_audit_main(int argc, char **argv);
 #endif

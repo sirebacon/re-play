@@ -16,6 +16,10 @@
 #   plugin/tools/audit/refresh.sh unread [--all]           # Room data we read and never use (unread_known.txt)
 #   plugin/tools/audit/refresh.sh rooms [1-01] [option...] # Every room against its own data -> build/room-report.md
 #       (RE_STORE: the imported store; RE_SAVES: folders of .resave files, with : between them)
+#   plugin/tools/audit/refresh.sh sort [EM10]              # The enemy routines nothing names, sorted: empty, small, and one job per behaviour
+#   plugin/tools/audit/refresh.sh moves [EM10]             # The animations RE2 plays on each enemy that ours never does, and ours it never does
+#       (moves --update STORE re-reads the ones our profiles pick, after a change to pe_src_re2_enemies.c)
+#   plugin/tools/audit/refresh.sh hook EM10:Em10_mv0d [--start rush]  # All it takes to hook one up; --start makes its files, clips and test
 #   plugin/tools/audit/refresh.sh verify [target|--full]       # Fast targeted build+CTest (~1s) or full suite + refresh
 #       (todo | invented | done | covered | na | psx-only | bonus-mode; invented = works, on made-up numbers)
 set -euo pipefail
@@ -83,6 +87,9 @@ case "$cmd" in
         if [[ "${1:-}" =~ ^[1-7]-[0-9A-Fa-f]{2}$ ]]; then args+=(--room "$1"); shift; fi
         if [ -n "${RE_SAVES:-}" ]; then IFS=: read -r -a folders <<< "$RE_SAVES"; args+=(--saves "${folders[@]}"); fi
         python3 "$REPO_ROOT/plugin/tools/audit/re_play_rooms.py" "$store" "${args[@]}" "$@"
+        ;;
+    sort|moves|hook)
+        python3 "$REPO_ROOT/plugin/tools/audit/re_play_$cmd.py" "$BIO2_PROG" "$@"
         ;;
     verify)
         exec "$REPO_ROOT/plugin/tools/audit/verify.sh" "$@"

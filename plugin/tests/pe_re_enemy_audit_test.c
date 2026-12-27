@@ -191,12 +191,14 @@ static void test_audit_attacks(void) {
 /* The command line: a usage error is 2, a store it can't read 1, and an empty store's catalog gives the
  * header row and nothing else. */
 static void test_cli(const char *empty) {
-    char *usage[] = {"audit"}, *wrong[] = {"audit", "--audit-catalog", (char *)empty, "no-such-game"};
+    char *usage[] = {"audit"}, *wrong[] = {"audit", "--audit-catalog", (char *)empty, "no-such-game"},
+         *moves[] = {"audit", "--audit-moves", (char *)empty, "no-such-game"};
     assert(pe_re_enemy_audit_main(1, usage) == 2);
     FILE *out = tmpfile();
     assert(out);
     pe_re_enemy_audit_to(out);
     assert(pe_re_enemy_audit_main(4, wrong) == 1);
+    assert(pe_re_enemy_audit_main(4, moves) == 1);
     pe_re_enemy_audit_to(NULL);
     fclose(out);
 }

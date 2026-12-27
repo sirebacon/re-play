@@ -215,6 +215,54 @@ static void audit_source(const char *store, const PeImpAsset *asset, const char 
     pe_enemy_pack_free(&pack);
 }
 
+/* Which of the source's own banks a move of the profile's list is in, and its number there: "<id>/moves" is
+ * "own", "sub0" and "sub1" end to end (a reader that numbers a bank apart names it in its hints). */
+static int source_move(const char *store, const char *id, const char *moves, int move, const char **bank) {
+    static const char *const k_bank[] = {"own", "sub0", "sub1"};
+    const char *last = strrchr(moves, '/');
+    for (size_t b = 0; last && b < sizeof k_bank / sizeof *k_bank; b++) {
+        if (!strcmp(last + 1, k_bank[b])) { *bank = k_bank[b]; return move; }
+    }
+    for (size_t b = 0; b < sizeof k_bank / sizeof *k_bank; b++) {
+        char set[PE_IMP_ID_MAX], why[200];
+        PeImpAnimation a = {0};
+        if (snprintf(set, sizeof set, "%s/%s", id, k_bank[b]) >= (int)sizeof set) return -1;
+        if (pe_imp_catalog_animation(store, set, &a, why, sizeof why)) continue;
+        const int count = (int)a.moves;
+        pe_imp_animation_free(&a);
+        if (move < count) { *bank = k_bank[b]; return move; }
+        move -= count;
+    }
+    return -1;
+}
+
+/* One row per role of the enemy's profile: the asset, the role, and the source's bank and move it plays. */
+static void audit_moves(const char *store, const PeImpAsset *asset, const char *game) {
+    char moves[PE_IMP_ID_MAX], why[200] = "";
+    PeImpEnemyGuess guess;
+    PeImpModel model = {0}; PeImpAnimation anim = {0};
+    const char *id = asset->id;
+    const PeImpEnemyProfile *profile = pe_imp_enemy_for(id);
+    if (!pe_imp_enemy_model_allowed(id)) return;
+    if (profile) snprintf(moves, sizeof moves, "%s:%s", game, profile->moves);
+    else if (pe_imp_enemy_moves_id(id, moves, sizeof moves)) return;
+    if (!profile && !pe_imp_fit(store, id, PE_IMP_USE_ENEMY, &model, NULL, why, sizeof why) &&
+        !pe_imp_catalog_animation(store, moves, &anim, why, sizeof why)) {
+        int yaw = 0, scale = 0;
+        pe_imp_enemy_defaults(game, PE1_PERSON, &yaw, &scale);
+        if (!pe_imp_enemy_guess_body(&model, &anim, asset->name, moves + strlen(game) + 1, yaw, scale,
+                                     pe_imp_enemy_body(id), pe_imp_enemy_move_hints(id), &guess, why, sizeof why))
+            profile = &guess.p;
+    }
+    for (int i = 0; profile && i < PE_IMP_ENEMY_ANIMS && profile->anim[i].name; i++) {
+        const char *bank = "?";
+        const int move = source_move(store, id, moves, profile->anim[i].move, &bank);
+        fprintf(AUDIT_OUT, "%s\t%s\t%s\t%d\n", id, profile->anim[i].name, bank, move);
+    }
+    if (!profile) fprintf(stderr, "%s: %s\n", id, why);
+    pe_imp_animation_free(&anim); pe_imp_model_free(&model);
+}
+
 /* Installed profiles may predate a source-specific bank correction. Check
  * the profile against the registry, which owns the native move numbering. */
 static void audit_installed_bank(const char *folder, const PeEnemyPack *pack, const char *game) {
@@ -237,12 +285,13 @@ static void audit_installed_bank(const char *folder, const PeEnemyPack *pack, co
 }
 
 int pe_re_enemy_audit_main(int argc, char **argv) {
-    const int installed = argc == 3 && !strcmp(argv[1], "--audit-pack"), catalog = argc == 4 && !strcmp(argv[1], "--audit-catalog");
-    if (!installed && !catalog) {
-        fprintf(stderr, "usage: %s --audit-pack DIRECTORY | --audit-catalog STORE GAME\n", argc ? argv[0] : "pe-re-enemy-audit");
+    const int installed = argc == 3 && !strcmp(argv[1], "--audit-pack"), catalog = argc == 4 && !strcmp(argv[1], "--audit-catalog"),
+              only_moves = argc == 4 && !strcmp(argv[1], "--audit-moves");
+    if (!installed && !catalog && !only_moves) {
+        fprintf(stderr, "usage: %s --audit-pack DIRECTORY | --audit-catalog STORE GAME | --audit-moves STORE GAME\n", argc ? argv[0] : "pe-re-enemy-audit");
         return 2;
     }
-    audit_header();
+    if (!only_moves) audit_header();
     if (installed) {
         PeEnemyPack pack; char why[200] = "";
         if (pe_enemy_pack_load(&pack, argv[2], why, sizeof why)) {
@@ -268,7 +317,7 @@ int pe_re_enemy_audit_main(int argc, char **argv) {
         if (count < 0) { fprintf(stderr, "Cannot read %s catalog\n", argv[3]); return 1; }
         for (int i = 0; i < count; ++i)
             if (!strcmp(assets[i].type, pe_imp_type_name(PE_IMP_MODEL)) && strstr(assets[i].id, ":enemy/"))
-                audit_source(argv[2], &assets[i], argv[3]);
+                (only_moves ? audit_moves : audit_source)(argv[2], &assets[i], argv[3]);
         free(assets); return 0;
     }
 }

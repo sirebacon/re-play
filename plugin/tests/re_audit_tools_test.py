@@ -10,6 +10,9 @@ from re_play_compare import compare  # noqa: E402
 import re_play_proof as proof  # noqa: E402
 import re_play_rooms as rooms  # noqa: E402
 from re_play_bio2_audit import refuse_unproven  # noqa: E402
+import re_play_hook as hook  # noqa: E402
+import re_play_moves as moves  # noqa: E402
+import re_play_sort as sort  # noqa: E402
 from re_play_unread import fields, operands_read  # noqa: E402
 from re_play_suspects import invented, known, suspects  # noqa: E402
 
@@ -41,6 +44,82 @@ static int bare(int d) {
 }
 int by_code(int roll) { return Em99_hit(roll < 30); }
 """
+
+
+FOE = """
+static CODE_PTR Em98_routine_0[2] = { &Em98_Init, &Em98_Move };
+static CODE_PTR Em98_mv[3] = { &Em98_mv00, &Em98_mv01, &Em98_mv02 };
+static CODE_PTR Em98_dm[2] = { &Em98_dm00, &Em98_dm01 };
+static UCHAR Em98_mot[2] = { 20, 21 };
+VOID EM_MAIN(ENEMY_WORK* pEm) { Em98_routine_0[pEm->Routine_0](pEm, pEm->pSub0_kan_t_ptr, pEm->pSub0_seq_t_ptr); G.x = 1; }
+static VOID Em98_Init(ENEMY_WORK* pEm, ULONGPTR Kan) { pEm->Life = 9; pEm->Routine_1 = 2; }
+static VOID Em98_Move(ENEMY_WORK* pEm, ULONGPTR Kan) { Em98_mv[pEm->Routine_1](pEm, Kan, Seq); Em98_dm[pEm->Routine_1 - 1](pEm, Kan, Seq); }
+static VOID Em98_mv00(ENEMY_WORK* pEm, ULONGPTR Kan) { }
+static VOID Em98_mv01(ENEMY_WORK* pEm, ULONGPTR Kan) { Em98_mv02(pEm); }
+static VOID Em98_mv02(ENEMY_WORK* pEm, ULONGPTR Kan)
+{
+    UCHAR Near[2][2] = { { 5, 50 }, { 6, 60 } };
+    switch (pEm->Routine_2)
+    {
+    case 0:
+        *(LONG*)&pEm->Move_no = ((Rnd() & 7) << 8) + 0xF000A;
+        pEm->Timer0 = 30;
+        Snd_se_enem(4, pEm);
+    case 1:
+        if (Joint_move(pEm, Kan, Seq, 0x100)) { *(LONG*)&pEm->Move_no = Em98_mot[Rnd() & 1] + 0x70000; Em98_help(pEm); }
+        Joint_move(pEm, (ULONGPTR)pEm->pKan_t_ptr, Seq, 0x100);
+        break;
+    case 2:
+        *(LONG*)&pEm->Move_no = Near[pEm->Timer1][0] + 0x30000;
+        Joint_move(pEm, Kan, Seq, 0x100);
+    }
+}
+static VOID Em98_help(ENEMY_WORK* pEm) { pEm->Move_no = pEm->Timer3; pEm->Spd_x = 7; }
+static VOID Em98_dm01(ENEMY_WORK* pEm) { Mot_play(pEm, 3, 0, 0); pEm->Life = 1; }
+static VOID Em98_pldm00(PLAYER_WORK* pEm) { pEm->Move_no = 99; pEm->Life = 1; }
+"""
+CLIPS = """static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned *n) {
+    static const uint8_t k_falls[] = {2, 3};
+    static const PeReBattleClip k_crawler[] = {{"crawl", 5, "sub0"}, {"falls", 1, "sub0", k_falls, sizeof k_falls}};
+    static const PeReBattleClip k_dog[] = {{"dog_14", 14}};
+    *n = 0;
+    if (kind >= 0x10 && kind < 0x20) return CLIPS(k_crawler);
+    switch (kind) {
+    case 0x20: return CLIPS(k_dog);
+    default: return NULL;
+    }
+}
+#undef CLIPS
+"""
+
+
+def move_tools():
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "EM98.C").write_text(FOE)
+        files = moves.source(Path(folder), "EM98")
+        plays = {n: p for n, (_, p) in moves.re2_moves(Path(folder), "EM98").items()}
+    assert plays["Em98_mv02"].moves == {("sub0", 10), ("own", 20), ("own", 21), ("sub0", 5), ("sub0", 6)}, plays
+    assert plays["Em98_dm01"].moves == {("sub0", 3)} and plays["Em98_help"].unsure == ["pEm->Timer3"], plays
+    assert "Em98_pldm00" not in plays                        # the player's clip, not the enemy's
+
+    w = sort.web(files)
+    size = {n: sort.weigh(c, bool(w.users[n])) for n, c in w.pieces.items() if c.is_function}
+    assert (size["Em98_mv00"], size["Em98_mv01"], size["Em98_mv02"]) == ("empty", "small", "real"), size
+    assert size["Em98_pldm00"] == "small", size              # nothing runs it
+    assert sort.head_of("Em98_help", w) == "Em98_mv02" and sort.head_of("Em98_mv02", w) == "Em98_mv02"
+
+    assert hook.set_off("Em98_dm01", w) == ["Em98_dm[pEm->Routine_1 - 1]: weapon 2 (handgun)"], hook.set_off("Em98_dm01", w)
+    assert any("Em98_mv[pEm->Routine_1]: 2; sent there by Em98_Init" == x for x in hook.set_off("Em98_mv02", w))
+    does = hook.steps(["Em98_mv02"], w, {"Em98_mv02": sorted(plays["Em98_mv02"].moves)})
+    assert does[0].plays == [("sub0", 10)] and does[0].does == ["sound 4", "waits 30"], does
+
+    assert moves.rule_clips(CLIPS)[0x12] == {("sub0", 5), ("sub0", 1), ("sub0", 2), ("sub0", 3)}
+    for group, move in (("EM10", ("sub0", 10)), ("EM10", ("own", 6)), ("EM20", ("own", 8)), ("EM29", ("own", 3))):
+        text, _ = hook.add_clip(CLIPS, group, move, "rush")
+        assert move in moves.rule_clips(text)[int(group[2:], 16)], text
+        assert hook.add_clip(text, group, move, "rush")[0] == text      # once is enough
+    made = hook.skeleton("rush", "EM98", "EM98.C", "Em98_mv02", does)
+    assert sorted(made) == ["enemy/pe_enemy_rush_re2.c", "enemy/pe_enemy_rush_re2.h", "tests/pe_enemy_rush_test.c"]
 
 
 def unread_tools():
@@ -136,6 +215,7 @@ def main():
     assert routine.resolved
     routine.ledger_status = "invented"          # a comment that names it doesn't make it right
     assert not routine.resolved and routine.is_open_gameplay
+    move_tools()
     unread_tools()
     proof_tools()
     room_report()
