@@ -346,8 +346,22 @@ void pe_enemy_crow_place(Foe *f);
  * and showing a frame of that */
 int pe_enemy_falls_has(const Foe *f, int move);
 void pe_enemy_falls_show(Foe *f, int move, int frame);
+/* The same of any clip of several, of its kind's own set or the first sub set */
+int pe_enemy_joined_has(const Foe *f, const char *name, int own, int move);
+void pe_enemy_joined_show(Foe *f, const char *name, int own, int move, int frame);
+/* How a standing zombie comes at her (pe_re_enemy_gait_re2.c) */
+int pe_enemy_gait_has(const Foe *f);
+void pe_enemy_gait_begin(Foe *f);
+int pe_enemy_gait_grabs(const Foe *f);               /* as it walks its grab is the ordinary one */
+int pe_enemy_gait_step(Foe *f, int way, int may);    /* 1 as it takes her */
+int pe_enemy_gait_treads(Foe *f, int goes);
+void pe_enemy_gait_after(Foe *f, int after);
+int pe_enemy_gait_feeds(Foe *f, int age);
+int pe_enemy_grabs(Foe *f);
+int pe_enemy_walk_clear(Foe *f, double step, double stop);
 /* How a standing zombie takes a hit (pe_re_enemy_flinch_re2.c) */
 void pe_enemy_flinch_begin(Foe *f);
+void pe_enemy_flinch_cries(Foe *f, int se);          /* unless it cried out just now */
 int pe_enemy_flinch_safe(const Foe *f);
 int pe_enemy_flinch_lives(Foe *f, int damage, int hp);
 int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks);

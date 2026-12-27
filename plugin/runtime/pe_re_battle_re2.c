@@ -104,13 +104,17 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
      * on its feet (Em10_mv03); and in one clip (pe_enemy_falls_show) its falls as it dies or a hit knocks it down, and those
      * of one a close shot cuts in half (Em10_die00, 02 to 04, Em10_dm02), then lying and getting up (Em10_mv06), and last its
      * jerks under a machine gun (Em10_dm08: 28 to 30), its grab (Em10_mv03: 11), one staggering another (Em10_mv0b: 13)
-     * getting up from a meal (Em10_mv0a: 21) and throwing itself at her (Em10_mv0d: 10) */
-    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23, 28, 29, 30, 11, 13, 21, 10};
+     * getting up from a meal (Em10_mv0a: 21) throwing itself at her (Em10_mv0d: 10),
+     * turning on her and its lunge (Em10_mv0e: 25, 27), being sick (Em10_mv10: 17) and going down to feed on her
+     * (Em10_mv08: 24). Its two walks and the same with its arms out are another (Em10_mv01, mv02) */
+    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23, 28, 29, 30, 11, 13, 21, 10, 25, 27, 17, 24};
+    static const uint8_t k_walks[] = {2, 4, 6};
     static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},
                                                {"crawl_die", 7, "sub0"}, {"crawl_grab", 14, "sub0"},
                                                {"crawl_hold", 15, "sub0"}, {"crawl_off", 16, "sub0"},
                                                {"grab_hold", 12, "sub0"},
-                                               {"falls", 1, "sub0", k_falls, sizeof k_falls}};
+                                               {"falls", 1, "sub0", k_falls, sizeof k_falls},
+                                               {"walks", 0, NULL, k_walks, sizeof k_walks}};
     /* those that get onto her (pe_enemy_grip_re2.c) */
     static const uint8_t k_crow_off[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}, {"off", 0, NULL, k_crow_off, sizeof k_crow_off}};

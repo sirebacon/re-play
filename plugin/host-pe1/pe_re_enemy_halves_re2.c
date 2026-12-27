@@ -37,27 +37,31 @@ const PeImpMove *pe_enemy_source_move(const Foe *f, int own, int move) {
     return a && move < (int)a->moves && a->move[move].frames && (int)a->bones == f->pack->bones ? &a->move[move] : NULL;
 }
 
-/* where `move` begins in "falls", -1 when it has none */
-static int falls_from(const Foe *f, int move) {
+/* where `move` begins in its clip `name` of several, -1 when it has none */
+static int joined_from(const Foe *f, const char *name, int own, int move) {
     unsigned n = 0;
     const PeReBattleClip *c = pe_re_battle_rules("re2")->battle_clips((unsigned)f->kind, -1, &n);
-    while (n && strcmp(c->name, "falls")) c++, n--;
+    while (n && strcmp(c->name, name)) c++, n--;
     int at = 0;
     for (unsigned i = 0; n && i <= c->nthen; i++) {
         const int now = i ? c->then[i - 1] : (int)c->move;
-        const PeImpMove *m = pe_enemy_source_move(f, 0, now);
+        const PeImpMove *m = pe_enemy_source_move(f, own, now);
         if (!m) return -1;
         if (now == move) return at;
         at += (int)m->frames;
     }
     return -1;
 }
-int pe_enemy_falls_has(const Foe *f, int move) { return pe_enemy_find_anim(f->pack, "falls") >= 0 && falls_from(f, move) >= 0; }
-void pe_enemy_falls_show(Foe *f, int move, int frame) {
-    const int anim = pe_enemy_find_anim(f->pack, "falls");
-    if (f->anim != anim) pe_enemy_play(f, anim, 0);
-    pe_enemy_ctl()->set_frame(pe_enemy_cur_index(), falls_from(f, move) + frame);
+int pe_enemy_joined_has(const Foe *f, const char *name, int own, int move) {
+    return pe_enemy_find_anim(f->pack, name) >= 0 && joined_from(f, name, own, move) >= 0;
 }
+void pe_enemy_joined_show(Foe *f, const char *name, int own, int move, int frame) {
+    const int anim = pe_enemy_find_anim(f->pack, name);
+    if (f->anim != anim) pe_enemy_play(f, anim, 0);
+    pe_enemy_ctl()->set_frame(pe_enemy_cur_index(), joined_from(f, name, own, move) + frame);
+}
+int pe_enemy_falls_has(const Foe *f, int move) { return pe_enemy_joined_has(f, "falls", 0, move); }
+void pe_enemy_falls_show(Foe *f, int move, int frame) { pe_enemy_joined_show(f, "falls", 0, move, frame); }
 static const int16_t *frame_of(const Foe *f, const PeImpMove *m, int k) {
     return m->data + (size_t)(k < (int)m->frames ? k : (int)m->frames - 1) * (3 + 3 * (size_t)f->pack->bones);
 }

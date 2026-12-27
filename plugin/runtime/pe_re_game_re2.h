@@ -100,6 +100,9 @@ void pe_re2_field_spits(PeReSession *s, const PeReEnemyPlacement *e, const PeReF
 /* A crow where it sits and flies (pe_re_crows_re2.c) */
 int pe_re2_field_crow(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                       const PeReFieldSight *sight);
+/* A zombie that hasn't noticed her, about the room (pe_re_idlers_re2.c) */
+int pe_re2_field_idler(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                       const PeReFieldSight *sight);
 /* The partner among them (pe_re_partner_re2.c) */
 void pe_re2_partner_frame(PeReSession *s, const PeRe2RoomCollision *room);
 int pe_re2_partner_wanted(const PeReSession *s, unsigned slot, unsigned kind, double her_dist, double player_dist);

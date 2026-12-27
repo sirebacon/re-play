@@ -410,6 +410,8 @@ def main():
                 except Exception as ex: r = {"result": "error", "why": str(ex)[:300]}
                 r = {"name": f["name"], "how": how, "try": n, "level": int(f["level"]), "gun": f["gun"], **r, "wall": round(time.time() - began)}
                 with open(a.out, "a") as o: o.write(json.dumps(r) + "\n")
+                try: print(*("  # " + l for l in bot.log(0) if l.startswith("battle: ")), sep="\n")    # what the enemies did, by the game's own log
+                except Exception: pass
                 if s: s.quit(); s = None                           # (a new game each: nothing carries over)
 
 

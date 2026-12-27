@@ -118,6 +118,7 @@ static void cries_out(Foe *f, Flinch *k, int se) {
     if (k->quiet > 0) return;
     pe_enemy_foe_sound(f, se), k->quiet = 150;
 }
+void pe_enemy_flinch_cries(Foe *f, int se) { cries_out(f, flinch_of(f), se); }
 static void stops_for(Foe *f, Flinch *k) {
     k->reels = k->down = k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->leaves = 0;
     f->attack = 0, f->blow = NULL, f->move = -1;
@@ -146,7 +147,7 @@ static int rushes(Foe *f, Flinch *k) {
     return 1;
 }
 /* A hit is over: 1 when it answers with that */
-static int answers(Foe *f, Flinch *k, int after) {
+static int throws_itself(Foe *f, Flinch *k, int after) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     if (v->aya_hp <= 0 || pe_enemy_grab_busy(f) || !can_fall(f) || !pe_enemy_falls_has(f, PE_RE2_RUSH_MOVE) ||
         pe_enemy_find_anim(f->pack, "crawl_hold") < 0 ||
@@ -158,6 +159,11 @@ static int answers(Foe *f, Flinch *k, int after) {
     f->state = ST_STAGGER;
     pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s throws itself at her", f->pack->name);
     return 1;
+}
+static int answers(Foe *f, Flinch *k, int after) {
+    if (throws_itself(f, k, after)) return 1;
+    pe_enemy_gait_after(f, after);
+    return 0;
 }
 /* Em10_dm01. It is still reeling (`reels`) until it stands: hit in it, it goes down */
 static int reeling(Foe *f, Flinch *k) {
@@ -229,7 +235,7 @@ static int leaves_meal(Foe *f, Flinch *k) {
 static int driven(Foe *f, Flinch *k) {
     const int walk = f->pack->role[PE_ANIM_WALK], by = pe_re2_push_step(&k->push);
     f->state = ST_WALK;
-    if (walk >= 0) pe_enemy_play(f, walk, 1);
+    if (!pe_enemy_gait_treads(f, 0) && walk >= 0) pe_enemy_play(f, walk, 1);
     pe_enemy_go(sin(k->from) * by / f->per, cos(k->from) * by / f->per);
     if (!k->push.on) pe_enemy_idle(f);
     return 1;
@@ -313,8 +319,9 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
     *walks = 1;
     if (!held) return 0;
     const int walk = f->pack->role[PE_ANIM_WALK];
-    if (walk >= 0) pe_enemy_play(f, walk, 1);
     pe_enemy_turn_by(f, f->facing + v->aya_bearing, 0x10);
+    if (pe_enemy_gait_treads(f, 1)) return 1;
+    if (walk >= 0) pe_enemy_play(f, walk, 1);
     pe_enemy_step_along(f, pace / 2);
     return 1;
 }

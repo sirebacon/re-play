@@ -1024,6 +1024,7 @@ static int s_taker;                  /* the room slot of the one that has her as
 static PeReFieldBlow s_taker_blow;   /* what it landed in the room (move -1: nothing) */
 
 static int grabs(Foe *f);
+int pe_enemy_grabs(Foe *f) { return grabs(f); }
 int pe_enemy_grabs_from_floor(Foe *f) {
     const int none = f->dmg.no_hold;
     f->dmg.no_hold = 0;
@@ -1319,6 +1320,8 @@ static void walk(Foe *f, int bearing, int straight) {
     f->state = ST_IDLE;
     play(f, pack->role[PE_ANIM_IDLE], 1);
 }
+
+int pe_enemy_walk_clear(Foe *f, double step, double stop) { return walk_clear(f, step, stop); }
 
 /* ---- Aya ---- */
 
@@ -2578,13 +2581,15 @@ static int step_launcher(Foe *f) {
 
 /* A kind that finishes her, by the move that took the last of her life */
 static int devours(const Foe *f) { return f->gripping && f->habit->grip->devour_frames; }
+/* Em10_mv03 case 3: she dies in its hands, and it feeds (Em10_mv08) */
+static int feeds(const Foe *f) { return room_zombie(f) && !f->habit->crawls && f->holding && pe_enemy_falls_has(f, 24); }
 static int finisher_kind(const Foe *f) {
-    return f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2A) || f->habit == pe_enemy_habit_of(0x2B) ||
+    return (room_zombie(f) && !f->habit->crawls) || f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2A) || f->habit == pe_enemy_habit_of(0x2B) ||
            devours(f) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) || f->habit == pe_enemy_habit_of(0x20) ||
            (f->kind == 0x33 && pack_anim(f->pack, "finish") >= 0) || (f->kind == 0x36 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages));
 }
 static int finishes(const Foe *f, int move) {
-    return devours(f) || f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
+    return feeds(f) || devours(f) || f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
            (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->habit == pe_enemy_habit_of(0x2B) && move == 4) ||
            (f->kind == 0x33 && move == 11) || (f->habit == pe_enemy_habit_of(0x20) && move == PE_RE2_DOG_KILL);
 }
@@ -2629,6 +2634,10 @@ static int finish(Foe *f) {
     if (!s_fin.asked) return -1;
     step_flecks(s_cur);
     if (f->kind == 0x36 && f->shape.on) return g5_swallow(f);
+    if (room_zombie(f)) {
+        if (!pe_enemy_gait_feeds(f, s_fin.asked - 1)) s_fin.over = 1;
+        return PE_CONTROL_DONE;
+    }
     if (devours(f)) {   /* on her head still: down her throat (step_grip) */
         step_grip(f);
         if (f->grip.frame >= f->habit->grip->devour_frames) s_fin.over = 1;
@@ -2962,7 +2971,7 @@ static void step_enemy_cries(Foe *f, const PeEnemyFoeView *v) {
                pack->sound[pack->attack_sound].pcm) {
         s_ctl->sound(s_cur, pack->attack_sound);
         f->cry_cd = 30;
-    } else if (f->state == ST_WALK && !f->step_sound_cd && pack->attack_sound >= 0 &&
+    } else if (f->state == ST_WALK && !f->step_sound_cd && !pe_enemy_gait_has(f) && pack->attack_sound >= 0 &&
                pack->attack_sound < pack->sounds && pack->sound[pack->attack_sound].pcm) {
         s_ctl->sound(s_cur, pack->attack_sound);
         f->step_sound_cd = 55;
@@ -3025,7 +3034,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_climb_begin(f);
         pe_enemy_crow_begin(f);
         pe_enemy_cling_begin(f);
-        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f);
+        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f);
         double at;
         if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
             f->facing = LANE_FACING, s_ctl->face(s_cur, f->facing);
@@ -3201,6 +3210,11 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int past = f->habit == pe_enemy_habit_of(0x21) && v->aya_hp > 0 && v->aya_dist * f->per <= f->habit->grip_least;   /* it flies on over her */
     int straight = 1;
     const int way = riding ? s_v->aya_bearing : way_to_aya(f, &straight);
+    if (!riding && v->aya_hp > 0 && !f->dmg.retreating && pe_enemy_gait_has(f)) {
+        if (may && pe_enemy_gait_grabs(f) ? choose_attack(f) || pe_enemy_gait_step(f, way, may) : pe_enemy_gait_step(f, way, may))
+            pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
     if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, f->facing + way, TURN_STEP);   /* a rider turns as its seat does */
     if (summon_starts(f)) return PE_CONTROL_DONE;
     if (may && choose_attack(f)) {
