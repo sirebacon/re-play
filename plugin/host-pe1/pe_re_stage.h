@@ -69,6 +69,11 @@ int pe_re_stage_to_ledge(int *camera);
 void pe_re_stage_set_scene_actors(const struct PeReSceneActor *actors, int count);
 void pe_re_stage_set_hidden_actors(uint32_t slots);
 /* ReHost.part_matrix: a body part as last drawn (work 0 the player, 1 the partner, 2 + n enemy n) */
+/* A room body as last drawn, in the fight too: 0 if it isn't now. Its kind and move, its turn, and its floor's height */
+typedef struct { int kind, move, dir, unseen; double floor; } PeReDrawnBody;
+int pe_re_stage_drawn_body(unsigned slot, PeReDrawnBody *out);
+int pe_re_stage_drawn_part(unsigned slot, unsigned part, double r[3][3], double t[3]);
+const PeImpAnimation *pe_re_stage_enemy_moves(int kind);       /* the held room's; NULL without */
 int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double t[3]);
 /* ReHost.camera_view: the shown camera's eye and look-at point, 0 with none shown */
 int pe_re_stage_camera_view(double eye[3], double target[3]);
@@ -128,6 +133,16 @@ void pe_re_stage_battle_mark(int id, int kind, double x, double z);
 uint32_t pe_re_stage_battle_parts(unsigned slot);
 void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3], double axis[3][3], double arm);
 void pe_re_stage_battle_parts_off(unsigned slot);
+/* What grows on an enemy's body, a model of its own standing at one of its parts: where in the room, turned how, and the
+ * angles of its parts. `list` is asked for them each time the room is drawn, once the enemies in it are */
+enum { PE_RE_GROWN_PARTS = 4, PE_RE_GROWN_MAX = 64 };
+typedef struct {
+    uint8_t kind, plain;                                /* plain: at its own colours, as the fight draws its foes */
+    double at[3], m[3][3];
+    int16_t angle[PE_RE_GROWN_PARTS][3];
+} PeReGrown;
+void pe_re_stage_grows(int (*list)(PeReGrown *out, int most));
+int pe_re_stage_grown_joints(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3]);   /* where its parts are; how many */
 /* An electric bolt over the battle between two host-unit floor points, for `frames` frames. */
 void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int frames);
 int pe_re_stage_in_view(double x, double y, double z);                    /* room units per PE unit, for the status line */

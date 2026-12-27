@@ -94,7 +94,16 @@ EM2E	Em2e_Mv_catch10	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 9 + PE_IV
 EM2E	Set_flower	done	pe_enemy_flinch_re2.c pe_re2_flower_petal, pe_re_enemy_flower_re2.c (fights), pe_re_scd.c part edits (rooms); pe_enemy_flinch_test.c
 EM2E	Em2e_Mv_open	done	pe_enemy_flinch_re2.c pe_re2_flower_hurt: down to half its life its flower opens for good; pe_enemy_flinch_test.c
 EM2E	Em2e_Mv_poison20	done	pe_re_enemy_flower_re2.c pe_enemy_flower_spits, pe_re2_flower_step: open in 8 frames, spit, shut in 8; pe_enemy_flinch_test.c
+EM2E	Em2e_Mv_taiki	done	pe_enemy_ivy_re2.c pe_re2_ivy_step WAITS: stands, then after her; pe_enemy_ivy_test.c, seen: 6-10
+EM2E	Em2e_Mv_walk	done	pe_enemy_ivy_re2.c WALKS and TURNS: to her at its own pace; pe_enemy_ivy_test.c, seen: 6-10, 2-07
+EM2E	Em2e_Mv_reverse	done	pe_enemy_ivy_re2.c REVERSES: its front becomes its back, pe_re_enemy_ivy_re2.c turns the moves round; pe_enemy_ivy_test.c, seen: 6-10, as she ran round behind it
+EM2E	Em2e_Mv_catch	done	pe_enemy_ivy_re2.c HOLDS and LETS_GO, played by pe_re_enemy_ivy_re2.c; pe_enemy_ivy_test.c, seen: 6-10
+EM2E	Em2e_Mv_neck	done	pe_re_enemy_ivy_re2.c poses: its flower's neck follows her; seen: 6-10
+EM2E	Em2e_Die_nml	done	pe_re_enemy_ivy_re2.c pe_enemy_ivy_dies: move 12 or 25, its tentacles go limp at frame 70; seen: 6-10, 2-07. RE2's death colours not built
 EM2F	hit_ck_main	covered	pe_re_enemy_habits_re2.c k_vine_blows move 4 (5 dmg) + poison still
+EM2F	Em2f_move_taiki	done	pe_enemy_ivy_re2.c pe_re2_tentacles_step: four on each plant, swaying; pe_enemy_ivy_test.c, seen: 6-10, 2-07
+EM2F	Em2f_move_atck	done	pe_enemy_ivy_re2.c pe_re2_tentacles_step/hit: within 700, 5 damage, never her last; pe_enemy_ivy_test.c, seen: 6-10
+EM2F	Em2f_Init	done	pe_re_scd.c em_place: type 0 is its model alone, out of sight and in no fight; pe_mod_re_session_actors_test.c, seen: 6-10
 EM30	Em30_die00	done	pe_enemy_blows_re2.c pe_re2_g1_die_blow (move 8, 30 dmg, part 6)
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)

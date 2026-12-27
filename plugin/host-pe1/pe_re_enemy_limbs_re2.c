@@ -12,7 +12,7 @@
 #include "re_play_api.h"
 
 enum { LIMB_VERTICES = 1024, PIECES = 13 };
-enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN, CROW_BURSTS, CROW_FALLS };
+enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN, CROW_BURSTS, CROW_FALLS, PLANT_BREAKS };
 typedef struct {
     int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
     PeRe2Loose loose;                      /* its state 0 until then */
@@ -25,6 +25,7 @@ typedef struct {
     double hand[3], from_her[3];           /* HELD: its hand from its joint, and where she keeps that */
     int turned;                            /* each part moved from where its pose has it */
     struct { double m[3][3], at[3]; } by[PE_ENEMY_MAX_BONES];
+    PeEnemyBone3 to[PE_ENEMY_MAX_BONES];
     int count;                             /* their corners as they stand now, for the model's own places */
     uint16_t index[LIMB_VERTICES];
     PeEnemyVertex at[LIMB_VERTICES];
@@ -238,7 +239,7 @@ void pe_enemy_limbs_put(const Foe *f, int part, const Bone *now, const Bone *to)
 void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double on[3][3]), void *ctx) {
     const PeEnemyPack *p = f->pack;
     Limbs *l = limbs_of(f);
-    Bone now[PE_ENEMY_MAX_BONES], to[PE_ENEMY_MAX_BONES];
+    Bone now[PE_ENEMY_MAX_BONES], *const to = l->to;
     for (int b = 0; b < p->bones; b++) {
         const int up = p->bone[b].parent;
         double on[3][3], rest[3], out[3];
@@ -267,6 +268,12 @@ void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double
         }
     }
     l->turned = 1;
+}
+int pe_enemy_limbs_turned(const Foe *f, int part, Bone *b) {
+    const Limbs *l = limbs_of(f);
+    if (!l->turned) return bone_now(f, part, b);
+    *b = l->to[part];
+    return 0;
 }
 
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
@@ -350,6 +357,10 @@ void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading) {
         l->piece[k] = (Piece){burst >> k & 1 ? CROW_BURSTS : CROW_FALLS, 0, {.part = k, .last = k}, heading};
     pe_mod_log("pe_re_play", "battle: %s is blown apart", f->pack->name);
 }
+/* EM2E.C Break_parts */
+void pe_enemy_limbs_breaks(Foe *f, int first, int last) {
+    for (int part = first; part <= last; part++) comes_off(f, PLANT_BREAKS, part, part, 0);
+}
 int pe_enemy_limbs_flying(const Foe *f) {
     for (int k = 0; k < PIECES; k++) if (limbs_of(f)->piece[k].how) return 1;
     return 0;
@@ -380,6 +391,7 @@ static void begin_loose(Foe *f, Limbs *l, Piece *p) {
     case LEG_BY_ACID: pe_re2_loose_spider(&p->loose, part, way, m, at.at); return;
     case LEG_BY_SHOT: pe_re2_loose_burst(&p->loose, part, way, m, at.at); return;
     case HEAD_BURSTS: pe_re2_loose_head(&p->loose, part, p->heading, m, at.at); return;
+    case PLANT_BREAKS: pe_re2_loose_plant(&p->loose, part, way, m, at.at); return;
     case ARM_BLOWN: pe_re2_loose_blown(&p->loose, part, way, m, at.at); return;
     case CROW_BURSTS: case CROW_FALLS:
         pe_re2_loose_crow(&p->loose, part, p->how == CROW_BURSTS, p->heading, m, at.at, rnd256, NULL);
@@ -435,5 +447,5 @@ void pe_enemy_limbs_step(Foe *f) {
         if (p->how && o->state) place_loose(f, l, o);
     }
     pe_enemy_halves_place(f), pe_enemy_death_place(f), pe_enemy_climb_place(f), pe_enemy_crow_place(f), pe_enemy_moth_place(f);
-    pe_enemy_flinch_place(f), pe_enemy_flower_place(f);
+    pe_enemy_flinch_place(f), pe_enemy_flower_place(f), pe_enemy_ivy_place(f);
 }

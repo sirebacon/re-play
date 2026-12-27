@@ -28,14 +28,9 @@ static const PeDamageProfile k_spider_dmg = {
     .spark_frames = 30,
 };
 
-/* EM2E / EM39 ivy: loses arms (parts 3..8) below 55% HP and stops grabbing. */
+/* EM2E / EM39 ivy: it only loses parts as it dies (Break_parts). */
 static const PeDamageProfile k_ivy_dmg = {
     .spark_frames = 30,
-    .arm_r_mask = (1u << 3) | (1u << 4) | (1u << 5),
-    .arm_l_mask = (1u << 6) | (1u << 7) | (1u << 8),
-    .arm_hp_pct = 55,
-    .arms_no_hold = 1,
-    .arms_retreat = 1,
 };
 
 /* EM3A giant moth: fire takes its wings, parts 3 to 6 (Em3a_dmg_fire20), and it fights on the ground. */

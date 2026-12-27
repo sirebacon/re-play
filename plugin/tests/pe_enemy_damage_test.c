@@ -48,15 +48,13 @@ static void test_moth_spider_ivy_and_bosses(void) {
     assert((lost & PE_LIMB_WINGS) && ms.grounded == 1 && parts == 0x78);
     assert(!pe_enemy_damage_sever(moth, &ms, PE_LIMB_WINGS, &parts));
 
-    /* Ivy (0x2E) loses both arms on heavy hits below 55% HP and can no longer hold Aya. */
+    /* Ivy (0x2E) loses no arm while it lives, whatever hits it, and can always hold her. */
     const PeDamageProfile *ivy = pe_re2_damage_profile(0x2E);
     assert(ivy != NULL);
     PeDamageState is;
     pe_enemy_damage_init(&is);
-    assert(pe_enemy_damage_hit(ivy, &is, PE_ELEM_NONE, 1, 0, 90, 200, 10, &parts) == PE_LIMB_ARM_R);
+    for (int hp = 90; hp > 0; hp -= 10) assert(!pe_enemy_damage_hit(ivy, &is, PE_ELEM_NONE, 1, 0, hp, 200, 10, &parts));
     assert(!is.no_hold && !is.retreating);
-    assert(pe_enemy_damage_hit(ivy, &is, PE_ELEM_NONE, 1, 0, 70, 200, 10, &parts) == PE_LIMB_ARM_L);
-    assert(is.no_hold == 1 && is.retreating == 1);
 
     /* Bosses (Mr. X, Super Tyrant, G forms, Alligator) are immune. */
     assert(pe_re2_damage_profile(0x23) == NULL);

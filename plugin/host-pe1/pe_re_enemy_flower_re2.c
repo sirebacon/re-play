@@ -52,11 +52,17 @@ int pe_enemy_flower_step(Foe *f, int free) {
     }
     if (!free || v->aya_hp <= 0 || !pe_re2_flower_hurt(&b->flower, v->hp, v->hp_max)) return 0;
     b->opening = 1, b->flower.by = PE_RE2_FLOWER_HURT;
-    pe_enemy_idle(f);
+    if (!pe_enemy_ivy_is(f)) pe_enemy_idle(f);             /* (that shows its own pose all the while) */
     pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s opens its flower", f->pack->name);
     return 1;
 }
 
+static void petals(void *ctx, int part, double on[3][3]);
+static void ivy_petals(void *ctx, int part, double on[3][3]) {
+    const Bloom *b = ctx;
+    pe_enemy_ivy_turns(&pe_enemy_foes()[b - s_bloom], part, on);
+    if (b->flower.shown) petals(ctx, part, on);
+}
 /* RotMatrix: x, then y, then z; the angles its flower doesn't set are its clip's */
 static void petals(void *ctx, int part, double on[3][3]) {
     int angle[3];
@@ -73,5 +79,6 @@ static void petals(void *ctx, int part, double on[3][3]) {
 }
 void pe_enemy_flower_place(Foe *f) {
     Bloom *b = bloom_of(f);
+    if (pe_enemy_ivy_is(f)) { pe_enemy_ivy_poses(f), pe_enemy_limbs_turn(f, ivy_petals, b); return; }
     if (pe_enemy_flower_has(f) && b->flower.shown && f->pack->bones >= PE_RE2_PETALS + PE_RE2_PETAL_PARTS) pe_enemy_limbs_turn(f, petals, b);
 }

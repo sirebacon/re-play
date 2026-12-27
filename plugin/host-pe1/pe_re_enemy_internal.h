@@ -348,6 +348,7 @@ int pe_enemy_falls_has(const Foe *f, int move);
 void pe_enemy_falls_show(Foe *f, int move, int frame);
 /* The same of any clip of several, of its kind's own set or the first sub set */
 int pe_enemy_joined_has(const Foe *f, const char *name, int own, int move);
+int pe_enemy_joined_from(const Foe *f, const char *name, int own, int move);   /* where it begins, -1 */
 void pe_enemy_joined_show(Foe *f, const char *name, int own, int move, int frame);
 /* How a standing zombie comes at her (pe_re_enemy_gait_re2.c) */
 int pe_enemy_gait_has(const Foe *f);
@@ -368,6 +369,22 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks);
 int pe_enemy_flinch_shoved(Foe *f, const Foe *by);   /* `by` is thrown against it: 1 when it staggers */
 int pe_enemy_flinch_wakes(Foe *f, int type);         /* it lay, or fed, in the room: 1 when it gets up from that */
 void pe_enemy_flinch_place(Foe *f);
+/* The plant and its tentacles (pe_re_enemy_ivy_re2.c) */
+int pe_enemy_ivy_is(const Foe *f);           /* it goes by its own rules */
+void pe_enemy_ivy_begin(Foe *f);
+int pe_enemy_ivy_step(Foe *f, int way, int may);     /* 1 as an attack of its begins */
+void pe_enemy_ivy_holds(Foe *f);
+void pe_enemy_ivy_hurt(Foe *f);
+void pe_enemy_ivy_spat(Foe *f, int may);
+int pe_enemy_ivy_lives(Foe *f, int damage, int hp);
+int pe_enemy_ivy_dying(const Foe *f);
+int pe_enemy_ivy_dies(Foe *f);               /* 1 while its death is all it does */
+int pe_enemy_ivy_devours(Foe *f, int age);
+void pe_enemy_ivy_poses(Foe *f);
+void pe_enemy_ivy_turns(const Foe *f, int part, double on[3][3]);
+void pe_enemy_ivy_place(Foe *f);
+void pe_enemy_ivy_drawn(const Foe *f);
+void pe_enemy_limbs_breaks(Foe *f, int first, int last);   /* those parts of it, each on its own */
 /* The plant's flower (pe_re_enemy_flower_re2.c) */
 int pe_enemy_flower_has(const Foe *f);
 void pe_enemy_flower_begin(Foe *f);

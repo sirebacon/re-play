@@ -52,6 +52,7 @@ static int joined_from(const Foe *f, const char *name, int own, int move) {
     }
     return -1;
 }
+int pe_enemy_joined_from(const Foe *f, const char *name, int own, int move) { return joined_from(f, name, own, move); }
 int pe_enemy_joined_has(const Foe *f, const char *name, int own, int move) {
     return pe_enemy_find_anim(f->pack, name) >= 0 && joined_from(f, name, own, move) >= 0;
 }

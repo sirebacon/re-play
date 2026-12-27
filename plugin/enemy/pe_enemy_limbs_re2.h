@@ -45,6 +45,7 @@ void pe_re2_loose_melted(PeRe2Loose *l, int part, int facing, const double m[3][
 /* The lower leg acid takes off the giant spider (Em25_dm_H2SO4), and a part of one a round blows off (Foot_break_set) */
 void pe_re2_loose_spider(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
+void pe_re2_loose_plant(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);   /* one off the plant (Break_parts) */
 /* A zombie's head as it bursts (Em10_die02, Em10_die03), and an arm blown off whole (Em10_die02) */
 void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]);

@@ -32,7 +32,7 @@ static int in_water(const Foe *f) {
            api->battle_water(f->x, f->z) > 0;
 }
 
-int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f) || pe_enemy_climb_dying(f) || pe_enemy_crow_dying(f) || pe_enemy_moth_dying(f); }
+int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f) || pe_enemy_climb_dying(f) || pe_enemy_crow_dying(f) || pe_enemy_moth_dying(f) || pe_enemy_ivy_dying(f); }
 
 int pe_enemy_death_lives(Foe *f, int damage, int hp) {
     if (f->dying) return 1;

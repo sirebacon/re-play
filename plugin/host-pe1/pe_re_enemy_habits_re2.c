@@ -146,7 +146,7 @@ static const PeHabit k_super_tyrant = {"Super Tyrant", .reach = 2300, .blows = k
                                        .during = pe_tyrant_during, .landed = pe_tyrant_landed};
 /* EM2E.C: its arm strike (move 2) 15, its catch (move 9) a hold */
 static const PeBlow k_ivy_blows[] = {{2, 15}, {9, 20, .hold = 1}, PE_BLOWS_END};
-#define PE_IVY_HOLD .hold = 30, .hold_press = 1, .hold_keys = PE_KEYS_GACHA, .bite_damage = 20, .bite_first = 54, \
+#define PE_IVY_HOLD .hold = 30, .hold_press = 1, .hold_keys = PE_KEYS_GACHA, .bite_damage = 20, .bite_first = 60, \
                     .bite_every = 34, .hold_max = 113
 static const PeHabit k_ivy = {"plant", .blows = k_ivy_blows, .bleed = 8, .blood = 0x11000, .flinch = PE_FLINCH_NONE,
                               PE_IVY_HOLD,

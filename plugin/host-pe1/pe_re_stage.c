@@ -2115,6 +2115,7 @@ static struct {
     double rm[3][3];                       /* the body's whole turn as drawn (cs, sn: its yaw alone) */
     uint32_t drawn;                        /* the vblank it was last drawn on */
     unsigned bones;
+    PeReDrawnBody body;
     FieldBonePose pose[PE_IMP_MODEL_BONES_MAX];
 } s_effect_pose[PE_RE_ENEMIES_MAX + 1];   /* the enemies' slots, then the partner's (placement slot 0xFF) */
 #define PARTNER_POSE PE_RE_ENEMIES_MAX
@@ -3058,6 +3059,9 @@ static void bend_pose(const PeReBend *bend, const PeImpModel *model, const Field
 const PeImpModel *pe_re_stage_enemy_model(int kind) {
     return kind >= 0 && kind < FIELD_MESH_KINDS && s_field_mesh[kind].model.parts ? &s_field_mesh[kind].model : NULL;
 }
+const PeImpAnimation *pe_re_stage_enemy_moves(int kind) {
+    return pe_re_stage_enemy_model(kind) && s_field_mesh[kind].moves.moves ? &s_field_mesh[kind].moves : NULL;
+}
 static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned shade) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     const uint64_t vblanks = (uint32_t)Psyz_VideoVSync(-1);
@@ -3187,6 +3191,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             memcpy(s_effect_pose[actor].rm, rm, sizeof rm);
             s_effect_pose[actor].drawn = (uint32_t)vblanks;
             s_effect_pose[actor].bones = model->bones;
+            s_effect_pose[actor].body = (PeReDrawnBody){p->kind, played, scene ? scene->dir : p->dir, unseen, scene ? scene->y : p->y};
             memcpy(s_effect_pose[actor].pose, pose, model->bones * sizeof pose[0]);
         }
         if (unseen) continue;
@@ -3304,8 +3309,84 @@ static void link_field_triangle(RenderNativeTag *entry, RenderColorTrianglePacke
     entry->address = (uintptr_t)packet;
 }
 
-static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
+/* Part `n` of `kind`'s model at `at` in the room, turned by `rm`, each face `push` out along its normal. How many of its
+ * triangles went in, `most` at most */
+static int draw_loose_part(RenderNativeTag *ordering, unsigned kind, unsigned n, const double at[3], double rm[3][3], double push,
+                           const PeReModelLight *light, const uint8_t own[3], FieldTexturedTriangle *textured,
+                           RenderColorTrianglePacket *coloured, int most) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
+    const PeImpModel *model = &s_field_mesh[kind].model;
+    const PeImpPart *part = &model->part[n];
+    const unsigned first_page = s_field_mesh[kind].first_page;
+    const unsigned first_palette = s_field_mesh[kind].first_palette;
+    if (field_texture_of(s_texture_by_kind[kind]) && !field_texture_ready(&s_texture_by_kind[kind]))
+        s_texture_failed[kind] = 1;
+    const FieldTexture *texture = field_texture_of(s_texture_by_kind[kind]);
+    int emitted = 0;
+    for (int quad = 0; quad < 2; quad++) {
+        const PeImpFace *faces = quad ? part->quad : part->tri;
+        const uint32_t count = quad ? part->quads : part->tris;
+        for (uint32_t j = 0; j < count && emitted < most; j++) {
+            const PeImpFace *f = &faces[j];
+            double screen[4][3];
+            int visible = 0;
+            for (int k = 0; k < 3 + quad; k++) {
+                const double mx = f->v[k][0] + (f->n[0][0] >> 10) * push, my = f->v[k][1] + (f->n[0][1] >> 10) * push,
+                             mz = f->v[k][2] + (f->n[0][2] >> 10) * push;
+                const double wx = at[0] + rm[0][0] * mx + rm[0][1] * my + rm[0][2] * mz;
+                const double wy = at[1] + rm[1][0] * mx + rm[1][1] * my + rm[1][2] * mz;
+                const double wz = at[2] + rm[2][0] * mx + rm[2][1] * my + rm[2][2] * mz;
+                if (project_field_point(wx, wy, wz, screen[k])) visible |= 1 << k;
+            }
+            u8 lit[4][3];
+            if (visible) light_face(light, f, 3 + quad, rm, NULL, own, lit);
+            for (int t = 0; t <= quad && emitted < most; t++) {
+                const int *v = split[t];
+                if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
+                const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
+                if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
+                    (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
+                const int depth = (int)((a[2] + d[2] + c[2]) / 3.0);
+                const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
+                unsigned clut, u_shift = 0;
+                FieldFacePlace place;
+                if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place, 0, &u_shift)) {
+                    const unsigned u_offset = place.u, v_offset = place.v;
+                    FieldTexturedTriangle *pkt = &textured[emitted++];
+                    *pkt = (FieldTexturedTriangle){
+                        CORNER_COLOURS(lit, v, 0x34),
+                        .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
+                        .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
+                        .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
+                        .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
+                        .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
+                        .page = (uint16_t)place.page,
+                        .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
+                    };
+                    pkt->tag.length = 9;
+                    pkt->tag.address = ordering[bucket].address;
+                    ordering[bucket].address = (uintptr_t)pkt;
+                    continue;
+                }
+                const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
+                if (!rgb) continue;
+                    unsigned mean[3];
+                    mean_light(lit, v, mean);
+                RenderColorTrianglePacket *pkt = &coloured[emitted++];
+                *pkt = (RenderColorTrianglePacket){
+                    .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
+                    .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
+                    .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
+                    .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
+                };
+                link_field_triangle(&ordering[bucket], pkt);
+            }
+        }
+    }
+    return emitted;
+}
+
+static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
     const uint32_t vblanks = (uint32_t)Psyz_VideoVSync(-1);
     for (int i = 0; i < s_part_fx_count; i++) {
         StagePartFx *pf = &s_part_fx[i];
@@ -3386,7 +3467,6 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
         }
         const PeImpModel *model = &s_field_mesh[pf->kind].model;
         if (!model->parts || pf->part >= model->parts) continue;
-        const PeImpPart *part = &model->part[pf->part];
         const double rx = pf->rot[0] * FIELD_TURN_RADIANS;
         const double ry = pf->rot[1] * FIELD_TURN_RADIANS;
         const double rz = pf->rot[2] * FIELD_TURN_RADIANS;
@@ -3402,72 +3482,58 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
         if (placed)
             for (int k = 0; k < 3; k++) own[k] = (uint8_t)(shade * pf->rgb[k] / 128u > 255 ? 255 : shade * pf->rgb[k] / 128u);
         if (pf->action == PE_RE_PART_SCATTERED) light = (PeReModelLight){0};   /* at its own colour */
-        const unsigned first_page = s_field_mesh[pf->kind].first_page;
-        const unsigned first_palette = s_field_mesh[pf->kind].first_palette;
-        if (field_texture_of(s_texture_by_kind[pf->kind]) && !field_texture_ready(&s_texture_by_kind[pf->kind]))
-            s_texture_failed[pf->kind] = 1;
-        const FieldTexture *texture = field_texture_of(s_texture_by_kind[pf->kind]);
-        int emitted = 0;
-        for (int quad = 0; quad < 2; quad++) {
-            const PeImpFace *faces = quad ? part->quad : part->tri;
-            const uint32_t count = quad ? part->quads : part->tris;
-            for (uint32_t j = 0; j < count && emitted < PART_FX_TRIANGLES; j++) {
-                const PeImpFace *f = &faces[j];
-                double screen[4][3];
-                int visible = 0;
-                for (int k = 0; k < 3 + quad; k++) {
-                    const double mx = f->v[k][0] + (f->n[0][0] >> 10) * pf->push, my = f->v[k][1] + (f->n[0][1] >> 10) * pf->push,
-                                 mz = f->v[k][2] + (f->n[0][2] >> 10) * pf->push;
-                    const double wx = pf->x + rm[0][0] * mx + rm[0][1] * my + rm[0][2] * mz;
-                    const double wy = pf->y + rm[1][0] * mx + rm[1][1] * my + rm[1][2] * mz;
-                    const double wz = pf->z + rm[2][0] * mx + rm[2][1] * my + rm[2][2] * mz;
-                    if (project_field_point(wx, wy, wz, screen[k])) visible |= 1 << k;
-                }
-                u8 lit[4][3];
-                if (visible) light_face(&light, f, 3 + quad, rm, NULL, own, lit);
-                for (int t = 0; t <= quad && emitted < PART_FX_TRIANGLES; t++) {
-                    const int *v = split[t];
-                    if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
-                    const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
-                    if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
-                        (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-                    const int depth = (int)((a[2] + d[2] + c[2]) / 3.0);
-                    const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
-                    unsigned clut, u_shift = 0;
-                    FieldFacePlace place;
-                    if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place, 0, &u_shift)) {
-                        const unsigned u_offset = place.u, v_offset = place.v;
-                        FieldTexturedTriangle *pkt = &s_part_tex_packets[slot][i][emitted++];
-                        *pkt = (FieldTexturedTriangle){
-                            CORNER_COLOURS(lit, v, 0x34),
-                            .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
-                            .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
-                            .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-                            .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
-                            .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
-                            .page = (uint16_t)place.page,
-                            .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
-                        };
-                        pkt->tag.length = 9;
-                        pkt->tag.address = ordering[bucket].address;
-                        ordering[bucket].address = (uintptr_t)pkt;
-                        continue;
-                    }
-                    const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
-                    if (!rgb) continue;
-                        unsigned mean[3];
-                        mean_light(lit, v, mean);
-                    RenderColorTrianglePacket *pkt = &s_part_color_packets[slot][i][emitted++];
-                    *pkt = (RenderColorTrianglePacket){
-                        .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
-                        .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
-                        .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
-                        .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
-                    };
-                    link_field_triangle(&ordering[bucket], pkt);
-                }
+        const double at[3] = {pf->x, pf->y, pf->z};
+        draw_loose_part(ordering, pf->kind, pf->part, at, rm, pf->push, &light, own, s_part_tex_packets[slot][i],
+                        s_part_color_packets[slot][i], PART_FX_TRIANGLES);
+    }
+}
+
+/* What grows on a body (PeReGrown): each a model of its own, posed about its first part */
+enum { GROWN_TRIANGLES = 6144 };
+static FieldTexturedTriangle s_grown_tex_packets[2][GROWN_TRIANGLES];
+static RenderColorTrianglePacket s_grown_color_packets[2][GROWN_TRIANGLES];
+static int (*s_grows)(PeReGrown *out, int most);
+void pe_re_stage_grows(int (*list)(PeReGrown *out, int most)) { s_grows = list; }
+
+static int grown_pose(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3], double m[PE_RE_GROWN_PARTS][3][3]) {
+    const PeImpModel *model = pe_re_stage_enemy_model(g->kind);
+    const uint32_t n = !model ? 0 : model->parts < PE_RE_GROWN_PARTS ? model->parts : PE_RE_GROWN_PARTS;
+    for (uint32_t b = 0; b < n; b++) {
+        const int up = b ? (int)model->parent[b] : -1;
+        if (up >= (int)b) return 0;
+        const double (*on)[3] = up < 0 ? g->m : (const double (*)[3])m[up], *from = up < 0 ? g->at : at[up];
+        PeM3 own;
+        pe_re_stage_source_rotation(g->angle[b], own);
+        for (int r = 0; r < 3; r++) {
+            at[b][r] = from[r];
+            for (int c = 0; c < 3; c++) {
+                at[b][r] += on[r][c] * (up < 0 ? 0 : model->rel[b][c]);
+                m[b][r][c] = on[r][0] * own[0][c] + on[r][1] * own[1][c] + on[r][2] * own[2][c];
             }
         }
+    }
+    return (int)n;
+}
+int pe_re_stage_grown_joints(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3]) {
+    double m[PE_RE_GROWN_PARTS][3][3];
+    return grown_pose(g, at, m);
+}
+static void draw_grown(RenderNativeTag *ordering, int slot, unsigned shade) {
+    static PeReGrown list[PE_RE_GROWN_MAX];
+    memset(list, 0, sizeof list);
+    const int count = s_grows ? s_grows(list, PE_RE_GROWN_MAX) : 0;
+    if (count && s_backdrop.on) prepare_field_texture();
+    int used = 0;
+    for (int i = 0; i < count; i++) {
+        double at[PE_RE_GROWN_PARTS][3], m[PE_RE_GROWN_PARTS][3][3];
+        const int n = grown_pose(&list[i], at, m);
+        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+        PeReModelLight light;
+        pe_re_light_model(&s_room_light, list[i].at[0], list[i].at[1], list[i].at[2], &light);
+        if (list[i].plain) light = (PeReModelLight){0};
+        for (int b = 0; b < n; b++)
+            used += draw_loose_part(ordering, list[i].kind, (unsigned)b, at[b], m[b], 0, &light, own, &s_grown_tex_packets[slot][used],
+                                    &s_grown_color_packets[slot][used], GROWN_TRIANGLES - used);
     }
 }
 
@@ -3538,18 +3604,9 @@ static int aya_joint_room(int joint, double out[3]) {
     return 1;
 }
 
-/* ReHost.part_matrix: part `part` of a work's body as last drawn. The partner and the enemies are RE2's
- * own meshes, posed part by part (s_effect_pose), so the part's whole matrix is known; the player is Aya,
- * whose bones lie on other axes, so only the place of her joint for that RE2 part is (2). */
-int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double t[3]) {
-    if (work == 0) {
-        const int joint = pe_re_scd_human_joint(part);
-        return joint >= 0 && aya_joint_room(joint, t) ? 2 : 0;
-    }
-    const unsigned actor = work == 1 ? PARTNER_POSE : work - 2;
-    if (actor > PARTNER_POSE || (work >= 2 && actor >= PE_RE_ENEMIES_MAX)) return 0;
+static int drawn_part(unsigned actor, unsigned part, double r[3][3], double t[3]) {
     const uint32_t now = (uint32_t)Psyz_VideoVSync(-1);
-    if (!s_show || part >= s_effect_pose[actor].bones || now - s_effect_pose[actor].drawn > 8) return 0;
+    if (part >= s_effect_pose[actor].bones || now - s_effect_pose[actor].drawn > 8) return 0;
     const FieldBonePose *joint = &s_effect_pose[actor].pose[part];
     const double (*rm)[3] = s_effect_pose[actor].rm;
     const double origin[3] = {s_effect_pose[actor].x, s_effect_pose[actor].y, s_effect_pose[actor].z};
@@ -3560,6 +3617,27 @@ int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double
             r[i][j] = rm[i][0] * joint->r[0][j] + rm[i][1] * joint->r[1][j] + rm[i][2] * joint->r[2][j];
     }
     return 1;
+}
+int pe_re_stage_drawn_part(unsigned slot, unsigned part, double r[3][3], double t[3]) {
+    return slot < PE_RE_ENEMIES_MAX ? drawn_part(slot, part, r, t) : 0;
+}
+int pe_re_stage_drawn_body(unsigned slot, PeReDrawnBody *out) {
+    if (slot >= PE_RE_ENEMIES_MAX || !s_effect_pose[slot].bones || (uint32_t)Psyz_VideoVSync(-1) - s_effect_pose[slot].drawn > 8) return 0;
+    *out = s_effect_pose[slot].body;
+    return 1;
+}
+
+/* ReHost.part_matrix: part `part` of a work's body as last drawn. The partner and the enemies are RE2's
+ * own meshes, posed part by part (s_effect_pose), so the part's whole matrix is known; the player is Aya,
+ * whose bones lie on other axes, so only the place of her joint for that RE2 part is (2). */
+int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double t[3]) {
+    if (work == 0) {
+        const int joint = pe_re_scd_human_joint(part);
+        return joint >= 0 && aya_joint_room(joint, t) ? 2 : 0;
+    }
+    const unsigned actor = work == 1 ? PARTNER_POSE : work - 2;
+    if (actor > PARTNER_POSE || (work >= 2 && actor >= PE_RE_ENEMIES_MAX)) return 0;
+    return s_show ? drawn_part(actor, part, r, t) : 0;
 }
 
 /* `v`, in the space of a posed part, turned into the room by the part and its body's turn */
@@ -3718,6 +3796,7 @@ static int on_background(void *ctx, void *user) {
             prepare_field_texture();
             draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);
         }
+        if (s_backdrop.on) draw_grown((RenderNativeTag *)b->ordering, b->slot, 128);
         pe_re_stage_death_draw((RenderNativeTag *)b->ordering, b->slot, ROOM_BACKGROUND_OT);
         return 1;
     }
@@ -3738,6 +3817,7 @@ static int on_background(void *ctx, void *user) {
             prepare_field_texture();
             draw_placement_meshes((RenderNativeTag *)b->ordering, b->slot, 128);
         }
+        draw_grown((RenderNativeTag *)b->ordering, b->slot, 128);
         /* D8: the room's effects and its foreground in front of the battle, as in the field (the
          * effects and the enemy packs are both in texture memory, so neither overwrites the other) */
         pe_re_stage_effects_draw((RenderNativeTag *)b->ordering, b->slot, 128);
@@ -3809,6 +3889,7 @@ static int on_background(void *ctx, void *user) {
         if (s_mirror.on) draw_mirror_actors(ordering, b->slot, shade);
     }
     if (s_part_fx_count > 0 && !s_hold) draw_part_fx(ordering, b->slot, shade);
+    if (!s_hold) draw_grown(ordering, b->slot, shade);
     if (!s_hold) pe_re_stage_effects_draw(ordering, b->slot, shade);
     if ((s_placement_markers || s_placement_meshes) && !s_hold) draw_placement_markers(ordering, b->slot, shade);
     if (s_foreground) {

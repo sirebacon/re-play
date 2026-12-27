@@ -426,7 +426,7 @@ static int on_actor_render(void *ctx, void *user) {
     }
     for (int i = 0, live = 0; i < 2 * FOES && !live; i++) {   /* one still fighting first: a beaten one's actor may serve again */
         const Foe *f = &s_foe[i % FOES];
-        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->lies)) live = 1, pe_enemy_limbs_draw(f);
+        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->lies)) live = 1, pe_enemy_limbs_draw(f), pe_enemy_ivy_drawn(f);
     }
     const double x = a->pos_x / 65536.0, z = a->pos_z / 65536.0;
     int best = -1;
@@ -2015,7 +2015,7 @@ static void hurt(EnemyCombatant *core, int damage) {
             (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive) ||
              pe_enemy_halves_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_flinch_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_death_lives(&s_foe[i], damage, core->hpAlive) ||
              pe_enemy_climb_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_crow_lives(&s_foe[i], damage, core->hpAlive) ||
-             pe_enemy_moth_lives(&s_foe[i], damage, core->hpAlive)) &&
+             pe_enemy_moth_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_ivy_lives(&s_foe[i], damage, core->hpAlive)) &&
             damage >= core->hpAlive)
             damage = core->hpAlive - 1;
     core->hpAlive -= damage;
@@ -2520,7 +2520,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive) ||
         pe_enemy_halves_lives(f, *hit->damage, core->hpAlive) || pe_enemy_flinch_lives(f, *hit->damage, core->hpAlive) || pe_enemy_death_lives(f, *hit->damage, core->hpAlive) ||
         pe_enemy_climb_lives(f, *hit->damage, core->hpAlive) || pe_enemy_crow_lives(f, *hit->damage, core->hpAlive) ||
-        pe_enemy_moth_lives(f, *hit->damage, core->hpAlive)) {
+        pe_enemy_moth_lives(f, *hit->damage, core->hpAlive) || pe_enemy_ivy_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
          * forms until their deaths are over; a dog in the air until it is down */
         core->coreFlags &= ~0x400u;
@@ -2636,6 +2636,10 @@ static int finish(Foe *f) {
     if (f->kind == 0x36 && f->shape.on) return g5_swallow(f);
     if (room_zombie(f)) {
         if (!pe_enemy_gait_feeds(f, s_fin.asked - 1)) s_fin.over = 1;
+        return PE_CONTROL_DONE;
+    }
+    if (pe_enemy_ivy_is(f)) {
+        if (!pe_enemy_ivy_devours(f, s_fin.asked - 1)) s_fin.over = 1;
         return PE_CONTROL_DONE;
     }
     if (devours(f)) {   /* on her head still: down her throat (step_grip) */
@@ -3034,7 +3038,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_climb_begin(f);
         pe_enemy_crow_begin(f);
         pe_enemy_cling_begin(f);
-        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f);
+        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f), pe_enemy_ivy_begin(f);
         double at;
         if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
             f->facing = LANE_FACING, s_ctl->face(s_cur, f->facing);
@@ -3068,7 +3072,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
     }
     step_dying(f);
-    if (pe_enemy_halves_step(f) || pe_enemy_death_step(f)) return PE_CONTROL_DONE;
+    if (pe_enemy_halves_step(f) || pe_enemy_death_step(f) || pe_enemy_ivy_dies(f)) return PE_CONTROL_DONE;
     if (v->aya_hp <= 0) {
         const int r = finish(f);
         if (r >= 0) return r;
@@ -3109,11 +3113,12 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
-    if (!dying && !pe_enemy_beast_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
+    if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
         if (!blood(f)) bleed(f, f->habit->bleed);
         pe_enemy_turns_to(0);
+        pe_enemy_ivy_hurt(f);
     }
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }
     if (g5_step(f)) return PE_CONTROL_DONE;
@@ -3126,14 +3131,14 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (f->grip.rest > 0) f->grip.rest--;
     if (f->gripping) { step_grip(f); pe_enemy_crow_grips(f); return PE_CONTROL_DONE; }
     if (!pe_enemy_climb_aloft(f) && !pe_enemy_moth_away(f) && takes_her(f)) return PE_CONTROL_DONE;
-    if (f->holding) { step_hold(f); return PE_CONTROL_DONE; }
+    if (f->holding) { step_hold(f), pe_enemy_ivy_holds(f); return PE_CONTROL_DONE; }
     if (f->state == ST_SPENT) { step_spent(f); return PE_CONTROL_DONE; }
     if (f->settling) {   /* back up, or down, to where it flies: RE2's 60 a frame */
         lift_toward(f, f->pack->altitude, (int)ceil(60 / f->per));
         f->settling = abs(f->lift - f->pack->altitude) > (int)ceil(60 / f->per);
     }
     /* (Etc_flg: a hit as it lunges or backs off isn't counted) */
-    const int own_way = pe_enemy_climb_aloft(f) || pe_enemy_crow_flies(f) || pe_enemy_moth_away(f);
+    const int own_way = pe_enemy_climb_aloft(f) || pe_enemy_crow_flies(f) || pe_enemy_moth_away(f) || pe_enemy_ivy_is(f);
     int sways = 0;
     if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
     if (pe_enemy_flower_step(f, f->state == ST_IDLE || f->state == ST_WALK)) return PE_CONTROL_DONE;
@@ -3181,6 +3186,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (busy) pe_attack_started(&s_pace, now);   /* the others' gap runs from when she's let go, not from the grab */
     const int may = v->ready && !busy && pe_attack_ready(&s_pace, now);
     pe_enemy_climb_spat(f, (s_at_aya ? s_at_aya : s_v)->aya_hp > 0 && !busy);   /* (no spit hits the partner) */
+    pe_enemy_ivy_spat(f, (s_at_aya ? s_at_aya : s_v)->aya_hp > 0 && !busy);
     int began = 0;
     if ((may && pe_enemy_climb_starts(f)) || pe_enemy_climb_aloft(f)) {
         pe_enemy_climb_step(f, may, &began);
@@ -3210,6 +3216,10 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int past = f->habit == pe_enemy_habit_of(0x21) && v->aya_hp > 0 && v->aya_dist * f->per <= f->habit->grip_least;   /* it flies on over her */
     int straight = 1;
     const int way = riding ? s_v->aya_bearing : way_to_aya(f, &straight);
+    if (pe_enemy_ivy_is(f)) {
+        if (pe_enemy_ivy_step(f, way, may)) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
     if (!riding && v->aya_hp > 0 && !f->dmg.retreating && pe_enemy_gait_has(f)) {
         if (may && pe_enemy_gait_grabs(f) ? choose_attack(f) || pe_enemy_gait_step(f, way, may) : pe_enemy_gait_step(f, way, may))
             pe_attack_started(&s_pace, now);

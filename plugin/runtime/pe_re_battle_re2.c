@@ -5,6 +5,7 @@
 #include "re_encounter_rooms.h"
 
 static int combatant(const PeReSession *s, const PeReEnemyPlacement *foe) {
+    if (foe->kind == 0x2F && !(foe->behaviour & 0xFF)) return 0;   /* Em2f_Init: the plants' tentacle, its model alone */
     return pe_re2_proximity_enemy(foe, pe_re2_opening_street(s->stage, s->room));
 }
 
@@ -125,6 +126,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34};
     static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19};
     static const uint8_t k_spider_off[] = {1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 14};
+    /* all the plant does (pe_enemy_ivy_re2.h) */
+    static const uint8_t k_ivy_moves[] = {1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 24, 25};
+    static const PeReBattleClip k_ivy[] = {{"plant", 0, NULL, k_ivy_moves, sizeof k_ivy_moves}};
     static const PeReBattleClip k_licker[] = {{"off", 0, NULL, k_licker_off, sizeof k_licker_off}};
     static const PeReBattleClip k_licker2[] = {{"off", 1, NULL, k_licker2_off, sizeof k_licker2_off}};
     static const PeReBattleClip k_spider[] = {{"off", 0, NULL, k_spider_off, sizeof k_spider_off}};
@@ -139,6 +143,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     case 0x25: return CLIPS(k_spider);
     case 0x27: return CLIPS(k_young);
     case 0x28: return CLIPS(k_adult);
+    case 0x2E: case 0x39: return CLIPS(k_ivy);
     case 0x31: return CLIPS(k_g2);
     case 0x33: return CLIPS(k_g3);
     case 0x34: return CLIPS(k_g4);

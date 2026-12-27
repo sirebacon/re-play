@@ -368,6 +368,23 @@ static void crow_scene(uint8_t form, uint16_t release, PeReScdRun *run, PeImpRoo
     CHECK(run->works[2][PE_RE_MEMBER_POS_X] == 0 && run->works[2][PE_RE_MEMBER_POS_Z] == 0);
     run->works[2][PE_RE_MEMBER_SCE_FREE0] = (int16_t)release;
 }
+/* Em2f_Init: type 0 (whatever its high bits) stays out of sight, a tentacle in its hole doesn't */
+static void test_tentacle_model(void) {
+    static PeReScdRun run;
+    for (int hole = 0; hole < 2; hole++) {
+        const uint8_t code[] = {
+            0x44, 0, 0, 0x2F, hole ? 0x20 : 0, 0x20, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        };
+        PeImpRoomLogic *room = script_room(code, sizeof code);
+        CHECK(room);
+        if (!room) return;
+        PeReFlags flags = {0};
+        memset(&run, 0, sizeof run);
+        pe_re_scd_run(room, &flags, NULL, &run);
+        CHECK(run.works[2][PE_RE_MEMBER_ID] == 0x2F && (run.em_hidden & 1) == !hole);
+        free(room);
+    }
+}
 static void test_crow_fly_in(void) {
     static PeReScdRun run;
     PeReFlags flags = {0};
@@ -962,6 +979,7 @@ int main(void) {
     test_wall_arm_waits();
     test_rooted_arm();
     test_zombie_break_in();
+    test_tentacle_model();
     test_crow_fly_in();
     test_zombie_window_reach();
     test_tank_rule();
