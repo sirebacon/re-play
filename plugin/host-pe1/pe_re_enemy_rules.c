@@ -1023,6 +1023,14 @@ static void step_leap(Foe *f) {
 static int s_taker;                  /* the room slot of the one that has her as the battle opens, plus 1; 0 none */
 static PeReFieldBlow s_taker_blow;   /* what it landed in the room (move -1: nothing) */
 
+static int grabs(Foe *f);
+int pe_enemy_grabs_from_floor(Foe *f) {
+    const int none = f->dmg.no_hold;
+    f->dmg.no_hold = 0;
+    const int holds = grabs(f);
+    f->dmg.no_hold = none;
+    return holds;
+}
 /* It has her at once, with nothing to dodge (EM10.C routine 0x301). 1 when it took hold. */
 static int grabs(Foe *f) {
     if (f->habit->blows) {

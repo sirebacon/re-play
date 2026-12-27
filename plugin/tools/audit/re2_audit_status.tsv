@@ -59,6 +59,9 @@ EM10	Em10_mv01	done	pe_enemy_burn_re2.c: alight or melting it loses 1 life every
 EM10	Em10_dm01	done	pe_enemy_flinch_re2.c pe_re2_reel_step, played by pe_re_enemy_flinch_re2.c: move 3 for a hit from the front, 4 thrown on from behind; pe_enemy_flinch_test.c
 EM10	Em10_mv0b	done	pe_enemy_flinch_re2.c pe_re2_shove_step: one thrown off her knocks another over, and most times it goes down; pe_enemy_flinch_test.c
 EM10	Em10_mv07	done	pe_enemy_flinch_re2.c pe_re2_fall_wakes: one that lay in the room gets up as it comes into a fight. Not seen in the game; pe_enemy_flinch_test.c
+EM10	Em10_dm04	done	pe_enemy_flinch_re2.c pe_re2_push_step, played by pe_re_enemy_flinch_re2.c driven: a bolt drives it back 1000 over 5 frames as it treads on; pe_enemy_flinch_test.c
+EM10	Em10_dm08	done	pe_enemy_flinch_re2.c pe_re2_jerk_begin, pe_re2_jerk_step, played by pe_re_enemy_flinch_re2.c: a machine gun's jerks (moves 28 to 30); pe_enemy_flinch_test.c. It may answer with Em10_mv0d
+EM10	Em10_mv0d	done	pe_enemy_rush_re2.c pe_re2_rush_step, played by pe_re_enemy_flinch_re2.c rushes: hit, it may throw itself at her (1 in 16 after a sway, 4 a reel, 8 a jerk), and takes her leg from the floor or lies on its face; pe_enemy_rush_test.c, seen: 1-13, caught and missed
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
@@ -73,8 +76,10 @@ EM25	Em25_mv071	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (poison 
 EM25	Em25_mv08	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (Set_poison 0x88/0x89)
 EM25	Em25_mv08sp	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (ground poison spit)
 EM25	Em25_Mv_wall70	done	pe_enemy_spider_re2.c pe_re2_spider_step, its spit from a wall or the ceiling; pe_enemy_spider_test.c
+EM25	Em25_Set_child	done	pe_enemy_spider_re2.c pe_re2_spider_young, born by pe_re_enemy_rules.c births: 6 to 9 from one a heavy round kills, 1 or 2 shaken off it up there, as many as the fight has places for; pe_enemy_spider_test.c
 EM26	Em26_atck_ck	covered	pe_re_enemy_habits_re2.c k_small_spider (1 dmg leap)
 EM26	Em26_Die10	done	pe_enemy_death_re2.c pe_re2_sink_step + pe_re_enemy_death_re2.c
+EM26	Em26_Mv_fall	done	pe_enemy_spider_re2.c pe_re2_young_falls: down from the giant one, onto the floor or the water; pe_enemy_spider_test.c
 EM28	Em28_mv08	done	pe_re_entrances_re2.c adult_g_step + pe_re_shape_re2.c pe_re2_shape_adult_g_grows
 EM2A	Em2a_add_dm	covered	pe_re_enemy_habits_re2.c k_mr_x_blows (20/30/40/50 dmg)
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
@@ -486,11 +491,6 @@ partners	Spl_sce_mv04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc
 partners	Spl_Sp_Move	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sp40_00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sp44_00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-EM10	Em10_dm04	done	pe_enemy_flinch_re2.c pe_re2_push_step, played by pe_re_enemy_flinch_re2.c driven: a bolt drives it back 1000 over 5 frames as it treads on; pe_enemy_flinch_test.c
-EM10	Em10_dm08	done	pe_enemy_flinch_re2.c pe_re2_jerk_begin, pe_re2_jerk_step, played by pe_re_enemy_flinch_re2.c: a machine gun's jerks (moves 28 to 30); pe_enemy_flinch_test.c. The rush it may answer with is Em10_mv0d's
-EM10	Em10_mv0d	todo	the rush at her (move 10, a grab within 1800 from its 18th frame), after a machine gun's jerk 1 time in 8 and from two of its walks
 EM21	Em21_dead_normal	done	pe_enemy_crow_re2.c twitches, pe_re2_crow_step: dead it lies, twitches and lies longer; pe_enemy_crow_test.c. The last one's stops after its first, so that the fight can end
 EM21	Em21_dm01	todo	a magnum, a grenade round, fire, acid or a rocket blows a crow apart; ours lies limp (pe_re2_crow_left_limp)
 EM21	Em21_dm02	todo	a bolt pins a crow to the wall it falls against, where it twitches and drops; ours falls as from any shot
-EM25	Em25_Set_child	done	pe_enemy_spider_re2.c pe_re2_spider_young, born by pe_re_enemy_rules.c births: 6 to 9 from one a heavy round kills, 1 or 2 shaken off it up there, as many as the fight has places for; pe_enemy_spider_test.c
-EM26	Em26_Mv_fall	done	pe_enemy_spider_re2.c pe_re2_young_falls: down from the giant one, onto the floor or the water; pe_enemy_spider_test.c

@@ -44,6 +44,8 @@ void pe_re2_nerve_reeled(PeRe2Nerve *n, PeRe2Rnd rnd, void *ctx) {
     if (n->nerve <= 0) n->nerve = (rnd(ctx) & 16) + 15, n->gone = 0;
 }
 
+void pe_re2_nerve_missed(PeRe2Nerve *n, PeRe2Rnd rnd, void *ctx) { n->nerve = (rnd(ctx) & 15) + 16, n->gone = 0; }
+
 void pe_re2_sway_begin(PeRe2Sway *s, int front, int flames) {
     *s = (PeRe2Sway){.on = 1, .way = front ? -1 : 1, .by = flames ? 2 : 24};
 }
@@ -122,6 +124,9 @@ void pe_re2_fall_begin(PeRe2Fall *d, PeRe2Rnd rnd, void *ctx) {
 }
 void pe_re2_fall_from(PeRe2Fall *d, int back) {
     *d = (PeRe2Fall){.stage = PE_RE2_FALL_FALLING, .back = back != 0, .frame = (back != 0) * 5 + 10};
+}
+void pe_re2_fall_lies(PeRe2Fall *d, int back, PeRe2Rnd rnd, void *ctx) {
+    *d = (PeRe2Fall){.stage = PE_RE2_FALL_LYING, .back = back != 0, .wait = lies_for(rnd, ctx), .still = (rnd(ctx) & 3) != 0};
 }
 void pe_re2_fall_wakes(PeRe2Fall *d, int back, PeRe2Rnd rnd, void *ctx) {
     *d = (PeRe2Fall){.stage = PE_RE2_FALL_RISING, .back = back != 0, .frame = rnd(ctx) & 15};

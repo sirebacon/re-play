@@ -256,6 +256,7 @@ void pe_enemy_idle(Foe *f);
 int pe_enemy_part_xz(Foe *f, int part, int out_re2, double out[2]);
 int pe_enemy_leaves_for_scene(void);
 int pe_enemy_grab_busy(const Foe *f);
+int pe_enemy_grabs_from_floor(Foe *f);               /* one on the floor takes her leg at once, whatever arms it has: 1 when it holds her */
 void pe_enemy_hit_with(Foe *f, int power);
 PeAttackPace *pe_enemy_pace(void);
 int pe_enemy_fin_foe(void);

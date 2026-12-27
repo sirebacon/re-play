@@ -22,6 +22,7 @@ void pe_re2_nerve_begin(PeRe2Nerve *n, int tough, PeRe2Rnd rnd, void *ctx);
 /* Hit by RE2's `weapon` (1-19) from its near, middle or far `column` (0-2), with `life` left (RE2's points) */
 int pe_re2_nerve_hit(PeRe2Nerve *n, int weapon, int column, int life, PeRe2Rnd rnd, void *ctx);
 void pe_re2_nerve_reeled(PeRe2Nerve *n, PeRe2Rnd rnd, void *ctx);      /* its reel is over */
+void pe_re2_nerve_missed(PeRe2Nerve *n, PeRe2Rnd rnd, void *ctx);      /* it threw itself at her for nothing (Em10_mv0d case 2) */
 
 typedef struct { int on, at, way, by; } PeRe2Sway;
 enum { PE_RE2_SWAY_HELD = 4 };    /* the frames it is thrown over in: it goes at half its pace, and does nothing else */
@@ -58,6 +59,7 @@ typedef struct { int stage, back, frame, wait, pause, still; } PeRe2Fall;
 enum { PE_RE2_FALL_OVER, PE_RE2_FALL_FALLING, PE_RE2_FALL_LYING, PE_RE2_FALL_RISING, PE_RE2_FALL_DIES };
 void pe_re2_fall_begin(PeRe2Fall *d, PeRe2Rnd rnd, void *ctx);
 void pe_re2_fall_from(PeRe2Fall *d, int back);                      /* on its back, or on its face */
+void pe_re2_fall_lies(PeRe2Fall *d, int back, PeRe2Rnd rnd, void *ctx);     /* already down (Em10_mv06 case 2) */
 /* Em10_mv07: one that lay in the room (its Type 2 on its back, 4 on its face) gets up */
 void pe_re2_fall_wakes(PeRe2Fall *d, int back, PeRe2Rnd rnd, void *ctx);
 enum { PE_RE2_ZOMBIE_GRABS = 11, PE_RE2_ZOMBIE_LEAVES_MEAL = 21 };  /* Em10_mv03 case 0; Em10_mv0a case 3 (Type 8) */
