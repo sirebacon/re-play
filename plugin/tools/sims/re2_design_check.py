@@ -87,6 +87,7 @@ class Design:
     band: Band | None = None
     bp_attack: tuple = ()                # gun Attack points bought with BP by the end of each stage (none by default)
     bp_baton: tuple = ()                 # baton Attack points bought with BP by the end of each stage (melee upgrades)
+    bp_plan: object = None               # BP earned kill by kill and spent by a plan (re2_bp_check.py's Wallet)
 
 
 # The design's values per preset (doc sections 5.3, 11.2, 11.3, 11.5 and 12.3). Starting points.
@@ -184,6 +185,7 @@ class Tally:
     drops: float = 0.0
     behind: float = 0.0
     fights: float = 0.0
+    earned: float = 0.0
     boss_s: list = field(default_factory=list)
     levels: dict = field(default_factory=dict)
     spent: dict = field(default_factory=dict)
@@ -210,6 +212,7 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
     t = Tally(levels={st: [] for st in fights})
     for _ in range(trials):
         ammo, bank, ran_dry, customs = {}, {}, set(), set()
+        wallet = design.bp_plan(preset.name) if design.bp_plan else None
         owned = {"handgun", "none"} | ({"shotgun", "magnum"} if hunk else set())
         total = float(pc.LEVEL_EXP[(23 if pc.TARGETS[preset.name]["levels"] else 13) - 1]) if hunk else 0.0
         for st in sorted(fights):
@@ -246,11 +249,15 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                 if not design.pe_upgrades:
                     pts = design.bp_baton if gun.ammo_type == "none" else design.bp_attack
                     band = replace(band, gun_plus=pts[min(at, len(pts) - 1)] if pts else 0)
+                if wallet:
+                    wallet.stage(st)
+                    band = replace(band, gun_plus=wallet.points(gun.ammo_type))
                 r = sim.simulate_encounter(
                     enc, enemies, gun, band, rules, 1, rng.randint(1, 10**9),
                     headshot_scale=1.0, hp_scale=preset.hp[at] * hp_mult, boss_hp_scale=preset.boss_hp[at] * hp_mult,
                     attack_gap_override=preset.gap or None, bystander_delay_mult=preset.hearing[at] ** -1.25,
-                    use_pe_offense=True, boss_cap=preset.boss_cap)
+                    use_pe_offense=True, boss_cap=preset.boss_cap,
+                    **(wallet.powers() if wallet else {}))
                 t.fights += 1
                 turns = round(r["avg_turns"])
                 if gun.ammo_type == "none":
@@ -277,6 +284,8 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                 foes = enc.initial_foes + (enc.bystanders if gun.ammo_type != "none" else ())
                 total += sum(max(1, round(min(999, max(5, enemies[em].hp // 6)) * preset.exp[at] * exp_mult))
                              for em in foes)
+                if wallet:
+                    wallet.earn(foes, gun.ammo_type)
                 for _ in foes:
                     if design.drop_per_kill and rng.random() < design.drop_per_kill:
                         kinds = [k for k in owned if k not in ("none", "handgun") and k in DROP_ROUNDS]
@@ -287,12 +296,14 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                         t.drops += took
                         t.found[kind] = t.found.get(kind, 0) + took
             t.levels[st].append(pc.level_of(total))
+        t.earned += wallet.earned if wallet else 0
         t.behind += sum(bank.values())
         for k in ran_dry:
             t.dry[k] = t.dry.get(k, 0) + 1
     n = trials
     return {"st1": t.st1 / n, "late": t.late / n, "boss_lost": t.boss_lost / n, "heals": t.heals / n,
             "club": t.club / n, "drops": t.drops / n, "behind": t.behind / n, "fights": t.fights / n,
+            "earned": t.earned / n,
             "boss_s": statistics.mean(t.boss_s) if t.boss_s else 0.0,
             "levels": [round(statistics.mean(t.levels[st])) for st in sorted(t.levels)],
             "lost": {k: v / n for k, v in sorted(t.lost.items(), key=lambda kv: -kv[1])},

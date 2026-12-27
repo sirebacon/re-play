@@ -328,7 +328,8 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                        attack_gap_override: int | None = None,
                        bystander_delay_mult: float = 1.0,
                        use_pe_heal: bool = True,
-                       use_pe_offense: bool = False, boss_cap: float = 0.65) -> dict:
+                       use_pe_offense: bool = False, boss_cap: float = 0.65,
+                       heal_bonus: float = 0.0, heal_cut: float = 0.0, shot_bonus: float = 0.0) -> dict:
     rng = random.Random(seed)
     gap_s = (attack_gap_override if attack_gap_override is not None else rules.attack_gap) / 60.0
     alert_s = rules.alert_ticks / 60.0
@@ -400,6 +401,7 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                 if live:
                     heal_cost = 60.0 if band.aya_level < 14 else (120.0 if band.aya_level < 26 else 500.0)
                     heal_frac = 0.35 if band.aya_level < 14 else (0.45 if band.aya_level < 26 else 0.65)
+                    heal_cost, heal_frac = heal_cost * (1 - heal_cut), heal_frac * (1 + heal_bonus)   # BP Overhaul
                     has_boss_live = any(f[0].boss for f in live)
                     if use_pe_heal and aya_hp < band.aya_max_hp * 0.48 and aya_pe >= heal_cost:
                         aya_pe -= heal_cost
@@ -416,7 +418,7 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                         # Energyshot (Lv 6+, full PE bar): ~2.2x weapon shot, 0 extra ammo
                         aya_pe = 0.0
                         dmg, _, _ = shot_damage(weapon, band, live[0][0], rng, headshot_scale=0.0)
-                        live[0][1] -= dmg * 1.45
+                        live[0][1] -= dmg * 1.45 * (1 + shot_bonus)
                         if live[0][1] > 0 and rng.random() < live[0][0].flinch_on_hit:
                             live[0][3] = max(live[0][3], 1.1)
                         aya_cd = weapon.atb_s * 1.1
