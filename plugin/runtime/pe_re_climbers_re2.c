@@ -252,6 +252,7 @@ static void moth_hangs(PeReScdRun *run, const PeReScdHost *host, int slot) {
 /* From the room's scripts, each of their frames: one in a scene; and any other is at least shown the way it hangs. 1 when
  * it was one of these. */
 int pe_re2_scene_climber(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    if (pe_re2_hole_frame(run, host, slot)) return 1;
     int16_t *w = run->works[2 + slot];
     const unsigned kind = (unsigned)w[PE_RE_MEMBER_ID], type = (uint16_t)w[PE_RE_MEMBER_TYPE];
     if (slot < 16 && !run->em_dead[slot] && kind == PE_RE2_MOTH && type & PE_RE2_MOTH_ON_WALL) {

@@ -98,12 +98,20 @@ EM2E	Em2e_Mv_taiki	done	pe_enemy_ivy_re2.c pe_re2_ivy_step WAITS: stands, then a
 EM2E	Em2e_Mv_walk	done	pe_enemy_ivy_re2.c WALKS and TURNS: to her at its own pace; pe_enemy_ivy_test.c, seen: 6-10, 2-07
 EM2E	Em2e_Mv_reverse	done	pe_enemy_ivy_re2.c REVERSES: its front becomes its back, pe_re_enemy_ivy_re2.c turns the moves round; pe_enemy_ivy_test.c, seen: 6-10, as she ran round behind it
 EM2E	Em2e_Mv_catch	done	pe_enemy_ivy_re2.c HOLDS and LETS_GO, played by pe_re_enemy_ivy_re2.c; pe_enemy_ivy_test.c, seen: 6-10
-EM2E	Em2e_Mv_neck	done	pe_re_enemy_ivy_re2.c poses: its flower's neck follows her; seen: 6-10
-EM2E	Em2e_Die_nml	done	pe_re_enemy_ivy_re2.c pe_enemy_ivy_dies: move 12 or 25, its tentacles go limp at frame 70; seen: 6-10, 2-07. RE2's death colours not built
-EM2F	hit_ck_main	covered	pe_re_enemy_habits_re2.c k_vine_blows move 4 (5 dmg) + poison still
+EM2E	Em2e_Mv_neck	done	pe_re2_ivy_pulls and pe_re2_ivy_devours, pe_enemy_ivy_devours: draws her in, holds her up and bites her head off, with its blood; pe_enemy_ivy_test.c, seen: 6-10, 2-07
+EM2E	Em2e_Die_nml	done	pe_re_enemy_ivy_re2.c pe_enemy_ivy_dies: move 12 or 25, its tentacles go limp at frame 70; seen: 6-10, 2-07
+EM2F	hit_ck_main	done	pe_re_enemy_ivy_re2.c arms_fight and pe_re_holes_re2.c reaches: its parts 1 and 2 within 700 of her; pe_enemy_ivy_test.c, seen: 6-10, 6-0A
 EM2F	Em2f_move_taiki	done	pe_enemy_ivy_re2.c pe_re2_tentacles_step: four on each plant, swaying; pe_enemy_ivy_test.c, seen: 6-10, 2-07
 EM2F	Em2f_move_atck	done	pe_enemy_ivy_re2.c pe_re2_tentacles_step/hit: within 700, 5 damage, never her last; pe_enemy_ivy_test.c, seen: 6-10
 EM2F	Em2f_Init	done	pe_re_scd.c em_place: type 0 is its model alone, out of sight and in no fight; pe_mod_re_session_actors_test.c, seen: 6-10
+EM2E	Em2e_Die_fire	done	dies_of: its body goes black over the death; pe_re_shape_test.c, seen: 6-10. RE2's flames on the body not built
+EM2E	Em2e_Die_H2SO4	done	dies_of: turns dark red, its tentacles melt; pe_re_shape_test.c, seen: 6-10
+EM2F	Em2f_dmg_fall	done	pe_enemy_limbs_re2.c pe_re2_loose_tentacle: a part torn off falls and lies; pe_enemy_ivy_test.c, seen: 6-10
+EM2F	Em2f_dmg_omake	done	pe_enemy_ivy_re2.c ARMS_LAST: a dead plant's tentacle strikes a last time at her; pe_enemy_ivy_test.c last_lashes, seen: 6-10
+EM2F	Em2f_dmg_H2SO4	done	pe_enemy_ivy_re2.c ARMS_MELT: an acid hit shrivels and melts one; pe_enemy_ivy_test.c, seen: 6-10
+EM2F	Em2f_dmg_cut	done	pe_enemy_ivy_re2.c ARMS_CUT: a grenade blows one off, a rocket all; pe_enemy_ivy_test.c, seen: 6-10
+EM2F	Em2f_move_hole	done	pe_enemy_ivy_re2.c pe_re2_hole_step, pe_re_holes_re2.c: those in 6-0A's duct sway and lash at her in the room, 1 life each; pe_enemy_ivy_test.c holes, seen: 6-0A
+EM2F	Em2f_Die_fire	done	pe_re2_hole_step: lit by the Lighter's scene they shrivel and burn, and the way opens; pe_enemy_ivy_test.c holes, seen: 6-0A
 EM30	Em30_die00	done	pe_enemy_blows_re2.c pe_re2_g1_die_blow (move 8, 30 dmg, part 6)
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)

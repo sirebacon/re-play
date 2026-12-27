@@ -46,6 +46,7 @@ typedef struct { uint8_t lo, hi; int16_t blow; uint8_t delay, delay_odd; } OwnKi
 enum { HELD = -2, ANY = -1 };
 static const OwnKill k_own[] = {
     {0x10, 0x1F, HELD, 0, 0}, {0x27, 0x27, HELD, 0, 0}, {0x2E, 0x2E, HELD, 0, 0}, {0x39, 0x39, HELD, 0, 0},
+    {0x2E, 0x2E, 10, 0, 0}, {0x39, 0x39, 10, 0, 0}, /* the ivies' bite, drawn in first (Em2e_Mv_neck10) */
     {0x20, 0x20, 23, 12, 0},                        /* EM20.C: once its Timer2 is out, at once for an odd player */
     {0x22, 0x22, 32, 0, 0}, {0x24, 0x24, 32, 0, 0}, /* the Lickers' leaping slash (EM22.C, EM24.C) */
     {0x23, 0x23, 4, 13, 13},                        /* EM23.C: its bite's frame 0xD; run over is a plain death */

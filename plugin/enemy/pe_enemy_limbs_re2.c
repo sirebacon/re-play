@@ -87,6 +87,11 @@ void pe_re2_loose_plant(PeRe2Loose *l, int part, int facing, const double m[3][3
     l->v[1] = -150, l->gravity = 10, l->heading = facing, l->speed = 300, l->slows = 100;
 }
 
+void pe_re2_loose_tentacle(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
+    pe_re2_loose_plant(l, part, facing, m, at);
+    l->v[1] = -200, l->gravity = 5, l->speed = 100, l->slows = 30;
+}
+
 void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, const double m[3][3], const int32_t at[3]) {
     begin(l, part, part, m, at);
     l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;

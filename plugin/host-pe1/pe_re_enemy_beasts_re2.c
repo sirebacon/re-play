@@ -206,9 +206,9 @@ int pe_enemy_beast_lives(Foe *f, int damage, int hp) {
 }
 
 /* A clip's root at `frame` (x along its facing, z to its side), in RE2 units */
-static int root_at(const char *set, unsigned move, int frame, double out[2]) {
+int pe_enemy_clip_root(unsigned kind, const char *set, unsigned move, int frame, double out[2]) {
     char asset[PE_IMP_ID_MAX], id[PE_IMP_ID_MAX], why[120];
-    if (pe_imp_enemy_kind_asset("re2", 0x20, asset, sizeof asset) || snprintf(id, sizeof id, "%s/%s", asset, set) >= (int)sizeof id) return -1;
+    if (pe_imp_enemy_kind_asset("re2", kind, asset, sizeof asset) || snprintf(id, sizeof id, "%s/%s", asset, set) >= (int)sizeof id) return -1;
     const PeImpAnimation *a = pe_re_clips(pe_enemy_import_store(), id, why, sizeof why);
     if (!a || move >= a->moves || !a->move[move].frames) return -1;
     const int last = (int)a->move[move].frames - 1;
@@ -230,10 +230,10 @@ int pe_enemy_dog_devours(Foe *f) {
     double root[2];
     const int count = age ? (int)(f->frame * 30.0 / f->pack->fps) : 0;
     if (!age) f->dog_base[0] = f->x, f->dog_base[1] = f->z, f->dog_root[0] = f->dog_root[1] = 0;
-    if (f->dog.at == 0 && !root_at("own", PE_RE2_DOG_KILL, count, root)) {         /* it stays, the point moves */
+    if (f->dog.at == 0 && !pe_enemy_clip_root(0x20, "own", PE_RE2_DOG_KILL, count, root)) {         /* it stays, the point moves */
         f->dog_base[0] = f->x - (sn * root[0] - cs * root[1]) / f->per;
         f->dog_base[1] = f->z - (cs * root[0] + sn * root[1]) / f->per;
-    } else if (f->dog.at == 1 && !root_at("own", PE_RE2_DOG_KILL + 1, s.clip >= 0 ? 0 : count, root)) {   /* then it moves */
+    } else if (f->dog.at == 1 && !pe_enemy_clip_root(0x20, "own", PE_RE2_DOG_KILL + 1, s.clip >= 0 ? 0 : count, root)) {   /* then it moves */
         if (s.clip < 0) {
             const double dx = root[0] - f->dog_root[0], dz = root[1] - f->dog_root[1];
             pe_enemy_go((sn * dx - cs * dz) / f->per, (cs * dx + sn * dz) / f->per);
@@ -242,7 +242,7 @@ int pe_enemy_dog_devours(Foe *f) {
     }
     if (aya) {
         aya->rot_y = (short)((f->facing + 0x800) & 0xFFF);
-        if (!root_at("sub1", 0, age, root)) {
+        if (!pe_enemy_clip_root(0x20, "sub1", 0, age, root)) {
             aya->pos_x = (s32)lround((f->dog_base[0] + (sn * root[0] - cs * root[1]) / f->per) * 65536);
             aya->pos_z = (s32)lround((f->dog_base[1] + (cs * root[0] + sn * root[1]) / f->per) * 65536);
         }

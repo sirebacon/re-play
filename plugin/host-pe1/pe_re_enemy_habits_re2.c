@@ -154,9 +154,6 @@ static const PeHabit k_ivy = {"plant", .blows = k_ivy_blows, .bleed = 8, .blood 
 static const PeHabit k_poison_ivy = {"poison plant", .blows = k_ivy_blows, .bleed = 8, .blood = 0x11000,
                                      .flinch = PE_FLINCH_NONE, PE_IVY_HOLD,
                                      .still = {.least = 4000, .reach = 9000, .cone = 0x100, .land = 9000, .poison = 1}};
-static const PeBlow k_vine_blows[] = {{4, 5}, PE_BLOWS_END};
-static const PeHabit k_vine = {"vine", .blows = k_vine_blows, .bleed = 4, .blood = 0x110800,
-                               .still = {.least = 0, .reach = 2600, .cone = 0x200, .land = 2600, .poison = 1}};
 static const unsigned char k_g1_flinch[18] = {1, 4, 4, 4, 10, 20, 6, 7, 10, 10, 20, 6, 4, 20, 1, 0, 20, 2};
 static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .bleed = 14, .blood = 0x117D0,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g1_flinch, .flinch_need = 12,
@@ -213,7 +210,6 @@ const PeHabit *pe_enemy_habit_of(int kind) {
     case 0x2B: return &k_super_tyrant;
     case 0x2E: return &k_ivy;
     case 0x39: return &k_poison_ivy;
-    case 0x2F: return &k_vine;
     case 0x30: return &k_g1;
     case 0x31: return &k_g2;
     case 0x33: return &k_g3;

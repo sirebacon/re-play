@@ -65,7 +65,7 @@ static int match(const Found *run, int n, const PeEnemyPack *pack, int *of) {
 }
 
 int pe_re_tint(RenderNativeTag *list, int count, int slot, const PeEnemyPack *pack, const PeReShapes *shapes,
-               const PeReShape *shape) {
+               const PeReShape *shape, const uintptr_t only[2]) {
     static Found s_found[PE_ENEMY_MAX_TRIANGLES * 8];
     static int s_of[PE_ENEMY_MAX_TRIANGLES];
     static Shaded s_shaded[2][WET_MAX];
@@ -76,7 +76,7 @@ int pe_re_tint(RenderNativeTag *list, int count, int slot, const PeEnemyPack *pa
         RenderNativeTag *tag = (RenderNativeTag *)before->address;
         Flat *q = (Flat *)tag;
         const int entry = tag >= list && tag < list + count;
-        if (!entry && tag->length == 7 && q->color >> 24 == 0x24 && found < (int)(sizeof s_found / sizeof *s_found))
+        if (!entry && (!only || ((uintptr_t)tag >= only[0] && (uintptr_t)tag <= only[1])) && tag->length == 7 && q->color >> 24 == 0x24 && found < (int)(sizeof s_found / sizeof *s_found))
             s_found[found].at = q, s_found[found++].before = before;
         before = tag;
     }

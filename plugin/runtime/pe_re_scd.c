@@ -1220,6 +1220,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
      * starts with no neck turn of the work it replaces */
     new_neck(r, slot, (uint16_t)w[PE_RE_MEMBER_TYPE] & 0x4000, 0);
     if (pe_re_scene_kind(ins[3])) w[PE_RE_MEMBER_ROUTINE0] = ins[3] == 0x2c ? 1 : 2;
+    if (ins[3] == 0x2F) w[0] |= 2;                 /* Em2f_Init (Be_flg 0x44A): nothing touches a tentacle, nor moves it */
     /* EM2F.C Em2f_Init: the tentacle of type 0 is there for its model alone (the plants grow it), out of sight */
     if (ins[3] == 0x2F && !(w[PE_RE_MEMBER_TYPE] & 0xFF)) r->em_hidden = (uint16_t)(r->em_hidden | 1u << (slot - 2));
 }

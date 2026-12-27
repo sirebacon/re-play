@@ -140,8 +140,13 @@ typedef struct {
     uint8_t kind, plain;                                /* plain: at its own colours, as the fight draws its foes */
     double at[3], m[3][3];
     int16_t angle[PE_RE_GROWN_PARTS][3];
+    double size;                                        /* of the model's own, 0: that */
+    uint8_t tinted, rgb[3];                             /* drawn in that colour, 128: as its picture is */
+    uint8_t loose, gone;                                /* parts (bits) off it, where `off` has them; parts no longer drawn */
+    struct { double at[3], m[3][3]; } off[PE_RE_GROWN_PARTS];
 } PeReGrown;
 void pe_re_stage_grows(int (*list)(PeReGrown *out, int most));
+int pe_re_stage_grown_pose(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3], double m[PE_RE_GROWN_PARTS][3][3]);
 int pe_re_stage_grown_joints(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3]);   /* where its parts are; how many */
 /* An electric bolt over the battle between two host-unit floor points, for `frames` frames. */
 void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int frames);

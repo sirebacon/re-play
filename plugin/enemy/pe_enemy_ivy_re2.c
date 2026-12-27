@@ -222,9 +222,17 @@ void pe_re2_ivy_reels(PeRe2Ivy *p, int bearing) {
     p->way = front != !!p->back ? HURT : HURT_BACK;        /* Cdir_ck: by its body, not its front */
 }
 
-int pe_re2_ivy_devours(const PeRe2IvyView *v, int age, int *frame) {
+int pe_re2_ivy_pulls(int turn_left, int dist, int *turn, int *comes) {
+    enum { STEP = 0x100 };
+    const int err = (turn_left + STEP) & 0xFFF;            /* Goto00_ck */
+    *turn = err < 2 * STEP ? 0 : err > 0x800 ? -STEP : STEP;
+    *comes = dist > PE_RE2_IVY_HOLDS_AT ? PE_RE2_IVY_PULLS : 0;
+    return !*turn && !*comes;
+}
+
+int pe_re2_ivy_devours(const PeRe2IvyView *v, int held, int age, int *frame) {
     static const uint8_t k_move[] = {CATCH, HOLD, BITES};
-    for (unsigned i = 0; i < sizeof k_move; i++) {
+    for (unsigned i = held ? 2 : 0; i < sizeof k_move; i++) {
         const int n = length(v, k_move[i]);
         *frame = age;
         if (age < n) return k_move[i];
@@ -251,11 +259,12 @@ int pe_re2_tentacles_grow(PeRe2Tentacle t[PE_RE2_TENTACLES], int three, PeRe2Ivy
     static const uint8_t k_from[8][2] = {{14, 2}, {15, 2}, {20, 1}, {21, 1}, {1, 2}, {5, 1}, {9, 2}, {10, 1}};   /* Hand_tbl */
     static const uint8_t k_set[4][4] = {{2, 3, 5, 6}, {0, 1, 4, 7}, {0, 3, 6, 7}, {1, 2, 6, 7}};
     const uint8_t *set = k_set[rnd(ctx) & 3];
-    const int n = three ? 3 : 4;
+    const int n = three ? 3 : 4, active = rnd(ctx) & 3;
     memset(t, 0, sizeof *t * PE_RE2_TENTACLES);
     for (int i = 0; i < n; i++) {
         t[i].part = k_from[set[i]][0], t[i].side = k_from[set[i]][1], t[i].number = i;
         t[i].base = t[i].dir = (rnd(ctx) & 0xFF) << 1;
+        t[i].active = i == active, t[i].size = 0x1000, t[i].rgb[0] = t[i].rgb[1] = t[i].rgb[2] = 0x80;
     }
     return n;
 }
@@ -272,7 +281,7 @@ static int arm_plays(PeRe2Tentacle *t, const PeRe2TentacleView *v) {
 static void arm_does(PeRe2Tentacle *t, int does) { t->does = does, t->step = 0; }
 
 void pe_re2_tentacle_told(PeRe2Tentacle *t, int what, int side) {   /* Set_req */
-    if (what != PE_RE2_ARMS_NOTHING && t->does != what && t->does != PE_RE2_ARMS_DROOP && t->side & side) arm_does(t, what);
+    if (what != PE_RE2_ARMS_NOTHING && t->does != what && t->does < PE_RE2_ARMS_DROOP && t->side & side) arm_does(t, what);
 }
 
 static void droops(PeRe2Tentacle *t, const PeRe2TentacleView *v, PeRe2IvyRnd rnd, void *ctx) {   /* Em2f_dmg_down */
@@ -295,14 +304,16 @@ static void droops(PeRe2Tentacle *t, const PeRe2TentacleView *v, PeRe2IvyRnd rnd
         if (arm_plays(t, v)) t->step = 4, arm_moves(t, v, ARM_TWITCHES, t->number, 0xF);
         return;
     case 4:
-        if (arm_plays(t, v)) t->step = 5, t->frame = v->frames(t->move, v->ctx) - 1;
+        if (!arm_plays(t, v)) return;
+        t->step = 5, t->frame = v->frames(t->move, v->ctx) - 1;
+        if (t->active && !t->dark) arm_does(t, PE_RE2_ARMS_LAST), t->part_way = 0, t->rest = 0, t->keep = 2;
         return;
     default: return;                                       /* it lies still */
     }
 }
 
+enum { SWISHES = 2, FROM = 3, TO = 14 };                   /* the lash's sequence: its sound and 0x20000; then 0x10000 to its end */
 static void lash(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lands, int *sounds, PeRe2IvyRnd rnd, void *ctx) {   /* Em2f_move_atck */
-    enum { SWISHES = 2, FROM = 3, TO = 14 };               /* its sequence's sound and 0x20000; then 0x10000 to its end */
     if (!t->step) {
         t->step = 1, t->timer = t->number * 2 + (rnd(ctx) & 3) + 1;
         arm_plays(t, v);
@@ -339,8 +350,68 @@ static void folds(PeRe2Tentacle *t, const PeRe2TentacleView *v, PeRe2IvyRnd rnd,
     arm_plays(t, v);
 }
 
+/* Em2f_dmg_omake: the plant is dead, and one of its tentacles twitches on. It lashes at who comes close, up and over; twice,
+ * or until it hits */
+static void lasts(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lands, int *sounds, PeRe2IvyRnd rnd, void *ctx) {
+    enum { TWITCH_FROM = 0x3C };
+    if (!t->step) {
+        if (!t->part_way) t->part_way = 1, t->timer = (rnd(ctx) & 0x1F) + 30;
+        if (t->part_way == 1) {
+            if (!--t->timer) t->part_way = 2, arm_moves(t, v, ARM_TWITCHES, TWITCH_FROM, 7);
+        } else if (arm_plays(t, v)) t->part_way = 0, t->frame = v->frames(t->move, v->ctx) - 1;
+        if (v->dist < PE_RE2_TENTACLE_LAST_REACH && !t->rest) t->step = 1, t->part_way = 0;
+        return;
+    }
+    if (t->step > 1) return;
+    switch (t->part_way) {
+    case 0:
+        t->part_way = 1, arm_moves(t, v, ARM_LASHES, 0, 7);
+        t->was = t->tilt, t->turned = 0, t->tilt &= 0xFFF, t->hit = 0;
+        /* fall through */
+    case 1: {
+        const int by = 0x800 - t->tilt, at = t->frame;
+        if (abs(by) > 0x100) t->tilt += by > 0 ? 0x100 : -0x100, t->turned++;
+        *sounds = at == SWISHES;
+        *lands = !t->hit && at >= FROM && at <= TO;
+        if (at > TO) t->part_way = 2, t->timer = 0;
+        arm_plays(t, v);
+        return;
+    }
+    case 2:
+        if (!t->timer && arm_plays(t, v)) t->timer = 1, t->frame = v->frames(t->move, v->ctx) - 1;
+        if (t->turned) { t->tilt += t->was > 0 ? -0x100 : 0x100, t->turned--; return; }
+        t->part_way = 3, t->tilt = t->was, arm_moves(t, v, ARM_TWITCHES, TWITCH_FROM, 7);
+        return;
+    default:
+        arm_plays(t, v);
+        if (t->eased > 0) return;
+        t->keep = t->hit ? 0 : t->keep - 1;
+        t->part_way = 0, t->step = t->keep ? 0 : 2;
+        if (t->keep) t->rest = 60;
+    }
+}
+int pe_re2_tentacle_threatens(const PeRe2Tentacle *t) {
+    return t->active && !t->dark && (t->does == PE_RE2_ARMS_DROOP || (t->does == PE_RE2_ARMS_LAST && t->step < 2));
+}
+
+static void coloured(PeRe2Tentacle *t, int r, int g, int b) { t->rgb[0] = (uint8_t)r, t->rgb[1] = (uint8_t)g, t->rgb[2] = (uint8_t)b; }
+/* Em2f_dmg_H2SO4: it shrivels, and its parts run and drop off (JOINT.C Parts_ryu) */
+static void melts(PeRe2Tentacle *t, const PeRe2TentacleView *v, PeRe2IvyRnd rnd, void *ctx) {
+    enum { LEFT = 0xA00, RUNS = 30 };
+    if (t->step == 2) {
+        if (t->timer && !--t->timer) t->apart = PE_RE2_TENTACLE_DROPS;
+        return;
+    }
+    if (!t->step) t->step = 1, coloured(t, 0x5F, 0x2F, 0x3F), arm_moves(t, v, ARM_WRITHES, rnd(ctx) & 7, 0xF);
+    t->size -= 32;
+    if (t->size < LEFT) t->size = LEFT, t->step = 2, t->timer = RUNS;
+    arm_plays(t, v);
+}
+
 void pe_re2_tentacle_step(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lands, int *sounds, PeRe2IvyRnd rnd, void *ctx) {
-    *lands = *sounds = 0;
+    *lands = *sounds = t->apart = 0;
+    if (t->rest) t->rest--;
+    for (int i = 0; t->dark && v->fades && i < 3; i++) if (t->rgb[i]) t->rgb[i]--;   /* Pcolor_dec */
     switch (t->does) {
     case PE_RE2_ARMS_LASH: lash(t, v, lands, sounds, rnd, ctx); return;
     case PE_RE2_ARMS_FOLD: folds(t, v, rnd, ctx); return;
@@ -348,10 +419,55 @@ void pe_re2_tentacle_step(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lan
         if (!t->step) t->step = 1, arm_moves(t, v, ARM_WRITHES, rnd(ctx) & 7, 7), t->dir = t->base, t->tilt = 0;
         if (arm_plays(t, v)) arm_does(t, PE_RE2_ARMS_IDLE);
         return;
+    case PE_RE2_ARMS_DARKEN:                               /* Em2f_move_color */
+        t->dark = 1, arm_plays(t, v), arm_does(t, PE_RE2_ARMS_IDLE);
+        return;
     case PE_RE2_ARMS_DROOP: droops(t, v, rnd, ctx); return;
+    case PE_RE2_ARMS_LAST: lasts(t, v, lands, sounds, rnd, ctx); return;
+    case PE_RE2_ARMS_MELT: melts(t, v, rnd, ctx); return;
+    case PE_RE2_ARMS_CUT:                                  /* Em2f_dmg_cut */
+        if (!t->step) t->step = 1, coloured(t, 0x10, 0x40, 0x10), t->apart = PE_RE2_TENTACLE_FLIES;
+        return;
     default:                                               /* Em2f_move_taiki */
         if (!t->step) t->step = 1, t->dir = t->base, t->tilt = 0, arm_moves(t, v, t->does, t->number << (t->does + 2), 7);
         arm_plays(t, v);
     }
 }
 void pe_re2_tentacle_hit(PeRe2Tentacle *t) { t->hit = 1; }
+
+/* ---- a tentacle in its hole ---- */
+
+/* Joint_move: the frame it shows, then on; 1 as the move ends */
+static int hole_plays(PeRe2Hole *h, const PeRe2HoleView *v) {
+    if (++h->frame < v->frames(h->move, v->ctx)) return 0;
+    h->frame = 0;
+    return 1;
+}
+PeRe2HoleStep pe_re2_hole_step(PeRe2Hole *h, const PeRe2HoleView *v, PeRe2IvyRnd rnd, void *ctx) {
+    enum { REACHES = 2000, OUT = 0x800, ALONG = 0x400, SHRINKS = 32, SMOKES = 12, HALF = 0x800 };
+    PeRe2HoleStep did = {0};
+    if (h->burns == 2) return did;
+    if (h->rest) h->rest--;
+    if (!h->begun)
+        *h = (PeRe2Hole){.begun = 1, .move = (rnd(ctx) & 1) + ARM_FALLS, .frame = rnd(ctx) & 0xF, .dir = OUT, .size = 0x1000, .rgb = 0x80};
+    if (h->burns) {                                        /* Em2f_Die_fire */
+        hole_plays(h, v);
+        if (!--h->timer) did.smokes = h->size > HALF ? 1 : 2, h->timer = SMOKES;
+        if (h->rgb) h->rgb--;
+        h->size -= SHRINKS;
+        if (h->size < 0) h->size = 0, h->burns = 2, did.over = 1;
+        return did;
+    }
+    if (h->lashes) {                                       /* Em2f_move_hole10 */
+        did.sounds = h->frame == SWISHES;
+        did.lands = !h->hit && h->frame >= FROM && h->frame <= TO;
+        if (hole_plays(h, v)) h->lashes = 0, h->rest = (rnd(ctx) & 0xF) + 30, h->dir = OUT, h->move = (rnd(ctx) & 1) + ARM_FALLS;
+    } else {
+        if (hole_plays(h, v)) h->move = (rnd(ctx) & 1) + ARM_FALLS;
+        if ((v->type & 0xFF) != PE_RE2_HOLE_HANGS && !h->rest && v->dist < REACHES)
+            h->lashes = 1, h->hit = 0, h->move = ARM_LASHES, h->frame = 0, h->dir = ALONG;
+    }
+    if (v->lit)
+        h->burns = 1, h->lashes = 0, h->move = (rnd(ctx) & 1) + ARM_WRITHES, h->frame = rnd(ctx) & 7, h->timer = 1, h->dir = OUT, did.burns = 1;
+    return did;
+}

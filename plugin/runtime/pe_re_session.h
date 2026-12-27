@@ -407,6 +407,9 @@ int pe_re_enemy_lists_equal(const PeReEnemyPlacement *a, const PeReEnemyPlacemen
 int pe_re_session_defeated(PeReSession *s, uint8_t killed_flag);
 /* A placed enemy beaten (a battle won): its killed flag set if it has one (not 0xFF), and the
  * scripts see it die (enemy stand-ins: a boss whose death moves the story on). 0, or -1. */
+/* Something of the room struck her that no fight comes of: `life` of the game's own, away from (from_x, from_z), unless
+ * she is being hurt already. Never her last point. */
+void pe_re_session_struck(PeReSession *s, int life, double from_x, double from_z);
 int pe_re_session_beaten(PeReSession *s, uint8_t slot, uint8_t killed_flag);
 /* The catalog ID of the source game's own model of weapon `item` in the hand of player `player` (RE2
  * PL_WEP.C Pl_weapon_ch: the file Plw_no[Id] + the weapon number, Id even Leon's, odd Claire's, 11 to 15

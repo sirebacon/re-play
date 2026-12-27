@@ -5,12 +5,14 @@
 #ifndef PE_RE_TINT_H
 #define PE_RE_TINT_H
 
+#include <stdint.h>
 #include "pe_enemy_pack.h"
 #include "pe_re_shape.h"
 
 struct RenderNativeTag;
-/* `list`: a slot's ordering table of `count` entries (drawn from the last down). Returns the triangles coloured. */
+/* `list`: a slot's ordering table of `count` entries (drawn from the last down). `only`: the first and last of the body's own
+ * triangles, where others of its pack are about; NULL: all of the pack's. Returns the triangles coloured. */
 int pe_re_tint(struct RenderNativeTag *list, int count, int slot, const PeEnemyPack *pack, const PeReShapes *shapes,
-               const PeReShape *shape);
+               const PeReShape *shape, const uintptr_t only[2]);
 
 #endif

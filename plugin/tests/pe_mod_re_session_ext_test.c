@@ -891,6 +891,9 @@ static void test_boss_kills(void) {
      * its end */
     CHECK(kill_clip(PE_RE_PLAYER_HELD, 0x27, -1, 0, 5, NULL, &c) && !strcmp(c.asset, "re2:enemy/em27/sub1") && c.move == 0 && c.loop);
     CHECK(kill_clip(PE_RE_PLAYER_LET_GO, 0x27, -1, 0, 5, NULL, &c) && c.move == 4);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED, 0x2E, 10, 0, 3, NULL, &c) && !strcmp(c.asset, "re2:enemy/em2e/sub1") && c.move == 0 && c.frame == 3);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED, 0x2E, 10, 0, 900, NULL, &c) && c.move == 2 && !c.loop);
+    CHECK(kill_clip(PE_RE_PLAYER_DIED, 0x2E, 2, 0, 3, NULL, &c) && !strcmp(c.asset, "re2:player/pl00/moves"));   /* one the wrong way round */
     CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 60, NULL, &c) && c.move == 1 && c.loop);
     CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 61, NULL, &c) && c.move == 2 && c.frame == 0);
     CHECK(kill_clip(PE_RE_PLAYER_DIED_HELD, 0x27, 8, 0, 121 + 4, NULL, &c) && c.move == 3 && c.frame == 4 && !c.loop);

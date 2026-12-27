@@ -15,7 +15,9 @@ enum { PE_RE2_IVY_NONE, PE_RE2_IVY_WAITS, PE_RE2_IVY_WALKS, PE_RE2_IVY_REVERSES,
 enum { PE_RE2_IVY_MOVES = 13, PE_RE2_IVY_NECK = 9, PE_RE2_IVY_FLOWER = 11 };   /* its reversed moves are 13 on */
 /* what its tentacles are told (Hand_req, less 1) */
 enum { PE_RE2_ARMS_NOTHING = -1, PE_RE2_ARMS_LIE = 0, PE_RE2_ARMS_IDLE = 2, PE_RE2_ARMS_LASH = 3, PE_RE2_ARMS_FOLD = 4,
-       PE_RE2_ARMS_HURT = 5, PE_RE2_ARMS_DROOP = 0x40 };
+       PE_RE2_ARMS_HURT = 5, PE_RE2_ARMS_DARKEN = 6,
+       /* from here on it is told nothing more: it droops, then lashes from the dead plant; acid eats it; it is blown off */
+       PE_RE2_ARMS_DROOP = 0x40, PE_RE2_ARMS_LAST = 0x42, PE_RE2_ARMS_MELT = 0x44, PE_RE2_ARMS_CUT = 0x45 };
 enum { PE_RE2_ARMS_LEFT = 1, PE_RE2_ARMS_RIGHT = 2, PE_RE2_ARMS_BOTH = 3 };
 
 typedef struct {
@@ -71,13 +73,19 @@ int pe_re2_ivy_heavy(int weapon);
 /* The bites as it holds her: three puffs of acid, four frames apart, before each (Em2e_Mv_catch10); the bite lands with the third */
 int pe_re2_ivy_puffs(int held);
 /* It bites her head off (Em2e_Mv_neck10, 20): the move and frame `age` frames on; -1 once it stands there */
-int pe_re2_ivy_devours(const PeRe2IvyView *v, int age, int *frame);
+int pe_re2_ivy_devours(const PeRe2IvyView *v, int held, int age, int *frame);
+enum { PE_RE2_IVY_KILLS = 10, PE_RE2_IVY_PULLS = 100, PE_RE2_IVY_HOLDS_AT = 1500 };
+/* Before that, unless it holds her already, she is turned to it and drawn in (Em2e_Mv_neck00): how far she turns this
+ * frame, `off` her turn still to go, and how far she comes, `dist` away; 1 once she is there */
+int pe_re2_ivy_pulls(int off, int dist, int *turn, int *comes);
 /* What of the pose before is kept this frame, 4096ths; counts it down */
 int pe_re2_ivy_eases(PeRe2Ivy *p);
 
 /* ---- its tentacles ---- */
 
-enum { PE_RE2_TENTACLES = 4, PE_RE2_TENTACLE_PARTS = 3, PE_RE2_TENTACLE_REACH = 700, PE_RE2_TENTACLE_DAMAGE = 5 };
+enum { PE_RE2_TENTACLES = 4, PE_RE2_TENTACLE_PARTS = 3, PE_RE2_TENTACLE_REACH = 700, PE_RE2_TENTACLE_DAMAGE = 5,
+       PE_RE2_TENTACLE_LAST_REACH = 1000 };
+enum { PE_RE2_TENTACLE_FLIES = 1, PE_RE2_TENTACLE_DROPS };
 typedef struct {
     int part, side;               /* the plant's part it grows from; its side, PE_RE2_ARMS_* */
     int number;
@@ -87,6 +95,12 @@ typedef struct {
     int timer, aim;
     int hit;
     int eased;                    /* as the plant's; 0x200 of 4096 a frame left */
+    int active;                   /* Act_type: the one of the four that lashes on once the plant is dead */
+    int dark;                     /* Col_flg: it darkens as a burning plant does, and lashes no more */
+    int size;                     /* 4096ths */
+    uint8_t rgb[3];               /* 128: as its picture is */
+    int part_way, keep, rest, was, turned;       /* its last lashes */
+    int apart;                    /* its parts come off this frame, PE_RE2_TENTACLE_FLIES or _DROPS */
 } PeRe2Tentacle;
 
 typedef struct {
@@ -94,6 +108,8 @@ typedef struct {
     int bearing;                  /* to her off that */
     int own_bearing;              /* ... from the tentacle's foot, off its own (body + dir) */
     int below;                    /* its end is on the floor */
+    double dist;                  /* from its foot to her */
+    int fades;                    /* its plant died burning, or of a shock (Die_cnt) */
     int (*frames)(int move, void *ctx);
     void *ctx;
 } PeRe2TentacleView;
@@ -104,5 +120,19 @@ void pe_re2_tentacle_told(PeRe2Tentacle *t, int what, int side);
 /* A frame. `lands`: it hits who is within its reach now; `sounds`: it swishes */
 void pe_re2_tentacle_step(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lands, int *sounds, PeRe2IvyRnd rnd, void *ctx);
 void pe_re2_tentacle_hit(PeRe2Tentacle *t);
+/* EM2F.C Em2f_move_hole, Em2f_Die_fire: a tentacle that comes out of a hole in a wall and stays there. It lashes at who is
+ * near for one point, and nothing but fire rids the room of it: then all of them burn. */
+enum { PE_RE2_HOLE_HANGS = 0x21, PE_RE2_HOLE_DAMAGE = 1 };       /* a type (its low byte) that never lashes */
+typedef struct { uint8_t begun, lashes, hit, burns; int move, frame, rest, dir, size, timer, rgb; } PeRe2Hole;
+typedef struct {
+    int type, lit;                /* the room's script burns it, or another there burns already */
+    double dist;
+    int (*frames)(int move, void *ctx);
+    void *ctx;
+} PeRe2HoleView;
+typedef struct { uint8_t lands, sounds, burns, over; int smokes; } PeRe2HoleStep;   /* smokes: 1 while big, 2 once small */
+PeRe2HoleStep pe_re2_hole_step(PeRe2Hole *h, const PeRe2HoleView *v, PeRe2IvyRnd rnd, void *ctx);
+/* It has yet to lash its last */
+int pe_re2_tentacle_threatens(const PeRe2Tentacle *t);
 int pe_re2_tentacle_eases(PeRe2Tentacle *t);
 #endif

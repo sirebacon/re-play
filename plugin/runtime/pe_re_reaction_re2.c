@@ -19,7 +19,8 @@
  * - the roaches (EM29, 0x29), clinging to her: 0 then 1 over and over until the last lets go, with no
  *   clip of their own for that; killed by them, her own death (they set her own death routine).
  * - the plants (EM2E, 0x2E and 0x39), their catch: 0 (pulled in) then 1 (held, squeezed), pushed off
- *   with 4; killed while caught, 2, lying still at its end (Em2e_Pl_die20).
+ *   with 4; killed while caught, 2, lying still at its end (Em2e_Pl_die20); killed by one facing her, drawn
+ *   in and held up first, 0, 1 and 2 (Em2e_Pl_die10, 20).
  * Struck by a blow she lives through (Pl_damage, Routine_1 from the enemy: 0 or 1 a stagger, 2 or 3 a
  * push to the side, 4 knocked back, 5 knocked forward; or the enemy's own routine on its second sub set):
  * - a stagger, her own move 5 (pl_dm00): a crow flying into her (EM21, Em21_mv_crash_i), a small spider (EM26), a licker's tongue (move 7), Mr. X's swing
@@ -171,6 +172,7 @@ static const PeReReactRule k_re2[] = {
     KILL(0x23, ANY, RG(0, 0, 3, 0, 0), E),
     KILL(0x2A, 2, RG(3, 0, 0, 6, 0), RG(3, PE_RE_STEP_SLOW, 6, 27, 0), RG(0, 0, 16, 0, 36), RG(5, 0, 0, 13, 0), E),
     KILL(0x2B, 4, RG(0, 0, 0, 109, 0), E), KILL(0x2B, 9, RG(0, 0, 0, 109, 0), E),
+    KILL(0x2E, 10, S(0), S(1), S(2), E), KILL(0x39, 10, S(0), S(1), S(2), E),   /* (the plants' killing bite is told as their move 10) */
     KILL(0x30, 6, S(7), E),
     KILL(0x31, 5, S(0), E),
     KILL(0x33, ANY, S(6), E),

@@ -134,25 +134,33 @@ void pe_enemy_g5_arm_pose(const Foe *f, const FieldActor *a) {
  * its triangles are those that came before the heads the drawing lists had until then. */
 static struct {
     int on, slot;
+    const Foe *plant;          /* only find out which triangles are this one's */
     s32 frame;
     uint8_t rgb[3];
     uintptr_t head[0x1000];
 } s_tint;
-void pe_enemy_g5_arm_tint_begin(const Foe *f) {
-    if (f->limb.size[0] <= 0 || (f->limb.rgb[0] == 0x80 && f->limb.rgb[1] == 0x80 && f->limb.rgb[2] == 0x80)) return;
-    s_tint.on = 1, s_tint.slot = g_ActiveDrawSlot, s_tint.frame = g_BattleFrameCounter;
-    memcpy(s_tint.rgb, f->limb.rgb, sizeof s_tint.rgb);
+static void tint_from_here(const Foe *plant) {
+    s_tint.on = 1, s_tint.plant = plant, s_tint.slot = g_ActiveDrawSlot, s_tint.frame = g_BattleFrameCounter;
     for (int z = 0; z < 0x1000; z++) s_tint.head[z] = D_800B0E38.ordering[s_tint.slot][z].address;
 }
+void pe_enemy_g5_arm_tint_begin(const Foe *f) {
+    if (f->limb.size[0] <= 0 || (f->limb.rgb[0] == 0x80 && f->limb.rgb[1] == 0x80 && f->limb.rgb[2] == 0x80)) return;
+    memcpy(s_tint.rgb, f->limb.rgb, sizeof s_tint.rgb);
+    tint_from_here(NULL);
+}
+void pe_enemy_tint_finds(const Foe *f) { tint_from_here(f); }
 void pe_enemy_g5_arm_tint_end(void) {
     if (!s_tint.on) return;
     s_tint.on = 0;
     if (s_tint.slot != g_ActiveDrawSlot || s_tint.frame != g_BattleFrameCounter) return;   /* that list is gone */
+    uintptr_t own[2] = {UINTPTR_MAX, 0};
     for (int z = 0; z < 0x1000; z++) {
         uintptr_t at = D_800B0E38.ordering[s_tint.slot][z].address;
         for (int n = 0; at && at != s_tint.head[z] && n < PE_ENEMY_MAX_TRIANGLES; n++) {
             Flat3 *t = (Flat3 *)at;            /* a textured triangle starts as a flat one does: tag, colour */
-            if (t->tag.length == 7 && t->color >> 24 == 0x24) {
+            if (t->tag.length == 7 && t->color >> 24 == 0x24 && s_tint.plant) {
+                own[0] = at < own[0] ? at : own[0], own[1] = at > own[1] ? at : own[1];
+            } else if (t->tag.length == 7 && t->color >> 24 == 0x24) {
                 u32 c = 0x24u << 24;
                 for (int k = 0; k < 3; k++) c |= ((t->color >> 8 * k & 0xFF) * s_tint.rgb[k] / 0x80) << 8 * k;
                 t->color = c;
@@ -160,6 +168,7 @@ void pe_enemy_g5_arm_tint_end(void) {
             at = t->tag.address;
         }
     }
+    if (s_tint.plant) pe_enemy_ivy_drew(s_tint.plant, s_tint.slot, own);
 }
 
 /* ---- G's last form in its tunnel ---- */

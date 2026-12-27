@@ -10,13 +10,14 @@
 #include "pe_enemy_ivy_re2.h"
 #include "pe_enemy_limbs_re2.h"
 #include "pe_re_stage.h"
+#include "pe_re_aya_head.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
 #define HAS(api, member) ((api) && (api)->struct_size >= offsetof(PeRePlayApi, member) + sizeof (api)->member && (api)->member)
 #define CLIP "plant"
 enum { IVY = 0x2E, POISON_IVY = 0x39, VINE = 0x2F, SPIT = 0x1D000C00, BITES = 0x1D030C00, THREE_ARMS = 0x10 };
-enum { DIES = 12, DIES_SOUND = 67, DROOPS_AT = 70, HEAD_OFF = 26, BITES_HEAD = 10, SPITS_AT = 16, SPAT_AT = 36, FADED = 60, STEPS_MOST = 4 };
+enum { DIES = 12, DIES_SOUND = 67, DROOPS_AT = 70, HEAD_OFF = 26, NECK_BLEEDS = 32, DRIPS = 69, CATCHES = 8, HOLDS_HER = 1, BITES_HEAD = PE_RE2_IVY_KILLS, SPITS_AT = 16, SPAT_AT = 36, FADED = 60, STEPS_MOST = 4 };
 
 typedef struct {
     int on;
@@ -27,14 +28,23 @@ typedef struct {
     int doomed, dead, weapon, near;            /* its last hit: by what, and from the nearest column; frames of its death */
     double angle[PE_ENEMY_MAX_BONES][3];       /* its pose as last shown, before its neck's own turn */
     int posed;
+    int pulls, kills, held, since;                    /* taking her head: begun, from a hold, and at which of her frames */
+    double base[2];                            /* what her clip's travel is laid from */
     PeEnemyBone3 bone[PE_ENEMY_MAX_BONES];     /* and where that put its parts */
     int placed;
+    uintptr_t own[2][2];                       /* its triangles in each of the two frames: the first and last */
 } Plant;
 static Plant s_plant[PE_ENEMY_FOES];
 static Plant *plant_of(const Foe *f) { return &s_plant[f - pe_enemy_foes()]; }
 
+/* what hit it last, RE2's numbers */
+enum { BY_GRENADE = 9, BY_FIRE, BY_ACID, BY_SPARK = 14, BY_FLAMES = 16, BY_ROCKET, BY_GATLING = 19 };
+enum { DRIP = 0x1D1000, DROP = 0x50800, NECK_BLOOD = 0x40F1400 };       /* EM2E.C blood_id_tbl's 4, 5 and 8 */
+enum { ARM_BLOOD = 0x111000, ARM_SMOKE = 0x40F0C00 };       /* EM2F.C blood_id_tbl's first and third */
+
 typedef struct {
-    int n, dead;
+    int n, dead, fades;
+    PeRe2Loose off[PE_RE2_TENTACLES][PE_RE2_TENTACLE_PARTS];
     PeRe2Tentacle arm[PE_RE2_TENTACLES];
     PeReGrown grown[PE_RE2_TENTACLES];
     uint32_t stepped;                          /* in the room: the vblank its last frame was on */
@@ -83,6 +93,9 @@ static void stands(PeReGrown *o, const PeRe2Tentacle *t, const double at[3], int
     const double m[3][3] = {{cos(y) * cos(z), -cos(y) * sin(z), sin(y)}, {sin(z), cos(z), 0}, {-sin(y) * cos(z), sin(y) * sin(z), cos(y)}};
     o->kind = VINE;
     memcpy(o->at, at, sizeof o->at), memcpy(o->m, m, sizeof o->m);
+    o->size = t->size / 4096.0;
+    o->tinted = t->rgb[0] != 0x80 || t->rgb[1] != 0x80 || t->rgb[2] != 0x80;
+    memcpy(o->rgb, t->rgb, sizeof o->rgb);
     if (!moves || t->move >= (int)moves->moves || !moves->move[t->move].frames) return;
     const PeImpMove *mv = &moves->move[t->move];
     const int frame = t->frame < (int)mv->frames ? t->frame : (int)mv->frames - 1;
@@ -95,20 +108,57 @@ static void eases(PeReGrown *o, const PeReGrown *was, int kept) {
     for (int b = 0; kept > 0 && b < PE_RE_GROWN_PARTS; b++)
         for (int k = 0; k < 3; k++) o->angle[b][k] = (int16_t)((o->angle[b][k] + (off(was->angle[b][k] - o->angle[b][k]) * kept >> 12)) & 0xFFF);
 }
+/* Its parts come off it, each on its own, from where they are drawn; a frame of those that have */
+static void arm_parts(Arms *g, int i, int heading, double floor) {
+    PeReGrown *o = &g->grown[i];
+    const PeRe2Tentacle *t = &g->arm[i];
+    const double size = o->size > 0 ? o->size : 1;
+    if (t->apart) {
+        double at[PE_RE_GROWN_PARTS][3], m[PE_RE_GROWN_PARTS][3][3];
+        const int n = pe_re_stage_grown_pose(o, at, m);
+        for (int b = 0; b < n && b < PE_RE2_TENTACLE_PARTS; b++) {
+            const int32_t from[3] = {(int32_t)lround(at[b][0]), (int32_t)lround(at[b][1]), (int32_t)lround(at[b][2])};
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m[b][r][c] /= size;
+            if (t->apart == PE_RE2_TENTACLE_FLIES) pe_re2_loose_tentacle(&g->off[i][b], b, heading, (const double (*)[3])m[b], from);
+            else pe_re2_loose_melted(&g->off[i][b], b, heading, (const double (*)[3])m[b], from);
+            o->loose |= (uint8_t)(1u << b);
+        }
+    }
+    for (int b = 0; b < PE_RE2_TENTACLE_PARTS; b++) {
+        PeRe2Loose *l = &g->off[i][b];
+        if (!(o->loose >> b & 1) || o->gone >> b & 1) continue;
+        if (!pe_re2_loose_fall(l, (int32_t)lround(floor), NULL, NULL)) { o->gone |= (uint8_t)(1u << b); continue; }
+        for (int r = 0; r < 3; r++) {
+            o->off[b].at[r] = l->at[r];
+            for (int c = 0; c < 3; c++) o->off[b].m[r][c] = l->m[r][c] * size;
+        }
+    }
+}
 /* A frame of one: `at` its foot, `her` Aya, in the room. 1 while it would hit who is near it */
-static int arm_steps(Arms *g, int i, const double at[3], const double her[3], int body, double floor, int *sounds) {
+static int arm_steps(Arms *g, int i, const double at[3], const double *her, int body, double floor, int *sounds) {
     PeRe2Tentacle *t = &g->arm[i];
     const PeImpAnimation *moves = pe_re_stage_enemy_moves(VINE);
     double joint[PE_RE_GROWN_PARTS][3];
     const PeReGrown was = g->grown[i];
-    const int to = dir_of(her[0] - at[0], her[2] - at[2]), parts = pe_re_stage_grown_joints(&was, joint);
+    const int to = her ? dir_of(her[0] - at[0], her[2] - at[2]) : body, parts = pe_re_stage_grown_joints(&was, joint);
     const PeRe2TentacleView v = {.body = body, .bearing = off(to - body), .own_bearing = off(to - body - t->dir),
-                                 .below = parts > 2 && joint[2][1] >= floor, .frames = arm_frames, .ctx = (void *)(uintptr_t)moves};
+                                 .below = parts > 2 && joint[2][1] >= floor, .dist = her ? hypot(her[0] - at[0], her[2] - at[2]) : 1e9, .fades = g->fades,
+                                 .frames = arm_frames, .ctx = (void *)(uintptr_t)moves};
     int lands;
     pe_re2_tentacle_step(t, &v, &lands, sounds, rnd256, NULL);
     stands(&g->grown[i], t, at, body, moves);
     eases(&g->grown[i], &was, pe_re2_tentacle_eases(t));
+    arm_parts(g, i, body + t->dir, floor);
     return lands;
+}
+
+/* Set_blood, on part `part` of a tentacle */
+static void arm_bleeds(const PeReGrown *o, int part, uint32_t what, int dir, double floor) {
+    const PeRePlayApi *api = re_api();
+    double joint[PE_RE_GROWN_PARTS][3], x, z;
+    if (part >= pe_re_stage_grown_joints(o, joint) || !HAS(api, battle_effect) ||
+        pe_re_stage_battle_point(0, joint[part][0], joint[part][2], &x, &z)) return;
+    api->battle_effect(x, z, floor - joint[part][1], what, dir & 0xFFF);
 }
 
 static void arms_fight(Foe *f, Plant *k) {
@@ -123,9 +173,14 @@ static void arms_fight(Foe *f, Plant *k) {
         const int part = g->arm[i].part;
         int sounds;
         if (part >= f->pack->bones || pe_re_stage_battle_place(k->bone[part].at, foot)) continue;
-        const int lands = arm_steps(g, i, foot, her, body_dir(f), her[1], &sounds);
+        const int begins = !g->arm[i].step ? g->arm[i].does : -1;
+        const int lands = arm_steps(g, i, foot, her, body_dir(f), her[1], &sounds), heading = body_dir(f) + g->arm[i].dir;
+        if (begins == PE_RE2_ARMS_MELT) arm_bleeds(&g->grown[i], 0, ARM_SMOKE, heading, her[1]);
+        for (int b = 0; begins == PE_RE2_ARMS_CUT && b < PE_RE2_TENTACLE_PARTS; b++) arm_bleeds(&g->grown[i], b, ARM_BLOOD, heading, her[1]);
+        if (begins == PE_RE2_ARMS_MELT || begins == PE_RE2_ARMS_CUT)
+            pe_mod_log(PE_ENEMY_MOD_ID, "battle: a tentacle of %s %s", f->pack->name, begins == PE_RE2_ARMS_MELT ? "melts" : "is blown off");
         if (sounds && HAS(api, battle_sound)) api->battle_sound(VINE, 5);
-        if (!lands || k->doomed || v->aya_hp <= 0 || f->holding || (pe_enemy_at_partner() ? !pe_enemy_partner_open(pe_enemy_cur_index()) :
+        if (!lands || (k->doomed && g->arm[i].does != PE_RE2_ARMS_LAST) || v->aya_hp <= 0 || f->holding || (pe_enemy_at_partner() ? !pe_enemy_partner_open(pe_enemy_cur_index()) :
                                                                     pe_enemy_player_state() != PE_RE_PLAYER_FREE)) continue;
         double joint[PE_RE_GROWN_PARTS][3];
         const int n = pe_re_stage_grown_joints(&g->grown[i], joint);
@@ -135,7 +190,7 @@ static void arms_fight(Foe *f, Plant *k) {
             if (!pe_enemy_land(f, PE_RE2_TENTACLE_DAMAGE, 1, 1)) break;       /* (Pl_life_down 1: never her last) */
             pe_re2_tentacle_hit(&g->arm[i]);
             if (HAS(api, battle_sound)) api->battle_sound(VINE, 0);
-            pe_mod_log(PE_ENEMY_MOD_ID, "battle: a tentacle of %s hits", f->pack->name);
+            pe_mod_log(PE_ENEMY_MOD_ID, "battle: a tentacle of %s%s hits", k->doomed ? "the dead " : "", f->pack->name);
             break;
         }
     }
@@ -144,7 +199,10 @@ static void arms_fight(Foe *f, Plant *k) {
 /* Its body is being drawn, alive or beaten, by the fight */
 void pe_enemy_ivy_drawn(const Foe *f) {
     if (plant_of(f)->on && f->slot >= 0) s_arms[f->slot].shown = (uint32_t)Psyz_VideoVSync(-1);
+    if (plant_of(f)->on && f->shape.on) pe_enemy_tint_finds(f);
 }
+void pe_enemy_ivy_drew(const Foe *f, int slot, const uintptr_t own[2]) { memcpy(plant_of(f)->own[slot & 1], own, sizeof plant_of(f)->own[0]); }
+const uintptr_t *pe_enemy_ivy_triangles(const Foe *f, int slot) { return plant_of(f)->on ? plant_of(f)->own[slot & 1] : NULL; }
 /* The stage draws the room, or the fight in it: the tentacles of all the plants there. Those of one that isn't fighting
  * go on by themselves */
 static int list_arms(PeReGrown *out, int most) {
@@ -168,7 +226,7 @@ static int list_arms(PeReGrown *out, int most) {
                 double r[3][3], at[3];
                 if (!pe_re_stage_drawn_part(slot, (unsigned)g->arm[i].part, r, at)) continue;
                 int sounds;
-                for (int s = 0; s < steps; s++) arm_steps(g, i, at, at, body.dir, body.floor, &sounds);
+                for (int s = 0; s < steps; s++) arm_steps(g, i, at, NULL, body.dir, body.floor, &sounds);
                 if (!steps) memcpy(g->grown[i].at, at, sizeof at);
             }
             if (body.unseen) continue;
@@ -308,6 +366,7 @@ int pe_enemy_ivy_step(Foe *f, int way, int may) {
     Plant *k = plant_of(f);
     const PeRe2IvyView see = looks(f, k, way, may);
     const int was = k->p.does;
+    k->pulls = k->kills = 0;                               /* (she lives, or has been brought back) */
     PeRe2IvyStep s;
     pe_re2_ivy_step(&k->p, &see, &s, rnd256, NULL);
     const int does = k->p.does;
@@ -364,7 +423,11 @@ void pe_enemy_ivy_hurt(Foe *f) {
         return;
     }
     if (weapon != 16) pe_enemy_foe_sound(f, 2);
-    if (!f->holding) tell(&s_arms[f->slot], PE_RE2_ARMS_HURT, PE_RE2_ARMS_BOTH);
+    Arms *g = &s_arms[f->slot];
+    if (weapon == BY_ACID) {                                  /* Em2e_dmg_H2SO4: on one of them */
+        const int one = rnd256(NULL) & 3;
+        if (one < g->n) pe_re2_tentacle_told(&g->arm[one], PE_RE2_ARMS_MELT, PE_RE2_ARMS_BOTH);
+    } else if (!f->holding) tell(g, PE_RE2_ARMS_HURT, PE_RE2_ARMS_BOTH);
 }
 
 /* ---- its death, which it plays itself ---- */
@@ -379,17 +442,54 @@ int pe_enemy_ivy_lives(Foe *f, int damage, int hp) {
     return 1;
 }
 
+/* Poly_rgb of its parts from `first` to `last` */
+static void paints(Foe *f, int first, int last, int r, int g, int b) {
+    f->shape.on = 1;
+    for (int i = first; i <= last && i < f->pack->bones && i < PE_RE_SHAPE_PARTS; i++) {
+        f->shape.tinted |= 1u << i;
+        f->shape.rgb[i][0] = (uint8_t)r, f->shape.rgb[i][1] = (uint8_t)g, f->shape.rgb[i][2] = (uint8_t)b;
+    }
+}
+/* A broken part, dark green */
+static void breaks_off(Foe *f, int first, int last) {
+    paints(f, first, last, 0x10, 0x40, 0x10);
+    pe_enemy_limbs_breaks(f, first, last);
+}
 /* Em2e_Die_ftl, Em2e_Die_gnml, func_801042AC: what the hit blows off it. (She aims level: Damage_no % 3 is 0) */
 static void breaks(Foe *f, const Plant *k) {
-    enum { ARM = 6, ARM_END = 9, ROCKET = 17, GATLING = 19, GRENADE = 9 };
-    const int w = k->weapon, grenade = w == GRENADE || w == ROCKET || w == GATLING;
+    enum { ARM = 6, ARM_END = 9 };
+    const int w = k->weapon, grenade = w == BY_GRENADE || w == BY_ROCKET || w == BY_GATLING;
     if (!grenade && (w < 5 || w > 8)) return;
     pe_enemy_foe_blood(f, 0x1F40, ARM - 1, rnd256(NULL) << 4);
-    if (grenade || k->near || w == 6 || w == 8) pe_enemy_limbs_breaks(f, ARM, ARM_END - 1);
-    if (w != ROCKET && w != GATLING) return;
+    if (grenade || k->near || w == 6 || w == 8) breaks_off(f, ARM, ARM_END - 1);
+    if (w != BY_ROCKET && w != BY_GATLING) return;
     const int leg = rnd256(NULL) & 1 ? 14 : 20;
-    pe_enemy_limbs_breaks(f, leg, leg + 5);
+    breaks_off(f, leg, leg + 5);
     pe_enemy_foe_blood(f, 0x1F40, leg, rnd256(NULL) << 4);
+}
+static int burns(int weapon) { return weapon == BY_FIRE || weapon == BY_FLAMES; }
+/* What that death does to its colours and to its tentacles (Em2e_Die_fire, _H2SO4, _spark, _gnml, func_801042AC) */
+static void dies_of(Foe *f, const Plant *k, Arms *g) {
+    const int w = k->weapon, all = PE_RE2_ARMS_BOTH, last = f->pack->bones - 1;
+    if (burns(w)) paints(f, 0, last, 0x80, 0x80, 0x80);
+    if (w == BY_ACID) paints(f, 0, last, 0x5F, 0x2F, 0x3F), tell(g, PE_RE2_ARMS_MELT, all);
+    if (w == BY_SPARK) paints(f, 0, last, 0x3F, 0x3F, 0x3F);
+    if (burns(w) || w == BY_SPARK) g->fades = 1, tell(g, PE_RE2_ARMS_DARKEN, all);
+    if (w == BY_GRENADE) pe_re2_tentacle_told(&g->arm[rnd256(NULL) % 3], PE_RE2_ARMS_CUT, all);
+    if (w == BY_ROCKET || w == BY_GATLING) tell(g, PE_RE2_ARMS_CUT, all);
+}
+/* It lies there with a tentacle that can still lash: while others fight on, or she stands by it */
+static int still_lashes(const Foe *f, const Plant *k, const Arms *g) {
+    const PeEnemyFoeView *v = pe_enemy_cur_view();
+    for (int i = 0; k->placed && i < g->n; i++) {
+        const PeRe2Tentacle *t = &g->arm[i];
+        if (!pe_re2_tentacle_threatens(t) || t->part >= f->pack->bones) continue;
+        for (int o = 0; o < PE_ENEMY_FOES; o++)
+            if (pe_enemy_foes()[o].used && &pe_enemy_foes()[o] != f && !pe_enemy_dying(&pe_enemy_foes()[o])) return 1;
+        const double *at = k->bone[t->part].at;
+        if (v->aya_hp > 0 && hypot(at[0] - v->aya_x, at[2] - v->aya_z) * f->per < PE_RE2_TENTACLE_LAST_REACH) return 1;
+    }
+    return 0;
 }
 
 int pe_enemy_ivy_dies(Foe *f) {
@@ -400,6 +500,7 @@ int pe_enemy_ivy_dies(Foe *f) {
     Arms *g = &s_arms[f->slot];
     if (at >= n) {                                            /* (the pose the game holds is the one shown now) */
         shows(f, k, move, n - 1);
+        if (still_lashes(f, k, g)) return 1;
         ctl->set_death_pose(me, FADED), ctl->defeat(me);
         return 1;
     }
@@ -408,36 +509,100 @@ int pe_enemy_ivy_dies(Foe *f) {
         f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1;
         k->p.eased = 0x3F, k->p.eases = 0x40;
         g->dead = 1;
-        breaks(f, k);
+        dies_of(f, k, g), breaks(f, k);
         pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s dies, its tentacles go down", f->pack->name);
     }
+    for (int i = 0; at && burns(k->weapon) && i < PE_RE_SHAPE_PARTS; i++)            /* Pcolor_dec */
+        for (int c = 0; c < 3; c++) if (f->shape.rgb[i][c]) f->shape.rgb[i][c]--;
     k->dead++;
     const int16_t *speed = speed_of(move, f);
     const int by = speed ? speed[3 * at] - (at ? speed[3 * at - 3] : 0) : 0;
     if (by) pe_enemy_step_along(f, (k->p.back ? -by : by) / f->per);
     shows(f, k, move, at);
     if (k->p.neck) k->p.neck += k->p.neck > 12 ? -12 : k->p.neck < -12 ? 12 : -k->p.neck;
-    tell(g, at < DROOPS_AT ? PE_RE2_ARMS_HURT : PE_RE2_ARMS_DROOP, PE_RE2_ARMS_BOTH);
+    if (at) tell(g, at < DROOPS_AT ? PE_RE2_ARMS_HURT : PE_RE2_ARMS_DROOP, PE_RE2_ARMS_BOTH);
     return 1;
 }
 
-/* She died in its arms, or at its feet: it takes her head (Em2e_Mv_neck10, 20). 0 once it is over */
-int pe_enemy_ivy_devours(Foe *f, int age) {
+/* Set_blood on her neck (Pl part 8) */
+static void neck_bleeds(const Foe *f) {
+    const PeRePlayApi *api = re_api();
+    const PeEnemyFoeView *v = pe_enemy_cur_view();
+    double at[3], her[3], x, z;
+    if (!HAS(api, battle_effect) || !f->actor || !pe_re_stage_battle_aya_part(8, at) ||
+        pe_re_stage_battle_place((double[3]){v->aya_x, f->actor->pos_y / 65536.0, v->aya_z}, her) ||
+        pe_re_stage_battle_point(0, at[0], at[2], &x, &z)) return;
+    api->battle_effect(x, z, her[1] - at[1], NECK_BLOOD, body_dir(f));
+}
+
+int pe_enemy_ivy_bites(const Foe *f) { return plant_of(f)->on && !plant_of(f)->p.back; }
+
+/* Drawn in: she turns to it and comes to where it takes hold of her. 1 once she is there */
+static int draws_in(const Foe *f, FieldActor *aya) {
+    const double x = aya->pos_x / 65536.0, z = aya->pos_z / 65536.0, dx = f->x - x, dz = f->z - z, d = hypot(dx, dz);
+    int turn, comes;
+    if (pe_re2_ivy_pulls(off(dir_of(dx, dz) - (aya->rot_y - 0x400)), (int)(d * f->per), &turn, &comes)) return 1;
+    aya->rot_y = (short)((aya->rot_y + turn) & 0xFFF);
+    if (comes && d > 0) {
+        aya->pos_x += (s32)lround(dx / d * comes / f->per * 65536);
+        aya->pos_z += (s32)lround(dz / d * comes / f->per * 65536);
+    }
+    return 0;
+}
+
+/* She is where her own clip has her, laid from `base` along its body (Null_pos_set) */
+static void her_place(const Foe *f, FieldActor *aya, const double base[2], const double root[2], double out[2]) {
+    const double a = f->facing * PE_ENEMY_PI / 2048, sn = sin(a), cs = cos(a);
+    out[0] = base[0] + (sn * root[0] - cs * root[1]) / f->per, out[1] = base[1] + (cs * root[0] + sn * root[1]) / f->per;
+    aya->rot_y = (short)((f->facing + 0x800) & 0xFFF);
+}
+
+/* It takes her head (Em2e_Mv_neck00 to 20), her clip and its own in step. 0 once it is over */
+int pe_enemy_ivy_devours(Foe *f) {
     Plant *k = plant_of(f);
-    if (k->p.back) return 0;
+    FieldActor *aya = g_PlayerEntity;
+    const int state = pe_enemy_player_state();
+    if (k->p.back || !aya) return 0;
+    if (state != PE_RE_PLAYER_DIED && state != PE_RE_PLAYER_DIED_HELD) return 1;      /* (told next frame) */
     const PeRe2IvyView see = {.frames = frames_of, .ctx = f};
+    const double none[2] = {0, 0};
+    double root[2], at[2];
     int frame;
-    const int move = pe_re2_ivy_devours(&see, age, &frame);
-    if (move < 0) return 0;
-    if (!age) {
+    f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1;
+    if (!k->kills) {
+        k->held = state == PE_RE_PLAYER_DIED_HELD;
+        if (!k->held && !draws_in(f, aya)) {
+            if (!k->pulls) pe_enemy_foe_sound(f, 12);
+            pe_enemy_her_waits();
+            shows(f, k, 0, k->pulls++ % frames_of(0, f));
+            return 1;
+        }
+        k->kills = 1, k->since = pe_enemy_her_frames();
+        /* laid so that where she is now is her clip's first frame, or its hold's last (Set_base_pos) */
+        const int from = k->held ? HOLDS_HER : 0;
+        if (pe_enemy_clip_root(f->kind, "sub1", from, k->held ? frames_of(CATCHES + HOLDS_HER, f) - 1 : 0, root)) root[0] = root[1] = 0;
+        her_place(f, aya, none, root, at);
+        k->base[0] = aya->pos_x / 65536.0 - at[0], k->base[1] = aya->pos_z / 65536.0 - at[1];
         tell(&s_arms[f->slot], PE_RE2_ARMS_FOLD, PE_RE2_ARMS_BOTH);
         k->p.eased = 0x3F, k->p.eases = 0x40;
-        pe_enemy_foe_sound(f, 13);
-        pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s bites her head off", f->pack->name);
+        pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s bites her head off%s", f->pack->name, k->held ? ", held already" : "");
+    }
+    const int age = pe_enemy_her_frames() - k->since, move = pe_re2_ivy_devours(&see, k->held, age, &frame);
+    if (move < 0) return 0;
+    if (!pe_enemy_clip_root(f->kind, "sub1", (unsigned)move - CATCHES, frame, root)) {
+        her_place(f, aya, k->base, root, at);
+        aya->pos_x = (s32)lround(at[0] * 65536), aya->pos_z = (s32)lround(at[1] * 65536);
     }
     k->p.neck = 0;
-    f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1;
-    if (move == BITES_HEAD && frame == HEAD_OFF) pe_enemy_foe_sound(f, 12), pe_enemy_foe_sound(f, 7);
+    if (move == BITES_HEAD && frame == HEAD_OFF) {
+        pe_enemy_foe_sound(f, 7);
+        pe_re_aya_head_off(), neck_bleeds(f);
+    }
+    if (move == BITES_HEAD && frame == NECK_BLEEDS) neck_bleeds(f);
+    if (move == BITES_HEAD && frame >= DRIPS) {
+        pe_enemy_foe_blood(f, DRIP, rnd256(NULL) % 3 + 11, 0);
+        if (!(rnd256(NULL) & 3)) pe_enemy_foe_blood(f, DROP, rnd256(NULL) % 3 + 11, 0);
+    }
     shows(f, k, move, frame);
     return 1;
 }

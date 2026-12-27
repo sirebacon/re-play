@@ -99,7 +99,7 @@ static void test_re2_rules(void) {
             for (unsigned i = 0; i < sizeof types / sizeof *types; ++i) {
                 PeReEnemyPlacement foe = {.kind = (uint8_t)kind, .behaviour = types[i], .killed_flag = 1};
                 for (int flagged = 0; flagged < 2; ++flagged) {
-                    CHECK(rules->combatant(&s, &foe) == pe_re2_proximity_enemy(&foe, street));
+                    CHECK(rules->combatant(&s, &foe) == (kind != 0x2F && pe_re2_proximity_enemy(&foe, street)));
                     CHECK(rules->pursues(&s, &foe) ==
                           (pe_re2_ground_pursuit_kind(kind) && !pe_re2_scene_only_enemy(&foe)));
                     foe.killed_flag = 0xff;

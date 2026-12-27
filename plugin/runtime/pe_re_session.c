@@ -1254,11 +1254,9 @@ static int16_t zone_word(const uint8_t *d) { return (int16_t)(d[0] | d[1] << 8);
 
 /* Sce_Damage: once while she isn't hurt already, and not on the frame after a hurt ended; she loses the
  * zone's amount, the host plays its hit and pushes her away from the zone's middle. */
-static void zone_hurt(PeReSession *s, const PeReZoneHit *h) {
-    if (s->hurt_left > 0) return;
-    if (s->hurt_skip) { s->hurt_skip = 0; return; }
-    const int amount = pe_re_assist_hurt((uint16_t)zone_word(h->data + 2)), kind = (uint16_t)zone_word(h->data);
-    const double dx = s->x - h->centre_x, dz = s->z - h->centre_z;
+static void hurts(PeReSession *s, int life, int kind, double from_x, double from_z) {
+    const int amount = pe_re_assist_hurt(life);
+    const double dx = s->x - from_x, dz = s->z - from_z;
     const int heading = dx == 0.0 && dz == 0.0 ? s->facing
                         : (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0))) & 4095;
     int frames = s->zone_hurt ? s->zone_hurt(amount, kind, heading) : 0;
@@ -1266,9 +1264,19 @@ static void zone_hurt(PeReSession *s, const PeReZoneHit *h) {
         for (int i = 0; i < amount && s->lose_life; i++) s->lose_life();
         frames = PE_RE_HURT_FRAMES;
     }
-    s->hurt_left = frames, s->zone_hurts++;
+    s->hurt_left = frames;
     pe_re_scd_vibrate(&s->run, 0, 4, 1);                  /* Sce_Damage's two pad requests */
     pe_re_scd_vibrate(&s->run, 1, 10, 0x96);
+}
+
+static void zone_hurt(PeReSession *s, const PeReZoneHit *h) {
+    if (s->hurt_left > 0) return;
+    if (s->hurt_skip) { s->hurt_skip = 0; return; }
+    hurts(s, (uint16_t)zone_word(h->data + 2), (uint16_t)zone_word(h->data), h->centre_x, h->centre_z);
+    s->zone_hurts++;
+}
+void pe_re_session_struck(PeReSession *s, int life, double from_x, double from_z) {
+    if (s->hurt_left <= 0) hurts(s, life, 0, from_x, from_z);
 }
 
 /* What a zone does, by its kind (SCE_AT.C's handlers). */

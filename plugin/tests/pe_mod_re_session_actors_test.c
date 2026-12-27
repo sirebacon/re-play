@@ -381,7 +381,7 @@ static void test_tentacle_model(void) {
         PeReFlags flags = {0};
         memset(&run, 0, sizeof run);
         pe_re_scd_run(room, &flags, NULL, &run);
-        CHECK(run.works[2][PE_RE_MEMBER_ID] == 0x2F && (run.em_hidden & 1) == !hole);
+        CHECK(run.works[2][PE_RE_MEMBER_ID] == 0x2F && (run.em_hidden & 1) == !hole && run.works[2][0] & 2);
         free(room);
     }
 }

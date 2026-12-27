@@ -3495,9 +3495,10 @@ static RenderColorTrianglePacket s_grown_color_packets[2][GROWN_TRIANGLES];
 static int (*s_grows)(PeReGrown *out, int most);
 void pe_re_stage_grows(int (*list)(PeReGrown *out, int most)) { s_grows = list; }
 
-static int grown_pose(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3], double m[PE_RE_GROWN_PARTS][3][3]) {
+int pe_re_stage_grown_pose(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3], double m[PE_RE_GROWN_PARTS][3][3]) {
     const PeImpModel *model = pe_re_stage_enemy_model(g->kind);
     const uint32_t n = !model ? 0 : model->parts < PE_RE_GROWN_PARTS ? model->parts : PE_RE_GROWN_PARTS;
+    const double size = g->size > 0 ? g->size : 1;
     for (uint32_t b = 0; b < n; b++) {
         const int up = b ? (int)model->parent[b] : -1;
         if (up >= (int)b) return 0;
@@ -3508,15 +3509,17 @@ static int grown_pose(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3], doubl
             at[b][r] = from[r];
             for (int c = 0; c < 3; c++) {
                 at[b][r] += on[r][c] * (up < 0 ? 0 : model->rel[b][c]);
-                m[b][r][c] = on[r][0] * own[0][c] + on[r][1] * own[1][c] + on[r][2] * own[2][c];
+                m[b][r][c] = (on[r][0] * own[0][c] + on[r][1] * own[1][c] + on[r][2] * own[2][c]) * (up < 0 ? size : 1);
             }
         }
     }
+    for (uint32_t b = 0; b < n; b++)
+        if (g->loose >> b & 1) memcpy(at[b], g->off[b].at, sizeof at[b]), memcpy(m[b], g->off[b].m, sizeof m[b]);
     return (int)n;
 }
 int pe_re_stage_grown_joints(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3]) {
     double m[PE_RE_GROWN_PARTS][3][3];
-    return grown_pose(g, at, m);
+    return pe_re_stage_grown_pose(g, at, m);
 }
 static void draw_grown(RenderNativeTag *ordering, int slot, unsigned shade) {
     static PeReGrown list[PE_RE_GROWN_MAX];
@@ -3526,13 +3529,15 @@ static void draw_grown(RenderNativeTag *ordering, int slot, unsigned shade) {
     int used = 0;
     for (int i = 0; i < count; i++) {
         double at[PE_RE_GROWN_PARTS][3], m[PE_RE_GROWN_PARTS][3][3];
-        const int n = grown_pose(&list[i], at, m);
-        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+        const int n = pe_re_stage_grown_pose(&list[i], at, m);
+        uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+        for (int k = 0; list[i].tinted && k < 3; k++) own[k] = (uint8_t)(shade * list[i].rgb[k] / 128u);
         PeReModelLight light;
         pe_re_light_model(&s_room_light, list[i].at[0], list[i].at[1], list[i].at[2], &light);
         if (list[i].plain) light = (PeReModelLight){0};
         for (int b = 0; b < n; b++)
-            used += draw_loose_part(ordering, list[i].kind, (unsigned)b, at[b], m[b], 0, &light, own, &s_grown_tex_packets[slot][used],
+            if (!(list[i].gone >> b & 1))
+                used += draw_loose_part(ordering, list[i].kind, (unsigned)b, at[b], m[b], 0, &light, own, &s_grown_tex_packets[slot][used],
                                     &s_grown_color_packets[slot][used], GROWN_TRIANGLES - used);
     }
 }

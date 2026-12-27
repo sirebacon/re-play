@@ -27,6 +27,7 @@
 
 /* Map_o_flg: this floor's map can be turned to (St_room_set), and whether the room still has items. */
 static void re2_room_frame(PeReSession *s) {
+    pe_re2_holes_after(s);
     const int bit = pe_re2_map_bit(s->stage, s->room);
     pe_re_flag_set(&s->progress.flags, PE_RE_FG_MAP_OPENED, (unsigned)pe_re_map_page(s), 1);
     if (bit >= 0) pe_re2_room_left_set(&s->progress.flags, (unsigned)bit, pe_re_pickups_left(s->logic, &s->run, &s->progress) > 0);

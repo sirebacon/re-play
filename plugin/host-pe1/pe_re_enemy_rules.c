@@ -37,6 +37,8 @@
 #include "pe_re_area_re2.h"
 #include "pe_re_shot.h"
 #include "pe_re_stage.h"
+#include "pe_re_aya_head.h"
+#include "pe_enemy_ivy_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_shapes.h"
 #include "pe_re_tint.h"
@@ -125,6 +127,7 @@ static unsigned s_fired_at = ~0u;    /* the battle frame Aya's gun last went off
 static struct {
     int active;                      /* a battle with a foe of ours is on */
     int state, foe, behind, frames, shown;
+    int waits;                       /* its count of frames stands still this frame */
     int blow;                        /* the move of the blow that struck or killed her, -1 unknown */
     unsigned hits, presses;          /* blows landed this battle; frames this state with a struggle key */
     int strike, strike_blow;         /* a blow she lives through landed this frame: its foe, -1 none */
@@ -151,7 +154,7 @@ static struct {
     int asked;                       /* the frames the game has asked the defeat to wait so far */
     int over;                        /* done: the defeat goes on */
 } s_fin = {.foe = -1};
-static void finish_reset(void) { memset(&s_fin, 0, sizeof s_fin), s_fin.foe = -1; }
+static void finish_reset(void) { pe_re_aya_head_back(), memset(&s_fin, 0, sizeof s_fin), s_fin.foe = -1; }
 
 /* It moves by this much this frame */
 static void go(double dx, double dz) { s_foe[s_cur].go_x += dx, s_foe[s_cur].go_z += dz; }
@@ -269,7 +272,7 @@ static int land(Foe *f, int damage200, int floor200, int power) {
     s_re.hits++;
     s_re.last = s_cur, s_re.last_blow = f->move;
     if (!f->holding && damage200 >= 0) s_re.strike = s_cur, s_re.strike_blow = f->move;   /* one taking no life doesn't move her */
-    if (loss >= 0 && loss >= s_v->aya_hp && s_v->aya_hp > 0) s_re.killer = s_cur, s_re.killer_blow = f->move;
+    if (loss >= 0 && loss >= s_v->aya_hp && s_v->aya_hp > 0) s_re.killer = s_cur, s_re.killer_blow = pe_enemy_ivy_bites(f) ? PE_RE2_IVY_KILLS : f->move;
     return 1;
 }
 
@@ -575,6 +578,8 @@ double pe_enemy_rnd(void) { return rnd(); }
 int pe_enemy_life200(void) { return life200(); }
 int pe_enemy_want_facing(void) { return want_facing(); }
 int pe_enemy_player_state(void) { return s_re.state; }
+int pe_enemy_her_frames(void) { return s_re.frames; }
+void pe_enemy_her_waits(void) { s_re.waits = 1; }
 int pe_enemy_player_fired(void) { return s_re.fired_at && (unsigned)g_BattleFrameCounter - (s_re.fired_at - 1) <= 1; }
 const PeEnemyFoeView *pe_enemy_cur_view(void) { return s_v; }
 void pe_enemy_face(Foe *f, int facing) { f->facing = facing; s_ctl->face(s_cur, f->facing); }
@@ -1404,7 +1409,7 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     if (ayc->curHP) s_re.killer = s_re.killer_blow = -1;   /* alive, or revived */
     if (!ayc->curHP) {
         if (state != PE_RE_PLAYER_DIED && state != PE_RE_PLAYER_DIED_HELD) {
-            state = state == PE_RE_PLAYER_HELD ? PE_RE_PLAYER_DIED_HELD : PE_RE_PLAYER_DIED;
+            state = state == PE_RE_PLAYER_HELD && !(s_re.foe >= 0 && pe_enemy_ivy_is(&s_foe[s_re.foe]) && !pe_enemy_ivy_bites(&s_foe[s_re.foe])) ? PE_RE_PLAYER_DIED_HELD : PE_RE_PLAYER_DIED;
             if (state == PE_RE_PLAYER_DIED) {
                 /* the blow that took the last of her life: known as it landed, else the game's own
                  * damage rule took it, from the foe that landed last */
@@ -1462,7 +1467,8 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         aya->rot_y = (short)((aya->rot_y + 0x800) & 0xFFF);   /* Em10_pldm02: she turns to the one at her leg */
     if (s_re.shown && state == PE_RE_PLAYER_HELD && f && !on_her(f))
         aya->rot_y = (short)((angle_to(ax, az, f->x, f->z, aya->rot_y) + (s_re.behind ? 0x800 : 0)) & 0xFFF);
-    s_re.frames++;
+    if (!s_re.waits || !s_re.frames) s_re.frames++;
+    s_re.waits = 0;
 }
 
 /* the Flamethrower's burst (step_flames) */
@@ -2627,6 +2633,11 @@ static int finish(Foe *f) {
         }
         return PE_CONTROL_DONE;
     }
+    if (pe_enemy_ivy_is(f) && s_fin.foe == s_cur && f->hp > 0 && !s_fin.over) {      /* at once too */
+        step_flecks(s_cur);
+        if (pe_enemy_ivy_devours(f)) return PE_CONTROL_DONE;
+        s_fin.over = 1;
+    }
     if (!in || s_fin.over) {
         s_ctl->think_after_aya(s_cur, 0);
         return -1;
@@ -2636,10 +2647,6 @@ static int finish(Foe *f) {
     if (f->kind == 0x36 && f->shape.on) return g5_swallow(f);
     if (room_zombie(f)) {
         if (!pe_enemy_gait_feeds(f, s_fin.asked - 1)) s_fin.over = 1;
-        return PE_CONTROL_DONE;
-    }
-    if (pe_enemy_ivy_is(f)) {
-        if (!pe_enemy_ivy_devours(f, s_fin.asked - 1)) s_fin.over = 1;
         return PE_CONTROL_DONE;
     }
     if (devours(f)) {   /* on her head still: down her throat (step_grip) */
@@ -2778,8 +2785,9 @@ static int on_foreground(void *ctx, void *user) {
     const PeHookFieldForeground *frame = ctx;
     (void)user;
     for (int i = 0; frame && pe_in_battle() && i < FOES; i++)
-        if ((s_foe[i].used || s_foe[i].g5 == G5_GONE) && s_foe[i].pack && s_foe[i].shape.on)
-            pe_re_tint(frame->ordering, 4096, frame->slot, s_foe[i].pack, shapes_of(&s_foe[i]), &s_foe[i].shape);
+        if ((s_foe[i].used || s_foe[i].g5 == G5_GONE || pe_enemy_ivy_dying(&s_foe[i])) && s_foe[i].pack && s_foe[i].shape.on)
+            pe_re_tint(frame->ordering, 4096, frame->slot, s_foe[i].pack, shapes_of(&s_foe[i]), &s_foe[i].shape,
+                       pe_enemy_ivy_triangles(&s_foe[i], frame->slot));
     return 0;
 }
 
@@ -3051,12 +3059,6 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
         if (f->habit == pe_enemy_habit_of(0x23) && s_battle.canister) pe_toast("The Alligator has the canister. Shoot it.");
         if (start_clip(f)) return PE_CONTROL_DONE;
-    }
-    if (f->habit == pe_enemy_habit_of(0x2F) && !f->vine_cut && v->hp_max > 0 && v->hp * 2 <= v->hp_max) {
-        f->vine_cut = 1;
-        f->dmg.hidden_parts |= 0x38u;   /* upper vine segments cut off */
-        if (!blood(f)) bleed(f, 8);
-        pe_mod_log(MOD_ID, "battle: %s cut into parts", f->pack->name);
     }
     if (f->partner_shot) f->partner_shot--;
     if (f->newborn) f->newborn--;

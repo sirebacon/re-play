@@ -159,7 +159,6 @@ struct Foe {
     double neck_up;                  /* its neck above its floor, in room units */
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int marked;                      /* it plays its death or its cut: marked as no target */
-    int vine_cut;
     int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */
     int dying;                       /* a zombie or a swimming spider playing its own death (pe_re_enemy_death_re2.c) */
     int halves;                      /* a zombie cut in half: 0 whole (pe_re_enemy_halves_re2.c) */
@@ -229,6 +228,9 @@ int pe_enemy_at_partner(void);                 /* the foe thinking now has her f
 void pe_enemy_turns_to(int partner);           /* it has now (while she is there), or Aya */
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);
+int pe_enemy_her_frames(void);               /* the frames since that began */
+void pe_enemy_her_waits(void);               /* its clip stays where it is this frame */
+int pe_enemy_clip_root(unsigned kind, const char *set, unsigned move, int frame, double out[2]);
 const PeEnemyFoeView *pe_enemy_cur_view(void);
 const PeEnemyControlApi *pe_enemy_ctl(void);
 int pe_enemy_cur_index(void);
@@ -299,6 +301,7 @@ void pe_enemy_g5_arm_skin_on(const PeEnemyPack *pack);
 void pe_enemy_g5_arm_pose(const Foe *f, const FieldActor *a);
 void pe_enemy_g5_arm_tint_begin(const Foe *f);
 void pe_enemy_g5_arm_tint_end(void);
+void pe_enemy_tint_finds(const Foe *f);                                   /* this body is drawn next: pe_enemy_ivy_drew has its triangles */
 double pe_enemy_g5_mouth_from_aya(const Foe *f);
 void pe_enemy_g5_step_lane(Foe *f, int may);
 void pe_enemy_g5_lane_bite(Foe *f);
@@ -379,11 +382,14 @@ void pe_enemy_ivy_spat(Foe *f, int may);
 int pe_enemy_ivy_lives(Foe *f, int damage, int hp);
 int pe_enemy_ivy_dying(const Foe *f);
 int pe_enemy_ivy_dies(Foe *f);               /* 1 while its death is all it does */
-int pe_enemy_ivy_devours(Foe *f, int age);
+int pe_enemy_ivy_devours(Foe *f);
+int pe_enemy_ivy_bites(const Foe *f);        /* the kill is its bite: not for one that stands the wrong way round */
 void pe_enemy_ivy_poses(Foe *f);
 void pe_enemy_ivy_turns(const Foe *f, int part, double on[3][3]);
 void pe_enemy_ivy_place(Foe *f);
 void pe_enemy_ivy_drawn(const Foe *f);
+void pe_enemy_ivy_drew(const Foe *f, int slot, const uintptr_t own[2]);
+const uintptr_t *pe_enemy_ivy_triangles(const Foe *f, int slot);           /* the first and last of its own, NULL: no plant */
 void pe_enemy_limbs_breaks(Foe *f, int first, int last);   /* those parts of it, each on its own */
 /* The plant's flower (pe_re_enemy_flower_re2.c) */
 int pe_enemy_flower_has(const Foe *f);

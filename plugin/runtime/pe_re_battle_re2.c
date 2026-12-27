@@ -5,7 +5,8 @@
 #include "re_encounter_rooms.h"
 
 static int combatant(const PeReSession *s, const PeReEnemyPlacement *foe) {
-    if (foe->kind == 0x2F && !(foe->behaviour & 0xFF)) return 0;   /* Em2f_Init: the plants' tentacle, its model alone */
+    /* EM2F.C: of type 0 the plants' tentacle, its model alone; the others are in the wall, and shots do them nothing */
+    if (foe->kind == 0x2F) return 0;
     return pe_re2_proximity_enemy(foe, pe_re2_opening_street(s->stage, s->room));
 }
 
@@ -19,6 +20,7 @@ static int pursues(const PeReSession *s, const PeReEnemyPlacement *foe) {
  * they are a boss's parts or its next form, which its battle shows itself. */
 static int onlooker(const PeReSession *s, const PeReEnemyPlacement *foe) {
     if (foe->slot >= PE_RE_ENEMIES_MAX || s->run.em_dead[foe->slot] || combatant(s, foe)) return 0;
+    if (foe->kind == 0x2F) return pe_re2_in_a_hole(foe->kind, foe->behaviour);
     return foe->kind >= 0x40 || (foe->kind >= 0x10 && foe->kind <= 0x20) ||
            ((uint16_t)s->run.works[2 + foe->slot][0] & 2u) != 0;
 }

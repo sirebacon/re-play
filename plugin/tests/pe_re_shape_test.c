@@ -661,12 +661,14 @@ static void test_tint(void) {
     apart->tag.length = 7, apart->tag.address = list[5].address, list[5].address = (uintptr_t)&apart->tag;
     PeReShape s;
     pe_re_shape_begin(&s);
-    assert(!pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s) && prim[0].color == 0x24604020);
+    assert(!pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s, NULL) && prim[0].color == 0x24604020);
     s.tinted = 1, s.rgb[0][0] = 64, s.rgb[0][1] = 128, s.rgb[0][2] = 0x60;
-    assert(pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s) == 1);
+    const uintptr_t another[2] = {1, 2};                     /* another body's triangles, of the same pack */
+    assert(!pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s, another));
+    assert(pe_re_tint(list, ENTRIES, 0, &p, &shapes, &s, NULL) == 1);
     assert(prim[0].color == 0x24484010 && prim[1].color == 0x24604020 && apart->color == 0x24808080);
     s.tinted = 0, s.wet = 2;
-    assert(pe_re_tint(list, ENTRIES, 1, &p, &shapes, &s) == 3);
+    assert(pe_re_tint(list, ENTRIES, 1, &p, &shapes, &s, NULL) == 3);
     int seen = 0, flat = 0, steps = 0;
     for (const RenderNativeTag *t = &list[ENTRIES - 1]; t->address; t = (const RenderNativeTag *)t->address) {
         assert(++steps < 100);

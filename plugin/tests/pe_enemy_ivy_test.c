@@ -154,8 +154,13 @@ static void reels(void) {
             assert(go == (back ? -1 : 1) * 10 * (LONG - 2));
         }
     int at_frame;
-    assert(pe_re2_ivy_devours(&v, 0, &at_frame) == 8 && pe_re2_ivy_devours(&v, 7, &at_frame) == 9 && !at_frame);
-    assert(pe_re2_ivy_devours(&v, 7 + LONG + 3, &at_frame) == 10 && at_frame == 3 && pe_re2_ivy_devours(&v, 7 + 2 * LONG, &at_frame) == -1);
+    assert(pe_re2_ivy_devours(&v, 0, 0, &at_frame) == 8 && pe_re2_ivy_devours(&v, 0, 7, &at_frame) == 9 && !at_frame);
+    assert(pe_re2_ivy_devours(&v, 0, 7 + LONG + 3, &at_frame) == 10 && at_frame == 3 && pe_re2_ivy_devours(&v, 0, 7 + 2 * LONG, &at_frame) == -1);
+    assert(pe_re2_ivy_devours(&v, 1, 3, &at_frame) == PE_RE2_IVY_KILLS && at_frame == 3 && pe_re2_ivy_devours(&v, 1, LONG, &at_frame) == -1);
+    int turn, comes;
+    assert(!pe_re2_ivy_pulls(0x300, 1501, &turn, &comes) && turn == 0x100 && comes == 100);
+    assert(!pe_re2_ivy_pulls(-0x300, 1500, &turn, &comes) && turn == -0x100 && !comes);
+    assert(!pe_re2_ivy_pulls(0, 1501, &turn, &comes) && !turn && pe_re2_ivy_pulls(-0x100, 1500, &turn, &comes) && !turn && !comes);
     p = fresh(), goes(&p, &v);
     assert(pe_re2_ivy_eases(&p) == 0x3F * 0x40 && pe_re2_ivy_eases(&p) == 0x3E * 0x40);
 }
@@ -228,9 +233,93 @@ static void tentacles(void) {
     assert(a->does == PE_RE2_ARMS_DROOP && a->move == 3 && a->frame == 66);
 }
 
+/* Once the plant is dead: one of the four lashes on, acid shrivels one, a blast takes one off, a fire darkens them */
+static void last_lashes(void) {
+    PeRe2Tentacle t[PE_RE2_TENTACLES], *a = &t[0];
+    PeRe2TentacleView v = {.below = 1, .dist = 5000, .frames = arm_frames};
+    int lands, sounds, n = 0;
+    s_rnd = 0;
+    assert(pe_re2_tentacles_grow(t, 0, rnd, NULL) == 4 && t[0].active && !t[1].active && a->size == 0x1000 && a->rgb[1] == 0x80);
+#define STEPS(p) pe_re2_tentacle_step((p), &v, &lands, &sounds, rnd, NULL)
+    pe_re2_tentacle_told(a, PE_RE2_ARMS_DROOP, 3), pe_re2_tentacle_told(&t[1], PE_RE2_ARMS_DROOP, 3);
+    assert(pe_re2_tentacle_threatens(a) && !pe_re2_tentacle_threatens(&t[1]));
+    for (; a->does == PE_RE2_ARMS_DROOP; n++) assert(n < 999), STEPS(a), STEPS(&t[1]);
+    assert(a->does == PE_RE2_ARMS_LAST && t[1].does == PE_RE2_ARMS_DROOP && a->keep == 2);
+    pe_re2_tentacle_told(a, PE_RE2_ARMS_IDLE, 3), assert(a->does == PE_RE2_ARMS_LAST);
+    for (int i = 0; i < 300; i++) STEPS(a), assert(!lands && !a->step);
+    /* she comes close: up and over, and back to how it lay; again 60 frames later; then no more */
+    const int lay = a->tilt;
+    v.dist = 999;
+    int hits = 0, lashes = 0;
+    for (int i = 0; i < 999 && pe_re2_tentacle_threatens(a); i++) {
+        const int was = a->step;
+        STEPS(a), hits += lands, lashes += !was && a->step == 1;
+        while (pe_re2_tentacle_eases(a) < 0) {}
+        if (!a->step) assert(a->tilt == lay);
+    }
+    assert(lashes == 2 && hits == 24 && !pe_re2_tentacle_threatens(a));
+    for (int i = 0; i < 300; i++) STEPS(a), assert(!lands);
+    /* one that hits is done */
+    a->step = 0, a->keep = 2, a->rest = 0, a->part_way = 0, lashes = 0;
+    for (int i = 0; i < 999 && pe_re2_tentacle_threatens(a); i++) {
+        const int was = a->step;
+        STEPS(a), lashes += !was && a->step == 1;
+        if (lands) pe_re2_tentacle_hit(a);
+        pe_re2_tentacle_eases(a);
+    }
+    assert(lashes == 1 && a->step == 2);
+    /* acid: 5/8 of its size in 48 frames, off 30 later */
+    PeRe2Tentacle *b = &t[2];
+    pe_re2_tentacle_told(b, PE_RE2_ARMS_MELT, 3);
+    for (n = 1; STEPS(b), !b->apart; n++) assert(n < 200);
+    assert(n == 79 && b->apart == PE_RE2_TENTACLE_DROPS && b->size == 0xA00 && b->rgb[0] == 0x5F && b->rgb[1] == 0x2F && b->rgb[2] == 0x3F);
+    STEPS(b), assert(!b->apart), pe_re2_tentacle_told(b, PE_RE2_ARMS_DROOP, 3), assert(b->does == PE_RE2_ARMS_MELT);
+    /* a blast: off at once */
+    b = &t[3], pe_re2_tentacle_told(b, PE_RE2_ARMS_CUT, 3), STEPS(b), assert(b->apart == PE_RE2_TENTACLE_FLIES && b->rgb[1] == 0x40);
+    STEPS(b), assert(!b->apart);
+    /* a fire: a step darker each frame, and it doesn't lash after */
+    assert(pe_re2_tentacles_grow(t, 0, rnd, NULL) == 4);
+    pe_re2_tentacle_told(a, PE_RE2_ARMS_DARKEN, 3), v.fades = 1;
+    for (int i = 0; i < 11; i++) STEPS(a);
+    assert(a->dark && a->rgb[0] == 0x80 - 10 && a->does == PE_RE2_ARMS_IDLE);
+    pe_re2_tentacle_told(a, PE_RE2_ARMS_DROOP, 3), assert(!pe_re2_tentacle_threatens(a));
+    for (int i = 0; i < 999; i++) STEPS(a);
+    assert(a->does == PE_RE2_ARMS_DROOP && a->step == 5 && !a->rgb[0]);
+#undef STEPS
+}
+
+/* In its hole: it lashes at who is near, rests, and burns away when lit */
+static void holes(void) {
+    PeRe2Hole h = {0}, hangs = {0};
+    PeRe2HoleView v = {.type = 0x2020, .dist = 2000, .frames = arm_frames};
+    s_rnd = 0;
+    for (int i = 0; i < 200; i++) {
+        const PeRe2HoleStep d = pe_re2_hole_step(&h, &v, rnd, NULL);
+        assert(!d.lands && !d.burns && h.dir == 0x800 && (h.move == 1 || h.move == 2));
+    }
+    v.dist = 1999;
+    int lashes = 0, lands = 0, rests = 0;
+    for (int i = 0; i < 400; i++) {
+        const int was = h.lashes;
+        const PeRe2HoleStep d = pe_re2_hole_step(&h, &v, rnd, NULL);
+        lashes += !was && h.lashes, lands += d.lands;
+        if (h.lashes) assert(h.move == 4 && h.dir == 0x400);
+        if (was && !h.lashes) assert(h.rest >= 30 && h.rest <= 45 && h.dir == 0x800), rests++;
+        const PeRe2HoleView hung = {.type = 0x2021, .dist = 10, .frames = arm_frames};
+        assert(!pe_re2_hole_step(&hangs, &hung, rnd, NULL).lands && !hangs.lashes);
+    }
+    assert(lashes > 3 && rests >= lashes - 1 && lands >= 12 * rests);
+    v.lit = 1;
+    assert(pe_re2_hole_step(&h, &v, rnd, NULL).burns && (h.move == 5 || h.move == 6));
+    int frames = 0, big = 0, small = 0;
+    for (PeRe2HoleStep d = {0}; !d.over; frames++) assert(frames < 200), d = pe_re2_hole_step(&h, &v, rnd, NULL), big += d.smokes == 1, small += d.smokes == 2;
+    assert(frames == 129 && big == 6 && small == 5 && !h.rgb && !h.size);
+    assert(!pe_re2_hole_step(&h, &v, rnd, NULL).over);
+}
+
 int main(void) {
     for (int i = 0; i < LONG; i++) s_speed[3 * i] = (int16_t)(10 * i);
-    walks(), reverses(), strikes(), spits(), catches(), reels(), lashes(), tentacles();
+    walks(), reverses(), strikes(), spits(), catches(), reels(), lashes(), tentacles(), last_lashes(), holes();
     puts("ok: the plant walks, turns itself about, strikes, spits, catches and reels, and its tentacles lash, as RE2's");
     return 0;
 }
