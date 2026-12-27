@@ -11,7 +11,8 @@ import re_play_proof as proof  # noqa: E402
 import re_play_rooms as rooms  # noqa: E402
 from re_play_bio2_audit import refuse_unproven  # noqa: E402
 import re_play_hook as hook  # noqa: E402
-import re_play_moves as moves  # noqa: E402
+import re_play_moves as moves
+import re_play_reach as reach  # noqa: E402
 import re_play_sort as sort  # noqa: E402
 from re_play_unread import fields, operands_read  # noqa: E402
 from re_play_suspects import invented, known, suspects  # noqa: E402
@@ -122,6 +123,80 @@ def move_tools():
     assert sorted(made) == ["enemy/pe_enemy_rush_re2.c", "enemy/pe_enemy_rush_re2.h", "tests/pe_enemy_rush_test.c"]
 
 
+PROWLER = """
+static CODE_PTR Em3c_routine_0[4] = { &Em3c_Init, &Em3c_Move, &Em3c_Damage, &Em3c_Die };
+static CODE_PTR Em3c_mv[9] = { &Em3c_mv00, &Em3c_mv01, &Em3c_mv02, &Em3c_mv03, &Em3c_mv04, &Em3c_mv05, &Em3c_mv06, &Em3c_mv07, &Em3c_mv08 };
+static CODE_PTR Em3c_dm[3] = { &Em3c_dm_back, &Em3c_dm_down, &Em3c_dm_no };
+VOID EM_MAIN(ENEMY_WORK* pEm) { Em3c_routine_0[pEm->Routine_0](pEm, 0, 0); }
+static VOID Em3c_Init(ENEMY_WORK* pEm)
+{
+    *(LONG*)&pEm->Routine_0 = 1;
+    switch (pEm->Type & 0x3F) { case 0: pEm->Routine_1 = 1; break; case 5: pEm->Routine_1 = 5; }
+}
+static VOID Em3c_Move(ENEMY_WORK* pEm) { Em3c_mv[pEm->Routine_1](pEm, 0, 0); }
+static VOID Em3c_blood(ENEMY_WORK* pEm) { if (pEm->Damage_no % 3) { return; } G.Red = 1; }
+static VOID Em3c_Damage(ENEMY_WORK* pEm)
+{
+    if (pEm->Routine_1 != 0xFF) { Em3c_blood(pEm); pEm->Routine_1 = 0xFF; Em3c_pick(pEm); }
+    Em3c_dm[pEm->Dm_way](pEm, 0, 0);
+}
+static VOID Em3c_pick(ENEMY_WORK* pEm) { pEm->Dm_way = pEm->Life > 5 ? 2 : 0; }
+static VOID Em3c_Die(ENEMY_WORK* pEm) { if (pEm->Routine_1 == 9) { pEm->Move_no = 9; } }
+static VOID Em3c_dm_back(ENEMY_WORK* pEm) { pEm->Move_no = 11; *(LONG*)&pEm->Routine_0 = 0x201; }
+static VOID Em3c_dm_down(ENEMY_WORK* pEm) { pEm->Move_no = 12; }
+static VOID Em3c_dm_no(ENEMY_WORK* pEm) { *(LONG*)&pEm->Routine_0 = pEm->Tmp_routine; Em3c_mv[pEm->Routine_1](pEm, 0, 0); }
+static VOID Em3c_mv00(ENEMY_WORK* pEm) { }
+static VOID Em3c_mv01(ENEMY_WORK* pEm) { if (pEm->L_pl < 900) { *(LONG*)&pEm->Routine_0 = 0x601; } }
+static VOID Em3c_mv02(ENEMY_WORK* pEm) { pEm->Move_no = 2; }
+static VOID Em3c_mv03(ENEMY_WORK* pEm) { pEm->Move_no = 3; *(LONG*)&pEm->Routine_0 = 0x401; }
+static VOID Em3c_mv04(ENEMY_WORK* pEm) { pEm->Move_no = 4; }
+static VOID Em3c_mv05(ENEMY_WORK* pEm) { pEm->Move_no = 5; }
+static VOID Em3c_mv06(ENEMY_WORK* pEm)
+{
+    ENEMY_WORK* pT;
+    pT = G.pEnemy[0];
+    *(LONG*)&pT->Routine_0 = 0x801;
+    pT = EM3C_Set_enemy_work(0x3D, pEm);
+    pT->Type = 2;
+}
+static VOID Em3c_mv07(ENEMY_WORK* pEm) { pEm->Move_no = 7; }
+static VOID Em3c_mv08(ENEMY_WORK* pEm) { pEm->Move_no = 8; }
+"""
+CHICK = """
+VOID EM_MAIN(ENEMY_WORK* pEm) { if (pEm->Type == 2) { Em3d_hop(pEm); } else { Em3d_sit(pEm); } }
+static VOID Em3d_hop(ENEMY_WORK* pEm) { pEm->Move_no = 1; }
+static VOID Em3d_sit(ENEMY_WORK* pEm) { pEm->Move_no = 2; }
+"""
+
+
+def reach_tools():
+    """What an enemy's own code can come to, on two made-up ones."""
+    place = bytes([0x44, 0, 1, 0x3C]) + bytes(18)
+    here = reach.Rooms({}, {})
+    size = reach.rdt.RE2_OP_SIZES
+    place = place[:size[0x44]].ljust(size[0x44], b"\0")
+    work, member = bytes([0x2E, 3, 1]).ljust(size[0x2E], b"\0"), bytes([0x34, 3, 7, 0]).ljust(size[0x34], b"\0")
+    routine = place + work + member + b"\x01".ljust(size[1], b"\0")
+    reach.read_room([len(b"xx").to_bytes(2, "little") + routine], "1-01", here)
+    assert here.placed == {(0x3C, 0): {"1-01"}} and here.told == {(0x3C, 0, 1, 7): {"1-01"}}, here
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "EM3C.C").write_text(PROWLER)
+        (Path(folder) / "EM3D.C").write_text(CHICK)
+        (Path(folder) / "PL_WEP.C").write_text("VOID Hit(VOID) { pBest->Tmp_routine = *(ULONG*)&pBest->Routine_0; pBest->Routine_1 = 3; }\n")
+        r = reach.Reach(reach.World(Path(folder), here))
+        every = {g: {k for k in r.w.enemy(g).routines} for g in ("EM3C", "EM3D")}
+        r.find(every)
+    tier = {k[1]: (r.ways[g][k].tier if k in r.ways[g] else "never") for g in every for k in every[g]}
+    assert tier["Em3c_mv01"] == "play" and tier["Em3c_mv06"] == "play", tier
+    assert tier["Em3c_mv05"] == "unplaced" and tier["Em3c_mv07"] == "script", tier      # no room has type 5; a script says 7
+    assert tier["Em3c_mv08"] == "play", tier                                    # one of its own sort sets it
+    assert tier["Em3c_dm_back"] == tier["Em3c_dm_no"] == tier["Em3c_mv02"] == "play", tier            # past a helper that can return early
+    assert tier["Em3c_mv03"] == tier["Em3c_mv04"] == tier["Em3c_dm_down"] == "never", tier   # going back to what it did adds nothing
+    assert tier["Em3d_hop"] == "play" and tier["Em3d_sit"] == "unplaced", tier   # called in as type 2
+    way = r.ways["EM3C"]["EM3C.C", "Em3c_mv06"]
+    assert way.route == ["placed as 3C/0 0:0", "its own 1:1", "its own 1:6"] and way.rooms == {"1-01"}, way
+
+
 def unread_tools():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -216,6 +291,7 @@ def main():
     routine.ledger_status = "invented"          # a comment that names it doesn't make it right
     assert not routine.resolved and routine.is_open_gameplay
     move_tools()
+    reach_tools()
     unread_tools()
     proof_tools()
     room_report()

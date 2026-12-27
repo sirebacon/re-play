@@ -208,8 +208,9 @@ def walk_scd_section(
 
 
 def default_discs(replay_root: Path) -> List[Path]:
-    ext = replay_root.parent / "External Games"
-    if not ext.is_dir():
+    ext = next((d for d in (replay_root.parent / "External Games", replay_root.parent / "Parasite Eve Project" / "External Games")
+                if d.is_dir()), None)
+    if not ext:
         return []
     found: List[Path] = []
     for d in sorted(ext.glob("Resident Evil 2*")):

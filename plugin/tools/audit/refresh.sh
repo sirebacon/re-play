@@ -19,6 +19,7 @@
 #   plugin/tools/audit/refresh.sh sort [EM10]              # The enemy routines nothing names, sorted: empty, small, and one job per behaviour
 #   plugin/tools/audit/refresh.sh moves [EM10]             # The animations RE2 plays on each enemy that ours never does, and ours it never does
 #       (moves --update STORE re-reads the ones our profiles pick, after a change to pe_src_re2_enemies.c)
+#   plugin/tools/audit/refresh.sh reach [EM10] [--all]     # Whether RE2 can ever do those: in play, only in a script, or never (needs the discs, ~80s for all)
 #   plugin/tools/audit/refresh.sh hook EM10:Em10_mv0d [--start rush]  # All it takes to hook one up; --start makes its files, clips and test
 #   plugin/tools/audit/refresh.sh verify [target|--full]       # Fast targeted build+CTest (~1s) or full suite + refresh
 #       (todo | invented | done | covered | na | psx-only | bonus-mode; invented = works, on made-up numbers)
@@ -88,7 +89,7 @@ case "$cmd" in
         if [ -n "${RE_SAVES:-}" ]; then IFS=: read -r -a folders <<< "$RE_SAVES"; args+=(--saves "${folders[@]}"); fi
         python3 "$REPO_ROOT/plugin/tools/audit/re_play_rooms.py" "$store" "${args[@]}" "$@"
         ;;
-    sort|moves|hook)
+    sort|moves|hook|reach)
         python3 "$REPO_ROOT/plugin/tools/audit/re_play_$cmd.py" "$BIO2_PROG" "$@"
         ;;
     verify)

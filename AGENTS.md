@@ -21,6 +21,7 @@ plugin/tools/audit/refresh.sh rooms 1-01         # Rooms against their own data 
 plugin/tools/audit/refresh.sh proof              # Rows marked as built that no test or "seen:" note stands behind
 plugin/tools/audit/refresh.sh sort EM10          # The enemy routines nothing names, one job per behaviour (all enemies without one)
 plugin/tools/audit/refresh.sh moves EM10         # Animations RE2 plays on it that ours never does, and ours its code never does
+plugin/tools/audit/refresh.sh reach EM10         # Whether RE2 can ever do those: play, script, unplaced, unsure or never, and the way there
 plugin/tools/audit/refresh.sh hook EM10:Em10_mv0d              # A page: what sets it off, its steps with numbers, where it goes, the edits
 plugin/tools/audit/refresh.sh hook EM10:Em10_mv0d --start rush # Also makes its rule, test, clips and ledger row; then fill in and call it
 plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c body_touches"
