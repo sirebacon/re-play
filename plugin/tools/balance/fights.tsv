@@ -1,0 +1,8 @@
+# One fight a line, tab-separated: name, save folder and room, where Aya starts (x,z in RE2's units; - is the save's own), camera (-),
+# her level, gun, RE2's enemy (its file), who joins (all, or one: only the one she calls), where she runs to (x,z), what it is
+first-zombie	/1-00	-19045,-18170	7	1	starter	EM10	one	2452,699	The first zombie of the game, alone
+first-crowd	/1-00	-19045,-18170	7	1	starter	EM10	all	2452,699	The same street with whoever comes
+crows	/1-09	-12500,-17300	4	6	handgun	EM21	all	2600,-13400	The crows' corridor
+licker	-leon-b/1-0A	-	-	6	handgun	EM22	all	-22712,-6235	The first licker
+dogs	-claire/2-11	-	-	12	handgun	EM20	all	706,-14865	The dogs of the yard
+spider	-claire/3-02	-	-	14	shotgun	EM25	all	-14472,-13055	The spiders of the sewer

@@ -1,5 +1,6 @@
 /* Diagnostic text formatters, crash notes, and bug report writer for RE-Play (runtime). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "pe_re_play_report.h"
 #include "pe_re_door.h"
@@ -51,6 +52,33 @@ void pe_re_play_text_status(const PeReSession *session, int playing, const char 
     if (playing) snprintf(out, size, "%s x %.0f, z %.0f, floor %d, doors %d, scale %.1f.", status, session->x,
                           session->z, session->floor, session->doors_taken, re_host()->player_scale());
     else snprintf(out, size, "%s", status);
+}
+
+/* PE_TEST_RE_PLACES=<file> (tools/balance): a line a tick, the camera, Aya's place and each enemy's, and in a
+ * fight one for each round she fires and each that lands */
+static FILE *trace_file(void) {
+    static FILE *file;
+    static int asked;
+    if (!asked) {
+        const char *path = getenv("PE_TEST_RE_PLACES");
+        asked = 1;
+        if (path && *path) file = fopen(path, "w");
+    }
+    return file;
+}
+
+void pe_re_play_trace_event(const char *what) {
+    FILE *file = trace_file();
+    if (file) fprintf(file, "%s\n", what), fflush(file);
+}
+
+void pe_re_play_trace_places(const PeReSession *session, const PeReEnemyPlacement *enemies, int count) {
+    FILE *file = trace_file();
+    if (!file) return;
+    fprintf(file, "%d %.0f %.0f", session->camera, session->x, session->z);
+    for (int i = 0; i < count; i++) fprintf(file, " %u,%d,%d", (unsigned)enemies[i].slot, enemies[i].x, enemies[i].z);
+    fputc('\n', file);
+    fflush(file);
 }
 
 void pe_re_play_update_crash_note(const PeRePlayReportView *v, int force) {

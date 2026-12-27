@@ -27,6 +27,7 @@ plugin/tools/audit/refresh.sh triage objects:Oba_ck_only covered "pe_re_solid.c 
 plugin/tools/audit/refresh.sh triage "weapons:pl_w*_t2_move" psx-only "Aya uses PE1 combat"   # Glob/batch triage
 ```
 
+- **Balance**: before and after a change to damage, life, levels or gauges, run [`plugin/tools/balance/balance.py`](plugin/tools/balance/README.md) `play`: a bot plays six fights in the real game, and the report sets them beside RE2's numbers and says which got harder or easier.
 - **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically. `done` and `covered` need proof: a test, or `seen: <room, what>` in the note.
 - **Made-up numbers**: code that works but not on RE2's numbers is `invented`, not `done`: it stays open whatever comments name the routine. Run `compare` before changing or closing a routine, and `suspects` after adding numbers.
 - **Full audit snapshot**: [`plugin/docs/BIO2_SYSTEMIC_AUDIT.md`](plugin/docs/BIO2_SYSTEMIC_AUDIT.md)

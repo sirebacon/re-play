@@ -368,6 +368,10 @@ add_test(NAME re-host-stub COMMAND test-re-host-stub)
 add_test(NAME re-sims COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_re2_design_check.py)
 add_test(NAME re-sims-balance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_balance_sim.py --trials 5)
 add_test(NAME re-sims-design COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_design_check.py --trials 3)
+# The balance check (tools/balance/), its sums only: playing needs the game
+if(NOT WIN32)
+    add_test(NAME re-balance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_balance.py)
+endif()
 
 # The audits over a player's imported store (tools/audit/), each run by hand on a store. The sound audit
 # (`pe-re-audio-audit <store root> [game]`) checks every clip, effect table, door and room bank by

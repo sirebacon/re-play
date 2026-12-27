@@ -2383,6 +2383,7 @@ static int room_frame(void) {
     waited -= lasts;
     if (lasts == 2) waited = 0;
     const PeReChange script_change = pe_re_session_tick(&s_session);
+    pe_re_play_trace_places(&s_session, s_enemies, s_nenemies);
     if (script_change == PE_RE_ROOM) {           /* a script opened a door: as one she opens herself */
         s_session.moved = 0;
         through_door();

@@ -1,3 +1,4 @@
+#include "pe_re_play_report.h"
 #include "pe_re_rules.h"
 #include "pe_re_item_rules.h"
 #include "re_host.h"
@@ -576,6 +577,7 @@ static int refill_endless(void *ctx, void *user) {
 static int endless_shot(void *ctx, void *user) {
     (void)ctx, (void)user;
     const int value = selected();
+    pe_re_play_trace_event("fired");
     for (unsigned i = 0; progress && value && i < PE_RE_OWNED_WEAPONS; i++)
         if (mounted[i] == value && endless_item(game_id, progress->weapons[i].item, progress->weapons[i].loaded))
             pe_re_flag_set(&progress->flags, PE_RE_FG_STATUS, PE_RE_STAT_INF_AMMO, 1);
@@ -601,6 +603,7 @@ static int starter_hit_begin(void *ctx, void *user) {
     Combatant *aya = (Combatant *)g_PlayerEntity->state;   /* another's blow reads its own action, not hers */
     if (!aya || (void *)entity->core == (void *)aya) return 0;
     if ((aya->stateFlags & 0x180000) || !aya->action) return 0;      /* a power, not her gun */
+    pe_re_play_trace_event("hit");
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
     const int bonus = pe_re_tuning_active(game_id)->starter_attack;
     if (!bonus || !gun || gun->itemId != ITEM_M84F) return 0;
