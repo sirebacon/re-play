@@ -207,6 +207,15 @@ void pe_re2_climb_starts(PeRe2Climber *c, int kind, const int pos[3], int facing
     pe_on_surface_floor(&c->on);
 }
 
+/* Em22_dm_leap, Em22_die_leap, Em24_dm_up, Em24_die_wall_v */
+void pe_re2_climb_leap_hit(PeRe2Climber *c, int kind, const int pos[3], int facing, int floor, int dead) {
+    pe_re2_climb_starts(c, kind, pos, facing, floor);
+    c->fall = FALLS_STRAIGHT;
+    c->dies = dead;
+    c->knows = 1;
+    takes(c, PE_RE2_FALLS);
+}
+
 int pe_re2_climb_hit(PeRe2Climber *c, int dead) {
     if (c->does == PE_RE2_ON_FLOOR) return 0;
     if (c->does == PE_RE2_FALLS) { c->dies |= dead; return 0; }        /* (it falls once: Damage_cnt's 0x80) */
@@ -480,7 +489,7 @@ static void steps_down(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep 
     if (++c->timer >= 4) out->landed = 1;
 }
 
-/* A fall from a hit: Em22_dm_fall and _fall_v, Em24_dm_up, and Em22_die_climb, which doesn't */
+/* Em22_die_wall, Em22_die_wall_v, Em24_die_wall_v and Em22_die_climb */
 static void falls(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep *out) {
     enum { TURNS_OVER = 0x4F5, KILLED = 10 };
     int *pos = c->on.pos;
@@ -497,7 +506,8 @@ static void falls(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep *out)
         if (straight) {
             pos[1] += 0x546, c->at = 3;
             pe_on_surface_floor(&c->on);
-            plays_from(c, lands(c)), plays(c, v, out, 0);
+            plays_from(c, c->kind == PE_RE2_LICKER2 ? 19 : 25);
+            plays(c, v, out, 0);
             break;
         }
         if (c->fall == FALLS_OFF_WALL) {
@@ -526,7 +536,7 @@ static void falls(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep *out)
         pe_on_surface_floor(&c->on);
         c->at = 3; /* fall through */
     case 3: {                                              /* the one frame of it, all the way down */
-        const int falling = straight ? lands(c) : c->kind == PE_RE2_LICKER2 ? 19 : MOVE_FALLS;
+        const int falling = c->kind == PE_RE2_LICKER2 ? 19 : MOVE_FALLS;
         plays_from(c, falling), plays(c, v, out, 0);
         c->frame = 0;
         if (pos[1] < 0) break;

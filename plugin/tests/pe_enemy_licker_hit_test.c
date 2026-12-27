@@ -43,5 +43,12 @@ int main(void) {
     assert(h.move == 4);
     for (int i = 0; i < 5; i++) pe_re2_licker_hit_step(&h, 10, 2000, 0, 0);
     assert(h.move == -1);
+    /* Blood_move */
+    PeLickerBlood blood;
+    assert(!pe_re2_licker_blood(1, 0, 0, &blood));
+    assert(pe_re2_licker_blood(5, 0, 0, &blood) == 1 && blood.part == 0 && blood.local[2] == -400);
+    assert(pe_re2_licker_blood(5, 1, 0, &blood) == 1 && blood.part == 7 && blood.local[0] == -300);
+    assert(pe_re2_licker_blood(8, 0, 255, &blood) == 8 && blood.part == 18);
+    assert(pe_re2_licker_blood(10, 0, 0, &blood) == 6 && blood.effect == 0x5041800);
     return 0;
 }

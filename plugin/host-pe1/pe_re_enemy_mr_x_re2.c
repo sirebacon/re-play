@@ -1,4 +1,8 @@
 #include <stdlib.h>
+#include <math.h>
+#include "pe_re_stage.h"
+#include "re_play_api.h"
+#include "pe_mod_api.h"
 #include "pe_enemy_mr_x_flame_re2.h"
 #include "pe_enemy_mr_x_where_re2.h"
 #include "pe_enemy_mr_x_cri_re2.h"
@@ -81,8 +85,28 @@ int pe_enemy_mr_x_walk(Foe *f, int way) {
     const PeImpMove *m = pe_enemy_source_move(f, 0, walk->move);
     if (!m) return 0;
     f->state = ST_WALK;
-    if (looking) pe_enemy_turn_by(f, f->facing + turn, abs(turn));
-    else pe_enemy_turn_by(f, f->facing + way, turn);
+    if (looking) {
+        pe_enemy_turn_by(f, f->facing + turn, abs(turn));
+        if (pe_re_stage_shown_camera() <= 0) return 1;
+    }
+    else {
+        int escape = 0;
+        const PeReEnemyPlacement *placement = pe_enemy_placement(f->slot);
+        if (placement) {
+            int32_t pos[3];
+            pe_enemy_g5_to_room(f, f->x, f->z, 0, pos);
+            const PeRe2Collider *wall;
+            if (pe_re_walls_at(pe_re_stage_collision(), pos[0], pos[2], 0x2BC, 0x400,
+                               1u << (placement->floor & 31), &wall, 1)) {
+                const int dx = wall->x0 + (wall->x1 - wall->x0) / 2 - pos[0];
+                const int dz = wall->z0 + (wall->z1 - wall->z0) / 2 - pos[2];
+                const int centre = (int)lround(atan2(-dz, dx) * 2048 / PE_ENEMY_PI);
+                escape = pe_re2_mr_x_escape(walk, 1, pe_re_walls_side(wall, pos), f->facing - 0x400, centre);
+            }
+        }
+        pe_enemy_turn_by(f, f->facing + way, turn);
+        if (escape) pe_enemy_face(f, (f->facing + escape) & 0xFFF);
+    }
     const int frame = walk->frame;
     pe_enemy_joined_show(f, "mr_x", 0, walk->move, frame);
     if (!looking && m->speed) {
@@ -102,6 +126,31 @@ int pe_enemy_mr_x_finish(Foe *f, int age) {
     const PeImpMove *m = pe_enemy_source_move(f, 0, pose->move);
     if (!m || pose->frame >= (int)m->frames) return 0;
     pe_enemy_joined_show(f, "mr_x", 0, pose->move, pose->frame);
+    FieldActor *aya = g_PlayerEntity;
+    if (aya && f->per > 0) {
+        int32_t at[3], origin[3];
+        pe_enemy_g5_to_room(f, aya->pos_x / 65536.0, aya->pos_z / 65536.0, 0, at);
+        pe_enemy_g5_to_room(f, f->x, f->z, f->lift, origin);
+        int height = origin[1];
+        pe_re2_mr_x_cri_position(pose->move, f->facing - 0x400, aya->rot_y - 0x400, origin, at, &height);
+        double place[3];
+        pe_enemy_g5_from_room(f, at, place);
+        aya->pos_x = (s32)lround(place[0] * 65536);
+        aya->pos_z = (s32)lround(place[2] * 65536);
+        pe_enemy_ctl()->set_lift(pe_enemy_cur_index(), (int)lround(-height / f->per));
+    }
+    if (pose->move == 12 && pose->frame == 0x31) pe_enemy_foe_blood(f, 0x2800, 12, 0);
+    if (pose->move == 12 && pose->frame == 0x2C) {
+        const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+        if (api && api->struct_size >= offsetof(PeRePlayApi, battle_shake) + sizeof api->battle_shake && api->battle_shake) {
+            api->battle_shake(0, 4, 255, 255, 0);
+            api->battle_shake(1, 10, 255, 255, 0);
+            api->battle_shake(1, 8, 255, 40, 10);
+            api->battle_shake(0, 3, 255, 255, 46);
+            api->battle_shake(1, 16, 200, 90, 46);
+            api->battle_shake(1, 40, 100, 40, 62);
+        }
+    }
     if (pose->move != 12) pe_enemy_turn_by(f, pe_enemy_want_facing() + 0x60, 0x30);
     if (pose->move == 12 && (pose->frame == 0x2E || pose->frame == 0x31)) pe_enemy_foe_sound(f, 2);
     return 1;

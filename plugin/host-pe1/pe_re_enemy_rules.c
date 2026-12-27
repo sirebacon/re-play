@@ -3122,7 +3122,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
-        if (!blood(f)) bleed(f, f->habit->bleed);
+        if (f->kind != 0x22 && f->kind != 0x24 && !blood(f)) bleed(f, f->habit->bleed);
         pe_enemy_turns_to(0);
         pe_enemy_mr_x_effect(f);
         pe_enemy_ivy_hurt(f);

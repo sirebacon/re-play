@@ -195,6 +195,16 @@ static void hurt(void) {
             assert(!c.on.pos[1] && s.landed == !dead && s.over == dead && sound & 1 << 8 && !!(sound & 1 << 9) == dead);
             assert(s.move == (dead ? 0xB : kind == PE_RE2_LICKER ? 0x16 : 0x10));
         }
+    /* Em22_die_leap, Em24_die_wall_v, Em22_die_wall, Em22_die_wall_v */
+    for (int kind = PE_RE2_LICKER; kind <= PE_RE2_LICKER2; kind += 2) {
+        PeRe2Climber leap;
+        pe_re2_climb_leap_hit(&leap, kind, (int[3]){0, -2000, 0}, 0, 0, 1);
+        PeRe2ClimbStep pose = pe_re2_climb_step(&leap, &v);
+        assert(pose.move == (kind == PE_RE2_LICKER ? 25 : 19));
+        assert(leap.on.pos[1] == -2000 + 0x546 + 0x30);
+        for (int i = 0; !pose.over && i < 200; ++i) pose = pe_re2_climb_step(&leap, &v);
+        assert(pose.over && pose.move == 11 && !leap.on.pos[1]);
+    }
     /* Em24_dm_fall */
     for (int side = 0; side < 4; side++) {
         PeRe2Climber wall_hit;

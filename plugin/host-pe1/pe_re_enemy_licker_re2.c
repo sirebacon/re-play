@@ -7,11 +7,22 @@
 #include "pe_re_stage.h"
 #include "pe_enemy_licker_escape_re2.h"
 
+void pe_enemy_licker_blood(Foe *f, int back) {
+    const int weapon = pe_enemy_weapon_on(f);
+    PeLickerBlood blood;
+    const int count = pe_re2_licker_blood(weapon, back, 0, &blood);
+    for (int i = 0; i < count; ++i) {
+        pe_re2_licker_blood(weapon, back, (unsigned)(pe_enemy_rnd() * 256), &blood);
+        pe_enemy_g5_burst(f, blood.effect, 0, blood.part, blood.local);
+    }
+}
+
 static PeRe2LickerDeath deaths[PE_ENEMY_FOES];
 
 /* Em22_Die, Em24_Die: wall and ceiling falls already run through the climber. */
 int pe_enemy_licker_lives(Foe *f, int damage, int hp) {
     if ((f->kind != 0x22 && f->kind != 0x24) || damage < hp || pe_enemy_climb_aloft(f)) return 0;
+    if (pe_enemy_climb_leap_hit(f, 1)) return 1;
     PeRe2LickerDeath *d = &deaths[f - pe_enemy_foes()];
     const int player = g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing + 0x800;
     if (f->kind == 0x22) pe_re2_licker_death_begin(d, f->facing, player, -500);
@@ -25,7 +36,7 @@ int pe_enemy_licker_death(Foe *f) {
     if (f->dying == 1) {
         f->dying = 2;
         pe_enemy_foe_sound(f, 8);
-        pe_enemy_foe_blood(f, f->habit->blood, f->habit->bleed, 0);
+        pe_enemy_licker_blood(f, d->move == 29 || d->move == 21);
     }
     const PeImpMove *m = pe_enemy_source_move(f, 1, d->move);
     if (m) pe_enemy_off_shows(f, d->move, d->frame);
@@ -44,7 +55,11 @@ void pe_enemy_licker_begin(Foe *f) {
 }
 
 int pe_enemy_licker_hit(Foe *f, int hurt) {
-    if ((f->kind != 0x22 && f->kind != 0x24) || pe_enemy_climb_aloft(f) || f->state == ST_LEAP) return 0;
+    if ((f->kind != 0x22 && f->kind != 0x24) || pe_enemy_climb_aloft(f)) return 0;
+    if (f->state == ST_LEAP) {
+        if (hurt) pe_enemy_climb_leap_hit(f, 0);
+        return 0;
+    }
     PeRe2LickerHit *hit = &hits[f - pe_enemy_foes()];
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     const int player = f->partner_shot ? pe_enemy_partner_facing(pe_enemy_cur_index()) :
@@ -54,7 +69,8 @@ int pe_enemy_licker_hit(Foe *f, int hurt) {
         const int weapon = pe_enemy_weapon_on(f);
         const unsigned roll = (unsigned)(pe_enemy_rnd() * 256);
         const unsigned hold = (unsigned)(pe_enemy_rnd() * 256);
-        pe_re2_licker_hit(hit, f->kind == 0x24, weapon, f->facing, player, roll, hold);
+        const int reacts = pe_re2_licker_hit(hit, f->kind == 0x24, weapon, f->facing, player, roll, hold);
+        pe_enemy_licker_blood(f, reacts && hit->move == 10);
     }
     if (hit->move < 0) return 0;
     const PeImpMove *m = pe_enemy_source_move(f, 1, hit->move);

@@ -66,3 +66,34 @@ void pe_re2_licker_hit_step(PeRe2LickerHit *hit, int frames, int distance, int b
         if (hit->move < 0 && abs(bearing) >= 0x200) hit->move = 2;
     } else hit->move = -1;
 }
+
+/* EM22_SUB.C and EM24.C Blood_move: the two lickers share the same attachment points. */
+int pe_re2_licker_blood(int weapon, int back, unsigned roll, PeLickerBlood *out) {
+    static const struct {
+        unsigned part;
+        int16_t local[3];
+    } points[] = {
+        {7, {-300, 0, 0}}, {4, {0, -200, 0}}, {6, {0, 200, 200}}, {8, {0, -300, 0}},
+        {10, {-300, 0, 0}}, {11, {300, 100, 0}}, {6, {0, 200, 200}}, {13, {0, -300, 0}},
+        {5, {300, -100, 0}}, {6, {-200, -600, 0}}, {12, {300, 400, 0}}, {13, {0, 0, -100}},
+        {0, {0, 0, -400}}, {0, {-400, 0, -300}}, {2, {-300, 0, 200}}, {2, {-300, 0, -200}},
+        {2, {-500, -300, 200}}, {2, {-200, -600, -400}}, {14, {-200, 600, -200}}, {18, {0, 600, 200}},
+        {16, {0, 0, 0}}, {20, {0, 0, 0}}, {18, {-400, 200, 0}}, {18, {-100, 400, -200}}
+    };
+    static const struct {
+        unsigned count, start, mask, effect;
+    } weapons[] = {
+        [2] = {1, 12, 11, 0x62000}, [3] = {1, 12, 11, 0x62000}, [4] = {1, 12, 11, 0x62000},
+        [5] = {1, 12, 11, 0x62000}, [6] = {1, 12, 11, 0x62000}, [7] = {5, 0, 23, 0x62000},
+        [8] = {8, 0, 23, 0x62000}, [9] = {4, 12, 11, 0x5041400}, [10] = {6, 0, 23, 0x5041800},
+        [11] = {4, 0, 23, 0x4092800}, [13] = {1, 12, 11, 0x62000}, [15] = {1, 0, 23, 0x62000},
+        [16] = {6, 0, 23, 0x5041800}, [17] = {1, 8, 11, 0x5062000},
+        [18] = {1, 8, 11, 0x62000}, [19] = {1, 8, 11, 0x62000}
+    };
+    if (weapon < 0 || weapon >= 20 || !weapons[weapon].count) return 0;
+    const unsigned index = (back ? 0 : weapons[weapon].start) + (roll & weapons[weapon].mask);
+    out->part = points[index].part;
+    out->local = points[index].local;
+    out->effect = weapons[weapon].effect;
+    return (int)weapons[weapon].count;
+}
