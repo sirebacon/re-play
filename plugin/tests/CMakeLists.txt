@@ -87,6 +87,10 @@ add_executable(test-enemy-flinch pe_enemy_flinch_test.c)
 target_link_libraries(test-enemy-flinch PRIVATE re-play-core)
 target_compile_options(test-enemy-flinch PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-flinch COMMAND test-enemy-flinch)
+add_executable(test-enemy-partner pe_enemy_partner_test.c)
+target_link_libraries(test-enemy-partner PRIVATE re-play-core)
+target_compile_options(test-enemy-partner PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-partner COMMAND test-enemy-partner)
 
 # RE2's moth and G's fourth form taking to a wall.
 add_executable(test-enemy-cling pe_enemy_cling_test.c)

@@ -155,6 +155,7 @@ enum { ENDING_NONE, ENDING_MOVIE, ENDING_RESULTS };
 static int s_ending;
 static PeReClock s_clock;                     /* RE2's escape clock */
 static int s_time_up;                         /* frames since it ran out, 0: it hasn't */
+static const char *s_lost = "";               /* what the run was lost to: the clock, or the partner's death */
 static int s_placement_markers;
 static int s_placement_meshes;
 static int s_placement_idle = 1;
@@ -1772,7 +1773,7 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
 
 /* ENDING.C selects the full B movie or the silent A excerpt. Both go to
  * the results after playback. Keep the field scripts parked from SYS_ENDING. */
-/* The escape clock ran out (DIEDEMO.C, SYS_TIMER_EXPIRED): the picture turns white by RE2's own steps, slower than
+/* The escape clock ran out (DIEDEMO.C, SYS_TIMER_EXPIRED), or the partner died (SPL_AUTO.C Spl_die00, SYS_GAME_OVER): the picture turns white by RE2's own steps, slower than
  * for a kill, then the words come over black with nobody there, and the title menu follows as after the host's own
  * Game Over. Continue there is the last room as she came into it: the save beside it stands at the clock's last
  * second. Without the words' picture (not scanned) the white is followed by a box that says so. */
@@ -1790,7 +1791,8 @@ static void tick_time_up(void) {
         if (rules) rules->cut(&nobody, &cut, &delay);
         pe_re_diedemo_start(&demo, rules, &cut, 0, 0);
         s_time_up = 2;
-        if (RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
+        const int by_clock = !pe_re_play_partner_died();
+        if (by_clock && RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
         show_caption(0);
         pe_re_music_stop();
         pe_re_menu_close_all(&s_menu);
@@ -1799,8 +1801,8 @@ static void tick_time_up(void) {
         host->forget_dialogue();
         s_pick = PICK_NONE;
         sync_scene_controls();
-        pe_mod_log(MOD_ID, "clock: time ran out in room %u-%02X", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
-        snprintf(s_status, sizeof s_status, "Time ran out.");
+        pe_mod_log(MOD_ID, "%s in room %u-%02X", by_clock ? "clock: time ran out" : "partner: dead", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
+        snprintf(s_status, sizeof s_status, "%s", s_lost);
     }
     PeReDieStep step;
     pe_re_diedemo_tick(&demo, NULL, &step);
@@ -1815,7 +1817,7 @@ static void tick_time_up(void) {
         if (s_time_up == 2) {
             s_time_up = 3;
             static const char *const choices[] = {"Return to title"};
-            if (host->choose("Time ran out.", choices, 1, 0)) return;
+            if (host->choose(s_lost, choices, 1, 0)) return;
         } else if (host->dialogue_choice() == -1 && host->dialogue_busy()) {
             return;
         }
@@ -2394,7 +2396,8 @@ static int room_frame(void) {
                           s_movie_playing || s_session.run.movie_request;
         const int was_on = s_clock.was_on;
         const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : clock_takes(2, 0), 0);
-        if (clock == PE_RE_CLOCK_OUT) {
+        if (clock == PE_RE_CLOCK_OUT || pe_re_play_partner_died()) {
+            s_lost = clock == PE_RE_CLOCK_OUT ? "Time ran out." : "Your partner is dead.";
             s_time_up = 1;
             tick_time_up();
             return 0;

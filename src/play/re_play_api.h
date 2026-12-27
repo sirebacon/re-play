@@ -59,6 +59,15 @@ enum { PE_RE_WEAPON_DEFAULT, PE_RE_WEAPON_CLOSE_SHOTGUN, PE_RE_WEAPON_GRENADE_SP
  * it poisons her */
 typedef struct PeReFieldBlow { int move, damage, floor, up, ahead, rising, poison; } PeReFieldBlow;
 
+/* A foe in a fight, as the player's partner sees it: its place in room units (the runtime's own), dead, down, one that
+ * lives on the floor and is there, not to be hurt just now, the player's own target; the way it faces (the game's turn), and its body's half width */
+typedef struct PeRePartnerFoe { double x, y, z, width; int dir, dead, lies, floored, safe, players; } PeRePartnerFoe;
+/* And the partner as that foe has her: where she is in the fight, the way she faces (the game's turn: 0 +x, 4096), her
+ * life of 200, whether a blow would land on her now, and whether it goes for her rather than the player. `hit`: what a
+ * shot of hers has just taken of its life in the game's own scale (0 none), `column` how far off she was (0 near, 2 far). */
+typedef struct PeRePartner { double x, z; int facing, life, open, wanted, hit, column; } PeRePartner;
+enum { PE_RE_PARTNER_PUSHED = 1, PE_RE_PARTNER_SPARED = 2 };
+
 typedef struct PeReBattleResult {
     const char *game;
     uint32_t stage, room;
@@ -301,6 +310,13 @@ typedef struct PeRePlayApi {
     /* Told each frame of that foe whether its spit may hit her now. 1 once it has: `life`, what it takes in the game's
      * own scale (0 none), and whether it poisons. */
     int (*battle_spat)(uint8_t slot, int may, int *life, int *poison);
+    /* The partner who follows the player into the fight, for the foe of room slot `slot`, told how that one is (its x and
+     * z are not read) and how far the player is from it (room units): 1 with `out`, 0 when nobody follows her. */
+    int (*battle_partner)(uint8_t slot, const PeRePartnerFoe *me, double player_dist, PeRePartner *out);
+    /* That foe's blow lands on her: `damage` of her 200, and `how` it does (PE_RE_PARTNER_PUSHED, _SPARED). 1 when it did. */
+    int (*battle_partner_hurt)(uint8_t slot, int damage, int how);
+    /* 1 once she has died in the fight, and lies there: it is lost. */
+    int (*battle_partner_lost)(void);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

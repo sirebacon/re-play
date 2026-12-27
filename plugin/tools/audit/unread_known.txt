@@ -29,7 +29,6 @@ field PeReSceneObject.burst_frame	the push and scale worked out from it are what
 field PeReSession.zone_hurts	a count for tests
 field PeReSession.zone_moves	a count for tests
 field PeReSkinColours.backing	the menus' plain skin; no page draws a backing yet
-field PeReSkinColours.column	the menus' plain skin; the item box is drawn without panes
 field PeReSkinColours.select_idle	the menus' plain skin; the item box is drawn without panes
 field PeReSkinColours.select_text	the menus' plain skin; the chosen row keeps the text colour
 field PeReWindowReachRule.reached	a bit the scripts set and nothing here waits for

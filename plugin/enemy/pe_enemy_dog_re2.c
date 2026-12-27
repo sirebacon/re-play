@@ -137,7 +137,7 @@ static void leap(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)
         if (!d->bitten && v->can_bite && v->head_dist < (v->life < 21 ? 700 : 1000)) {
             const int behind = ((v->her_facing + 0x400) & 0xFFF) < 0x800;
             d->stress = 0;
-            if (v->life <= PE_RE2_DOG_DAMAGE && !behind) {
+            if (v->life <= PE_RE2_DOG_DAMAGE && !behind && !v->partner) {
                 d->bitten = -1, d->spd = 0, s->bites = 2;
                 return;
             }

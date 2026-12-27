@@ -1289,7 +1289,8 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
         if (follows) r->partner_flag = 1;
         else if (ins[3] == 0x41 || ins[3] == 0x43 || ins[3] == 0x45 || ins[3] == 0x4F)
             r->partner_flag = -1;
-        r->partner_routine = r->partner_step = r->partner_life_u = 0;
+        r->partner_routine = r->partner_step = r->partner_life_u = r->partner_hurt_left = 0;
+        memset(&r->partner_mind, 0, sizeof r->partner_mind);
         /* a new ENEMY_WORK: no Dest yet, and Root_ck_cnt is its work number (1) & 7, so her first
          * route frame already looks the route up (0 would wait out a whole count of 7) */
         r->partner_way_set = 0, r->partner_route_cnt = 1;
@@ -1710,7 +1711,7 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
             .slot = 0xFF, .kind = (uint8_t)pw[PE_RE_MEMBER_ID], .move = pm->move, .frame = pm->elapsed,
             .direct = pm->direct, .start_frame = pm->start_frame, .destination_pose = !pm->active,
             .room_clip = pm->direct && pm->bank == PE_RE_CLIP_ROOM, .loop = pm->direct && pm->loop,
-            .reverse = pm->direct && !pm->routine && (pw[PE_RE_MEMBER_SCE_FLAGS] & 0x80) != 0,
+            .reverse = pm->direct && (pm->routine ? pm->reverse : (pw[PE_RE_MEMBER_SCE_FLAGS] & 0x80) != 0),
             .clip_bank = pm->direct ? pm->bank : PE_RE_CLIP_LEGACY,
             .clip_kind = (uint8_t)pw[PE_RE_MEMBER_ID],
             .own_from_player = (run->partner_model_type & 0x40) != 0,
@@ -2507,9 +2508,10 @@ static int retail_step(PeReActorDestination *d, double *x, double *z, int *facin
 
 /* The partner following the player: RE-Play's own code for what SPL_AUTO.C's Aida_move and Sherry_move
  * do with no enemy near. Numbers from SPL_AUTO.C and SPL.C. */
-static const int16_t k_spl_side[2][3] = {{1000, 1300, -1300}, {700, 1100, -1100}};   /* Spl_r_pos row 0, 1 */
-enum { SPL_IDLE = 0, SPL_WALK = 1, SPL_RUN = 2, SPL_TO_PLAYER = 4, SPL_AS_PLAYER = 11, SPL_BACK = 12,
-       SPL_TO_GOAL = 13 };
+/* Spl_r_pos: Ada's and Sherry's points beside the player, and the ones further back (Flg & 3) */
+static const int16_t k_spl_side[2][2][3] = {{{1000, 1300, -1300}, {800, 1920, 1920}}, {{700, 1100, -1100}, {600, 2176, 1920}}};
+enum { SPL_IDLE = 0, SPL_WALK = 1, SPL_RUN = 2, SPL_ASIDE = 3, SPL_TO_PLAYER = 4, SPL_SHOOTS = 5, SPL_AS_PLAYER = 11,
+       SPL_BACK = 12, SPL_TO_GOAL = 13 };
 
 int pe_re_scd_partner_life(const PeReFlags *f) {
     return (uint16_t)f->work[PE_RE_WORK_SPL_STATE] & 0x8000 ? f->work[PE_RE_WORK_SPL_LIFE] : PE_RE_SPL_MAX_LIFE;
@@ -2729,31 +2731,77 @@ static int partner_route(PeReScdRun *run, const RouteRoom *r, int x, int z, int 
     return 1;
 }
 
-/* SPL.C Spl_Damage / Spl_Die / Spl_Dead / Spl_dead00 + SPL_AUTO.C Spl_dm00 / Spl_dm01 / Spl_die00:
+/* SPL.C Spl_Damage / Spl_Die / Spl_Dead / Spl_dead00 + SPL_AUTO.C Spl_life_down, Spl_dm00 / Spl_dm01 / Spl_die00:
  * apply damage to the active partner (work 1), playing hit recoil (Routine0 5) or death (Routine0 6 -> 7
- * with SYS_GAME_OVER). */
-int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int knockback_side) {
+ * with SYS_GAME_OVER). Each lasts as long as its clip, and nothing touches her till it is over. */
+static void em_sound(PeReScdRun *run, int bank, unsigned se);
+/* Her voice is in every enemy bank she is loaded with (SCE0.C em_se_tbl, Se_type 31 and 32: the pair's second, so from 16
+ * on), the same in each: the ones she shares with a zombie */
+void pe_re_scd_partner_cries(PeReScdRun *run, unsigned se) {
+    const int id = run->works[1][PE_RE_MEMBER_ID];
+    em_sound(run, id == 0x45 || id == 0x4F ? 31 : 30, 16 + se);
+}
+enum { SPL_THROWS = 200, SPL_THROWN = 3 };                 /* Spl_dm01's speed, for the frames it blends in (Hokan) */
+int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int from_behind, int how) {
     if (!run || !flags || damage <= 0) return 0;
     int16_t *w = run->works[1];
     if (!w[0] || !pe_re_flag(flags, PE_RE_FG_STATUS, 3)) return 0;
     if (run->partner_hurt_left || w[PE_RE_MEMBER_ROUTINE0] >= 5) return 0;
     int life = pe_re_scd_partner_life(flags) - damage;
-    if (life < 0) life = 0;
-    partner_life_set(flags, life, pe_re_scd_partner_poisoned(flags));
+    if (life < 0 && how & PE_RE_PARTNER_SPARED) life = 0;
+    const int dies = life < 0;
+    partner_life_set(flags, dies ? 0 : life, pe_re_scd_partner_poisoned(flags));
     run->looks.neck[1].set = 1;
     run->looks.neck[1].flags |= (uint8_t)(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
-    if (life <= 0) {
-        w[PE_RE_MEMBER_ROUTINE0] = 6, w[PE_RE_MEMBER_ROUTINE1] = 0;   /* Spl_Die -> Spl_die00 */
-        run->partner_hurt_left = 30;
-        partner_clip(run, PE_RE_CLIP_SUB0, 2);
-        pe_re_flag_set(flags, PE_RE_FG_SYSTEM, PE_RE_SYS_GAME_OVER, 1);
-        return 2;
+    run->partner_hurt_left = 1;
+    const int thrown = (how & PE_RE_PARTNER_PUSHED) != 0;
+    w[PE_RE_MEMBER_ROUTINE0] = dies ? 6 : 5;
+    w[PE_RE_MEMBER_ROUTINE1] = (int16_t)(dies ? 0 : (from_behind != 0) + 2 * thrown);
+    run->pl_motion[1] = routine_clip(PE_RE_CLIP_OWN, dies ? 2 : thrown ? 3 + (from_behind != 0) : 5);
+    run->pl_motion[1].loop = 0;
+    pe_re_scd_partner_cries(run, dies ? 3 : 0);
+    if (dies) pe_re_flag_set(flags, PE_RE_FG_SYSTEM, PE_RE_SYS_GAME_OVER, 1);
+    return dies ? 2 : 1;
+}
+/* A frame of it: 1 while it goes on */
+static int partner_hurts(PeReScdRun *run, double *dx, double *dz) {
+    int16_t *w = run->works[1];
+    if (!run->partner_hurt_left) return 0;
+    const PeReSceneMotion *m = &run->pl_motion[1];
+    const unsigned lasts = run->partner_mind.frames ? run->partner_mind.frames : 25;
+    if (m->elapsed + 1u < lasts) {
+        if (w[PE_RE_MEMBER_ROUTINE0] == 5 && w[PE_RE_MEMBER_ROUTINE1] & 2 && m->elapsed < SPL_THROWN) {
+            const double yaw = w[PE_RE_MEMBER_CDIR_Y] * (acos(-1.0) / 2048.0), by = w[PE_RE_MEMBER_ROUTINE1] & 1 ? SPL_THROWS : -SPL_THROWS;
+            *dx = by * cos(yaw), *dz = -by * sin(yaw);
+        }
+        return 1;
     }
-    w[PE_RE_MEMBER_ROUTINE0] = 5, w[PE_RE_MEMBER_ROUTINE1] = knockback_side ? 1 : 0;   /* Spl_Damage -> Spl_dm00/01 */
-    run->partner_hurt_left = 25;
-    if (knockback_side) w[PE_RE_MEMBER_POS_X] = (int16_t)(w[PE_RE_MEMBER_POS_X] + (knockback_side > 0 ? 200 : -200));
-    partner_clip(run, PE_RE_CLIP_SUB0, knockback_side ? 4 : 5);
+    run->partner_hurt_left = 0;
+    if (w[PE_RE_MEMBER_ROUTINE0] == 6) { w[PE_RE_MEMBER_ROUTINE0] = 7; return 1; }   /* Spl_Dead / Spl_dead00: she lies there */
+    w[PE_RE_MEMBER_ROUTINE0] = 1, w[PE_RE_MEMBER_ROUTINE1] = 0;
+    run->looks.neck[1].flags &= (uint8_t)~(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
+    partner_go(run, SPL_IDLE);
     return 1;
+}
+
+void pe_re_scd_partner_flash(PeReScdRun *run, unsigned part, const int ofs[3], uint32_t bit) {
+    if (run->partner_flashes >= sizeof run->partner_flash / sizeof *run->partner_flash) return;
+    __typeof__(run->partner_flash[0]) *f = &run->partner_flash[run->partner_flashes++];
+    f->bit = bit, f->part = (uint8_t)part;
+    for (int c = 0; c < 3; c++) f->ofs[c] = (int16_t)ofs[c];
+}
+
+int pe_re_scd_partner_shoots(const PeReScdRun *run) {
+    return run->works[1][0] && run->works[1][PE_RE_MEMBER_ROUTINE0] == 1 && run->partner_routine == SPL_SHOOTS;
+}
+void pe_re_scd_partner_rests(PeReScdRun *run) {
+    if (run->partner_routine == SPL_SHOOTS) partner_go(run, SPL_IDLE);
+    run->looks.neck[1].flags &= (uint8_t)~(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
+}
+void pe_re_scd_partner_shows(PeReScdRun *run, unsigned bank, unsigned move, unsigned frame, int back) {
+    PeReSceneMotion *m = &run->pl_motion[1];
+    if (!m->active || !m->routine || m->bank != bank || m->move != move || m->loop) *m = routine_clip(bank, move);
+    m->loop = 0, m->reverse = back != 0, m->elapsed = (uint16_t)frame;
 }
 
 int pe_re_scd_partner_following(const PeReScdRun *run, const PeReFlags *flags) {
@@ -2767,7 +2815,46 @@ int pe_re_scd_partner_following(const PeReScdRun *run, const PeReFlags *flags) {
 
 void pe_re_scd_partner_animate(PeReScdRun *run) {
     pe_re_scd_neck_step(run, 1);
-    clip_step(&run->pl_motion[1]);
+    if (!pe_re_scd_partner_shoots(run)) clip_step(&run->pl_motion[1]);   /* (her shooting counts its own) */
+}
+
+/* Aida_mv00_br / Sherry_mv00_br: D_life_u */
+static void partner_feels(PeReScdRun *run, const PeReFlags *flags) {
+    const int rate = pe_re_scd_partner_life(flags) * 4096 / PE_RE_SPL_MAX_LIFE;
+    run->partner_life_u = pe_re_scd_partner_poisoned(flags) || rate < 2000 ? 1 : 0;
+    if (rate < 800) run->partner_life_u = 2;
+}
+
+/* Half her speed for the 7 frames it blends in (Hokan_flg; Aida_mv02, Aida_mv03) */
+static int partner_starts(const PeReScdRun *run, int speed) { return run->pl_motion[1].elapsed < 7 ? speed >> 1 : speed; }
+/* A clip of hers that has played to its end */
+static int partner_played(const PeReScdRun *run) {
+    const unsigned lasts = run->partner_mind.frames ? run->partner_mind.frames : 30;
+    return run->pl_motion[1].elapsed + 1u >= lasts;
+}
+
+/* 60 frames at a wall and she turns about, an eighth of a quarter to one side or the other, for `turns` frames at `step`;
+ * Sherry to an enemy within 3000, and at a run. 1 while she does nothing else. */
+static int partner_stuck(PeReScdRun *run, int sherry, int runs, int x, int z, int *facing) {
+    enum { HELD = 60 };
+    if (run->partner_mind.walled) {
+        if (!run->partner_mind.turning && ++run->partner_mind.stuck > HELD) {
+            const unsigned a = pe_re_esp_rnd(&run->esp), b = pe_re_esp_rnd(&run->esp);
+            run->partner_mind.turning = 1;
+            run->partner_mind.stuck = sherry || runs ? 15 : 30;
+            run->partner_mind.turn_to = (int16_t)((*facing + 0x880 - (int)(a >> (b & 3) & 1) * 0x100) & 4095);
+            if (sherry && run->partner_mind.sees && run->partner_mind.dist < 3000)
+                run->partner_mind.turn_to = (int16_t)heading_to(x, z, run->partner_mind.x, run->partner_mind.z), run->partner_mind.stuck = 30;
+            if (sherry) partner_go(run, SPL_RUN);
+            return 1;
+        }
+    } else if (!run->partner_mind.turning) {
+        run->partner_mind.stuck = 0;
+    }
+    if (!run->partner_mind.turning || !run->partner_mind.stuck || (sherry && !runs)) return 0;
+    turn_toward(facing, run->partner_mind.turn_to, runs ? 0x50 : 0x28);
+    if (!--run->partner_mind.stuck) run->partner_mind.turning = 0;
+    return 1;
 }
 
 int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const PeReFlags *flags, int water,
@@ -2776,18 +2863,7 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
     int16_t *w = run->works[1];
     const int16_t *pl = run->works[0];
     const PeReSceneMotion *clip = &run->pl_motion[1];
-    /* Step Spl_dm00/01 (Routine0 5) back to Routine0 1, and Spl_die00 (Routine0 6) to Spl_Dead (7). */
-    if (w[0] && run->partner_hurt_left) {
-        if (--run->partner_hurt_left == 0) {
-            if (w[PE_RE_MEMBER_ROUTINE0] == 5) {
-                w[PE_RE_MEMBER_ROUTINE0] = 1, w[PE_RE_MEMBER_ROUTINE1] = 0;
-                run->looks.neck[1].flags &= (uint8_t)~(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
-            } else if (w[PE_RE_MEMBER_ROUTINE0] == 6) {
-                w[PE_RE_MEMBER_ROUTINE0] = 7;   /* Spl_Dead / Spl_dead00 */
-            }
-        }
-        return 0;
-    }
+    if (w[0] && partner_hurts(run, dx, dz)) return 1;      /* Spl_dm00/01 (Routine0 5) and Spl_die00 (6) */
     /* Spl: Stop_flg 0x40000000 freezes slot 1; Spl_Root_ck_sys only aims at the player with STAT_SUB_PLAYER */
     if (!w[0] || w[PE_RE_MEMBER_ROUTINE0] != 1 || !pe_re_flag(flags, PE_RE_FG_STATUS, 3) ||
         pe_re_flag(flags, PE_RE_FG_STOP, 1) || run->actor_stopped[1] || run->partner_dest.owned ||
@@ -2800,9 +2876,10 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
     const double px = pl[PE_RE_MEMBER_POS_X], pz = pl[PE_RE_MEMBER_POS_Z];
     const int pdir = pl[PE_RE_MEMBER_CDIR_Y] & 4095;
     /* Spl_soba_pos_set: the first point, or the second when it's nearer (RotMatrix about y on (ll, 0, 0)) */
+    const int16_t *side = k_spl_side[sherry][run->partner_mind.hangs_back != 0];
     double gx = 0, gz = 0, best = -1;
     for (int k = 1; k <= 2; k++) {
-        const double a = (pdir + k_spl_side[sherry][k]) * (acos(-1.0) / 2048.0), ll = k_spl_side[sherry][0];
+        const double a = (pdir + side[k]) * (acos(-1.0) / 2048.0), ll = side[0];
         const double cx = px + ll * cos(a), cz = pz - ll * sin(a), d = hypot(x - cx, z - cz);
         if (best < 0 || d < best) best = d, gx = cx, gz = cz;
     }
@@ -2821,64 +2898,159 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
     const int goal_dir = heading_to(x, z, gx, gz), player_dir = heading_to(x, z, px, pz);
     const int way_dir = heading_to(x, z, wx, wz);      /* Dest_x, Dest_z: walking and running steer here */
     const int behind = off_course(facing, goal_dir, 0x400);
+    /* the nearest enemy she sees (pSpl_near_em[0], Em_l[0]), and the way to it */
+    const int type = run->partner_mind.type, sees = run->partner_mind.sees;
+    const double from_it = sees ? run->partner_mind.dist : 1e9;
+    const int its_dir = sees ? heading_to(x, z, run->partner_mind.x, run->partner_mind.z) : 0;
+    const int walled = run->partner_mind.walled;
+    /* Cdir_ck2: the player comes her way */
+    const int comes = ((pdir - player_dir + 0x400) & 4095) >= 0x800;
     const unsigned u = run->partner_life_u < 3 ? run->partner_life_u : 0;
+    const int shoots = run->partner_mind.aims && !sherry;
     double speed = 0;
     switch (run->partner_routine) {
-    case SPL_IDLE:
-        if (!run->partner_step) {                          /* Aida_mv00_br / Sherry_mv00_br: D_life_u */
-            const int rate = pe_re_scd_partner_life(flags) * 4096 / PE_RE_SPL_MAX_LIFE;
-            run->partner_life_u = pe_re_scd_partner_poisoned(flags) || rate < 2000 ? 1 : 0;
-            if (rate < 800) run->partner_life_u = 2;
-            run->partner_step = 1;
+    case SPL_IDLE: {
+        if (!run->partner_step) {
+            partner_feels(run, flags), run->partner_step = 1;
+            /* left behind (or hiding), Sherry sits down, but not in deep water */
+            if (sherry && run->partner_mind.apart && water >= w[PE_RE2_MEMBER_GROUND] - 500) run->partner_step = 4, run->pl_motion[1].active = 0;
         }
-        if (sherry ? dist > 1500 && dist < 8000 : dist > 3000) {
-            partner_go(run, behind ? SPL_BACK : SPL_WALK);
-            break;
+        int goes = -1;
+        if (sherry) {                                      /* Sherry_mv00_br */
+            if (run->partner_mind.apart) {                 /* she stays where she is, unless one comes near */
+                if (from_it < 6000) { partner_go(run, SPL_WALK); break; }
+                if (dist <= 2999) {
+                    if (run->partner_step == 5) run->partner_step = 6, run->pl_motion[1].elapsed = 0;
+                    if (run->partner_step == 1) run->partner_step = 0, run->partner_mind.apart = 0;
+                }
+            } else if (dist < 8000) {
+                if (dist > 1500) goes = behind ? SPL_BACK : SPL_WALK;
+            } else {
+                run->partner_mind.apart = 1, run->partner_mind.turning = 0;
+            }
+            if (goes < 0 && !run->partner_mind.apart) {
+                if (dist < 200 && run->partner_step < 2) run->partner_step = 2;
+                else if (dist > 400 && run->partner_step >= 2 && run->partner_step < 4) partner_go(run, SPL_IDLE);
+            }
+        } else if (type & 1) {                             /* Aida_mv00_br_1: with one close to her she fires by herself */
+            goes = dist > 3000 ? (behind ? SPL_BACK : SPL_WALK) : shoots ? SPL_SHOOTS : -1;
+        } else {                                           /* Aida_mv00_br: with the player's gun */
+            if (run->partner_mind.moved_on || dist > (type == 10 ? 500 : 3000)) goes = behind ? SPL_BACK : SPL_WALK;
+            else if (comes && ((to_player < 4000 && run->partner_mind.player_moves == 2) || (to_player < 1000 && run->partner_mind.player_moves == 1)) &&
+                     !off_course(facing, player_dir, 0x200)) goes = SPL_ASIDE;
+            else if (shoots) goes = SPL_SHOOTS;
         }
-        partner_clip(run, PE_RE_CLIP_SUB0, (unsigned[]){2, 5, 8}[run->partner_life_u]);   /* Pl_taiki_mot */
+        if (goes >= 0) { partner_go(run, (unsigned)goes); break; }
+        if (run->partner_step <= 1) {
+            partner_clip(run, PE_RE_CLIP_SUB0, (unsigned[]){2, 5, 8}[run->partner_life_u]);   /* Pl_taiki_mot */
+        } else if (run->partner_step <= 3) {               /* Sherry beside the player: she turns to him and stays so */
+            PeReSceneMotion *m = &run->pl_motion[1];
+            const int right = ((1 + player_dir - facing) & 4095) > 0x800;
+            if (run->partner_step == 2) *m = routine_clip(PE_RE_CLIP_SUB0, right ? 11 : 9), m->loop = 0, run->partner_step = 3;
+            else if (m->move % 2 && partner_played(run)) *m = routine_clip(PE_RE_CLIP_SUB0, m->move + 1u);
+        } else {                                           /* she sits down, stays down, and gets up */
+            PeReSceneMotion *m = &run->pl_motion[1];
+            const unsigned last = (run->partner_mind.frames ? run->partner_mind.frames : 25u) - 1;
+            if (run->partner_step == 4 && !m->active) *m = routine_clip(PE_RE_CLIP_OWN, 6), m->loop = 0;
+            else if (run->partner_step == 4 && partner_played(run)) run->partner_step = 5;
+            else if (run->partner_step == 5) m->elapsed = (uint16_t)last;
+            else if (run->partner_step == 6 && !m->reverse) m->reverse = 1, m->elapsed = 0;
+            else if (run->partner_step == 6 && partner_played(run)) partner_go(run, SPL_IDLE), run->partner_mind.apart = 0;
+        }
         break;
+    }
     case SPL_WALK:                                         /* Aida_mv01_br, Sherry_mv01_br, then Aida_mv01 */
-        if (sherry && dist > 8000) { partner_go(run, SPL_IDLE); break; }
-        if (dist < (sherry ? 150 : 300)) { partner_go(run, SPL_AS_PLAYER); break; }
-        if (dist > (sherry ? 2000 : 5000)) { partner_go(run, SPL_RUN); break; }
-        if (!run->partner_step) run->partner_step = 1, run->partner_timer[1] = 60;
+        if (!run->partner_step) run->partner_step = 1, run->partner_timer[0] = run->partner_timer[1] = 60;
+        if (!partner_stuck(run, sherry, 0, (int)x, (int)z, &facing)) {
+            if (sherry && run->partner_mind.apart) {       /* she keeps away from it */
+                if (sees) {
+                    if (from_it < 5000) { partner_go(run, SPL_RUN); break; }
+                    if (from_it > 7000) { partner_go(run, SPL_IDLE); break; }
+                    turn_toward(&facing, its_dir, -0x28);
+                }
+                if (dist < 4000) run->partner_mind.apart = 0;
+            } else {
+                if (sherry && dist > 8000) { run->partner_mind.apart = 1, run->partner_mind.turning = 0, partner_go(run, SPL_IDLE); break; }
+                if (dist < (sherry ? 150 : 300)) { partner_go(run, SPL_AS_PLAYER); break; }
+                if (dist > (sherry ? 2000 : 5000)) { partner_go(run, SPL_RUN); break; }
+                if (dist < 2000 && run->partner_mind.player_moves == 2 && comes) { partner_go(run, SPL_ASIDE); break; }
+                if (shoots) { partner_go(run, SPL_SHOOTS); break; }
+                if ((type || sherry) && from_it < 1500 && !off_course(facing, its_dir, 1200) && !walled) turn_toward(&facing, its_dir, -0x28);
+                else turn_toward(&facing, way_dir, 0x28);
+            }
+        }
+        if (run->partner_routine != SPL_WALK) break;
+        if (dist < 1500 && walled) {
+            if (!--run->partner_timer[0]) { partner_go(run, SPL_TO_PLAYER); break; }
+        } else {
+            run->partner_timer[0] = 60;
+        }
         if (to_player < 1500) {
             if (!--run->partner_timer[1]) { partner_go(run, SPL_TO_PLAYER); break; }
         } else {
             run->partner_timer[1] = 60;
         }
-        turn_toward(&facing, way_dir, 0x28);
         partner_clip(run, PE_RE_CLIP_SUB0, (unsigned[]){0, 3, 6}[u]);
         speed = k_walk[row][0];
         break;
     case SPL_RUN:                                          /* Aida_mv02_br, Sherry_mv02_br, then Aida_mv02 */
-        if (sherry && dist > 8000) { partner_go(run, SPL_IDLE); break; }
-        if (dist < (sherry ? 1000 : 3000)) { partner_go(run, SPL_WALK); break; }
-        turn_toward(&facing, way_dir, 0x38);
+        if (!partner_stuck(run, sherry, 1, (int)x, (int)z, &facing)) {
+            if (sherry && run->partner_mind.apart) {
+                if (sees) {
+                    if (from_it > 7000) { partner_go(run, SPL_IDLE); break; }
+                    turn_toward(&facing, its_dir, -0x38);
+                }
+                if (dist < 3000) run->partner_mind.apart = 0;
+            } else {
+                const int step = sherry ? 72 : 0x38;
+                if (sherry && dist > 8000) { run->partner_mind.apart = 1, run->partner_mind.turning = 0, partner_go(run, SPL_IDLE); break; }
+                if (dist < (sherry ? 1000 : 3000)) { partner_go(run, SPL_WALK); break; }
+                if ((type || sherry) && from_it < 2000 && !off_course(facing, its_dir, 1024) && !walled) turn_toward(&facing, its_dir, -step);
+                else turn_toward(&facing, way_dir, step);
+            }
+        }
         partner_clip(run, PE_RE_CLIP_SUB0, (unsigned[]){1, 4, 7}[u]);
-        speed = k_run[row][0];
+        speed = partner_starts(run, k_run[row][0]);
         break;
+    case SPL_ASIDE: {                                      /* Aida_mv03: backing off, turning as the player does, out of his way */
+        const int first = !run->partner_step, by = off_course(pdir, (player_dir + 2048) & 4095, 1);
+        const int left = by && ((1 + player_dir + 2048 - pdir) & 4095) > 0x800;
+        if (first) run->partner_step = 1, run->partner_timer[0] = 0, run->partner_mind.aside = left ? -0x60 : 0x60;
+        if ((!off_course(facing, pdir, 0x200) && run->partner_timer[0] > 5) || run->partner_timer[0] > 0x78) { partner_go(run, SPL_IDLE); break; }
+        facing = (facing + run->partner_mind.aside) & 4095;
+        if (first) run->partner_mind.aside = left ? -0x80 : 0x80;
+        run->partner_timer[0]++;
+        partner_clip(run, PE_RE_CLIP_OWN, (unsigned[]){0, 9, 9}[u]);
+        speed = partner_starts(run, -k_back[row][0]);
+        break;
+    }
     case SPL_TO_PLAYER:                                    /* Aida_mv04_br: face the player, then idle */
         if (!off_course(facing, player_dir, 0x50)) { partner_go(run, SPL_IDLE); break; }
         turn_toward(&facing, player_dir, 0x50);
         partner_clip(run, PE_RE_CLIP_SUB0, (unsigned[]){0, 3, 6}[u]);
         break;
-    case SPL_AS_PLAYER:                                    /* Aida_mv0a, Sherry_mv06: face the way the player does */
-        if (!off_course(facing, pdir, 0x50)) { partner_go(run, SPL_IDLE); break; }
-        turn_toward(&facing, pdir, 0xA0);
+    case SPL_SHOOTS:                                       /* Aida_mv05: the game's own rules have her (partner_frame) */
+        return 1;
+    case SPL_AS_PLAYER: {                                  /* Aida_mv0a, Sherry_mv06: face the way the player does */
+        /* (Aida_mv0b_br: his back to her while they stand behind) */
+        const int to = !sherry && run->partner_mind.hangs_back ? (pdir + 0x800) & 4095 : pdir;
+        if (!off_course(facing, to, 0x50)) { partner_go(run, SPL_IDLE); break; }
+        turn_toward(&facing, to, 0xA0);
         partner_clip(run, PE_RE_CLIP_SUB0, (unsigned[]){0, 3, 6}[u]);
         break;
+    }
     case SPL_BACK:                                         /* Aida_mv0b, Sherry_mv0b_br, then Aida_mv03 */
         if (!run->partner_step) run->partner_step = 1, run->partner_timer[0] = sherry ? 50 : 60;
         if (run->partner_timer[0]) run->partner_timer[0]--;
         if (dist < (sherry ? 100 : 200)) { partner_go(run, SPL_AS_PLAYER); break; }
-        if ((run->partner_timer[0] < 30 && dist > 1000) || !run->partner_timer[0]) {
+        if ((run->partner_timer[0] < 30 && dist > 1000) || !run->partner_timer[0] || (!sherry && dist > 700 && run->partner_mind.player_moves == 2)) {
             partner_go(run, SPL_TO_GOAL);
             break;
         }
-        turn_toward(&facing, way_dir, -0x30);              /* its back to the route's point */
+        if ((type || sherry) && from_it < 1500 && !walled) turn_toward(&facing, run->partner_mind.x < x ? 0x800 : 0, 0x30);
+        else turn_toward(&facing, way_dir, -0x30);         /* its back to the route's point */
         partner_clip(run, PE_RE_CLIP_OWN, (unsigned[]){0, 9, 9}[u]);   /* Pl_backwalk_mot */
-        speed = -(double)k_back[row][0];
+        speed = partner_starts(run, -k_back[row][0]);
         break;
     case SPL_TO_GOAL:                                      /* Aida_mv0c_br: face the goal, then walk */
         if (!off_course(facing, goal_dir, 0x50)) { partner_go(run, SPL_WALK); break; }
@@ -3605,9 +3777,20 @@ int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeRe
     return pe_re_esp_flamethrower(&run->esp, &h, frame, pos, dir, rise);
 }
 
+/* Her gun's fire, on the hand that has it */
+static void partner_flashes(Vm *vm) {
+    PeReScdRun *run = vm->run;
+    const PeReEspHost h = esp_host(vm);
+    for (unsigned i = 0; i < run->partner_flashes; i++)
+        pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->partner_flash[i].bit, 0, pe_re_esp_mat(0xA0u | run->partner_flash[i].part, 0),
+                       run->partner_flash[i].ofs, NULL);
+    run->partner_flashes = 0;
+}
+
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
+    partner_flashes(&vm);
     esp_move(&vm);
 }
 
@@ -4009,6 +4192,7 @@ void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost
         if (!enemies_stopped) enemy_standins(l, run, flags, host, pe_re_game_pack(game ? game->game : NULL));
     }
     shape_bursts(&vm);
+    partner_flashes(&vm);
     for (int w = 0; w < 2; w++)                            /* the player's and partner's scripted clips */
         if (!run->actor_stopped[w]) clip_step(&run->pl_motion[w]);
     boss_end(&vm);

@@ -116,6 +116,7 @@ static const PeEnemyControlApi *s_ctl;
 static Foe s_foe[FOES];
 static int s_cur;                    /* the foe thinking now */
 static const PeEnemyFoeView *s_v;    /* and what the game shows of it */
+static const PeEnemyFoeView *s_at_aya;   /* the same while it goes for the partner, who is in s_v then; else NULL */
 static unsigned s_seed = 0x2545F491u;
 static unsigned s_fired_at = ~0u;    /* the battle frame Aya's gun last went off */
 
@@ -250,8 +251,16 @@ static void drop_missed_blow(const Foe *f) {
     core->coreFlags &= 0x7FFFFFFFu;
 }
 
+int pe_enemy_at_partner(void) { return s_at_aya != NULL; }
+void pe_enemy_turns_to(int partner) {
+    const PeEnemyFoeView *her = pe_enemy_partner_view(s_cur);
+    if (partner && her && !s_at_aya) s_at_aya = s_v, s_v = her;
+    else if (!partner && s_at_aya) s_v = s_at_aya, s_at_aya = NULL;
+}
+
 /* A blow lands: RE2's damage (a share of her 200), none (-1), or the game's own rule (0, from power) */
 static int land(Foe *f, int damage200, int floor200, int power) {
+    if (s_at_aya) return pe_enemy_partner_struck(f, damage200);
     const int loss = damage200 > 0 ? hp_of200(damage200) : damage200 < 0 ? 0 : -1;
     const int r = s_ctl->strike(s_cur, power > 0 ? power : 1, loss, floor200 > 0 ? hp_of200(floor200) : 0);
     if (r != 1) return 0;
@@ -266,7 +275,7 @@ static int land(Foe *f, int damage200, int floor200, int power) {
 /* What a landed blow takes: the attack's own numbers, else the habit's */
 static void hit_with(Foe *f, int power) {
     const PeBlow *b = f->blow;
-    if (b && b->poison && !s_re.poisoned) s_re.poisoned = 1, pe_mod_log(MOD_ID, "battle: Aya is poisoned");
+    if (b && b->poison && !s_re.poisoned && !s_at_aya) s_re.poisoned = 1, pe_mod_log(MOD_ID, "battle: Aya is poisoned");
     int damage = b ? (b->damage ? b->damage : -1) : f->habit->damage;
     if (b && b->damage > 0) damage = pe_blow_damage(b, life200());
     land(f, damage, 0, power);
@@ -639,7 +648,7 @@ static int s_cling_time;             /* EM29.C's Hold_time */
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
-    if (f->dmg.no_hold || grab_busy(f)) return;
+    if (f->dmg.no_hold || grab_busy(f) || s_at_aya) return;   /* (none holds the partner) */
     if (!h->cling && s_ctl->hold(s_cur, h->hold_at ? h->hold_at / f->per : f->pack->radius * 1.6)) return;   /* another holds her */
     f->hold = h->hold + (h->hold_spread ? (int)(rnd() * (h->hold_spread + 1)) : 0);
     f->holding = 1, f->hold_frame = 0;
@@ -851,7 +860,7 @@ static void grip_does(Foe *f, int did) {
 static int start_grip(Foe *f) {
     const PeGrip *grip = f->habit->grip;
     const int clip = grip ? pack_anim(f->pack, pe_grip_clip(grip, 0)) : -1;
-    if (clip < 0 || !g_PlayerEntity || grab_busy(f)) return 0;
+    if (clip < 0 || !g_PlayerEntity || grab_busy(f) || s_at_aya) return 0;
     PeGripIn in;
     grip_in(f, &in);
     if (in.taken) return 0;
@@ -888,9 +897,11 @@ static int re2_weapon(void) {
     return gun && gun->kind == 2 ? 7 : gun && gun->kind == 5 ? 9 : 2;
 }
 
-int pe_enemy_weapon(void) { return re2_weapon(); }
+/* (the partner's shots are the handgun's, W_no 2) */
+int pe_enemy_body_width(const Foe *f) { return body_for(f)->box[0].w; }
+int pe_enemy_weapon(void) { return s_foe[s_cur].partner_shot > 0 ? 2 : re2_weapon(); }
 int pe_enemy_weapon_heavy(void) {
-    const int w = re2_weapon();
+    const int w = pe_enemy_weapon();
     return (w >= 4 && w <= 8) || w == 16;
 }
 
@@ -1084,13 +1095,27 @@ static int step_attack(Foe *f) {
     const int count = (int)(f->frame * 30.0 / pack->fps);   /* RE2's Move_cnt */
     int done = s_v->clip_done;
     if (bl && bl->test != PE_TEST_CLIP) {
-        if (blow_test(f, bl, count)) {
+        const int at_partner = s_at_aya != NULL, frames = f->part_frames;
+        int hits = blow_test(f, bl, count);
+        if (f->kind == 0x25 && !f->blow_done && (at_partner ? s_at_aya->aya_hp > 0 : !hits && pe_enemy_partner_open(s_cur))) {
+            double kept[2][4][2];                          /* (EM25_S0.C Em25_atck_ck: either of them, Aya first) */
+            memcpy(kept, f->part_at, sizeof kept);
+            pe_enemy_turns_to(!at_partner);
+            f->part_frames = frames;
+            for (int i = 0; i < 2; i++) memmove(f->part_at[i][0], f->part_at[i][1], 3 * sizeof f->part_at[i][0]);
+            const int other = blow_test(f, bl, count);
+            memcpy(f->part_at, kept, sizeof kept);
+            if (other) hits = 1;
+            else pe_enemy_turns_to(at_partner);
+        }
+        if (hits) {
             f->blow_done = 1;
             if (f->habit->grip && bl->hold && !f->grip.rest && f->from < f->habit->grip_from && start_grip(f)) return 1;
             if (f->habit->hold && bl->hold && !f->dmg.no_hold) start_hold(f);
             else hit_with(f, atk ? atk->power : 1);
             if (f->habit->landed) f->habit->landed(f, bl->move);
         }
+        pe_enemy_turns_to(at_partner);
     } else if (atk && !f->blow_done && f->frame >= atk->hit) {
         f->blow_done = 1;
         if (s_v->aya_hp > 0 && s_v->aya_dist <= attack_reach(f, f->attack - 1) * 1.15 && abs(s_v->aya_bearing) < 0x300) {
@@ -2045,6 +2070,24 @@ static int steps_burning(Foe *f) {
     return core->hpAlive <= 0;
 }
 
+static void shock_and_limbs(Foe *f, int spark, int heavy, int decap, int hp_after, int hp_max);
+static void arms_shot(Foe *f, int pistol, int column, double x, double z);
+/* What the partner's shot does to the foe thinking now: `damage` of RE2's life, from the column she was in */
+static void partner_hits(Foe *f, int damage, int column) {
+    EnemyCombatant *core = standing(f);
+    const PeEnemyFoeView *her = pe_enemy_partner_view(s_cur);
+    if (!core || !her || f->pack->hp <= 0 || unhurt(f) || out_of_reach(f)) return;
+    f->partner_left += damage * (double)core->hpAliveCap / f->pack->hp;
+    const int whole = (int)f->partner_left, after = core->hpAlive - whole;
+    f->partner_left -= whole;
+    if (whole <= 0) return;
+    f->partner_shot = 2, f->killed_by = PE_RE2_KILL_OTHER, f->killed_from = column;
+    shock_and_limbs(f, 0, 0, 0, after, core->hpAliveCap);
+    if (room_zombie(f) && !f->habit->crawls && !f->dmg.crawling && after > 0) arms_shot(f, 1, column, her->aya_x, her->aya_z);
+    hurt(core, whole);
+    pe_mod_log(MOD_ID, "battle: the partner shoots %s, %d of its life (%d left)", f->pack->name, whole, core->hpAlive);
+}
+
 static void shock_and_limbs(Foe *f, int spark, int heavy, int decap, int hp_after, int hp_max) {
     if (!f || !f->dmg_prof) return;
     uint32_t new_parts = 0;
@@ -2057,12 +2100,15 @@ static void shock_and_limbs(Foe *f, int spark, int heavy, int decap, int hp_afte
     }
 }
 
+static void arms_shot(Foe *f, int pistol, int column, double x, double z) {
+    pe_enemy_limbs_shot(f, pe_re2_arm_damage(pistol, column), turn_diff(f->facing, angle_to(f->x, f->z, x, z, f->facing)));
+}
 /* Its arms, by a shot on its middle: a pistol's or the knife's hurts them twice as much as the others */
 static void shot_at_arms(Foe *f, const ItemDataRecord *gun, int column, int hp_after) {
     if (!room_zombie(f) || f->habit->crawls || f->dmg.crawling || hp_after <= 0 || !g_PlayerEntity || f->per <= 0) return;
     const double ax = g_PlayerEntity->pos_x / 65536.0, az = g_PlayerEntity->pos_z / 65536.0;
     if (column < 0) column = pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per);
-    pe_enemy_limbs_shot(f, pe_re2_arm_damage(gun && gun->kind <= 1, column), turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing)));
+    arms_shot(f, gun && gun->kind <= 1, column, ax, az);
 }
 
 /* EM10.C Em10_dm02: a near shotgun hit cuts a standing zombie in half, if it lives through it or one time in four that
@@ -2962,6 +3008,18 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
+    if (f->partner_shot) f->partner_shot--;
+    if (f->frames > 1 && v->aya_hp > 0) {
+        int column = 0;
+        const int hit = pe_enemy_partner_meets(f, v, pe_enemy_dying(f) || pe_enemy_flinch_safe(f), f->habit->crawls || f->dmg.crawling,
+                                               still_safe(foe), &column);
+        if (hit > 0) partner_hits(f, hit, column);
+        Combatant *aya = g_PlayerEntity ? (Combatant *)g_PlayerEntity->state : NULL;
+        if (aya && aya->curHP && pe_enemy_partner_lost()) {   /* SPL_AUTO.C Spl_die00 sets SYS_GAME_OVER */
+            pe_mod_log(MOD_ID, "battle: the partner is dead: it is lost");
+            aya->curHP = 0;
+        }
+    }
     step_dying(f);
     if (pe_enemy_halves_step(f) || pe_enemy_death_step(f)) return PE_CONTROL_DONE;
     if (v->aya_hp <= 0) {
@@ -3005,7 +3063,11 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
     }
     if (!dying && !pe_enemy_beast_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
-    if (v->hurt && !blood(f)) bleed(f, f->habit->bleed);
+    if (v->hurt) {
+        pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
+        if (!blood(f)) bleed(f, f->habit->bleed);
+        pe_enemy_turns_to(0);
+    }
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }
     if (g5_step(f)) return PE_CONTROL_DONE;
     for (int i = 0; i < 4; i++) if (f->wait[i] > 0) f->wait[i]--;
@@ -3041,6 +3103,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             }
         }
     }
+    pe_enemy_turns_to(pe_enemy_partner_wanted(s_cur));     /* (the EM files' Get_target_pl) */
+    v = s_v;
     if (!own_way) switch (f->state) {
     case ST_STAGGER:
         if (pe_enemy_g23_stagger(f)) return PE_CONTROL_DONE;
@@ -3069,7 +3133,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int busy = grab_busy(f);
     if (busy) pe_attack_started(&s_pace, now);   /* the others' gap runs from when she's let go, not from the grab */
     const int may = v->ready && !busy && pe_attack_ready(&s_pace, now);
-    pe_enemy_climb_spat(f, s_v->aya_hp > 0 && !busy);
+    pe_enemy_climb_spat(f, (s_at_aya ? s_at_aya : s_v)->aya_hp > 0 && !busy);   /* (no spit hits the partner) */
     int began = 0;
     if ((may && pe_enemy_climb_starts(f)) || pe_enemy_climb_aloft(f)) {
         pe_enemy_climb_step(f, may, &began);
@@ -3254,9 +3318,11 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
         return PE_CONTROL_DONE;
     }
     f->go_x = f->go_z = 0;
+    s_at_aya = NULL;
     const PeBody *b = pe_enemy_g23_body(f, body_for(f));
     if (b) push_aya(f, b);
     const int done = step(user, foe, v);
+    pe_enemy_turns_to(0);
     if (f->used && b && done == PE_CONTROL_DONE) {
         b = pe_enemy_g23_body(f, body_for(f));   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);

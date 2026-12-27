@@ -18,7 +18,9 @@
 
 /* What a field enemy knows of the player: how far she is, on its floor or not, whether she runs, and whether it just
  * heard a shot */
-typedef struct { double x, z, dist; int same_floor, runs, heard; } PeReFieldSight;
+/* ... and of the partner with her: there, and gone for rather than the player */
+typedef struct { int here, wanted; double x, z, dist; int same_floor; } PeReHerSight;
+typedef struct { double x, z, dist; int same_floor, runs, heard; PeReHerSight her; } PeReFieldSight;
 
 struct PeReItemRules;
 struct PeReBattleRules;
@@ -108,6 +110,11 @@ typedef struct PeReGamePack {
     void (*room_frame)(PeReSession *s);
     /* each script tick: the partner's own rules */
     void (*partner_tick)(PeReSession *s);
+    /* before each frame of the partner's as she follows: what she knows of the enemies (run.partner_mind, the way it
+     * reads there), and what she does to them */
+    void (*partner_frame)(PeReSession *s, const PeRe2RoomCollision *room);
+    /* 1 when the enemy of `kind` in room slot `slot` goes for her, not the player: how far each is from it */
+    int (*partner_wanted)(const PeReSession *s, unsigned slot, unsigned kind, double her_dist, double player_dist);
     /* the extra scenario (RE2's 4th Survivor), once the session has started: 0, or -1 with why */
     int (*extra_scenario)(PeReSession *s, const char *store, char *why, size_t n);
     /* the title's Easy and Arrange kits, after the flags are set */

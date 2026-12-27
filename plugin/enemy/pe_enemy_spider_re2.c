@@ -465,7 +465,9 @@ static void wall_runs(PeRe2SpiderClimb *c, const PeRe2SpiderView *v, PeRe2Spider
         const int walled = goes_on_wall(c, v, 300);
         plays(c, v, out);
         if (wall_ends(c, v->room, c->seen) || v->stopped || walled) c->at = 3, from(c, 7);
-        if (v->may && v->dist < HER_WIDTH && abs(c->pos[1] - v->her[1]) < HER_HEIGHT) out->hits = TAKES, c->at = 3, from(c, 7);
+        const int hers = v->may && v->dist < HER_WIDTH && abs(c->pos[1] - v->her[1]) < HER_HEIGHT;
+        out->hits_other = v->also.may && v->also.dist < HER_WIDTH && abs(c->pos[1] - v->also.y) < HER_HEIGHT && (v->also.first || !hers);
+        if (hers || out->hits_other) out->hits = TAKES, c->at = 3, from(c, 7);
     } else if (plays(c, v, out)) {
         takes(c, W_CLIMBS), c->next = 0;
     }

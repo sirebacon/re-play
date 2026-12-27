@@ -157,16 +157,23 @@ static void spider_shows(PeReScdRun *run, const PeReScdHost *host, int slot, int
 }
 
 static void spider_steps(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
-                         const PeReFieldSight *sight) {
+                         const PeReFieldSight *seen) {
+    const PeReFieldSight target = pe_re2_field_target(seen), *sight = &target;
     PeReScdRun *run = &s->run;
-    const int slot = e->slot;
+    const int slot = e->slot, at_partner = target.her.wanted;
     int16_t *w = run->works[2 + slot];
     Climbing *k = spidering(run, slot, room);
     PeRe2SpiderClimb *c = &k->spider;
     Clips clips = {host, slot};
     PeRe2SpiderView v = {.room = room, .dist = (int)sight->dist, .shot = sight->heard, .frames = frames, .ctx = &clips, .rnd = rnd,
-                         .her = {(int)sight->x, run->works[0][PE_RE_MEMBER_POS_Y], (int)sight->z}};
-    v.may = s->strikes.on && s->strikes.life > 0 && (s->strikes.may >> slot & 1) && !s->strikes.struck;
+                         .her = {(int)sight->x, run->works[at_partner][PE_RE_MEMBER_POS_Y], (int)sight->z}};
+    const int may_hers = s->strikes.on && s->strikes.life > 0 && (s->strikes.may >> slot & 1) && !s->strikes.struck;
+    const int may_partner = s->strikes.on && seen->her.here && pe_re_session_partner_open(s);
+    v.may = at_partner ? may_partner : may_hers;
+    if (seen->her.here) {                              /* (Em25_atck_ck: the player first, then her) */
+        v.also.may = at_partner ? may_hers : may_partner, v.also.dist = (int)(at_partner ? seen->dist : seen->her.dist);
+        v.also.y = run->works[!at_partner][PE_RE_MEMBER_POS_Y], v.also.first = at_partner;
+    }
     v.ground = v.her[1];
     v.water = pe_re_zone_water(s->logic, run, c->pos[0], c->pos[2]);
     if (v.water >= v.ground) v.water = 0;
@@ -201,7 +208,9 @@ static void spider_steps(PeReSession *s, const PeReScdHost *host, const PeRe2Roo
     marks(run, s->store, PE_RE2_SPIDER, step.move, step.frame, bank);
     static const int k_mouth[3] = {1000, 0, -100};
     if (step.spit) pe_re_scd_enemy_spit(run, slot, 0, k_mouth, step.spit, step.spit_dir);
-    if (step.hits) pe_re_strikes_land(&s->strikes, (unsigned)slot, &(PeReFieldBlow){.move = 7, .damage = step.hits});
+    if (step.hits && at_partner != step.hits_other)
+        pe_re_session_partner_struck(s, (unsigned)slot, step.hits, pe_re2_partner_blow(PE_RE2_SPIDER));
+    else if (step.hits) pe_re_strikes_land(&s->strikes, (unsigned)slot, &(PeReFieldBlow){.move = 7, .damage = step.hits});
     if (v.dist < 8000) run->em_alerted[slot] = 1;
     e->x = w[PE_RE_MEMBER_POS_X], e->y = w[PE_RE_MEMBER_POS_Y], e->z = w[PE_RE_MEMBER_POS_Z], e->dir = w[PE_RE_MEMBER_CDIR_Y];
     e->behaviour = (uint16_t)w[PE_RE_MEMBER_TYPE];

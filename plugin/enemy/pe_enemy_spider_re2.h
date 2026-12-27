@@ -34,6 +34,7 @@ typedef struct {
     const PeRe2RoomCollision *room;
     int her[3], dist;                 /* the player, and how far off she is on the ground plan */
     int may;                          /* she can be hit now */
+    struct { int may, dist, y, first; } also;   /* another it can run into besides, and rather than her (its partner) */
     int shot;                         /* a shot was heard (Room_player_flg 1) */
     int stopped;                      /* it is against another enemy */
     int stride;                       /* how far its PE_RE2_SPIDER_FOOT went in its own frame since the last frame */
@@ -46,7 +47,7 @@ typedef struct {
 
 typedef struct {
     int move, frame;                  /* what it shows */
-    int hits;                         /* it runs into her: this much of her 200 */
+    int hits, hits_other;             /* it runs into her: this much of her 200; and that was `also`, not her */
     unsigned spit;                    /* poison leaves it: the effect it is, 0 none; it starts 1000 ahead of its first part
                                        * and -100 across, and goes this way */
     int spit_dir;

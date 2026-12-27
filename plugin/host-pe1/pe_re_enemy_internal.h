@@ -176,6 +176,8 @@ struct Foe {
     int from;                        /* how far she was as its attack started (source units) */
     int settling;                    /* off her: it goes back to the height it flies at */
     int crawl_turn;                  /* a crawling one's frames to its next double turn */
+    int partner_shot;                /* the last hit on it was the partner's: frames that counts for */
+    double partner_left;             /* what her shots took of its life beyond whole points */
 };
 
 /* Helpers provided by pe_re_enemy_rules.c to habit/boss submodules */
@@ -207,6 +209,19 @@ int pe_enemy_death_step(Foe *f);                        /* 1 while its death is 
 void pe_enemy_death_place(Foe *f);                       /* once it stands where it is drawn */
 int pe_enemy_dying(const Foe *f);                       /* that, or in halves and past being hurt */
 int pe_enemy_life200(void);
+/* The player's partner in the fight (pe_re_enemy_partner_re2.c). `meets`: as the foe begins to think; what a shot of hers
+ * has just taken of its life (0 none), and how far off she was. Then its view with her for Aya (NULL: she isn't there),
+ * whether it goes for her, whether a blow would land, the way she faces, and a blow of its that does. */
+int pe_enemy_partner_meets(Foe *f, const PeEnemyFoeView *v, int down, int floored, int safe, int *column);
+const PeEnemyFoeView *pe_enemy_partner_view(int foe);
+int pe_enemy_partner_wanted(int foe);
+int pe_enemy_partner_open(int foe);
+int pe_enemy_partner_facing(int foe);
+int pe_enemy_partner_struck(const Foe *f, int damage);
+int pe_enemy_partner_lost(void);               /* she lies dead: the fight is lost */
+int pe_enemy_body_width(const Foe *f);         /* RE2's At_w of its first body */
+int pe_enemy_at_partner(void);                 /* the foe thinking now has her for its target */
+void pe_enemy_turns_to(int partner);           /* it has now (while she is there), or Aya */
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);
 const PeEnemyFoeView *pe_enemy_cur_view(void);

@@ -144,7 +144,8 @@ static int step_dog(Foe *f, int may) {
         f->dog_kill = d->rise = d->airborne = d->spd = 0;
         d->does = PE_RE2_DOG_RUNS, d->at = 0;
     }
-    const int state = pe_enemy_player_state(), open = s_v->aya_hp > 0 && (state == PE_RE_PLAYER_FREE || state == PE_RE_PLAYER_LET_GO);
+    const int state = pe_enemy_player_state(), partner = pe_enemy_at_partner(), me = pe_enemy_cur_index();
+    const int open = partner ? pe_enemy_partner_open(me) : s_v->aya_hp > 0 && (state == PE_RE_PLAYER_FREE || state == PE_RE_PLAYER_LET_GO);
     const double came = hypot(f->x - f->dog_x, f->z - f->dog_z) * f->per;
     double head[2];
     /* RE2 asks for the way as it prowls, runs, wheels and flees; the rest of the time it keeps the last */
@@ -158,7 +159,8 @@ static int step_dog(Foe *f, int may) {
     PeRe2DogView v = {
         .dist = (int)(s_v->aya_dist * f->per), .bearing = off(s_v->aya_bearing),
         .prowl_bearing = by, .way_bearing = by, .goal_bearing = by, .head_dist = 1 << 20,
-        .life = pe_enemy_life200(), .her_facing = g_PlayerEntity ? off(g_PlayerEntity->rot_y - f->facing) : 0,
+        .life = pe_enemy_life200(), .partner = partner,
+        .her_facing = partner ? off(pe_enemy_partner_facing(me) - f->facing) : g_PlayerEntity ? off(g_PlayerEntity->rot_y - f->facing) : 0,
         .can_bite = open && (may || d->does == PE_RE2_DOG_LEAPS), .waits = open && !may,
         .runs = pe_re_stage_player_running(), .fires = pe_enemy_player_fired(),
         .still = f->dog_asked > 0 && came < f->dog_asked * 0.1, .walled = f->dog_asked > 0 && came < f->dog_asked * 0.5,

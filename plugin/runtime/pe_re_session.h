@@ -148,6 +148,14 @@ typedef struct PeReSession {
     PeReRoute route[16];              /* the same slots; not saved */
     unsigned route_searches;          /* searches left this update */
     PeReStrikes strikes;              /* the room's enemies striking at her (pe_re_strikes.h); not saved */
+    /* The partner among enemies, for the game's own rules (PeReGamePack.partner_frame); not saved. In a fight the foes in
+     * it (`in`, by room slot) are as it told, and `hit` is what her shots take of them. */
+    struct {
+        int fight, fires, player_moves;       /* a fight is on; the player's gun just fired; 0 stands, 1 walks, 2 runs */
+        uint32_t in;
+        PeRePartnerFoe foe[16];
+        struct { int16_t damage; uint8_t column; } hit[16];
+    } partner;
     int chase_pace;                   /* percent added to a chasing enemy's step (0: the game's own) */
     char said[200];                   /* the last thing to tell the player ("" if nothing) */
     int type_max;                     /* with PE_RE_COMPUTER_TYPE: the longest word the computer takes */
@@ -451,9 +459,12 @@ int pe_re_session_spit_start(PeReSession *s, unsigned slot, uint32_t bit, uint32
  * hand-over). Every other clip reads the room's moves (Rbj_set), as before. */
 void pe_re_session_actor_clip(const PeReSession *s, PeReSceneActor *a);
 /* A frame of the partner while a battle holds the room's own frame (pe_re_session_tick): she follows the player,
- * who is at (x, z) facing `dir` (the game's Cdir_y) in it. Nothing touches her: the battle has the enemies, not
- * the room. 1 while she follows, 0 when there is none or a scene has her (she stays as she is). */
+ * who is at (x, z) facing `dir` (the game's Cdir_y) in it, among the foes of `partner`. 1 while she follows, 0 when there is none or a scene has her (she stays as she is). */
 int pe_re_session_partner_step(PeReSession *s, double x, double z, int dir);
+/* An enemy's blow lands on her: `from` its room slot, `damage` of her 200, and how (PE_RE_PARTNER_*). 1 when it did.
+ * `open`: whether one could, she follows and isn't being hurt already. */
+int pe_re_session_partner_struck(PeReSession *s, unsigned from, int damage, int how);
+int pe_re_session_partner_open(const PeReSession *s);
 /* Sound effect `se` of enemy bank `bank` (the game's own number): its waves' sound ids, up to 8 into
  * out, the count; 0 when the bank or its table isn't imported */
 unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]);

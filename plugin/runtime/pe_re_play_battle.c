@@ -251,6 +251,21 @@ static void report_objects(double aya_x, double aya_z) {
     }
 }
 
+/* What the partner goes by of the player in a fight: whether she stands, walks or runs (RE2's steps are of 100 and over
+ * at a run) */
+static void partner_moves(double aya_x, double aya_z) {
+    enum { STEPS = 10, RUNS = 100 };
+    static double was[2];
+    static unsigned serial;
+    const double went = serial == s_battle_serial ? hypot(aya_x - was[0], aya_z - was[1]) : 0;
+    serial = s_battle_serial, was[0] = aya_x, was[1] = aya_z;
+    s_session.partner.player_moves = went >= RUNS ? 2 : went >= STEPS ? 1 : 0;
+    s_session.partner.fight = 1;
+    for (int i = 0; i < PE_RE_ENEMIES_MAX; i++)
+        if (battle()->foe[i].state == PE_RE_BATTLE_FOE_DEAD) s_session.partner.in |= 1u << i, s_session.partner.foe[i].dead = 1;
+        else if (battle()->foe[i].state != PE_RE_BATTLE_FOE_JOINED) s_session.partner.in &= ~(1u << i);
+}
+
 static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyPlacement *joins, int max) {
     PeReBattleEvent ev[PE_RE_ENEMIES_MAX];
     PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
@@ -278,7 +293,9 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
         const ReHost *host = re_host();
         const int facing = RE_HOST_HAS(host, battle_facing) ? host->battle_facing() : -1;
         const int dir = facing < 0 ? s_session.cdir_y : (facing + 1024) & 4095;    /* pe_re_facing_of's other way */
+        partner_moves(aya_x, aya_z);
         if (pe_re_session_partner_step(&s_session, aya_x, aya_z, dir)) pe_re_play_report_partner();
+        s_session.partner.fires = 0;
     }
     if (s_battle_paused) report_objects(aya_x, aya_z);
     const int n = pe_re_battle_step(battle(), &s_session, aya_x, aya_z, time_runs, battle_in_view, ev,
@@ -413,6 +430,42 @@ static int api_battle_spat(uint8_t slot, int may, int *life, int *poison) {
     return 1;
 }
 static int api_battle_foe_kind(uint8_t slot);
+static double s_target[2];                    /* the player's chosen target, in the room */
+static int s_target_on;
+static int api_battle_partner(uint8_t slot, const PeRePartnerFoe *me, double player_dist, PeRePartner *out) {
+    PeReScdRun *run = &s_session.run;
+    const int16_t *w = run->works[1];
+    if (!me || !out || !battle_current() || slot >= PE_RE_ENEMIES_MAX || !s_session.game) return 0;
+    if (!pe_re_scd_partner_following(run, &s_session.progress.flags) || run->em_dead[slot]) return 0;
+    PeRePartnerFoe *foe = &s_session.partner.foe[slot];
+    *foe = *me, foe->x = battle()->foe[slot].x, foe->z = battle()->foe[slot].z;
+    foe->y = w[PE_RE_MEMBER_POS_Y] + me->y;              /* (told as over her floor: up is less) */
+    foe->players = s_target_on && hypot(foe->x - s_target[0], foe->z - s_target[1]) < 100;
+    s_session.partner.in |= 1u << slot;
+    const double x = w[PE_RE_MEMBER_POS_X], z = w[PE_RE_MEMBER_POS_Z];
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    *out = (PeRePartner){.facing = w[PE_RE_MEMBER_CDIR_Y] & 4095, .life = pe_re_scd_partner_life(&s_session.progress.flags),
+                         .open = pe_re_session_partner_open(&s_session)};
+    if (api_battle_point(0, x, z, &out->x, &out->z)) return 0;
+    out->wanted = pack && pack->partner_wanted && w[PE_RE_MEMBER_ROUTINE0] < 6 &&
+                  pack->partner_wanted(&s_session, slot, (unsigned)api_battle_foe_kind(slot), hypot(x - foe->x, z - foe->z), player_dist);
+    out->hit = s_session.partner.hit[slot].damage, out->column = s_session.partner.hit[slot].column;
+    s_session.partner.hit[slot].damage = 0;
+    return 1;
+}
+static int api_battle_partner_hurt(uint8_t slot, int damage, int how) {
+    if (!battle_current() || !pe_re_session_partner_struck(&s_session, slot, damage, how)) return 0;
+    pe_mod_log(MOD_ID, "battle: the partner is hit for %d of 200 by slot %u, %d left", damage, (unsigned)slot,
+               pe_re_scd_partner_life(&s_session.progress.flags));
+    return 1;
+}
+static int partner_died(void) {
+    const PeReScdRun *run = &s_session.run;
+    return s_playing && run->works[1][0] && run->works[1][PE_RE_MEMBER_ROUTINE0] == 7 &&
+           pe_re_flag(&s_session.progress.flags, PE_RE_FG_SYSTEM, PE_RE_SYS_GAME_OVER);
+}
+int pe_re_play_partner_died(void) { return partner_died(); }
+static int api_battle_partner_lost(void) { return battle_current() && partner_died(); }
 /* A foe's kill counts once: it pays the preset's BP for its kind (pe_re_shop.h) */
 /* The rare drop's generator: seeded once, moved on by every kill and by each session's number, so a
  * reload doesn't replay the same luck */
@@ -464,6 +517,7 @@ static void api_battle_end(int escaped) {
     if (!battle_current()) return;
     if (s_battle_paused) show_without_beaten(battle());
     pe_re_battle_end(battle(), &s_session, escaped);
+    memset(&s_session.partner, 0, sizeof s_session.partner);
 }
 static int api_battle_target_order(uint8_t *slots, int max) {
     return battle_current() ? pe_re_battle_target_order(battle(), slots, max) : 0;
@@ -485,6 +539,7 @@ static int api_battle_point(int to_room, double x, double z, double *out_x, doub
 }
 
 static void api_battle_mark(int id, int kind, double x, double z) {
+    if (!id) s_target_on = kind == PE_RE_MARK_TARGET && !api_battle_point(1, x, z, &s_target[0], &s_target[1]);
     const ReHost *host = re_host();
     if (host->struct_size >= offsetof(ReHost, battle_mark) + sizeof host->battle_mark && host->battle_mark)
         host->battle_mark(id, kind, x, z);
@@ -649,7 +704,7 @@ static void api_battle_handoff(uint8_t slot, int ready) {
 }
 
 static void api_battle_noise(double x, double z) {
-    if (battle_current() && s_battle_paused) pe_re_battle_noise(battle(), x, z);
+    if (battle_current() && s_battle_paused) pe_re_battle_noise(battle(), x, z), s_session.partner.fires = 1;
 }
 
 static unsigned api_attack_gap(void) {
@@ -1022,7 +1077,8 @@ static const PeRePlayApi s_api = {
     api_battle_player_slide, api_battle_player_loss, api_battle_shake, api_battle_sound, api_battle_walk_area, api_in_camera_area,
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
     api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
-    api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat
+    api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat,
+    api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

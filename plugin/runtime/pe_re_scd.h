@@ -581,8 +581,25 @@ typedef struct {
     uint8_t partner_model_type;                /* Sce_em_set's Model_type for work 1 (Em_no 0xFF) */
     /* SPL_AUTO.C's state for the partner following the player (Routine_0 1): Routine_1, Routine_2
      * (0 until the routine's first frame), Timer0 and Timer1, and D_life_u (0 well, 1 hurt, 2 badly) */
-    uint8_t partner_routine, partner_step, partner_life_u, partner_hurt_left;
+    uint8_t partner_routine, partner_step, partner_life_u, partner_hurt_left;   /* the last: 1 while a hit or her death plays */
     uint8_t partner_timer[2];
+    /* What she knows of the enemies and the player, told before each of her frames (pe_re_session.c; the game's own
+     * rules, PeReGamePack.partner_frame), and what comes of it */
+    struct {
+        uint8_t type;                          /* how the enemies she sees stand about her: 0 none near */
+        uint8_t moved_on;                      /* that has changed: she gets going */
+        uint8_t hangs_back;                    /* the point she goes to is the one further behind the player */
+        uint8_t sees, aims;                    /* there is a nearest one; she would shoot now */
+        uint8_t player_moves;                  /* 0 he stands, 1 walks, 2 runs */
+        uint8_t walled;                        /* a wall held her last step */
+        uint8_t turning, apart;                /* she turns away from the wall; she has been left behind (or hides) */
+        uint8_t stuck, sits;                   /* frames at a wall, or left of the turn from it; how far she sits down */
+        int16_t turn_to, aside;                /* the way she turns from it, and by what each frame as she steps aside */
+        int16_t x, z;                          /* the nearest's place */
+        int32_t dist;
+        uint16_t frames;                       /* how long the clip she plays is, 0 not known */
+        uint32_t rnd;
+    } partner_mind;
     /* ROOT_CK.C's route for her: Root_ck_cnt, and Dest_x and Dest_z once one is set */
     int8_t partner_flag;                       /* STAT_SUB_PLAYER once the scripts are done: 1 on, -1 off, 0 as it is */
     uint8_t partner_route_cnt, partner_way_set;
@@ -614,6 +631,8 @@ typedef struct {
     /* blood a field enemy's routine asked for since the last tick, at a part of it (pe_re_scd_enemy_blood) */
     struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part, spit; } em_drip[8];
     uint8_t em_drip_count;
+    struct { uint32_t bit; int16_t ofs[3]; uint8_t part; } partner_flash[2];   /* the same for the partner's gun */
+    uint8_t partner_flashes;
     /* spits (pe_re_scd_enemy_spit): by room slot, those whose spit may hit her now, those whose has, what it takes of her
      * life, and whether it poisons */
     uint16_t em_spit_may, em_spat, em_spat_poison;
@@ -735,9 +754,19 @@ int pe_re_scd_neck(const PeReScdRun *run, int work, int x, int y, int z, int dir
  * neck_pitch. 1 when the head is turned. */
 int pe_re_scd_neck_turn(const PeReScdRun *run, int work, int16_t *yaw, int16_t *pitch);
 /* SPL.C Spl_Damage / Spl_Die / Spl_Dead + SPL_AUTO.C Spl_dm00 / Spl_dm01 / Spl_die00:
- * apply `damage` to the following partner (work 1). Returns 1 on hit (Routine0 = 5, Spl_dm00/01),
- * 2 on death (Routine0 = 6 -> 7, sets PE_RE_SYS_GAME_OVER), or 0 when no partner / invulnerable. */
-int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int knockback_side);
+ * apply `damage` to the following partner (work 1), as Spl_life_down does: `from_behind`, she had her back to it;
+ * PE_RE_PARTNER_PUSHED (re_play_api.h), it throws her that way (Spl_dm01); PE_RE_PARTNER_SPARED, it can't kill her. Returns 1 on hit
+ * (Routine0 = 5, Spl_dm00/01), 2 on death (Routine0 = 6 -> 7, sets PE_RE_SYS_GAME_OVER; only a life under 0 is one), or
+ * 0 when no partner / invulnerable. */
+int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int from_behind, int how);
+/* Her routine: she shoots (SPL_AUTO.C's fifth), by the game's own rules; pe_re_scd_partner_rests ends it. The clip those
+ * rules show, of her moves: `back`, counted from its end. */
+int pe_re_scd_partner_shoots(const PeReScdRun *run);
+void pe_re_scd_partner_rests(PeReScdRun *run);
+void pe_re_scd_partner_shows(PeReScdRun *run, unsigned bank, unsigned move, unsigned frame, int back);
+void pe_re_scd_partner_cries(PeReScdRun *run, unsigned se);           /* one of her own sounds */
+/* An effect at one of her parts, `ofs` off it (Esp_call's bits), as the room's effects go on */
+void pe_re_scd_partner_flash(PeReScdRun *run, unsigned part, const int ofs[3], uint32_t bit);
 /* One frame of Rot_neck for `work` (pe_re_scd_tick does this for every look actor). */
 void pe_re_scd_neck_step(PeReScdRun *run, int work);
 /* PLAYER.C Pl_neck: every 45 frames when no script holds the player's neck (NECK_SCE), scan active field

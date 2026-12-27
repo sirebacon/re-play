@@ -1388,21 +1388,37 @@ camera:
 static const uint16_t k_spl_width[28] = {500, 350, 500, 350, 86, 250, 86, 350, 450, 350, 450, 350, 0, 0,
                                           0, 250, 450, 350, 450, 350, 450, 350, 450, 350, 450, 350, 450, 450};
 
+/* How long the clip she plays is */
+static unsigned partner_clip_frames(PeReSession *s) {
+    const PeReSceneMotion *m = &s->run.pl_motion[1];
+    char asset[PE_IMP_ID_MAX];
+    if (!m->active || !s->store || (m->bank != PE_RE_CLIP_OWN && m->bank != PE_RE_CLIP_SUB0)) return 0;
+    snprintf(asset, sizeof asset, "%s:enemy/em%02x/%s", s->game->game, (unsigned)s->run.works[1][PE_RE_MEMBER_ID] & 0xFF,
+             m->bank == PE_RE_CLIP_OWN ? "own" : "sub0");
+    return (unsigned)pe_re_session_asset_frames(s, asset, m->move);
+}
+
 /* The following partner's step (pe_re_scd_partner_follow), slid along the room's walls as the player is: 1 when she
  * went somewhere. */
 static int partner_walk(PeReSession *s) {
     int16_t *w = s->run.works[1];
     const int water = s->logic ? pe_re_zone_water(s->logic, &s->run, w[PE_RE_MEMBER_POS_X], w[PE_RE_MEMBER_POS_Z]) : 0;
-    double dx, dz;
-    if (!pe_re_scd_partner_follow(s->logic, &s->run, &s->progress.flags, water, &dx, &dz) || (!dx && !dz)) return 0;
-    double x = w[PE_RE_MEMBER_POS_X], z = w[PE_RE_MEMBER_POS_Z];
     const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->partner_frame && pe_re_scd_partner_following(&s->run, &s->progress.flags)) pack->partner_frame(s, walls);
+    s->run.partner_mind.frames = (uint16_t)partner_clip_frames(s);
+    double dx, dz;
+    if (!pe_re_scd_partner_follow(s->logic, &s->run, &s->progress.flags, water, &dx, &dz)) return 0;
+    s->run.partner_mind.walled = 0;
+    if (!dx && !dz) return 0;
+    double x = w[PE_RE_MEMBER_POS_X], z = w[PE_RE_MEMBER_POS_Z];
     const unsigned id = (uint16_t)w[PE_RE_MEMBER_ID];
     const double radius = id >= 0x40 && id < 0x40 + 28 && k_spl_width[id - 0x40] ? k_spl_width[id - 0x40] : 350;
     /* SPL.C: Sherry (0x45, 0x4F) has walls of her own, everyone else theirs */
     if (walls) pe_imp_re2_slide_class(walls, (unsigned)w[PE_RE_MEMBER_NFLOOR], id == 0x45 || id == 0x4F ? 0x800 : 0x1000,
                                       &x, &z, dx, dz, radius);
     else x += dx, z += dz;
+    s->run.partner_mind.walled = hypot(x - w[PE_RE_MEMBER_POS_X] - dx, z - w[PE_RE_MEMBER_POS_Z] - dz) > 1;   /* (Sca_info) */
     if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return 1;
     w[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
     if (w[PE_RE_MEMBER_NFLOOR] != s->floor)
@@ -1410,22 +1426,25 @@ static int partner_walk(PeReSession *s) {
     return 1;
 }
 
-/* Her frame in the room: the walk, or while she stands, what an enemy on top of her does to her */
+int pe_re_session_partner_open(const PeReSession *s) {
+    const int16_t *w = s->run.works[1];
+    return pe_re_scd_partner_following(&s->run, &s->progress.flags) && w[PE_RE_MEMBER_ROUTINE0] == 1 && !s->run.partner_hurt_left;
+}
+
+int pe_re_session_partner_struck(PeReSession *s, unsigned from, int damage, int how) {
+    if (from >= 16 || !pe_re_session_partner_open(s)) return 0;
+    const int by = s->partner.in >> from & 1 ? (int)s->partner.foe[from].dir : s->run.works[2 + from][PE_RE_MEMBER_CDIR_Y];
+    const int behind = ((by - s->run.works[1][PE_RE_MEMBER_CDIR_Y] + 0x400) & 4095) < 0x800;   /* Cdir_ck */
+    return pe_re_scd_partner_hurt(&s->run, &s->progress.flags, damage, behind, how) != 0;
+}
+
+/* Her frame in the room */
 static void partner_follow(PeReSession *s) {
-    const int16_t *pw = s->run.works[1];
-    if (!pw[0] || partner_walk(s)) return;
-    /* If an active non-scripted enemy directly overlaps the following partner, apply Spl_Damage */
-    if (pw[PE_RE_MEMBER_ROUTINE0] != 1 || pe_re_session_controls_locked(s)) return;
-    for (int e = 2; e < 18; e++) {
-        const int16_t *ew = s->run.works[e];
-        if (!((uint16_t)ew[0] & 1u) || ((uint16_t)ew[PE_RE_MEMBER_TYPE] & 0xC000u) || s->run.em_dead[e - 2]) continue;
-        const double ex = pw[PE_RE_MEMBER_POS_X] - ew[PE_RE_MEMBER_POS_X];
-        const double ez = pw[PE_RE_MEMBER_POS_Z] - ew[PE_RE_MEMBER_POS_Z];
-        if (ex * ex + ez * ez < 500.0 * 500.0) {
-            pe_re_scd_partner_hurt(&s->run, &s->progress.flags, 15, ex >= 0 ? 1 : -1);
-            break;
-        }
-    }
+    if (!s->run.works[1][0]) return;
+    const ReHost *h = re_host();
+    s->partner.fight = 0, s->partner.in = 0;
+    s->partner.player_moves = !s->run.player_walking ? 0 : h && RE_HOST_HAS(h, player_running) && h->player_running() ? 2 : 1;
+    partner_walk(s);
 }
 
 int pe_re_session_partner_step(PeReSession *s, double x, double z, int dir) {
@@ -1905,10 +1924,16 @@ int pe_re_session_chase_field(PeReSession *s, const PeRe2RoomCollision *collisio
             !s->run.enemy_dest[e->slot].owned && !s->run.actor_stopped[2 + e->slot] &&
             !(s->run.scene[e->slot].active && !s->run.scene[e->slot].routine)) {
             const ReHost *h = re_host();
-            const PeReFieldSight sight = {player_x, player_z, hypot(player_x - e->x, player_z - e->z), e->floor == floor,
+            PeReFieldSight sight = {player_x, player_z, hypot(player_x - e->x, player_z - e->z), e->floor == floor,
                                           h && RE_HOST_HAS(h, player_running) && h->player_running(),
-                                          investigating && investigating[e->slot]};
+                                          investigating && investigating[e->slot], {0}};
             const PeReScdHost host = host_of(s);
+            const int16_t *her = s->run.works[1];
+            if (pack->partner_wanted && pe_re_scd_partner_following(&s->run, &s->progress.flags)) {
+                const double hx = her[PE_RE_MEMBER_POS_X], hz = her[PE_RE_MEMBER_POS_Z], far = hypot(hx - e->x, hz - e->z);
+                sight.her = (PeReHerSight){1, pack->partner_wanted(s, e->slot, (unsigned)e->kind, far, sight.dist), hx, hz, far,
+                                           her[PE_RE_MEMBER_NFLOOR] == e->floor};
+            }
             if (pack->field_enemy(s, &host, collision, e, &sight)) {
                 s->enemy_state[e->slot] = PE_RE_ENEMY_SCRIPTED;
                 moved++;

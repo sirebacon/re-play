@@ -212,6 +212,13 @@ static int spider_steps(Foe *f, Climb *k, int may) {
     PeRe2SpiderView v = {.room = pe_re_stage_collision(), .her = {her[0], k->floor, her[2]}, .dist = (int)(s_v->aya_dist * f->per),
                          .may = may, .shot = pe_enemy_player_fired(), .ground = k->floor, .stride = stride(f, k),
                          .frames = pe_enemy_off_frames, .ctx = f, .rnd = rnd_byte};
+    const int at_partner = pe_enemy_at_partner(), me = pe_enemy_cur_index();
+    if (at_partner) v.may = pe_enemy_partner_open(me);
+    if (pe_enemy_partner_view(me)) {                       /* EM25_S0.C Em25_atck_ck: either of them, the player first */
+        if (!at_partner) v.also.may = pe_enemy_partner_open(me), v.also.dist = (int)(pe_enemy_partner_view(me)->aya_dist * f->per);
+        else pe_enemy_turns_to(0), v.also.may = may, v.also.dist = (int)(s_v->aya_dist * f->per), pe_enemy_turns_to(1);
+        v.also.y = k->floor, v.also.first = at_partner;
+    }
     const int deep = HAS(api, battle_water) ? api->battle_water(f->x, f->z) : 0;
     v.water = deep > 0 ? k->floor - deep : 0;
     const Foe *all = pe_enemy_foes();
@@ -237,7 +244,11 @@ static int spider_steps(Foe *f, Climb *k, int may) {
     shows(f, k, s.move, s.frame);
     tells(f, k, c->pos[1], facing);
     if (s.spit) spits(f, k, &s);
-    if (s.hits) pe_enemy_land(f, s.hits, 0, 1);
+    if (s.hits) {
+        if (s.hits_other) pe_enemy_turns_to(!at_partner);
+        pe_enemy_land(f, s.hits, 0, 1);
+        pe_enemy_turns_to(at_partner);
+    }
     return s.hits || s.spit;
 }
 
@@ -247,7 +258,10 @@ void pe_enemy_climb_spat(Foe *f, int may) {
     int life = 0, poison = 0;
     if (!is_spider(f) || f->slot < 0 || !HAS(api, battle_spat) || api->battle_spat((uint8_t)f->slot, may, &life, &poison) != 1) return;
     f->move = 11;
+    const int at_partner = pe_enemy_at_partner();          /* (it only ever hits the player) */
+    pe_enemy_turns_to(0);
     pe_enemy_poison(f, life, poison);
+    pe_enemy_turns_to(at_partner);
 }
 
 /* Off the floor this is all it does: 1, `*began` as it attacks */

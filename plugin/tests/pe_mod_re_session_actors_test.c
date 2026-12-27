@@ -932,17 +932,23 @@ static void test_player_neck_and_sub_player(void) {
     pflags.work[PE_RE_WORK_SPL_LIFE] = 40;
     pflags.work[PE_RE_WORK_SPL_STATE] = (int16_t)0x8000;
     run.works[1][0] = 1, run.works[1][PE_RE_MEMBER_ROUTINE0] = 1, run.works[1][PE_RE_MEMBER_POS_X] = 1000;
-    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 15, 1) == 1);
-    CHECK(pe_re_scd_partner_life(&pflags) == 25 && run.works[1][PE_RE_MEMBER_ROUTINE0] == 5 &&
-          run.works[1][PE_RE_MEMBER_POS_X] == 1200);
-    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 15, 0) == 0); /* invulnerable while hurt */
-    double pdx = 0, pdz = 0;
-    for (int i = 0; i < 25; i++) pe_re_scd_partner_follow(NULL, &run, &pflags, 0, &pdx, &pdz);
-    CHECK(run.works[1][PE_RE_MEMBER_ROUTINE0] == 1); /* recovered to follow */
-    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 50, 0) == 2);
+    run.pl_motion[1] = (PeReSceneMotion){.active = 1, .routine = 1};
+    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 15, 1, PE_RE_PARTNER_PUSHED) == 1);      /* from behind: thrown forward */
+    CHECK(pe_re_scd_partner_life(&pflags) == 25 && run.works[1][PE_RE_MEMBER_ROUTINE0] == 5 && run.pl_motion[1].move == 4);
+    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 15, 0, 0) == 0); /* invulnerable while hurt */
+    double pdx = 0, pdz = 0, went = 0;
+    for (int i = 0; i < 25; i++) {
+        pe_re_scd_partner_follow(NULL, &run, &pflags, 0, &pdx, &pdz);
+        went += pdx;
+        pe_re_scd_partner_animate(&run);
+    }
+    CHECK(went > 550 && went < 650 && run.works[1][PE_RE_MEMBER_ROUTINE0] == 1); /* three frames of 200, and back to follow */
+    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 50, 0, PE_RE_PARTNER_SPARED) == 1 && pe_re_scd_partner_life(&pflags) == 0);
+    for (int i = 0; i < 30; i++) pe_re_scd_partner_follow(NULL, &run, &pflags, 0, &pdx, &pdz), pe_re_scd_partner_animate(&run);
+    CHECK(pe_re_scd_partner_hurt(&run, &pflags, 50, 0, 0) == 2);                        /* under 0: she dies */
     CHECK(pe_re_scd_partner_life(&pflags) == 0 && run.works[1][PE_RE_MEMBER_ROUTINE0] == 6 &&
           pe_re_flag(&pflags, PE_RE_FG_SYSTEM, PE_RE_SYS_GAME_OVER) == 1);
-    for (int i = 0; i < 30; i++) pe_re_scd_partner_follow(NULL, &run, &pflags, 0, &pdx, &pdz);
+    for (int i = 0; i < 30; i++) pe_re_scd_partner_follow(NULL, &run, &pflags, 0, &pdx, &pdz), pe_re_scd_partner_animate(&run);
     CHECK(run.works[1][PE_RE_MEMBER_ROUTINE0] == 7); /* Spl_Dead */
     printf("ok: Pl_neck target tracking, St_chenge_pl swap, and Spl_Damage/Spl_die00\n");
 }

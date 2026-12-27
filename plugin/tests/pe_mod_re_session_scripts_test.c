@@ -409,7 +409,7 @@ static void test_partner_route(void) {
 
 /* A battle holds the room's own frame, not the partner's: she walks after the player where the battle has them, at
  * the room's pace and in her own clips, and the room's player isn't moved for it. A scene's hold on her stands, and
- * an enemy where she is does nothing (the battle has it, wherever the room last saw it). */
+ * an enemy where she is does nothing by standing there. */
 static void test_partner_in_battle(void) {
     static uint8_t rdt[200];
     partner_route_room(rdt, sizeof rdt);
@@ -429,8 +429,6 @@ static void test_partner_in_battle(void) {
     pl[0] = 1, pl[PE_RE_MEMBER_POS_X] = 100, pl[PE_RE_MEMBER_POS_Z] = 200, pl[PE_RE_MEMBER_CDIR_Y] = 300;
     CHECK(!pe_re_session_partner_step(&s, 7000, 7000, 0));   /* placed, not following */
     pe_re_flag_set(&s.progress.flags, PE_RE_FG_STATUS, 3, 1);
-    int16_t *e = s.run.works[2];                             /* a zombie on the very spot */
-    e[0] = 1, e[PE_RE_MEMBER_ID] = 0x10, e[PE_RE_MEMBER_POS_X] = 5000, e[PE_RE_MEMBER_POS_Z] = 5000;
     field = s;
     int16_t *fl = field.run.works[0];
     fl[PE_RE_MEMBER_POS_X] = 7000, fl[PE_RE_MEMBER_POS_Z] = 7000, fl[PE_RE_MEMBER_CDIR_Y] = 0;
@@ -442,11 +440,16 @@ static void test_partner_in_battle(void) {
         if (pe_re_scd_partner_follow(field.logic, &field.run, &field.progress.flags, 0, &dx, &dz))
             fw[PE_RE_MEMBER_POS_X] = (int16_t)lround(fw[PE_RE_MEMBER_POS_X] + dx),
             fw[PE_RE_MEMBER_POS_Z] = (int16_t)lround(fw[PE_RE_MEMBER_POS_Z] + dz);
+        pe_re_scd_partner_animate(&field.run);
         same &= fw[PE_RE_MEMBER_POS_X] == w[PE_RE_MEMBER_POS_X] && fw[PE_RE_MEMBER_POS_Z] == w[PE_RE_MEMBER_POS_Z];
     }
     CHECK(same && hypot(w[PE_RE_MEMBER_POS_X] - 7000, w[PE_RE_MEMBER_POS_Z] - 7000) < 1500);
     CHECK(s.run.pl_motion[1].active && s.run.pl_motion[1].routine && s.run.pl_motion[1].elapsed > 0);
-    CHECK(w[PE_RE_MEMBER_ROUTINE0] == 1 && !s.run.partner_hurt_left);
+    int16_t *e = s.run.works[2];                             /* a zombie on the very spot: it is what strikes that hurts her */
+    e[0] = 1, e[PE_RE_MEMBER_ID] = 0x10, e[PE_RE_MEMBER_POS_X] = w[PE_RE_MEMBER_POS_X], e[PE_RE_MEMBER_POS_Z] = w[PE_RE_MEMBER_POS_Z];
+    for (int i = 0; i < 20; i++) CHECK(pe_re_session_partner_step(&s, 7000, 7000, 4096));
+    CHECK(w[PE_RE_MEMBER_ROUTINE0] == 1 && !s.run.partner_hurt_left && pe_re_session_partner_open(&s));
+    CHECK(s.run.partner_mind.sees && s.run.partner_mind.type);
     CHECK(pl[PE_RE_MEMBER_POS_X] == 100 && pl[PE_RE_MEMBER_POS_Z] == 200 && pl[PE_RE_MEMBER_CDIR_Y] == 300);
     const int16_t x = w[PE_RE_MEMBER_POS_X];
     CHECK(!pe_re_session_partner_step(&s, NAN, 7000, 0));

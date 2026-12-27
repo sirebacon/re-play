@@ -47,6 +47,7 @@ typedef struct {
     int head_dist;              /* from its head to her, on the floor */
     int life;                   /* hers, of 200 */
     int her_facing;             /* hers less its own */
+    int partner;                /* she is the player's partner: it has no kill for her */
     int can_bite;               /* she can be hurt now, and the battle lets it attack */
     int waits;                  /* she can be hurt now, but it isn't its turn */
     int runs, fires;            /* she is running; she fired */

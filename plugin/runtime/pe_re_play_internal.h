@@ -44,6 +44,7 @@ void pe_re_play_battle_mark_owned(void);
 void pe_re_play_battle_clear_serial(void);
 int pe_re_play_battle_reaction_live(void);
 void pe_re_play_battle_clear_reaction(void);
+int pe_re_play_partner_died(void);             /* the partner lies dead: the run is lost */
 void pe_re_play_battle_note_game_started(void);
 void pe_re_play_battle_show_clock(int on);
 void pe_re_play_battle_session_begins(void);
