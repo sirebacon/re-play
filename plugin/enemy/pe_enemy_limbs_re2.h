@@ -48,6 +48,9 @@ void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3
 /* A zombie's head as it bursts (Em10_die02, Em10_die03), and an arm blown off whole (Em10_die02) */
 void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]);
+/* A part of a crow blown apart (EM21.C Em21_parts_bobm_set, Em21_parts_fall_set): it flies off along `heading`, or falls */
+void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const double m[3][3], const int32_t at[3], int (*rnd)(void *ctx),
+                       void *ctx);
 /* A frame of its fall: `floor` below it, `walled` whether a wall is there. 1 it goes on, 2 it also landed, 0 it is gone */
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx);
 #endif

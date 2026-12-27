@@ -41,14 +41,19 @@ int pe_enemy_crow_flies(const Foe *f) { return f->kind == PE_RE2_CROW && crow_of
 int pe_enemy_crow_unhurt(const Foe *f) { return pe_enemy_crow_flies(f) && crow_of(f)->safe; }
 int pe_enemy_crow_dying(const Foe *f) { return pe_enemy_crow_flies(f) && crow_of(f)->c.last; }
 
-int pe_enemy_crow_beaten(const Foe *f) { return pe_enemy_crow_dying(f) && crow_of(f)->c.at > 5; }
+int pe_enemy_crow_beaten(const Foe *f) { return pe_enemy_crow_dying(f) && pe_re2_crow_beaten(&crow_of(f)->c); }
 
-/* A hit that would kill it: it dies once it is on the ground (Em21_dm00), and twitches there (Em21_dead_normal). 1 to
- * leave it a life until then. */
+/* A hit that would kill it: it dies once it is on the ground (Em21_dm00) and has twitched there (Em21_dead_normal),
+ * or as the weapon has it (Em21_dm). 1 to leave it a life until then. */
 int pe_enemy_crow_lives(Foe *f, int damage, int hp) {
     if (!pe_enemy_crow_flies(f)) return 0;
-    if (damage >= hp && !crow_of(f)->c.last) crow_of(f)->c.last = 1, crow_of(f)->c.limp = (uint8_t)pe_re2_crow_left_limp(pe_enemy_weapon_on(f));
-    return crow_of(f)->c.last;
+    PeRe2CrowFlight *c = &crow_of(f)->c;
+    if (damage >= hp && !c->last) {
+        const int weapon = pe_enemy_weapon_on(f);
+        c->last = 1, c->death = (uint8_t)pe_re2_crow_death(weapon);
+        pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s is shot dead with weapon %d", f->pack->name, weapon);
+    }
+    return c->last;
 }
 
 /* As it joins the fight */
@@ -160,13 +165,13 @@ int pe_enemy_crow_step(Foe *f, int may) {
     if (k->over) return 0;
     PeRe2CrowView v = {.room = pe_re_stage_collision(), .floor = (unsigned)k->level, .dist = (int)(s_v->aya_dist * f->per),
                        .runs = pe_re_stage_player_running(), .shot = pe_enemy_player_fired(), .alive = s_v->aya_hp > 0, .may = may,
-                       .hurry = c->last && waited_for(f), .taken = pe_enemy_grab_busy(f) || another_has_her(f), .player = HAS(api, player) ? api->player() : 0,
+                       .hurry = c->last && waited_for(f), .flying = pe_enemy_limbs_flying(f), .taken = pe_enemy_grab_busy(f) || another_has_her(f), .player = HAS(api, player) ? api->player() : 0,
                        .press = (g_FieldPadPressed & PE_PAD_GACHA) != 0, .frames = pe_enemy_off_frames, .route = route, .ctx = f, .rnd = rnd_byte};
     her_place(f, k, v.her);
     v.touches = v.dist < SHE_IS_THIS_WIDE + c->radius && v.her[1] - c->pos[1] < SHE_IS_THIS_HIGH + PE_RE2_CROW_SITS_UP;
     stride(f, k, v.stride);
     k->ticks++;
-    if (s_v->hurt || (c->last && c->does != PE_RE2_CROW_IS_SHOT)) {
+    if (s_v->hurt || (c->last && !pe_re2_crow_done_for(c))) {
         pe_re2_crow_shot(c, v.her, c->last);
         pe_enemy_foe_blood(f, 0x12800, 0, 0);
     }
@@ -175,7 +180,10 @@ int pe_enemy_crow_step(Foe *f, int may) {
     int began = did != PE_RE2_CROW_DIVES && c->does == PE_RE2_CROW_DIVES;
     k->safe = s.safe;
     if (s.sound >= 0) pe_enemy_foe_sound(f, s.sound);
-    if (c->last && was < 6 && c->at == 6) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s lies dead, twitching", f->pack->name);
+    if (s.blown) pe_enemy_limbs_crow(f, PE_RE2_CROW_PARTS, s.burst, s.heading);
+    if (did != PE_RE2_CROW_PINNED && c->does == PE_RE2_CROW_PINNED) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s is pinned to the wall", f->pack->name);
+    for (int i = 0; i < s.blood; i++) pe_enemy_foe_blood(f, 0x12800, 0, rnd_byte() << 4);
+    if (c->last && c->does == PE_RE2_CROW_IS_SHOT && was < 6 && c->at == 6) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s lies dead, twitching", f->pack->name);
     for (int i = 0; i < s.feathers; i++) pe_enemy_foe_blood(f, FEATHER, 0, rnd_byte() << 4);
     pe_enemy_off_stands(f, c->pos, k->floor, c->dir, k->at);
     pe_enemy_off_shows(f, s.move, s.frame);
@@ -196,7 +204,8 @@ int pe_enemy_crow_step(Foe *f, int may) {
 }
 
 void pe_enemy_crow_place(Foe *f) {
-    if (!pe_enemy_crow_flies(f) || !f->actor || !crow_of(f)->c.roll) return;
+    if (!pe_enemy_crow_flies(f) || !f->actor || crow_of(f)->c.does == PE_RE2_CROW_BLOWN) return;
+    if (!crow_of(f)->c.roll && !crow_of(f)->c.pitch) return;
     double m[3][3];
     pe_re2_crow_matrix(&crow_of(f)->c, m);
     pe_enemy_off_lies(f, m, crow_of(f)->at);

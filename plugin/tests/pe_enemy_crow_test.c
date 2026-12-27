@@ -160,12 +160,11 @@ static void shot(void) {
 
 /* Em21_dead_normal: a while still, then a kick or a few beats, and longer still each time; over at last. Counts its
  * twitches and frames until it is */
-static int dead(unsigned seed, int limp, int hurry, int *twitches) {
+static int dead(unsigned seed, int hurry, int *twitches) {
     PeRe2CrowFlight c;
     s_seed = seed, *twitches = 0;
     pe_re2_crow_begin(&c, 0, (int[3]){0, -3000, 0}, 0, 1);
     pe_re2_crow_shot(&c, (int[3]){2000, 0, 0}, 1);
-    c.limp = (uint8_t)limp;
     int kicks = 0, still = 0, at = 0, waits = 0;
     for (int i = 0; i < 2000; i++) {
         PeRe2CrowView v = view(&c, 2000, 0);
@@ -191,17 +190,136 @@ static int dead(unsigned seed, int limp, int hurry, int *twitches) {
 static void twitches(void) {
     int n;
     for (unsigned seed = 1; seed < 300; seed++) {
-        const int all = dead(seed, 0, 0, &n);
+        const int all = dead(seed, 0, &n);
         assert(n >= 4 && n <= 13);                         /* 25 to 56 and 10 to 25 more each time, until over 150 */
-        const int once = dead(seed, 0, 1, &n);
+        const int once = dead(seed, 1, &n);
         assert(n == 1 && once < all);                      /* the fight waits for it alone */
-        assert(dead(seed, 1, 0, &n) < once && !n);         /* a shotgun's */
     }
-    for (int w = 1; w < 20; w++) assert(pe_re2_crow_left_limp(w) == ((w >= 5 && w <= 11) || w == 17));
+}
+
+/* Em21_dm: the row for each weapon */
+static void rows(void) {
+    static const uint8_t k_is[20] = {[5] = PE_RE2_CROW_BLOWN, [6] = PE_RE2_CROW_BLOWN, [7] = PE_RE2_CROW_THROWN, [8] = PE_RE2_CROW_THROWN,
+                                     [9] = PE_RE2_CROW_BLOWN, [10] = PE_RE2_CROW_BLOWN, [11] = PE_RE2_CROW_BLOWN,
+                                     [12] = PE_RE2_CROW_BOLTED, [17] = PE_RE2_CROW_BLOWN};
+    for (int w = 1; w < 20; w++) assert(pe_re2_crow_death(w) == (k_is[w] ? k_is[w] : PE_RE2_CROW_IS_SHOT));
+}
+/* One at `x` killed with `weapon` from `from` */
+static PeRe2CrowFlight killed(unsigned seed, int x, int up, int weapon, int from) {
+    PeRe2CrowFlight c;
+    s_seed = seed;
+    pe_re2_crow_begin(&c, 0, (int[3]){x, -up, 0}, 700, 1);
+    c.death = (uint8_t)pe_re2_crow_death(weapon);
+    pe_re2_crow_shot(&c, (int[3]){from, 0, 0}, 1);
+    return c;
+}
+static PeRe2CrowStep goes_on(PeRe2CrowFlight *c, int from, int flying, int hurry) {
+    PeRe2CrowView v = view(c, from, 0);
+    v.may = 0, v.flying = flying, v.hurry = hurry;
+    return pe_re2_crow_step(c, &v);
+}
+
+/* Em21_dm01: all of it comes off at once, by limbs, and it is over when the last part is down */
+static void blown(void) {
+    unsigned any = 0, all = ~0u;
+    room(9000);
+    for (unsigned seed = 1; seed < 200; seed++) {
+        PeRe2CrowFlight c = killed(seed, 0, 3000, 5, 2000);
+        const PeRe2CrowStep s = goes_on(&c, 2000, 0, 0);
+        assert(s.blown && (s.heading & 0xFFF) == 0x800 && s.blood == 3 && s.feathers >= 8 && s.feathers <= 11 && s.sound < 0);
+        static const unsigned k_limb[5] = {0x6, 0x38, 0x1C0, 0x800, 0x1000};
+        for (int i = 0; i < 5; i++) assert((s.burst & k_limb[i]) == 0 || (s.burst & k_limb[i]) == k_limb[i]);
+        any |= s.burst, all &= s.burst;
+        assert(pe_re2_crow_beaten(&c));
+        for (int i = 0; i < 20; i++) {
+            const PeRe2CrowStep n = goes_on(&c, 2000, 1, 1);
+            assert(!n.over && !n.blown && c.pos[1] == -3000);
+        }
+        assert(goes_on(&c, 2000, 0, 0).over);
+    }
+    assert(any == (1u << PE_RE2_CROW_PARTS) - 1 && all == 0x601);
+    /* one already falling from a lesser shot comes apart as well, one that is dead doesn't */
+    PeRe2CrowFlight c = killed(1, 0, 3000, 2, 2000);
+    c.last = 0;
+    goes_on(&c, 2000, 0, 0);
+    assert(c.does == PE_RE2_CROW_IS_SHOT);
+    c.death = PE_RE2_CROW_BLOWN;
+    pe_re2_crow_shot(&c, (int[3]){2000, 0, 0}, 1);
+    assert(c.does == PE_RE2_CROW_BLOWN && goes_on(&c, 2000, 0, 0).blown);
+    pe_re2_crow_shot(&c, (int[3]){2000, 0, 0}, 1);
+    assert(!goes_on(&c, 2000, 1, 0).blown);
+}
+
+/* Em21_dm03: 600 a frame straight back; into a wall it bounces off by 20 a frame and drops */
+static void thrown(void) {
+    room(9000);
+    PeRe2CrowFlight c = killed(4, 0, 1500, 7, 2000);
+    PeRe2CrowStep s = goes_on(&c, 2000, 0, 0);
+    assert(s.sound == 3 && s.move == 9 && s.feathers >= 5 && s.feathers <= 8 && c.pos[0] == -600 && !c.pos[2]);
+    int landed = 0, n = 0;
+    while (!s.over && n++ < 200) s = goes_on(&c, 2000, 0, 0), landed += s.sound == 5;
+    assert(landed == 1 && s.over && s.move == 11 && c.pos[1] == -250 && c.pos[0] < -6000 && c.pos[0] > -9000);
+    int cried = 0;
+    c = killed(4, -7000, 4000, 8, 2000), s.over = 0, landed = n = 0;
+    while (!s.over && n++ < 200) s = goes_on(&c, 2000, 0, 0), landed += s.sound == 5, cried += s.sound == 3;
+    assert(landed == 1 && cried == 2 && c.pos[1] == -250 && c.pos[0] > -8950 && c.pos[0] < -8000);
+}
+
+/* Em21_dm02, Em21_dead_bow */
+static void bolted(void) {
+    double m[3][3];
+    int least = 99, most = 0;
+    for (unsigned seed = 1; seed < 200; seed++) {
+        for (int hurry = 0; hurry < 2; hurry++) {
+            room(9000);
+            PeRe2CrowFlight c = killed(seed, -6000, 3000, 12, 1000);
+            PeRe2CrowStep s = goes_on(&c, 1000, 0, hurry);
+            /* half of 800 a frame along the floor, and up after it */
+            assert(s.sound == 3 && s.feathers >= 3 && s.feathers <= 6 && c.pos[0] <= -6360 && c.pos[0] >= -6400 && c.pos[1] < -3000);
+            int n = 0, beats = 0, at = 0, hung[3] = {0};
+            while (!s.over && n++ < 3000) {
+                const int was = c.does;
+                s = goes_on(&c, 1000, 0, hurry);
+                if (c.does != PE_RE2_CROW_PINNED) { assert(c.does == PE_RE2_CROW_BOLTED); continue; }
+                if (was != PE_RE2_CROW_PINNED) {
+                    memcpy(hung, c.pos, sizeof hung);
+                    assert(s.move == 4 && s.frame == 3 && c.pos[0] < -8800 && c.pos[1] < -1500 && pe_re2_crow_beaten(&c));
+                    assert((c.roll & 0x7FF) == 0x400 && !c.dir);                 /* a wall across x */
+                    pe_re2_crow_matrix(&c, m);
+                    assert(fabs(m[1][1]) < 1e-9 && fabs(fabs(m[0][1]) - 1) < 1e-9);
+                }
+                if (c.at == 2 && at != 2) beats++, assert(c.cnt >= 5 && c.cnt <= 40 && !(c.cnt % 5));
+                if (c.at == 1 || c.at == 2) assert(!memcmp(hung, c.pos, sizeof hung));
+                at = c.at;
+            }
+            assert(s.over && c.pos[1] == -250 && !c.roll && !c.pitch && s.move == 11);
+            if (hurry) assert(beats == 1);
+            else least = beats < least ? beats : least, most = beats > most ? beats : most;
+        }
+    }
+    assert(least >= 4 && most <= 13 && most > least);
+    /* a wall across z has it the other way */
+    room(9000);
+    PeRe2CrowFlight c = killed(2, 0, 3000, 12, 1000);
+    c = (PeRe2CrowFlight){0};
+    pe_re2_crow_begin(&c, 0, (int[3]){0, -3000, -6000}, 0, 1);
+    c.death = PE_RE2_CROW_BOLTED, pe_re2_crow_shot(&c, (int[3]){0, 0, 1000}, 1);
+    for (int n = 0; n < 60 && c.does != PE_RE2_CROW_PINNED; n++) {
+        PeRe2CrowView v = view(&c, 0, 1000);
+        pe_re2_crow_step(&c, &v);
+    }
+    assert(c.does == PE_RE2_CROW_PINNED && c.pos[2] < -8800 && (c.pitch & 0x7FF) == 0x400 && !c.roll);
+    /* no wall near: it comes down, slides and twitches as any other */
+    room(29000);
+    c = killed(3, 0, 1500, 12, 5000);
+    int n = 0, twitched = 0;
+    PeRe2CrowStep s = {0};
+    while (!s.over && n++ < 3000) s = goes_on(&c, 5000, 0, 0), assert(c.does != PE_RE2_CROW_PINNED), twitched |= c.does == PE_RE2_CROW_IS_SHOT && c.at == 7;
+    assert(s.over && twitched && c.pos[1] == -250 && c.pos[0] < -3000);
 }
 
 int main(void) {
-    wakes(), glides(), walls(), her(), shot(), twitches();
+    wakes(), glides(), walls(), her(), shot(), twitches(), rows(), blown(), thrown(), bolted();
     puts("crow ok");
     return 0;
 }

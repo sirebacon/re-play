@@ -11,12 +11,12 @@
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
-enum { LIMB_VERTICES = 1024, PIECES = 4 };
-enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN };
+enum { LIMB_VERTICES = 1024, PIECES = 13 };
+enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN, CROW_BURSTS, CROW_FALLS };
 typedef struct {
     int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
     PeRe2Loose loose;                      /* its state 0 until then */
-    int heading;                           /* HEAD_BURSTS: the way it goes */
+    int heading;                           /* HEAD_BURSTS, CROW_*: the way it goes */
 } Piece;
 typedef struct {
     int arm_life, lost;                    /* EM10.C D_life_c, and whether an arm is gone (its flags 0x20 and 0x40) */
@@ -343,6 +343,17 @@ void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other) {
     if (other && !(f->dmg.limbs & PE_LIMB_ARM_R))
         loses_arm(f, PE_RE2_ZOMBIE_ARM_R), comes_off(f, ARM_BLOWN, PE_RE2_ZOMBIE_ARM_R, PE_RE2_ZOMBIE_ARM_R + 2, 0);
 }
+/* Em21_dm01: a crow comes apart, those parts in `burst` flying off along `heading` and the others falling */
+void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading) {
+    Limbs *l = limbs_of(f);
+    for (int k = 0; k < parts && k < PIECES; k++)
+        l->piece[k] = (Piece){burst >> k & 1 ? CROW_BURSTS : CROW_FALLS, 0, {.part = k, .last = k}, heading};
+    pe_mod_log("pe_re_play", "battle: %s is blown apart", f->pack->name);
+}
+int pe_enemy_limbs_flying(const Foe *f) {
+    for (int k = 0; k < PIECES; k++) if (limbs_of(f)->piece[k].how) return 1;
+    return 0;
+}
 /* Em10_die00: acid has eaten its head loose, 30 frames on */
 void pe_enemy_limbs_head_melts(Foe *f) {
     if (f->dmg.limbs & PE_LIMB_HEAD) return;
@@ -370,6 +381,9 @@ static void begin_loose(Foe *f, Limbs *l, Piece *p) {
     case LEG_BY_SHOT: pe_re2_loose_burst(&p->loose, part, way, m, at.at); return;
     case HEAD_BURSTS: pe_re2_loose_head(&p->loose, part, p->heading, m, at.at); return;
     case ARM_BLOWN: pe_re2_loose_blown(&p->loose, part, way, m, at.at); return;
+    case CROW_BURSTS: case CROW_FALLS:
+        pe_re2_loose_crow(&p->loose, part, p->how == CROW_BURSTS, p->heading, m, at.at, rnd256, NULL);
+        return;
     default: break;
     }
     /* Em10_ude_down: it hangs on her by its hand, half as far from her and 200 lower */

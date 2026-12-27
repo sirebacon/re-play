@@ -85,6 +85,18 @@ static void acid_and_legs(void) {
     for (frames = 1; pe_re2_loose_fall(&l, 0, NULL, NULL); frames++) {}
     assert(frames == 29 && l.at[0] == -1500 && l.at[1] > 0);          /* no floor stops it */
 
+    /* a crow's (EM21.C): off by 700, 600 ... and down by 10 more a frame; or a fall that lands twice */
+    pe_re2_loose_crow(&l, 9, 1, 0x800, as_is, from, roll, NULL);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1 && l.at[0] == from[0] - 700 && l.at[1] == from[1] + 10);
+    for (frames = 1; pe_re2_loose_fall(&l, 0, NULL, NULL); frames++) {}
+    assert(frames == 29 && l.at[0] == from[0] - 2800);
+    s_rolls[0] = 0, s_rolls[1] = 0x80 | 10, s_rolls[2] = 0x40, s_roll = 0;
+    pe_re2_loose_crow(&l, 3, 0, 0, as_is, from, roll, NULL);
+    assert(l.part == 3 && l.last == 3 && l.v[0] == 110 && !l.v[1] && !l.v[2] && l.gravity == 20 && fabs(l.to[0][2] - 1) < 1e-9);
+    int landed = 0, r;
+    while ((r = pe_re2_loose_fall(&l, 0, NULL, NULL))) landed += r == 2;
+    assert(landed == 1);
+
     /* Em10_dm02: near and with a shotgun only, the hips and both legs (1 to 7) and no arm */
     assert(pe_re2_zombie_cut(1, 0) == 0xFE && !pe_re2_zombie_cut(1, 1) && !pe_re2_zombie_cut(1, 2) && !pe_re2_zombie_cut(0, 0));
 }

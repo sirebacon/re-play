@@ -37,9 +37,8 @@ static int faces_her(const PeRe2CrowFlight *c, const PeRe2CrowView *v, int withi
     return abs(off(c, v->her[0], v->her[2])) <= within;
 }
 
-/* `units` along its facing and `way` off it, as far as the walls let it */
-static void goes_by(PeRe2CrowFlight *c, const PeRe2CrowView *v, int way, int units) {
-    const double a = (c->dir + way) * acos(-1.0) / 2048, dx = cos(a) * units, dz = -sin(a) * units;
+/* As far as the walls let it */
+static void slides(PeRe2CrowFlight *c, const PeRe2CrowView *v, double dx, double dz) {
     double x = c->pos[0], z = c->pos[2];
     if (v->room) pe_imp_re2_slide_enemy(v->room, v->floor, &x, &z, dx, dz, c->radius);
     else x += dx, z += dz;
@@ -47,9 +46,15 @@ static void goes_by(PeRe2CrowFlight *c, const PeRe2CrowView *v, int way, int uni
         const PeRe2Collider *met[8];
         const int n = pe_re_walls_at(v->room, (int)lround(c->pos[0] + dx), (int)lround(c->pos[2] + dz), c->radius, STOPS_IT,
                                      1u << (v->floor & 31), met, 8);
+        c->across |= fabs(z - c->pos[2] - dz) > 0.5;
         c->walled = 1, c->side = n > 0 ? pe_re_walls_side(met[(n < 8 ? n : 8) - 1], c->pos) : -1;
     }
     c->pos[0] = (int)lround(x), c->pos[2] = (int)lround(z);
+}
+/* `units` along its facing and `way` off it */
+static void goes_by(PeRe2CrowFlight *c, const PeRe2CrowView *v, int way, int units) {
+    const double a = (c->dir + way) * acos(-1.0) / 2048;
+    slides(c, v, cos(a) * units, -sin(a) * units);
 }
 static void goes(PeRe2CrowFlight *c, const PeRe2CrowView *v) { goes_by(c, v, 0, c->speed), c->pos[1] += c->rise; }
 
@@ -213,7 +218,17 @@ static void hops(PeRe2CrowFlight *c, const PeRe2CrowView *v) {
     if (plays(c, v, 0)) c->timer = v->rnd() & 0xF, does(c, PE_RE2_CROW_WAITS);
 }
 
-int pe_re2_crow_left_limp(int weapon) { return (weapon >= 5 && weapon <= 11) || weapon == 17; }
+int pe_re2_crow_death(int weapon) {
+    if (weapon == 7 || weapon == 8) return PE_RE2_CROW_THROWN;
+    if (weapon == 12) return PE_RE2_CROW_BOLTED;
+    return (weapon >= 5 && weapon <= 11) || weapon == 17 ? PE_RE2_CROW_BLOWN : PE_RE2_CROW_IS_SHOT;
+}
+int pe_re2_crow_done_for(const PeRe2CrowFlight *c) {
+    return c->does > PE_RE2_CROW_IS_SHOT || (c->does == PE_RE2_CROW_IS_SHOT && c->death <= PE_RE2_CROW_IS_SHOT);
+}
+int pe_re2_crow_beaten(const PeRe2CrowFlight *c) {
+    return c->last && (c->does > PE_RE2_CROW_IS_SHOT || (c->does == PE_RE2_CROW_IS_SHOT && c->at > 5));
+}
 
 /* Em21_dead_normal: dead on its back it lies a while, kicks or beats its wings a little, and lies longer each time until
  * it lies still for good; the last ones at half the pace */
@@ -270,7 +285,6 @@ static void falls(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out
         if (c->at < 5) c->cnt = 11, c->at = 5;
         if (c->at > 5) { twitches(c, v, out); return; }
         if (!out_of(&c->cnt)) plays(c, v, 0);
-        else if (c->limp) out->over = 1;
         else c->timer = c->cnt = (uint8_t)((v->rnd() & 0x1F) + 25), c->cnt2 = 0, c->at = 6;
         return;
     }
@@ -284,6 +298,137 @@ static void falls(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out
     const int ahead = faces(c, c->dest, 0x400);
     if (c->does == PE_RE2_CROW_DROPS || (c->does == PE_RE2_CROW_HITS ? ahead : !ahead)) does(c, PE_RE2_CROW_HOPS);
     else c->timer = v->rnd() & 0xF, does(c, PE_RE2_CROW_WAITS);
+}
+
+/* Down by a frame, faster by 20 each; 1 as it reaches the ground */
+static int drops(PeRe2CrowFlight *c, const PeRe2CrowView *v) {
+    c->pos[1] += c->fall, c->fall += FALLS_BY;
+    const int down = ground(c, v);
+    if (c->pos[1] <= down) return 0;
+    c->pos[1] = down, c->fall = 0;
+    return 1;
+}
+
+/* Em21_dm01, Em21_dead_bomb: a magnum, a grenade round, fire, acid or a rocket blows it apart. Three of its
+ * parts always fly off, the rest limb by limb as it happens; what doesn't fly falls */
+static void comes_apart(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out) {
+    static const struct { uint8_t when; uint16_t parts; } k_limb[5] = {{1, 0x6}, {2, 0x38}, {4, 0x1C0}, {8, 0x800}, {0x10, 0x1000}};
+    if (c->at) { out->over = !v->flying; return; }
+    const int how = v->rnd();
+    out->burst = 0x601;
+    for (int i = 0; i < 5; i++) if (how & k_limb[i].when) out->burst |= k_limb[i].parts;
+    out->blown = 1, out->heading = c->dir + c->along;
+    out->blood = 3, out->feathers = (v->rnd() & 3) | 8;
+    c->at = 1;
+}
+
+/* Em21_dm03, Em21_dead_instant: a shotgun throws it straight back; off a wall it bounces and drops. It lies still */
+static void is_thrown(PeRe2CrowFlight *c, const PeRe2CrowView *v, int walled, PeRe2CrowStep *out) {
+    enum { FLIES, LANDED, OFF_WALL, LIES };
+    if (!c->tmp) {
+        out->sound = CRIES, out->blood = 1, out->feathers = (v->rnd() & 3) + 5;
+        c->dir = (c->dir + c->along) & 0xFFF, c->speed = 600, c->fall = c->rise, c->roll = 0, c->radius = 10;
+        clip(c, 9, 0), c->tmp = 1, c->cnt2 = 0;
+    }
+    if (c->at == FLIES) {
+        if (!c->cnt2) c->cnt2 = (uint8_t)plays(c, v, 0);
+        goes_by(c, v, 0, c->speed);
+        if (drops(c, v)) out->sound = LANDS_ON, c->cnt = 16, c->at = LANDED;
+        if (walled) {
+            out->sound = CRIES, out->blood++;
+            c->fall = 0, c->speed = 20, c->dir = (c->dir + 0x800) & 0xFFF, c->at = OFF_WALL;
+        }
+    } else if (c->at == LANDED) {
+        goes_by(c, v, 0, c->speed), c->speed >>= 1;
+        if (out_of(&c->cnt)) clip(c, 11, 0), c->cnt = 11, c->at = LIES;
+    } else if (c->at == OFF_WALL) {
+        goes_by(c, v, 0, c->speed);
+        if (drops(c, v)) out->sound = LANDS_ON, clip(c, 11, 0), c->cnt = 11, c->at = LIES;
+    } else if (c->cnt) c->cnt--, plays(c, v, 0);
+    else out->over = 1;
+}
+
+/* PL_WEP2.C pl_bow: the way its middle bolt goes as it strikes, 800 a frame. It starts level, and for its first ten
+ * frames turns up or down after the crow */
+static void bolt(const int from[3], const int at[3], int way[3]) {
+    enum { SPEED = 800, HAND_UP = 1899, HAND_AHEAD = 1211, TURNS = 10, TURNS_BY = 0x58, STRIKES_FROM = 500, MOST = 30 };
+    const double a = atan2(at[2] - from[2], at[0] - from[0]), far = hypot(at[0] - from[0], at[2] - from[2]);
+    double on = HAND_AHEAD, y = from[1] - HAND_UP, tips = 0, out = SPEED, down = 0;
+    for (int i = 0; i < MOST; i++) {
+        out = SPEED * cos(tips), down = SPEED * sin(tips), on += out, y += down;
+        if (on + STRIKES_FROM >= far) break;
+        if (i >= TURNS) continue;
+        const double most = TURNS_BY * acos(-1.0) / 2048, by = atan2(at[1] - y, far - on) - tips;
+        tips += by > most ? most : by < -most ? -most : by;
+    }
+    way[0] = (int)lround(cos(a) * out), way[1] = (int)lround(down), way[2] = (int)lround(sin(a) * out);
+}
+
+/* Em21_dm02: the bolt carries it off at half its speed, falling. A wall it meets it is pinned to; else it lands, slides
+ * and lies there twitching */
+static void is_carried(PeRe2CrowFlight *c, const PeRe2CrowView *v, int walled, PeRe2CrowStep *out) {
+    enum { FLIES, LANDED, KICKS };
+    if (!c->tmp) {
+        int way[3];
+        bolt(v->her, c->pos, way);
+        c->carry[0] = way[0] >> 1, c->carry[1] = way[2] >> 1, c->fall = way[1];
+        out->sound = CRIES, out->blood = 1, out->feathers = (v->rnd() & 3) + 3;
+        c->radius = NARROW, clip(c, 9, 0), c->tmp = 1, c->cnt2 = 0;
+    }
+    if (c->at == FLIES) {
+        if (!c->cnt2) c->cnt2 = (uint8_t)plays(c, v, 0);
+        slides(c, v, c->carry[0], c->carry[1]);
+        if (drops(c, v)) c->roll = 0, c->cnt = 8, c->at = LANDED;
+        if (!walled) return;
+        const int over = ((v->rnd() & 1) << 11) + 0x400, about = v->rnd() << 4;
+        if (c->across) c->pitch = over, c->dir = about, c->roll = 0;
+        else c->roll = over, c->pitch = about, c->dir = 0;
+        clip(c, 4, 3), plays(c, v, 0);
+        does(c, PE_RE2_CROW_PINNED);
+    } else if (c->at == LANDED) {
+        slides(c, v, c->carry[0], c->carry[1]);
+        c->carry[0] >>= 1, c->carry[1] >>= 1;
+        if (out_of(&c->cnt)) clip(c, 11, 0), c->cnt = 11, c->at = KICKS;
+    } else {
+        plays(c, v, 0);
+        if (!out_of(&c->cnt)) return;
+        does(c, PE_RE2_CROW_IS_SHOT), c->death = PE_RE2_CROW_IS_SHOT;                 /* (Em21_dead_normal) */
+        c->timer = c->cnt = (uint8_t)((v->rnd() & 0x1F) + 25), c->cnt2 = 0, c->at = 6;
+    }
+}
+
+/* Em21_dead_bow: on the wall it hangs a while, beats its wings, and hangs longer each time, weaker at the last; then it
+ * drops, and lies still */
+static void hangs(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out) {
+    enum { BEGINS, HANGS, BEATS, DROPS, KICKS, WEAKER = 100, FEW = 120, LAST = 150 };
+    switch (c->at) {
+    case BEGINS:
+        c->timer = c->cnt = (uint8_t)((v->rnd() & 0x1F) + 25), c->cnt2 = 0, c->at = HANGS;
+        /* fall through */
+    case HANGS:
+        if (!out_of(&c->cnt)) return;
+        clip(c, 4, 0), c->at = BEATS;
+        c->cnt = (uint8_t)(c->timer > FEW ? (v->rnd() & 1) * 5 + 10 : (v->rnd() & 7) * 5 + 5);
+        return;
+    case BEATS:
+        if (c->timer <= WEAKER || !(++c->cnt2 & 1)) {
+            plays(c, v, 0), c->cnt--;
+            if (c->timer < WEAKER) c->frame = (c->frame + 1) % v->frames(v->ctx, c->move);
+        }
+        if (c->cnt) return;
+        c->timer = (uint16_t)(c->timer + (v->rnd() & 0xF) + 10);
+        if (c->timer > LAST || v->hurry) c->fall = 0, c->at = DROPS;
+        else c->cnt = (uint8_t)c->timer, c->at = HANGS;
+        return;
+    case DROPS:
+        if (!drops(c, v)) return;
+        out->sound = LANDS_ON, c->pitch = c->roll = 0;
+        clip(c, 11, 0), c->cnt = 11, c->at = KICKS;
+        return;
+    default:
+        plays(c, v, 0);
+        if (out_of(&c->cnt)) out->over = 1;
+    }
 }
 
 /* ---- in the air ---- */
@@ -473,16 +618,21 @@ void pe_re2_crow_tell(PeRe2CrowFlight *c, int it_is_done) {
 
 void pe_re2_crow_matrix(const PeRe2CrowFlight *c, double m[3][3]) {
     const double k = acos(-1.0) / 2048, cn = cos(c->dir * k), sn = sin(c->dir * k), cr = cos(c->roll * k), sr = sin(c->roll * k);
-    const double to[3][3] = {{cn * cr, -cn * sr, sn}, {sr, cr, 0}, {-sn * cr, sn * sr, cn}};
+    const double cp = cos(c->pitch * k), sp = sin(c->pitch * k);                                  /* (RotMatrix: x, y, z) */
+    const double to[3][3] = {{cn * cr, -cn * sr, sn},
+                             {cp * sr + sp * sn * cr, cp * cr - sp * sn * sr, -sp * cn},
+                             {sp * sr - cp * sn * cr, sp * cr + cp * sn * sr, cp * cn}};
     memcpy(m, to, sizeof to);
 }
 
 void pe_re2_crow_shot(PeRe2CrowFlight *c, const int her[3], int last) {
     c->last |= last != 0;
-    if (c->does == PE_RE2_CROW_IS_SHOT) return;
+    const int dies = c->last && c->death > PE_RE2_CROW_IS_SHOT ? c->death : PE_RE2_CROW_IS_SHOT;
+    if (c->does >= dies) return;
     const int away = (int)lround(atan2(-(c->pos[2] - her[2]), c->pos[0] - her[0]) * 2048 / acos(-1.0));
     c->along = away - c->dir, c->has_her = 0, c->radius = WIDE;
-    does(c, PE_RE2_CROW_IS_SHOT);
+    if (c->does == PE_RE2_CROW_DROPS || c->does == PE_RE2_CROW_HITS || c->does == PE_RE2_CROW_IS_SHOT) c->rise = c->fall;
+    does(c, dies), c->tmp = 0;
 }
 
 PeRe2CrowStep pe_re2_crow_step(PeRe2CrowFlight *c, const PeRe2CrowView *v) {
@@ -508,6 +658,10 @@ PeRe2CrowStep pe_re2_crow_step(PeRe2CrowFlight *c, const PeRe2CrowView *v) {
     case PE_RE2_CROW_TURNS: turns_about(c, v, &out); break;
     case PE_RE2_CROW_HOPS: hops(c, v); break;
     case PE_RE2_CROW_DROPS: case PE_RE2_CROW_HITS: case PE_RE2_CROW_IS_SHOT: falls(c, v, &out); break;
+    case PE_RE2_CROW_BLOWN: comes_apart(c, v, &out); break;
+    case PE_RE2_CROW_THROWN: is_thrown(c, v, walled, &out); break;
+    case PE_RE2_CROW_BOLTED: is_carried(c, v, walled, &out); break;
+    case PE_RE2_CROW_PINNED: hangs(c, v, &out); break;
     case PE_RE2_CROW_DIVES: dives(c, v, &out); break;
     case PE_RE2_CROW_GOES_FOR_HER: joins(c, v, &out); break;
     case PE_RE2_CROW_PECKS: flutters(c, v, &out); break;

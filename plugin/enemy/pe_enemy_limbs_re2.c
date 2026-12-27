@@ -92,6 +92,18 @@ void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3]
     falls(l, facing + 0x800, 100, 0, 30, facing, 0x400);
 }
 
+void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const double m[3][3], const int32_t at[3], int (*rnd)(void *ctx),
+                       void *ctx) {
+    begin(l, part, part, m, at);
+    if (bursts) {
+        l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;
+        l->gravity = 10, l->heading = heading, l->speed = 800, l->slows = 100;
+        return;
+    }
+    const int way = heading + (rnd(ctx) << 2), speed = (rnd(ctx) & 0x7F) + 100;
+    falls(l, way, speed, 0, 20, rnd(ctx) << 4, 0);
+}
+
 /* JOINT.C Parts_bomb: through floor and wall, slower every frame, for 29 frames */
 static int bursts(PeRe2Loose *l) {
     if (l->hold-- <= 0) { l->state = PE_RE2_LOOSE_NONE; return 0; }

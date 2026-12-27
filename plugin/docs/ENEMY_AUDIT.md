@@ -39,6 +39,7 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
     Adult G (`0x28`) → G young (`0x27`). What a kind gives birth to has its pack made with the room's
     (`PeReBattleRules.gives_birth_to`).
   - A dead crow twitches where it lies (`Em21_dead_normal`), and the last one only once, so that the fight can end.
+  - A crow is blown apart, thrown by a shotgun or pinned to a wall by a bolt (`Em21_dm01`, `Em21_dm03`, `Em21_dm02`, `Em21_dead_bow`).
   - A bolt drives a zombie back (`Em10_dm04`), and a machine gun makes it jerk (`Em10_dm08`).
   - Small spider stomp-crush when Aya walks over it.
   - Vine (`0x2F`) strike, gas, and mid-HP cut.
