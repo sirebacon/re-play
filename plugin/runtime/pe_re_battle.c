@@ -498,6 +498,13 @@ int pe_re_battle_foe_died(PeReBattle *battle, uint8_t slot) {
     return 1;
 }
 
+int pe_re_battle_leaves_body(const PeReBattle *battle, PeReSession *s, uint8_t slot) {
+    if (slot >= PE_RE_ENEMIES_MAX || battle->foe[slot].state != PE_RE_BATTLE_FOE_DEAD || !same_room(battle, s) ||
+        !battle->rules->body_stays || !battle->rules->body_stays(s, slot)) return 0;
+    save_foe_position(s, &battle->foe[slot]);
+    return 1;
+}
+
 void pe_re_battle_end(PeReBattle *battle, PeReSession *s, int escaped) {
     if (pe_re_battle_encounter_allowed(battle)) return;
     if (escaped && same_room(battle, s)) {

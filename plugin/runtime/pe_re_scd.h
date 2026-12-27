@@ -1034,6 +1034,7 @@ int pe_re_scd_gun_effect(const PeImpRoomLogic *l, PeReFlags *flags, const PeReSc
  * the routine; a sound of the game's bank `bank`, and an effect (Esp_call's bits) at one of its parts */
 /* A new enemy of `parent`'s kind and model (Set_enemy_work): its slot, -1 when the room has no more */
 int pe_re_scd_enemy_child(PeReScdRun *run, const PeImpRoomLogic *l, int parent, unsigned type, int x, int y, int z, int dir);
+unsigned pe_re_scd_routine_bank(const PeReScdRun *run, int slot);   /* the set those moves are in */
 int pe_re_scd_routine_clip(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move);
 /* ... the same as Joint_move alone, `guess` its frames when the host doesn't know; and a step gone (Add_speedXZ) */
 int pe_re_scd_routine_frame(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, unsigned guess);

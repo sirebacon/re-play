@@ -111,6 +111,8 @@ int pe_re_battle_reject(PeReBattle *, uint8_t slot);
 void pe_re_battle_foe_moved(PeReBattle *, uint8_t slot, double x, double z);
 /* One that doesn't stand as its room placed it any more (off its wall, or on another): its height, facing and Type word,
  * kept when she gets away from it. `goes_on`: its room takes it up as it is, not as one just placed. */
+/* One that has died here stays lying in the room: 1, and its place there is where it fell */
+int pe_re_battle_leaves_body(const PeReBattle *, PeReSession *, uint8_t slot);
 void pe_re_battle_foe_stands(PeReBattle *, uint8_t slot, int y, int dir, unsigned type, int goes_on);
 /* 1 when this marked a joined foe dead (its kill counts once), else 0 */
 int pe_re_battle_foe_died(PeReBattle *, uint8_t slot);

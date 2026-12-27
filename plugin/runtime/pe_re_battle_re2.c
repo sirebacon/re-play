@@ -19,10 +19,16 @@ static int pursues(const PeReSession *s, const PeReEnemyPlacement *foe) {
  * and dogs a scene holds, and what nothing touches (Be_flg 2: 1-19's body). Not the other kinds a scene holds:
  * they are a boss's parts or its next form, which its battle shows itself. */
 static int onlooker(const PeReSession *s, const PeReEnemyPlacement *foe) {
+    if (foe->slot < PE_RE_ENEMIES_MAX && (s->run.em_prone >> foe->slot & 1)) return 1;
     if (foe->slot >= PE_RE_ENEMIES_MAX || s->run.em_dead[foe->slot] || combatant(s, foe)) return 0;
     if (foe->kind == 0x2F) return pe_re2_in_a_hole(foe->kind, foe->behaviour);
     return foe->kind >= 0x40 || (foe->kind >= 0x10 && foe->kind <= 0x20) ||
            ((uint16_t)s->run.works[2 + foe->slot][0] & 2u) != 0;
+}
+
+/* EM2A.C Em2a_dm_down: down, Mr. X keeps his place on the floor until a script raises him or she leaves */
+static int body_stays(const PeReSession *s, uint8_t slot) {
+    return slot < PE_RE_ENEMIES_MAX && s->run.works[2 + slot][PE_RE_MEMBER_ID] == 0x2A;
 }
 
 static double encounter_radius(const PeReSession *s) {
@@ -272,6 +278,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .combatant = combatant,
     .pursues = pursues,
     .onlooker = onlooker,
+    .body_stays = body_stays,
     .encounter_radius = encounter_radius,
     .boss = boss,
     .joins_boss = joins_boss,

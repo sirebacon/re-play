@@ -848,6 +848,36 @@ static void test_onlookers(void) {
     free(s.logic);
 }
 
+/* EM2A.C Em2a_dm_down: Mr. X lies where he fell, still in the room's list, and is no target; a zombie leaves nothing */
+static void test_body_stays(void) {
+    PeReSession s;
+    battle_room(&s);
+    uint32_t size = 0;
+    const uint8_t *const_rdt = pe_imp_logic_section(s.logic, PE_IMP_LOGIC_RDT0, NULL, &size);
+    uint8_t *rdt = (uint8_t *)(uintptr_t)const_rdt;
+    CHECK(rdt && size > 1 + 22);
+    rdt[1 + 3] = 0x2A;
+    s.run.works[2][PE_RE_MEMBER_ID] = 0x2A;
+    PeReBattle b = {0};
+    PeReEnemyPlacement lead = lead_at(0, 10), list[PE_RE_ENEMIES_MAX];
+    lead.kind = 0x2A;
+    CHECK(!pe_re_battle_begin(&b, &s, pe_re_battle_rules("re2"), &lead, view));
+    pe_re_battle_foe_moved(&b, 0, 321, -654);
+    pe_re_battle_foe_stands(&b, 0, 0, -0x400, 0, 0);
+    CHECK(!pe_re_battle_leaves_body(&b, &s, 0));            /* he still stands */
+    CHECK(b.joined > 1 && b.foe[1].state == PE_RE_BATTLE_FOE_JOINED);
+    CHECK(pe_re_battle_foe_died(&b, 0) && pe_re_battle_leaves_body(&b, &s, 0));
+    CHECK(!pe_re_session_beaten(&s, 0, 0) && s.run.em_dead[0]);
+    CHECK(pe_re_battle_foe_died(&b, 1) && !pe_re_battle_leaves_body(&b, &s, 1));
+    CHECK(!pe_re_session_beaten(&s, 1, 1) && s.run.em_dead[1]);
+    const int n = pe_re_session_enemies(&s, list, PE_RE_ENEMIES_MAX);
+    CHECK(n == 4 && list[0].slot == 0 && list[0].x == 321 && list[0].z == -654 && list[0].dir == 0xC00);
+    CHECK(b.rules->onlooker(&s, &list[0]) && !b.rules->combatant(&s, &list[0]));
+    PeReSceneActor actor;
+    CHECK(pe_re_scd_scene_actors(&s.run, &actor, 1) == 1 && actor.move == 10 && actor.x == 321 && actor.z == -654);
+    free(s.logic);
+}
+
 static int chase_calls;
 
 static void test_chase(PeReSession *s, PeReEnemyPlacement *enemies, int count, double x, double z, int floor) {
@@ -1308,6 +1338,7 @@ int main(void) {
     test_live_bystander_pursuit();
     test_bystanders_move_as_in_the_field();
     test_onlookers();
+    test_body_stays();
     test_boss_rules();
     test_boss_riders();
     test_combat_tuning();

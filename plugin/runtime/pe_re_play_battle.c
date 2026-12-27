@@ -176,7 +176,7 @@ static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *ene
         if (e->slot == 0xFF) onlookers |= RE_HOST_PARTNER;  /* she waits it out beside her */
         if (e->slot >= PE_RE_ENEMIES_MAX || e->slot >= 32) continue;
         const PeReBattleFoeState state = b->foe[e->slot].state;
-        if (state == PE_RE_BATTLE_FOE_NONE && b->rules->onlooker && b->rules->onlooker(&s_session, e))
+        if ((state == PE_RE_BATTLE_FOE_NONE || state == PE_RE_BATTLE_FOE_DEAD) && b->rules->onlooker && b->rules->onlooker(&s_session, e))
             onlookers |= 1u << e->slot;
         if (((b->pending_actors & (1u << e->slot)) || state == PE_RE_BATTLE_FOE_NONE ||
              state == PE_RE_BATTLE_FOE_QUEUED || state == PE_RE_BATTLE_FOE_LEFT) &&
@@ -480,8 +480,21 @@ static int drop_carried(uint16_t item, void *user) {
     const ReHost *host = user;
     return RE_HOST_HAS(host, ammo_carried) && host->ammo_carried(item) > 0;
 }
+/* A body that stays is the room's from here on, so it lies there through the victory too */
+static void lay_body(uint8_t slot) {
+    if (!pe_re_battle_leaves_body(battle(), &s_session, slot)) return;
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    for (int i = 0; i < n; i++)
+        if (enemies[i].slot == slot) pe_re_session_beaten(&s_session, slot, enemies[i].killed_flag);
+    pe_re_play_report_partner();                           /* (the bodies' poses with hers) */
+    n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
+    report_bystanders(battle(), enemies, n);
+}
+
 static void api_battle_foe_died(uint8_t slot) {
     if (!battle_current() || !pe_re_battle_foe_died(battle(), slot) || !s_session.game) return;
+    lay_body(slot);
     const ReHost *host = re_host();
     const char *game = s_session.game->game;
     PeReBossPart part;
@@ -513,7 +526,8 @@ static void show_without_beaten(const PeReBattle *b) {
     const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
     int left = 0;
     for (int i = 0; i < n; i++)
-        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD)
+        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD ||
+            (s_session.run.em_prone >> enemies[i].slot & 1))
             enemies[left++] = enemies[i];
     if (left < n) re_host()->set_placements(enemies, left);
 }

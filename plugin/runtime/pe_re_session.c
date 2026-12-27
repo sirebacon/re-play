@@ -1713,9 +1713,10 @@ int pe_re_session_enemies(const PeReSession *s, PeReEnemyPlacement *out, int max
         const uint32_t at = s->run.enemy[i] & PE_RE_ENEMY_AT;
         if (at + 22 > size) continue;
         const uint8_t *e = rdt + at;                        /* SCE_EM_SET_WORK, 22 bytes */
-        if (e[9] != 0xFF && pe_re_flag(&s->progress.flags, enemy_group(s), e[9])) continue;   /* killed */
         const uint8_t slot = (uint8_t)pe_re_scd_enemy_slot(rdt, s->run.enemy[i]);
-        if (slot < 16 && s->run.em_dead[slot]) continue;
+        const int body = slot < 16 && (s->run.em_prone >> slot & 1);     /* beaten, and lying there until she leaves */
+        if (!body && e[9] != 0xFF && pe_re_flag(&s->progress.flags, enemy_group(s), e[9])) continue;   /* killed */
+        if (!body && slot < 16 && s->run.em_dead[slot]) continue;
         PeReEnemyPlacement *p = &out[n++];
         p->slot = slot, p->kind = e[3], p->behaviour = (uint16_t)(e[4] | e[5] << 8);
         p->floor = e[6], p->sound = e[7], p->model = e[8], p->killed_flag = e[9];

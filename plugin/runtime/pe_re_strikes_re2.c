@@ -112,8 +112,8 @@ static void sounds(PeReSession *s, unsigned kind, int n) {
 
 /* ---- the dog ---- */
 
-static int frames_of(const PeReScdHost *host, unsigned slot, unsigned move) {
-    const int n = host->clip_frames ? host->clip_frames(host->ctx, slot, PE_RE_CLIP_OWN, move) : 0;
+static int frames_of(const PeReScdRun *run, const PeReScdHost *host, unsigned slot, unsigned move) {
+    const int n = host->clip_frames ? host->clip_frames(host->ctx, slot, pe_re_scd_routine_bank(run, (int)slot), move) : 0;
     return n > 0 ? n : 60;
 }
 
@@ -146,7 +146,7 @@ static int dog(PeReSession *s, Striker *k, const PeReScdHost *host, const PeRe2R
                       .partner = sight->her.wanted,
                       .can_bite = may, .runs = sight->runs, .fires = sight->heard, .still = k->asked > 0 && came < k->asked * 0.1,
                       .walled = k->asked > 0 && came < k->asked * 0.5, .count = k->count,
-                      .clip_done = k->count >= frames_of(host, e->slot, (unsigned)k->move) - 1};
+                      .clip_done = k->count >= frames_of(&s->run, host, e->slot, (unsigned)k->move) - 1};
     int16_t m[3][3];
     int32_t t[3];
     if (host->part_matrix && host->part_matrix(host->ctx, 2u + e->slot, PE_RE2_DOG_HEAD, m, t) > 0)
@@ -167,7 +167,7 @@ static int dog(PeReSession *s, Striker *k, const PeReScdHost *host, const PeRe2R
     k->up = d->rise;
     if (step.clip >= 0) k->move = step.clip, k->count = step.from, k->loop = step.loop;
     else if (step.freeze >= 0) k->count = step.freeze;
-    else if (++k->count >= frames_of(host, e->slot, (unsigned)k->move)) k->count = k->loop ? 0 : k->count - 1;
+    else if (++k->count >= frames_of(&s->run, host, e->slot, (unsigned)k->move)) k->count = k->loop ? 0 : k->count - 1;
     sounds(s, DOG, step.sound);
     if (step.leaps) k->leapt = 1;
     PeReEnemyRoutine *r = &s->run.em_routine[e->slot];
@@ -216,7 +216,7 @@ static int by_its_rules(PeReSession *s, Striker *k, const PeReScdHost *host, con
     PartOf of = {host, 2u + e->slot};
     if (!k->begun) k->begun = 1, pe_re2_room_begin(a, e->kind);
     PeRe2RoomView v = {.dist = (int)sight->dist, .bearing = bearing_to(e, sight->x, sight->z), .life = life, .may = may, .stopped = k->walled,
-                       .walk_frames = frames_of(host, e->slot, 1), .x = e->x, .z = e->z, .her_x = sight->x, .her_z = sight->z,
+                       .walk_frames = frames_of(&s->run, host, e->slot, 1), .x = e->x, .z = e->z, .her_x = sight->x, .her_z = sight->z,
                        .part = part_at, .ctx = &of, .rnd = rnd};
     const int licker = e->kind == LICKER || e->kind == LICKER2;
     for (int i = 0; licker && i < 16; i++)

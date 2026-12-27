@@ -33,6 +33,15 @@ int pe_enemy_mr_x_lives(Foe *f, int damage, int hp) {
     return f->dying = 1;
 }
 
+/* Where he lies is where the room finds him afterwards (Em2a_dm_down keeps his work as it is) */
+static void lies_here(const Foe *f) {
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    const PeReEnemyPlacement *placed = pe_enemy_placement(f->slot);
+    if (!placed || !api || api->struct_size < offsetof(PeRePlayApi, battle_foe_stands) + sizeof api->battle_foe_stands ||
+        !api->battle_foe_stands) return;
+    api->battle_foe_stands((uint8_t)f->slot, placed->y, f->facing - 0x400, pe_enemy_placed_type(f->slot), 0);
+}
+
 /* Em2a_Damage. A non-reacting hit leaves the current attack and its frame intact. */
 void pe_enemy_mr_x_effect(Foe *f) {
     if (f->kind == 0x2A) pe_re2_mr_x_flame(pe_enemy_weapon_on(f), f->facing - 0x400, pe_enemy_g5_burst, f);
@@ -67,6 +76,7 @@ int pe_enemy_mr_x_step(Foe *f, int hurt) {
         return 0;
     }
     if (f->dying && !x->frame && f->holding) pe_enemy_let_go(f);
+    if (f->dying) lies_here(f);
     if (x->move == 4 || x->move == 5) pe_enemy_turn_by(f, pe_enemy_want_facing(), 8);
     pe_enemy_joined_show(f, "mr_x", 0, x->move, x->frame++);
     return 1;

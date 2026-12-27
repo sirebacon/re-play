@@ -110,7 +110,12 @@ static void test_mr_x(const PeReGame *game, unsigned player) {
     CHECK(!pe_re_session_beaten(&scene, enemies[0].slot, enemies[0].killed_flag));
     CHECK(pe_re_flag(flags, PE_RE_FG_ENEMY + 1, 0x8e));
     CHECK(!pe_re_flag(flags, PE_RE_FG_ENEMY, 0xc4));
-    CHECK(pe_re_session_enemies(&scene, enemies, PE_RE_ENEMIES_MAX) == 0);
+    /* EM2A.C Em2a_dm_down: he lies there still, and nothing takes him for an enemy again */
+    CHECK(pe_re_session_enemies(&scene, enemies, PE_RE_ENEMIES_MAX) == 1);
+    CHECK(enemies[0].kind == 0x2a && !pe_re2_mr_x_fightable(&enemies[0]));
+    room.count = 1;
+    CHECK(!pe_trip_approach(&room, enemies[0].x, enemies[0].z, enemies[0].floor, clear_approach, nearby));
+    CHECK(!pe_re_session_strikers(&scene, enemies, 1) && !pe_re_session_waiters(&scene, enemies, 1));
     pe_re_session_end(&scene);
 }
 

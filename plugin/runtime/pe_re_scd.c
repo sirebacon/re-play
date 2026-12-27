@@ -276,6 +276,15 @@ static void roll_random(PeReFlags *flags) {
     flags->work[PE_RE_WORK_RANDOM] = (int16_t)s_random_base;
 }
 
+/* The set an enemy's own moves are in: its main one, but for Mr. X, whose main set Em2a_init swaps with sub 0 (Type 7
+ * keeps his). A scripted move of his own two sets is swapped the same way. */
+static uint8_t moves_after_init(const int16_t *w, uint8_t bank) {
+    if ((uint16_t)w[PE_RE_MEMBER_ID] != 0x2A || (w[PE_RE_MEMBER_TYPE] & 0xF) == 7) return bank;
+    return bank == PE_RE_CLIP_OWN ? PE_RE_CLIP_SUB0 : bank == PE_RE_CLIP_SUB0 ? PE_RE_CLIP_OWN : bank;
+}
+unsigned pe_re_scd_routine_bank(const PeReScdRun *run, int slot) {
+    return moves_after_init(run->works[2 + slot], PE_RE_CLIP_OWN);
+}
 /* plc_motion's clip as Spl_Scenario plays it: mode -> bank (SPL_SCE.C Spl_sce00-0d), Sce_flg -> loop and
  * speed (Spl_sce_mv00/04: HOLD_STEP loops, DUAL_MOVE steps twice, SKIP_GATE every other frame). */
 static PeReSceneMotion scripted_clip(const uint8_t *ins, int by_mode) {
@@ -1541,7 +1550,9 @@ static void start_poses(Vm *vm) {
         w[PE_RE_MEMBER_SCE_FLAGS] = (int16_t)flags;
         if (!clip_mode_ok(mode)) { sce_skipped(vm, PE_RE2_OP_SCE_EM_SET, PE_RE_SKIP_MOTION); continue; }
         const uint8_t rec[4] = {PE_RE2_OP_PLC_MOTION, mode, (uint8_t)motion, (uint8_t)flags};
-        *(work == 1 ? &r->pl_motion[1] : &r->scene[work - 2]) = scripted_clip(rec, 1);
+        PeReSceneMotion clip = scripted_clip(rec, 1);
+        clip.bank = moves_after_init(w, clip.bank);
+        *(work == 1 ? &r->pl_motion[1] : &r->scene[work - 2]) = clip;
         *(work == 1 ? &r->partner_dest : &r->enemy_dest[work - 2]) = (PeReActorDestination){0};
         r->actor_stopped[work] = 0, r->arrived[work] = 0;
     }
@@ -1835,13 +1846,13 @@ static void em_routine_end(PeReScdRun *run, int slot) {
 }
 /* The same steps for an enemy's own routine outside this file (a game's field enemies, pe_re_dogs_re2.c): its own moves */
 int pe_re_scd_routine_clip(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move) {
-    return em_play(run, host, slot, PE_RE_CLIP_OWN, move, 60);
+    return em_play(run, host, slot, pe_re_scd_routine_bank(run, slot), move, 60);
 }
 void pe_re_scd_routine_travel(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, int16_t spd[3]) {
-    em_spd_get(run, host, slot, PE_RE_CLIP_OWN, move, spd);
+    em_spd_get(run, host, slot, pe_re_scd_routine_bank(run, slot), move, spd);
 }
 int pe_re_scd_routine_frame(PeReScdRun *run, const PeReScdHost *host, int slot, unsigned move, unsigned guess) {
-    return em_joint(run, host, slot, PE_RE_CLIP_OWN, move, guess);
+    return em_joint(run, host, slot, pe_re_scd_routine_bank(run, slot), move, guess);
 }
 void pe_re_scd_routine_goes(PeReScdRun *run, int slot, const int16_t spd[3]) { em_add_speed_xz(run, slot, spd, 0); }
 static void em_goto(int16_t *w, int x, int z, int step);
