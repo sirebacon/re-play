@@ -4,7 +4,6 @@ EM10:Em10_die02
 EM10:Em10_die03
 EM10:Em10_die04
 EM20:hit_ck_main
-EM22:Em22_dm_flame
 EM22:Em22_mv08
 EM22:Em22_mv09
 EM23:Em23_add_dm

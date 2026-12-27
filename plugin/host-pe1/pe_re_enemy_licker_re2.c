@@ -2,6 +2,8 @@
 #include "pe_re_enemy_limbs_re2.h"
 #include "pe_enemy_licker2_death_re2.h"
 #include "pe_mod_api.h"
+#include "pe_enemy_licker_hit_re2.h"
+#include <math.h>
 
 static PeRe2LickerDeath deaths[PE_ENEMY_FOES];
 
@@ -30,5 +32,55 @@ int pe_enemy_licker_death(Foe *f) {
         pe_enemy_ctl()->set_death_pose(me, 1);
         pe_enemy_ctl()->defeat(me);
     }
+    return 1;
+}
+
+static PeRe2LickerHit hits[PE_ENEMY_FOES];
+
+void pe_enemy_licker_begin(Foe *f) {
+    if (f->kind == 0x22 || f->kind == 0x24) hits[f - pe_enemy_foes()] = (PeRe2LickerHit){.move = -1};
+}
+
+int pe_enemy_licker_hit(Foe *f, int hurt) {
+    if ((f->kind != 0x22 && f->kind != 0x24) || pe_enemy_climb_aloft(f) || f->state == ST_LEAP) return 0;
+    PeRe2LickerHit *hit = &hits[f - pe_enemy_foes()];
+    const PeEnemyFoeView *v = pe_enemy_cur_view();
+    const int player = f->partner_shot ? pe_enemy_partner_facing(pe_enemy_cur_index()) :
+                       g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing + 0x800;
+    if (hurt) {
+        pe_enemy_foe_sound(f, 7);
+        const int weapon = pe_enemy_weapon_on(f);
+        const unsigned roll = (unsigned)(pe_enemy_rnd() * 256);
+        const unsigned hold = (unsigned)(pe_enemy_rnd() * 256);
+        pe_re2_licker_hit(hit, f->kind == 0x24, weapon, f->facing, player, roll, hold);
+    }
+    if (hit->move < 0) return 0;
+    const PeImpMove *m = pe_enemy_source_move(f, 1, hit->move);
+    if (!m || !pe_enemy_joined_has(f, "off", 1, hit->move)) {
+        hit->move = -1;
+        pe_enemy_idle(f);
+        return 0;
+    }
+    const int frame = hit->frame, move = hit->move;
+    pe_enemy_off_shows(f, move, frame);
+    if (!frame && (move == 8 || move == 9 || move == 10)) pe_enemy_turn_by(f, hit->turn, 0x80);
+    const int speed = pe_re2_licker_hit_speed(hit);
+    if (speed) {
+        const double angle = hit->facing * PE_ENEMY_PI / 2048;
+        pe_enemy_go(sin(angle) * speed / f->per, cos(angle) * speed / f->per);
+    }
+    const int rush = move == 30 || (move == 22 && hit->evolved);
+    const int turn = rush ? 0x32 : move == 2 ? 0x60 : move == 1 ? 0x10 : move == 0 || move == 6 ? 0x40 : 0;
+    if (turn) pe_enemy_turn_by(f, pe_enemy_want_facing(), turn);
+    if (m->speed && (rush || move == 0 || move == 1 || move == 2 || move == 16 || move == 22)) {
+        const int travel = m->speed[3 * frame] - (frame ? m->speed[3 * frame - 3] : 0);
+        pe_enemy_step_along(f, (move == 2 ? travel / 4 : travel) / f->per);
+    }
+    const int bearing = ((pe_enemy_want_facing() + 0x800 - player + 0x800) & 0xFFF) - 0x800;
+    const int distance = (int)(v->aya_dist * f->per);
+    const unsigned roll = frame + 1 == (int)m->frames && distance < 2500 && pe_re2_licker_recover(distance, bearing, 0) < 0
+                        ? (unsigned)(pe_enemy_rnd() * 256) : 0;
+    pe_re2_licker_hit_step(hit, (int)m->frames, distance, bearing, roll);
+    if (hit->move < 0) pe_enemy_idle(f);
     return 1;
 }

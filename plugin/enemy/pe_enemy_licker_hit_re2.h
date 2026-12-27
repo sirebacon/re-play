@@ -1,0 +1,12 @@
+#ifndef PE_ENEMY_LICKER_HIT_RE2_H
+#define PE_ENEMY_LICKER_HIT_RE2_H
+
+typedef struct {
+    int move, frame, hold, time, facing, evolved, turn;
+} PeRe2LickerHit;
+
+int pe_re2_licker_hit(PeRe2LickerHit *hit, int evolved, int weapon, int facing, int player, unsigned roll, unsigned hold);
+int pe_re2_licker_recover(int distance, int bearing, unsigned roll);
+int pe_re2_licker_hit_speed(const PeRe2LickerHit *hit);
+void pe_re2_licker_hit_step(PeRe2LickerHit *hit, int frames, int distance, int bearing, unsigned roll);
+#endif

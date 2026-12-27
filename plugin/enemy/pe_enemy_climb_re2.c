@@ -211,7 +211,7 @@ int pe_re2_climb_hit(PeRe2Climber *c, int dead) {
     if (c->does == PE_RE2_ON_FLOOR) return 0;
     if (c->does == PE_RE2_FALLS) { c->dies |= dead; return 0; }        /* (it falls once: Damage_cnt's 0x80) */
     if (c->unhurt && !dead) return 0;
-    c->fall = c->unhurt ? FALLS_NONE : c->kind == PE_RE2_LICKER2 ? FALLS_STRAIGHT : c->on_way_up ? FALLS_CLIMBING : FALLS_OFF_WALL;
+    c->fall = c->unhurt ? FALLS_NONE : c->kind == PE_RE2_LICKER2 && (dead || !c->wall) ? FALLS_STRAIGHT : c->on_way_up ? FALLS_CLIMBING : FALLS_OFF_WALL;
     c->dies = dead, c->knows = 1;
     takes(c, PE_RE2_FALLS);
     return 1;
@@ -504,7 +504,9 @@ static void falls(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep *out)
             if (c->side & 1) c->spd[2] = c->side == PE_RE_SIDE_Z_MINUS ? -150 : 150;
             else c->spd[0] = c->side == PE_RE_SIDE_X_PLUS ? 150 : -150;
         }
-        plays_from(c, c->fall == FALLS_CLIMBING ? MOVE_OFF : c->side < (c->way ? c->way : 4) ? MOVE_OFF_WALL : MOVE_OFF_WALL + 1);
+        /* EM24.C Em24_dm_fall: the wall side and direction select 17 or 18. */
+        const int off_wall = c->kind == PE_RE2_LICKER2 ? 17 : MOVE_OFF_WALL;
+        plays_from(c, c->fall == FALLS_CLIMBING ? MOVE_OFF : off_wall + (c->side >= (c->way ? c->way : 4)));
         c->at = 1 + plays(c, v, out, 0);
         if (c->fall == FALLS_CLIMBING) c->spd[1] = 0;
         break;
@@ -523,12 +525,14 @@ static void falls(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep *out)
         }
         pe_on_surface_floor(&c->on);
         c->at = 3; /* fall through */
-    case 3:                                                /* the one frame of it, all the way down */
-        plays_from(c, straight ? lands(c) : MOVE_FALLS), plays(c, v, out, 0);
+    case 3: {                                              /* the one frame of it, all the way down */
+        const int falling = straight ? lands(c) : c->kind == PE_RE2_LICKER2 ? 19 : MOVE_FALLS;
+        plays_from(c, falling), plays(c, v, out, 0);
         c->frame = 0;
         if (pos[1] < 0) break;
         c->wall = 0, c->at = 4 + plays(c, v, out, 0);
         break;
+    }
     case 4:
         c->at += plays(c, v, out, 0);
         break;
@@ -538,7 +542,7 @@ static void falls(PeRe2Climber *c, const PeRe2ClimbView *v, PeRe2ClimbStep *out)
             plays_from(c, MOVE_DEAD), plays(c, v, out, 0);
             return;
         }
-        plays_from(c, straight ? 0x10 : MOVE_GETS_UP), c->at = 6; /* fall through */
+        plays_from(c, c->kind == PE_RE2_LICKER2 ? 0x10 : MOVE_GETS_UP), c->at = 6; /* fall through */
     case 6:
         if (plays(c, v, out, 0)) out->landed = 1;
         break;
