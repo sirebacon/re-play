@@ -213,6 +213,7 @@ int pe_enemy_mr_x_finish(Foe *f, int age);
 int pe_enemy_mr_x_walk(Foe *f, int way);
 void pe_enemy_mr_x_begin(Foe *f);
 int pe_enemy_mr_x_lives(Foe *f, int damage, int hp);
+void pe_enemy_mr_x_effect(Foe *f);
 int pe_enemy_mr_x_step(Foe *f, int hurt);
 void pe_enemy_licker_begin(Foe *f);
 int pe_enemy_licker_hit(Foe *f, int hurt);

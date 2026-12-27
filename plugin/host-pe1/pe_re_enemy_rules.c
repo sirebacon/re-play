@@ -3124,6 +3124,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
         if (!blood(f)) bleed(f, f->habit->bleed);
         pe_enemy_turns_to(0);
+        pe_enemy_mr_x_effect(f);
         pe_enemy_ivy_hurt(f);
     }
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }

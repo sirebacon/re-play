@@ -2,7 +2,7 @@
 #define PE_ENEMY_LICKER_HIT_RE2_H
 
 typedef struct {
-    int move, frame, hold, time, facing, evolved, turn;
+    int move, frame, hold, time, facing, evolved, turn, contact, escape;
 } PeRe2LickerHit;
 
 int pe_re2_licker_hit(PeRe2LickerHit *hit, int evolved, int weapon, int facing, int player, unsigned roll, unsigned hold);

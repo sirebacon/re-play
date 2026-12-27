@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include "pe_enemy_mr_x_flame_re2.h"
 #include "pe_enemy_mr_x_where_re2.h"
 #include "pe_enemy_mr_x_cri_re2.h"
 #include "pe_enemy_mr_x_walk_re2.h"
@@ -29,6 +30,10 @@ int pe_enemy_mr_x_lives(Foe *f, int damage, int hp) {
 }
 
 /* Em2a_Damage. A non-reacting hit leaves the current attack and its frame intact. */
+void pe_enemy_mr_x_effect(Foe *f) {
+    if (f->kind == 0x2A) pe_re2_mr_x_flame(pe_enemy_weapon_on(f), f->facing - 0x400, pe_enemy_g5_burst, f);
+}
+
 int pe_enemy_mr_x_step(Foe *f, int hurt) {
     if (f->kind != 0x2A) return 0;
     PeRe2MrX *x = reaction(f);

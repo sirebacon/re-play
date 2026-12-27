@@ -4,6 +4,8 @@
 #include "pe_mod_api.h"
 #include "pe_enemy_licker_hit_re2.h"
 #include <math.h>
+#include "pe_re_stage.h"
+#include "pe_enemy_licker_escape_re2.h"
 
 static PeRe2LickerDeath deaths[PE_ENEMY_FOES];
 
@@ -71,7 +73,28 @@ int pe_enemy_licker_hit(Foe *f, int hurt) {
     }
     const int rush = move == 30 || (move == 22 && hit->evolved);
     const int turn = rush ? 0x32 : move == 2 ? 0x60 : move == 1 ? 0x10 : move == 0 || move == 6 ? 0x40 : 0;
-    if (turn) pe_enemy_turn_by(f, pe_enemy_want_facing(), turn);
+    if (rush && f->slot >= 0) {
+        const PeReEnemyPlacement *placement = pe_enemy_placement(f->slot);
+        const PeRe2RoomCollision *room = pe_re_stage_collision();
+        const double local[3] = {0, 0, 0};
+        double part[3];
+        if (placement && room && !pe_enemy_ctl()->bone_point(pe_enemy_cur_index(), 1, local, part)) {
+            int32_t pos[3], anchor[3];
+            pe_enemy_g5_to_room(f, f->x, f->z, 0, pos);
+            pe_enemy_g5_to_room(f, part[0], part[2], 0, anchor);
+            const int facing = (f->facing - 0x400) & 0xFFF;
+            const double angle = facing * PE_ENEMY_PI / 2048;
+            anchor[0] -= (int)lround(500 * cos(angle));
+            anchor[2] += (int)lround(500 * sin(angle));
+            const PeRe2Collider *wall;
+            const int floor = placement->floor;
+            const int touching = pe_re_walls_at(room, anchor[0], anchor[2], 0x250, 0x400, 1u << (floor & 31), &wall, 1);
+            const int escape = pe_re2_licker_escape(room, floor, pos, facing, touching, &hit->contact, &hit->escape);
+            if (hit->contact >= 6) hit->time++;
+            if (hit->contact > 20) pe_enemy_face(f, (f->facing + escape) & 0xFFF);
+        }
+    }
+    if (turn && hit->contact <= 20) pe_enemy_turn_by(f, pe_enemy_want_facing(), turn);
     if (m->speed && (rush || move == 0 || move == 1 || move == 2 || move == 16 || move == 22)) {
         const int travel = m->speed[3 * frame] - (frame ? m->speed[3 * frame - 3] : 0);
         pe_enemy_step_along(f, (move == 2 ? travel / 4 : travel) / f->per);
