@@ -967,6 +967,13 @@ static int leap_start(Foe *f) {
     if (f->leap_rolled == k + 1 || pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)) < 0) return 0;
     f->leap_rolled = k + 1, f->springs = 0;
     if ((int)(rnd() * 8) >= (life200() >= l[k].split ? l[k].chance8 : l[k].chance8_low)) return 0;
+    return pe_enemy_start_leap(f);
+}
+
+int pe_enemy_start_leap(Foe *f) {
+    const PeJump *j = f->habit->jump;
+    const double re2 = s_v->aya_dist * f->per;
+    if (!j || pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)) < 0) return 0;
     const int start = pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_WINDUP));
     f->state = ST_LEAP;
     if (pe_jump_start(j, &f->jump, start >= 0, re2, rnd()) == PE_JUMP_PLAY_AIR)
@@ -1080,6 +1087,7 @@ static int struck_her(Foe *f, const PeReFieldBlow *blow) {
     if (b && b->move >= 0 && b->hold && f->habit->hold) return grabs(f);
     f->move = blow->move;
     if (!land(f, blow->damage, blow->floor, 1)) return 0;
+    if (f->kind == 0x22 || f->kind == 0x24) f->wait[0] = 40;   /* Em22_mv08, Em22_mv09, Em24_mv08, Em24_mv09 */
     if (blow->poison && !s_re.poisoned) s_re.poisoned = 1, pe_mod_log(MOD_ID, "battle: Aya is poisoned");
     if (pe_enemy_beast_is(f)) pe_enemy_beast_bit(f, blow);
     else if (f->kind == 0x2A && f->habit->ended) f->habit->ended(f, blow->move);   /* Mr. X's wait before the next */
@@ -1163,6 +1171,8 @@ static int choose_attack(Foe *f) {
     const int diff = s_v->aya_bearing, life = life200();
     const double dist = s_v->aya_dist;
     if (s_v->aya_hp <= 0) return 0;
+    const int recovery = pe_enemy_licker_dispatch(f);
+    if (recovery >= 0) return recovery;
     if (leap_start(f)) return 1;
     if (grabber(f))
         return pe_re2_zombie_takes(dist * f->per, diff, (f->dmg.limbs & PE_LIMB_ARM_R) != 0, (f->dmg.limbs & PE_LIMB_ARM_L) != 0) &&
@@ -2657,6 +2667,10 @@ static int finish(Foe *f) {
     f->gripping = 0;
     const PeEnemyPack *p = f->pack;
     const int age = s_fin.asked - 1;
+    if (f->kind == 0x2A && pe_enemy_joined_has(f, "mr_x", 0, 13)) {
+        if (!pe_enemy_mr_x_finish(f, age)) s_fin.over = 1;
+        return PE_CONTROL_DONE;
+    }
     if (s_fin.crow && age < 120) {   /* EM21: the flock waits 120 frames before landing near the body */
         lift_toward(f, p->altitude, 12);
         turn_by(f, want_facing(), 0x90);
@@ -3046,6 +3060,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_climb_begin(f);
         pe_enemy_crow_begin(f);
         pe_enemy_cling_begin(f);
+        pe_enemy_licker_begin(f);
+        pe_enemy_mr_x_begin(f);
         pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f), pe_enemy_ivy_begin(f);
         double at;
         if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
@@ -3118,8 +3134,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
-        if (!pe_enemy_ivy_is(f) && !blood(f)) bleed(f, f->habit->bleed);     /* (the plant's by its weapon) */
+        if (!pe_enemy_ivy_is(f) && f->kind != 0x22 && f->kind != 0x24 && !blood(f)) bleed(f, f->habit->bleed);   /* (theirs by the weapon) */
         pe_enemy_turns_to(0);
+        pe_enemy_mr_x_effect(f);
         pe_enemy_ivy_hurt(f);
     }
     if (f->habit == pe_enemy_habit_of(0x37)) { step_arm(f); return PE_CONTROL_DONE; }
@@ -3144,7 +3161,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     int sways = 0;
     if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
     if (pe_enemy_flower_step(f, f->state == ST_IDLE || f->state == ST_WALK)) return PE_CONTROL_DONE;
-    if (v->hurt && !sways && !own_way && (!f->lane || f->lane == LANE_RESTS || f->lane == LANE_ARRIVES)) {
+    if (pe_enemy_licker_hit(f, v->hurt)) return PE_CONTROL_DONE;
+    if (pe_enemy_mr_x_step(f, v->hurt)) return PE_CONTROL_DONE;
+    if (v->hurt && f->kind != 0x22 && f->kind != 0x24 && f->kind != 0x2A && !sways && !own_way && (!f->lane || f->lane == LANE_RESTS || f->lane == LANE_ARRIVES)) {
         f->tally = 0;   /* (the Super Tyrant's Escape_cnt starts again when it's hit) */
         if (f->pack->stagger && f->pack->role[PE_ANIM_HURT] >= 0) {
             const int c = f->habit->crawls ? pack_anim(f->pack, "crawl_hurt") : flinch(f);
@@ -3226,6 +3245,13 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (may && pe_enemy_gait_grabs(f) ? choose_attack(f) || pe_enemy_gait_step(f, way, may) : pe_enemy_gait_step(f, way, may))
             pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
+    }
+    if (!riding && f->kind == 0x2A) {
+        if (may && choose_attack(f)) {
+            pe_attack_started(&s_pace, now);
+            return PE_CONTROL_DONE;
+        }
+        if (pe_enemy_mr_x_walk(f, way)) return PE_CONTROL_DONE;
     }
     if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, f->facing + way, TURN_STEP);   /* a rider turns as its seat does */
     if (summon_starts(f)) return PE_CONTROL_DONE;

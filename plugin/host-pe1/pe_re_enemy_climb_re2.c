@@ -52,6 +52,23 @@ int pe_enemy_climb_dying(const Foe *f) { return pe_enemy_climb_aloft(f) && climb
 /* it is getting onto its wall (Em22_mv01's Damage_cnt 0x80) */
 int pe_enemy_climb_unhurt(const Foe *f) { return pe_enemy_climb_aloft(f) && !is_spider(f) && climb_of(f)->c.unhurt; }
 
+int pe_enemy_climb_leap_hit(Foe *f, int dead) {
+    if (f->state != ST_LEAP || f->jump.phase == PE_JUMP_WINDUP || f->jump.phase == PE_JUMP_DONE) return 0;
+    if (f->kind != PE_RE2_LICKER && f->kind != PE_RE2_LICKER2) return 0;
+    const PeReEnemyPlacement *e = pe_enemy_placement(f->slot);
+    if (!e || !pe_enemy_joined_has(f, "off", 1, f->kind == PE_RE2_LICKER ? 25 : 19)) return 0;
+    Climb *k = climb_of(f);
+    int32_t pos[3];
+    pe_enemy_g5_to_room(f, f->x, f->z, f->jump.rise / f->per, pos);
+    k->floor = -FLOOR_IS * e->floor;
+    k->off = 1;
+    k->doomed = dead;
+    k->move = -1;
+    f->state = ST_STAGGER;
+    pe_re2_climb_leap_hit(&k->c, f->kind, pos, f->facing - 0x400, e->floor, dead);
+    return 1;
+}
+
 /* A hit that would kill it: it dies of the fall. 1 to leave it a life until then. */
 int pe_enemy_climb_lives(Foe *f, int damage, int hp) {
     if (!pe_enemy_climb_aloft(f)) return 0;
@@ -167,6 +184,7 @@ static int licker_steps(Foe *f, Climb *k) {
                         .alive = s_v->aya_hp > 0, .walks = went, .loud = pe_re_stage_player_running() || pe_enemy_player_fired(),
                         .touched = f->touched, .frames = pe_enemy_off_frames, .travel = travel, .ctx = f};
     if (s_v->hurt || k->doomed) pe_re2_climb_hit(&k->c, k->doomed);
+    if (k->c.does == PE_RE2_FALLS && k->c.at == 0) pe_enemy_licker_blood(f, 0);
     const PeRe2ClimbStep s = pe_re2_climb_step(&k->c, &v);
     k->type = pe_re2_climb_word(&k->c, k->type);
     cry(f, s.sound);

@@ -88,6 +88,7 @@ void pe_re2_climb_lies(unsigned code, int16_t rot[3]);
 int pe_re2_climb_may(int kind, unsigned type, int life, int rnd);
 void pe_re2_climb_starts(PeRe2Climber *c, int kind, const int pos[3], int facing, int floor);
 /* One off the floor is hit, and maybe killed: it falls, unless nothing hurts it now. 0 when it doesn't. */
+void pe_re2_climb_leap_hit(PeRe2Climber *c, int kind, const int pos[3], int facing, int floor, int dead);
 int pe_re2_climb_hit(PeRe2Climber *c, int dead);
 /* A frame of one that isn't on the floor */
 PeRe2ClimbStep pe_re2_climb_step(PeRe2Climber *c, const PeRe2ClimbView *v);

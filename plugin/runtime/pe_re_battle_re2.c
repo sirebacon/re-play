@@ -125,8 +125,8 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const uint8_t k_moth_off[] = {1, 3, 4, 5, 8};   /* on her way to a wall and on it (pe_enemy_cling_re2.h) */
     static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}, {"off", 0, NULL, k_moth_off, sizeof k_moth_off}};
     /* off the floor (pe_enemy_climb_re2.h, pe_enemy_spider_re2.h): a clip of all it plays there (pe_re_enemy_climb_re2.c) */
-    static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34};
-    static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19};
+    static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34, 28, 29, 5, 30, 8, 10, 2, 4};
+    static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19, 20, 21, 5, 17, 18, 2, 0, 6, 8, 10, 4, 22};
     static const uint8_t k_spider_off[] = {1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 14};
     /* all the plant does (pe_enemy_ivy_re2.h) */
     static const uint8_t k_ivy_moves[] = {1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 24, 25};
@@ -134,6 +134,8 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const PeReBattleClip k_licker[] = {{"off", 0, NULL, k_licker_off, sizeof k_licker_off}};
     static const PeReBattleClip k_licker2[] = {{"off", 1, NULL, k_licker2_off, sizeof k_licker2_off}};
     static const PeReBattleClip k_spider[] = {{"off", 0, NULL, k_spider_off, sizeof k_spider_off}};
+    static const uint8_t k_mr_x_moves[] = {5, 9, 10, 11, 1, 8, 13, 2, 12};
+    static const PeReBattleClip k_mr_x[] = {{"mr_x", 4, "sub0", k_mr_x_moves, sizeof k_mr_x_moves}};
     *n = 0;
     if (kind >= 0x10 && kind < 0x20) return CLIPS(k_crawler);
     switch (kind) {
@@ -151,6 +153,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     case 0x34: return CLIPS(k_g4);
     case 0x36: return CLIPS(k_g5);
     case 0x3A: return CLIPS(k_moth);
+    case 0x2A: return CLIPS(k_mr_x);
     default: return NULL;
     }
 }

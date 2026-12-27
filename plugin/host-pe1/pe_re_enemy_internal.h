@@ -208,6 +208,19 @@ void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other);
 void pe_enemy_limbs_head_melts(Foe *f);
 void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading);
 int pe_enemy_limbs_flying(const Foe *f);   /* a part of it is loose still */
+int pe_enemy_mr_x_finish(Foe *f, int age);
+int pe_enemy_mr_x_walk(Foe *f, int way);
+void pe_enemy_mr_x_begin(Foe *f);
+int pe_enemy_mr_x_lives(Foe *f, int damage, int hp);
+void pe_enemy_mr_x_effect(Foe *f);
+int pe_enemy_mr_x_step(Foe *f, int hurt);
+void pe_enemy_licker_blood(Foe *f, int back);
+void pe_enemy_licker_begin(Foe *f);
+int pe_enemy_start_leap(Foe *f);
+int pe_enemy_licker_dispatch(Foe *f);
+int pe_enemy_licker_hit(Foe *f, int hurt);
+int pe_enemy_licker_lives(Foe *f, int damage, int hp);
+int pe_enemy_licker_death(Foe *f);
 int pe_enemy_death_lives(Foe *f, int damage, int hp);   /* its last hit: 1 to leave it a life for now */
 int pe_enemy_death_step(Foe *f);                        /* 1 while its death is all it does */
 void pe_enemy_death_place(Foe *f);                       /* once it stands where it is drawn */
@@ -410,6 +423,7 @@ void pe_enemy_climb_begin(Foe *f);
 int pe_enemy_climb_aloft(const Foe *f);
 int pe_enemy_climb_dying(const Foe *f);
 int pe_enemy_climb_unhurt(const Foe *f);
+int pe_enemy_climb_leap_hit(Foe *f, int dead);
 int pe_enemy_climb_lives(Foe *f, int damage, int hp);
 void pe_enemy_climb_spat(Foe *f, int may);
 int pe_enemy_climb_step(Foe *f, int may, int *began);

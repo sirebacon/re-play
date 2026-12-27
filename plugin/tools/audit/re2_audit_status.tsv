@@ -71,10 +71,20 @@ EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
 EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)
+EM22	Em22_Die	done	pe_enemy_licker_death_test.c, pe_enemy_climb_test.c: floor, wall and leap deaths, pe_enemy_licker_hit_test.c: blood points
+EM22	Em22_Damage	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM22	Em22_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM22	Em22_mv14	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM23	Em23_add_dm	covered	pe_enemy_alligator_re2.c / pe_re_enemy_habits_re2.c k_alligator_blows (60 dmg)
 EM24	Em24_mv08	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 7 (tongue, 25 dmg)
 EM24	Em24_mv09	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 15 (claw, 15 dmg)
 EM24	Em24_mv0a	covered	pe_enemy_jump_re2.c pe_re2_licker_jump (100/80 dmg, split 111, floor 40)
+EM24	Em24_Die	done	pe_enemy_licker2_death_test.c, pe_enemy_climb_test.c: floor and airborne deaths, pe_enemy_licker_hit_test.c: blood points
+EM24	Em24_Damage	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM24	Em24_mv02	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM24	Em24_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM24	Em24_mv0c	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM24	Em24_Wall_escape	done	pe_enemy_licker_escape_test.c: twenty contacts and the turn at 21
 EM25	atck_ck_main	covered	pe_re_enemy_habits_re2.c k_spider_blows move 7 (20 dmg)
 EM25	Em25_dm_H2SO4	done	pe_re2_spider_leg, pe_re2_loose_spider: one leg of eight at random, while three or more are left
 EM25	Em25_mv071	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (poison spit)
@@ -87,6 +97,10 @@ EM26	Em26_Die10	done	pe_enemy_death_re2.c pe_re2_sink_step + pe_re_enemy_death_r
 EM26	Em26_Mv_fall	done	pe_enemy_spider_re2.c pe_re2_young_falls: down from the giant one, onto the floor or the water; pe_enemy_spider_test.c
 EM28	Em28_mv08	done	pe_re_entrances_re2.c adult_g_step + pe_re_shape_re2.c pe_re2_shape_adult_g_grows
 EM2A	Em2a_add_dm	covered	pe_re_enemy_habits_re2.c k_mr_x_blows (20/30/40/50 dmg)
+EM2A	Em2a_Damage	done	pe_enemy_mr_x_test.c: four-hit selection, reserve threshold and scripted knockdown handoff, pe_enemy_mr_x_flame_test.c Dm_eff_flame
+EM2A	Em2a_walk	done	pe_enemy_mr_x_walk_test.c: distance thresholds, turns and wall escape
+EM2A	Em2a_where	done	pe_enemy_mr_x_where_test.c: turn after player death, gated by shown camera
+EM2A	Em2a_cri	done	pe_enemy_mr_x_cri_test.c: pose sequence, facing-dependent positioning and impact timing
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
 EM2E	Em2e_dmg_fire	done	takes no life over time, as RE2; Em2e_dmg_H2SO4 the same
