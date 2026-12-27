@@ -349,6 +349,12 @@ static int api_battle_effect(double x, double z, double up, uint32_t bit, int di
     return pe_re_session_effect_start(&s_session, bit, (uint32_t)dir & 4095u, pos);
 }
 
+static int api_battle_effect_on(uint8_t slot, unsigned part, uint32_t bit, int dir) {
+    if (!battle_current() || slot >= PE_RE_ENEMIES_MAX || part >= 32) return -1;
+    pe_re_scd_enemy_blood(&s_session.run, slot, (int)part, bit, dir);
+    return 0;
+}
+
 /* The held room's walls in a battle, and the classes the game's rules name for shots and rounds. */
 static const PeRe2RoomCollision *battle_walls(unsigned *shot, unsigned *round) {
     const ReHost *host = re_host();
@@ -1049,6 +1055,9 @@ uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks) {
     if (wish != PE_RE_CALL_NONE && n) {
         pe_re_battle_call(battle(), slots, n);
         pe_mod_log(MOD_ID, "battle: called by the player, %d in view%s", n, wish == PE_RE_CALL_NEAREST ? " (the nearest)" : "");
+    } else if (wish != PE_RE_CALL_NONE) {                  /* nobody to fight: something of the room's to shoot at, maybe */
+        const PeReGamePack *pack = pe_re_session_pack(&s_session);
+        if (pack && pack->room_fire) pack->room_fire(&s_session);
     }
     uint32_t marks = 0;
     for (int i = 0; i < n; i++) marks |= 1u << slots[i];
@@ -1085,7 +1094,8 @@ static const PeRePlayApi s_api = {
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
     api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
     api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat,
-    api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost, api_battle_shot
+    api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost, api_battle_shot,
+    api_battle_effect_on
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

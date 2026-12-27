@@ -202,6 +202,7 @@ typedef struct PeReSession {
      * for 0 or a weapon not carried, until the player picks one (RE2's Equip_item_no with no slot). NULL:
      * the session counts a carried game's weapon's own, and the host's weapon as unknown. */
     int (*held_rounds)(void);
+    int (*fire_round)(void);          /* a round of the gun in hand is fired: 1, 0 when it is empty or no gun */
     /* St_map_hint: a room script asked to open the map screen for `map`. NULL: ignored. */
     void (*map_hint)(unsigned map);
     PeRePickupRoute pickup_ammo;
@@ -453,6 +454,9 @@ int pe_re_session_room_sound(PeReSession *s, uint32_t code, const int16_t pos[3]
 int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
 int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir);
 int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise);
+int pe_re_session_gun_effect(PeReSession *s, const PeReGunEffect *e, const PeReEspMatrix *hand);
+/* The player's own move `move` with a gun: NULL when it isn't imported */
+const PeImpMove *pe_re_session_weapon_move(PeReSession *s, unsigned item, unsigned move);
 void pe_re_session_effects_step(PeReSession *s);
 int pe_re_session_spit_start(PeReSession *s, unsigned slot, uint32_t bit, uint32_t dir, const int16_t pos[3]);   /* one enemy's spit */
 /* The asset that holds a scene actor's direct clip. A person's routine and bank clips (SPL_SCE.C) come

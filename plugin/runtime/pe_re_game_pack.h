@@ -169,6 +169,8 @@ typedef struct PeReGamePack {
     int (*music_room)(unsigned stage, unsigned room);
     /* a save from before RE-Play kept the game's own map numbering (PE_RE_SAVE_OWN_MAP): renumber it */
     void (*renumber_old_save)(PeReFlags *f);
+    /* the player asks to shoot in a room where there is nobody to fight: 1 when there is something of the room's to shoot at */
+    int (*room_fire)(PeReSession *s);
     /* the player whose steps are its own (RE2's Tofu) */
     int (*tofu_steps)(unsigned player);
     /* the asset of a player's moves: 0, or -1 when it doesn't fit; NULL: the host's own */

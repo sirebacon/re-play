@@ -48,6 +48,49 @@ static void climb_source_angles(const int16_t *sample, unsigned bones, int angle
     }
 }
 
+/* Her idle doesn't let her arms hang as the source's standing pose does, so matching the two turns an arm wrong by all that is
+ * between them. A PE bone lies along its own z and the source's along the way to its child: swing `corr` (the source bone's
+ * turn to hers) the shortest way that lays the one on the other. What it turns about its own length stays as the poses have it. */
+static void lay_along(PeM3 corr, const double hers[3], const double source[3]) {
+    double at[3], axis[3];
+    pe_imp_mv(corr, hers, at);
+    const double c = at[0] * source[0] + at[1] * source[1] + at[2] * source[2];
+    for (int i = 0; i < 3; i++) axis[i] = at[(i + 1) % 3] * source[(i + 2) % 3] - at[(i + 2) % 3] * source[(i + 1) % 3];
+    if (c < -0.999) return;                     /* straight back: no way is the shortest */
+    const double k = 1 / (1 + c);
+    const PeM3 swing = {{c + k * axis[0] * axis[0], k * axis[0] * axis[1] - axis[2], k * axis[0] * axis[2] + axis[1]},
+                        {k * axis[0] * axis[1] + axis[2], c + k * axis[1] * axis[1], k * axis[1] * axis[2] - axis[0]},
+                        {k * axis[0] * axis[2] - axis[1], k * axis[1] * axis[2] + axis[0], c + k * axis[2] * axis[2]}};
+    pe_imp_mm(swing, corr, corr);
+}
+/* Where in a limb's chain the source's three bones start. Hers may begin with a shoulder or a hip that the source's has none of:
+ * an arm's hand is its part with the most vertices (fingers come after it), as the importer's own labels have it; a leg ends in its foot. */
+static int limb_starts(const PeImpMd *to, const PeImpChain *chain, int arm) {
+    int end = chain->n - 1;
+    if (arm) {
+        end = 0;
+        for (int i = 1; i < chain->n; i++) if (to->ptab[chain->p[i]].vc > to->ptab[chain->p[end]].vc) end = i;
+    }
+    return end > 2 ? end - 2 : 0;
+}
+/* The upper arm, the forearm, and the hand, which goes on the way its forearm does */
+static void arms_along(PeImpCorr *correction, const PeImpModel *model, const RenderObjectEntity *aya, const PeImpMd *to,
+                       const PeImpChain chains[CH_COUNT]) {
+    static const int first[] = {12, 9};
+    for (int arm = 0; arm < 2; arm++) {
+        const PeImpChain *chain = &chains[arm ? CH_ARMB : CH_ARMA];
+        const int skip = limb_starts(to, chain, 1);
+        for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
+            const int part = chain->p[bone + skip], child = bone < 2 ? bone + 1 : 2;
+            if (child + skip >= chain->n || !correction->has[part]) continue;
+            const int32_t *rel = model->rel[first[arm] + child];
+            const double far = sqrt((double)rel[0] * rel[0] + (double)rel[1] * rel[1] + (double)rel[2] * rel[2]);
+            const double hers[3] = {0, 0, aya->parts[chain->p[child + skip]].translation_z < 0 ? -1 : 1};
+            if (far > 0) lay_along(correction->m[part], hers, (const double[3]){rel[0] / far, rel[1] / far, rel[2] / far});
+        }
+    }
+}
+
 int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                              const char *asset, unsigned move_index, unsigned player,
                              unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames) {
@@ -107,10 +150,10 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     map.map[chains[CH_PELVIS].p[0]] = 1;
     map.map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
     static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
-    static const int first[] = {9, 12, 2, 5};
+    static const int first[] = {12, 9, 5, 2};   /* her chains start on her left, the source's limbs on its right */
     for (unsigned i = 0; i < 4; i++) {
         const PeImpChain *chain = &chains[limbs[i]];
-        const int skip = i < 2 && chain->n > 3;
+        const int skip = limb_starts(&to, chain, i < 2);
         const int expected_root = i < 2 ? 0 : 1;
         for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
             const int src = first[i] + bone;
@@ -153,6 +196,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         pe_imp_mm(inverse, target_rest[i], correction.m[i]);
         correction.has[i] = 1;
     }
+    arms_along(&correction, &model, aya, &to, chains);
     for (unsigned f = 0; f < nframes; f++) {
         const int16_t *sample = move->data + f * (3 + 3 * model.bones);
         climb_source_angles(sample, model.bones, input);

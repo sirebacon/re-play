@@ -317,9 +317,34 @@ static void holes(void) {
     assert(!pe_re2_hole_step(&h, &v, rnd, NULL).over);
 }
 
+/* Fire, acid and sparks on it, by the weapon */
+static void scorches(void) {
+    PeRe2IvyScorch k = {0};
+    s_rnd = 0;
+    PeRe2IvyMarks m = pe_re2_ivy_marked(&k, 10, 0, rnd, NULL);
+    assert(m.n == 7 && !m.mark[0].part && m.mark[2].part == 9 && m.mark[5].effect == 0x5041000 && m.mark[5].follows);
+    assert(m.mark[6].effect == 0x111000 && m.mark[6].part == 3 && !m.mark[6].follows);
+    /* the Flamethrower's hits come faster than it lights again */
+    int lit = 0;
+    for (int i = 0; i < 121; i++) lit += pe_re2_ivy_marked(&k, 16, 0, rnd, NULL).n == 7, pe_re2_ivy_scorches(&k, rnd, NULL);
+    assert(lit == 3);
+    s_rnd = 0xFF;
+    assert(pe_re2_ivy_marked(&k, 11, 0, rnd, NULL).mark[1].part == 17 && pe_re2_ivy_marked(&k, 11, 1, rnd, NULL).n == 4);
+    assert(!pe_re2_ivy_marked(&k, 1, 0, rnd, NULL).n && !pe_re2_ivy_marked(&k, 1, 1, rnd, NULL).n);
+    assert(pe_re2_ivy_marked(&k, 10, 1, rnd, NULL).n == 12 && pe_re2_ivy_marked(&k, 9, 1, rnd, NULL).mark[1].effect == 0x5011000);
+    assert(pe_re2_ivy_marked(&k, 17, 0, rnd, NULL).mark[0].effect == 0x111800 && pe_re2_ivy_marked(&k, 2, 0, rnd, NULL).mark[0].part == 7);
+    assert(pe_re2_ivy_marked(&k, 14, 0, rnd, NULL).n == 3);
+    int sparks = 0;
+    for (int i = 0; i < 99; i++) sparks += pe_re2_ivy_scorches(&k, rnd, NULL).n;
+    assert(sparks == 15);
+    pe_re2_ivy_marked(&k, 14, 1, rnd, NULL), sparks = 0;
+    for (int i = 0; i < 99; i++) sparks += pe_re2_ivy_scorches(&k, rnd, NULL).n;
+    assert(sparks == 45);
+}
+
 int main(void) {
     for (int i = 0; i < LONG; i++) s_speed[3 * i] = (int16_t)(10 * i);
-    walks(), reverses(), strikes(), spits(), catches(), reels(), lashes(), tentacles(), last_lashes(), holes();
+    walks(), reverses(), strikes(), spits(), catches(), reels(), lashes(), tentacles(), last_lashes(), holes(), scorches();
     puts("ok: the plant walks, turns itself about, strikes, spits, catches and reels, and its tentacles lash, as RE2's");
     return 0;
 }

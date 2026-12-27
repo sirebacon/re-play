@@ -254,7 +254,7 @@ static void sync_scene_controls(void) {
             } else if (m->bank == PE_RE_CLIP_SUB0 && m->move > 2 && pack && pack->player_moves) {
                 pack->player_moves(player, asset, sizeof asset);
             } else if (m->bank == PE_RE_CLIP_WEAPON && pack && pack->weapon_moves) {
-                pack->weapon_moves(player, r->scene_weapon, asset, sizeof asset);
+                pack->weapon_moves(player, r->scene_weapon ? r->scene_weapon : r->shooting, asset, sizeof asset);
             }
             if (asset[0]) {
                 const int reverse = (r->works[0][PE_RE_MEMBER_SCE_FLAGS] & 0x80) != 0;
@@ -2349,6 +2349,7 @@ static int room_frame(void) {
     s_session.heal = RE_HOST_HAS(re_host(), player_heal) ? re_host()->player_heal : NULL;
     s_session.poisoned = RE_HOST_HAS(re_host(), player_poisoned) ? re_host()->player_poisoned : NULL;
     s_session.held_rounds = RE_HOST_HAS(re_host(), held_rounds) ? re_host()->held_rounds : NULL;
+    s_session.fire_round = RE_HOST_HAS(re_host(), fire_round) ? re_host()->fire_round : NULL;
     s_session.cure_poison = RE_HOST_HAS(re_host(), player_cure_poison) ? re_host()->player_cure_poison : NULL;
     s_session.lose_life = RE_HOST_HAS(re_host(), player_lose_life) ? re_host()->player_lose_life : NULL;
     s_session.zone_hurt = RE_HOST_HAS(re_host(), player_zone_hurt) ? re_host()->player_zone_hurt : NULL;
@@ -2530,6 +2531,7 @@ static int room_frame(void) {
     const PeReChange step = pe_re_session_step(&s_session, s_store, x, z, pressed, why, sizeof why);
     if (s_session.moved && step != PE_RE_ROOM) {
         re_host()->place_player(s_session.x, s_session.z);
+        if (s_session.run.shooting) re_host()->face_player(s_session.facing);
         x = s_session.x, z = s_session.z;
         s_session.moved = 0;
     }

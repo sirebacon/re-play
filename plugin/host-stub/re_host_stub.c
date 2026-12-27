@@ -329,6 +329,7 @@ static int stub_window_size(unsigned *w, unsigned *h) { *w = 640, *h = 360; retu
 static int stub_show_window(const uint8_t *rgba, unsigned w, unsigned h) { (void)w, (void)h; s.window_on = rgba != NULL; return 0; }
 static void stub_set_actor_shapes(const struct PeReShape *shapes, int count) { (void)shapes; s.shapes = count; }
 static void stub_hide_player(int hide) { s.player_hidden = hide; }
+static int stub_fire_round(void) { return s.gun_rounds > 0 && s.gun_rounds--; }
 static int stub_walk_asked(int *heading) { if (heading) *heading = s.facing; return s.walk; }
 static void stub_hold_walk(int hold) { s.walk_held = hold; }
 static void stub_walk_by(double dx, double dz) { s.x += dx, s.z += dz; }
@@ -485,6 +486,7 @@ const ReHost *re_host(void) {
         .show_window = stub_show_window,
         .set_actor_shapes = stub_set_actor_shapes,
         .hide_player = stub_hide_player,
+        .fire_round = stub_fire_round,
         .walk_asked = stub_walk_asked,
         .hold_walk = stub_hold_walk,
         .walk_by = stub_walk_by,

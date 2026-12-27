@@ -239,6 +239,11 @@ add_executable(test-re-clips pe_re_clips_test.c)
 target_link_libraries(test-re-clips PRIVATE re-play-core)
 add_test(NAME re-clips COMMAND test-re-clips)
 
+# RE2's guns fired in a room with no fight on
+add_executable(test-re-room-shot pe_re_shot_re2_test.c re_host_none.c)
+target_link_libraries(test-re-room-shot PRIVATE re-play-core)
+add_test(NAME re-room-shot COMMAND test-re-room-shot)
+
 # RE-Play's saves on a made-up card with the game's own rules for a section
 add_executable(test-re-card-saves pe_re_card_saves_test.c ../host-pe1/pe_re_card_saves.c re_host_none.c)
 target_include_directories(test-re-card-saves PRIVATE ../host-pe1)

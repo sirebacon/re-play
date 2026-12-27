@@ -421,6 +421,8 @@ typedef struct ReHost {
     void (*battle_onlookers)(uint32_t slots);
     /* Optional. The way she faces in the battle in the room, as player_pose gives it: -1 when there is none. */
     int (*battle_facing)(void);
+    /* Optional. She fires the gun in hand in a room, with no battle on: a round leaves it, 1; 0 when it is empty, or no gun. */
+    int (*fire_round)(void);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

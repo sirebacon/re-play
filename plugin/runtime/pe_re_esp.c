@@ -135,8 +135,11 @@ static PeReEspFlame s_flame;
 void pe_re_esp_on_flame(PeReEspFlame flame) { s_flame = flame; }
 static PeReEspFire s_fire;
 void pe_re_esp_on_fire(PeReEspFire fire) { s_fire = fire; }
+static PeReEspStrikes s_strikes;
+void pe_re_esp_on_strikes(PeReEspStrikes strikes) { s_strikes = strikes; }
 static LONGPTR Pos_em_at_ck(const VECTOR *v, LONG dir, const ATTACK_WORK *aw, LONG flg) {
     const int32_t pos[3] = {v->vx, v->vy, v->vz};
+    if (s_strikes && s_strikes(pos, dir & 0xFFF, -aw->Off_x, aw->R_x * 4 + aw->Off_x, aw->Half_R_z * 4, (int)(flg & 0xFF))) return 1;
     if (flg == FLAME_HIT) return s_flame && s_flame(pos, dir & 0xFFF);
     if (flg != FIRE_HIT || !s_fire) return 0;
     return s_fire(pos, dir & 0xFFF, aw->Half_R_z * 4) != 0;   /* as far ahead, behind and to each side */

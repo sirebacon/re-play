@@ -471,3 +471,64 @@ PeRe2HoleStep pe_re2_hole_step(PeRe2Hole *h, const PeRe2HoleView *v, PeRe2IvyRnd
         h->burns = 1, h->lashes = 0, h->move = (rnd(ctx) & 1) + ARM_WRITHES, h->frame = rnd(ctx) & 7, h->timer = 1, h->dir = OUT, did.burns = 1;
     return did;
 }
+
+/* ---- what a hit draws on it ---- */
+
+enum { BIG_BLOOD, BLOOD, FLAMES, BURNS, ACID, ACID_KILLS, SPARKS, SHOCK };
+static void marks(PeRe2IvyMarks *m, int part, int what) {
+    static const struct { uint32_t effect; uint8_t follows; } k_mark[] = {      /* EM2E.C blood_id_tbl */
+        [BIG_BLOOD] = {PE_RE2_IVY_BLEEDS, 0}, [BLOOD] = {0x111000, 0}, [FLAMES] = {0x5041000, 1}, [BURNS] = {0x5011000, 1},
+        [ACID] = {0x40F0C00, 1}, [ACID_KILLS] = {0x40F1400, 1}, [SPARKS] = {0x6001000, 1}, [SHOCK] = {0x40C1800, 1},
+    };
+    if (m->n >= PE_RE2_IVY_MARKS) return;
+    m->mark[m->n].part = (uint8_t)part, m->mark[m->n].follows = k_mark[what].follows;
+    m->mark[m->n++].effect = k_mark[what].effect;
+}
+static const uint8_t k_scorched[16] = {0, 1, 9, 14, 5, 10, 20, 17, 2, 21, 10, 0, 7, 15, 3, 9};       /* fire_rnd_tbl */
+static void spreads(PeRe2IvyMarks *m, int what, int parts, PeRe2IvyRnd rnd, void *ctx) {            /* Set_dmg_fire */
+    const int from = rnd(ctx) & 7;
+    for (int i = 0; i < parts; i++) marks(m, k_scorched[from + i], what);
+}
+static void anywhere(PeRe2IvyMarks *m, int what, PeRe2IvyRnd rnd, void *ctx) { marks(m, k_scorched[rnd(ctx) & 0xF], what); }
+
+enum { KNIFE = 1, COMBO = 4, HEAVY_FROM, HEAVY_TO = 8, GRENADE, FIRE, ACID_ROUND, SPARKSHOT = 14, SUBMACHINE, FLAMETHROWER, ROCKET, GAS, GATLING };
+/* em2e_die_tbl. (She aims level: Damage_no % 3 is 0) */
+static void marked_dead(PeRe2IvyMarks *m, PeRe2IvyScorch *k, int weapon, PeRe2IvyRnd rnd, void *ctx) {
+    enum { ARM = 5, FLOWER = 10 };
+    if (weapon >= HEAVY_FROM && weapon <= HEAVY_TO) marks(m, ARM, BIG_BLOOD);
+    else if (weapon == GRENADE || weapon == ROCKET || weapon == GATLING) marks(m, ARM, BIG_BLOOD), marks(m, ARM, BURNS);
+    else if (weapon == FIRE || weapon == FLAMETHROWER) spreads(m, BURNS, 6, rnd, ctx), spreads(m, BURNS, 6, rnd, ctx);
+    else if (weapon == ACID_ROUND) spreads(m, ACID_KILLS, 4, rnd, ctx);
+    else if (weapon == SPARKSHOT) {
+        for (int i = 0; i < 3; i++) anywhere(m, SHOCK, rnd, ctx);
+        k->crackles = PE_RE2_IVY_CRACKLES_DEAD;
+    } else if (weapon != KNIFE) marks(m, FLOWER, BLOOD);
+}
+PeRe2IvyMarks pe_re2_ivy_marked(PeRe2IvyScorch *k, int weapon, int dies, PeRe2IvyRnd rnd, void *ctx) {
+    enum { NO_FIRE = 60, ARM = 5 };
+    static const uint8_t k_combo[8] = {11, 10, 14, 20, 0, 1, 5, 21};                                /* combo_mark_rnd */
+    PeRe2IvyMarks m = {0};
+    if (dies) { marked_dead(&m, k, weapon, rnd, ctx); return m; }
+    if (weapon == COMBO || weapon == SUBMACHINE || weapon == GAS) {                                /* Em2e_dmg_combo */
+        marks(&m, k_combo[rnd(ctx) & 7], BIG_BLOOD);
+        if (weapon == GAS) marks(&m, k_combo[rnd(ctx) & 7], BLOOD);
+        return m;
+    }
+    if (weapon == GRENADE) marks(&m, ARM, FLAMES);
+    if (weapon == FIRE) spreads(&m, FLAMES, 6, rnd, ctx);
+    if (weapon == FLAMETHROWER && !k->no_fire) k->no_fire = NO_FIRE, spreads(&m, FLAMES, 6, rnd, ctx);
+    if (weapon == SPARKSHOT) {
+        anywhere(&m, SHOCK, rnd, ctx), anywhere(&m, SHOCK, rnd, ctx);
+        k->crackles = PE_RE2_IVY_CRACKLES_HIT;
+    }
+    /* Em2e_dmg_nml, and Em2e_dmg_ftl for what makes it reel */
+    if (weapon != KNIFE) marks(&m, (rnd(ctx) & 1) << 2 | 3, pe_re2_ivy_heavy(weapon) ? BIG_BLOOD : BLOOD);
+    if (weapon == ACID_ROUND) spreads(&m, ACID, 2, rnd, ctx);
+    return m;
+}
+PeRe2IvyMarks pe_re2_ivy_scorches(PeRe2IvyScorch *k, PeRe2IvyRnd rnd, void *ctx) {
+    PeRe2IvyMarks m = {0};
+    if (k->no_fire) k->no_fire--;
+    if (k->crackles) k->crackles--, anywhere(&m, SPARKS, rnd, ctx);
+    return m;
+}

@@ -49,6 +49,7 @@ int pe_re_weapon_hand_empty(void);
 int pe_re_weapon_hide(int hide);
 void pe_re_weapon_equip(const char *game, uint16_t item);
 int pe_re_weapon_held_rounds(void);
+int pe_re_weapon_fire_round(void);
 int pe_re_weapon_role(const void *weapon);
 int pe_re_weapon_item(const void *weapon);
 int pe_re_weapon_round_entries(const char *game, ReRoundEntry *out, int max);
@@ -611,6 +612,7 @@ const ReHost *re_host(void) {
         .game = &k_pe1_game,
         .equip_weapon = pe_re_weapon_equip,
         .held_rounds = pe_re_weapon_held_rounds,
+        .fire_round = pe_re_weapon_fire_round,
         .screen_fade = pe_re_stage_screen_fade,
         .screen_shake = pe_re_stage_screen_shake,
         .rumble = pe_re_stage_rumble,

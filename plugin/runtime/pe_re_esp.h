@@ -131,6 +131,11 @@ void pe_re_esp_on_flame(PeReEspFlame flame);
  * 0, or -1 */
 int pe_re_esp_flamethrower(PeReEspPool *pool, const PeReEspHost *host, int frame, const int16_t pos[3], int dir, int rise);
 
+/* Asked for each check of what a gun fired in a room made (a round in flight, its fire, a flame): whether it meets something
+ * there at `pos`, its box turned by `dir`, `behind` it, `ahead` and to each `side`; `weapon` is the game's number. NULL: nothing is. */
+typedef int (*PeReEspStrikes)(const int32_t pos[3], int dir, int behind, int ahead, int side, int weapon);
+void pe_re_esp_on_strikes(PeReEspStrikes strikes);
+
 void pe_re_esp_init(PeReEspPool *pool);
 /* EM_SUB.C Rnd on the pool's G.Random, for a host that calls an effect as the game's own code does */
 unsigned pe_re_esp_rnd(PeReEspPool *pool);

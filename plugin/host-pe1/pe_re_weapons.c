@@ -600,6 +600,16 @@ static int endless_shot(void *ctx, void *user) {
     return 0;
 }
 
+/* re_host fire_round */
+int pe_re_weapon_fire_round(void) {
+    const int value = selected(), rounds = pe_re_weapon_held_rounds();
+    ItemDataRecord *gun = value - 0x100U < 0x80U ? &g_InventoryRuntime.equipment[value - 0x100] : NULL;
+    if (!gun || gun->kind == MELEE_KIND || rounds <= 0) return 0;
+    if (rounds == ENDLESS) return endless_shot(NULL, NULL), 1;
+    gun->ammo--;
+    return 1;
+}
+
 /* ---- the starting pistol: the preset's extra Attack (PeReCombatTuning.starter_attack) ----
  * Put on the hit's own power bonus as the game reaches the hit and taken off once it has landed, so the
  * gun's record and the save never hold it. */

@@ -108,7 +108,8 @@ enum { PE_RE_MEMBER_ID = PE_RE2_MEMBER_ID, PE_RE_MEMBER_TYPE = PE_RE2_MEMBER_TYP
        PE_RE_MEMBER_SCE_FREE3 = PE_RE2_MEMBER_SCE_FREE3,
        PE_RE_MEMBER_DEST_X = PE_RE2_MEMBER_DEST_X, PE_RE_MEMBER_DEST_Z = PE_RE2_MEMBER_DEST_Z,
        PE_RE_MEMBER_AT_SCE_NO = PE_RE2_MEMBER_AT_SCE_NO, PE_RE_MEMBER_POS_X = PE_RE2_MEMBER_POS_X, PE_RE_MEMBER_POS_Y = PE_RE2_MEMBER_POS_Y, PE_RE_MEMBER_POS_Z = PE_RE2_MEMBER_POS_Z, PE_RE_MEMBER_CDIR_Y = PE_RE2_MEMBER_CDIR_Y,
-       PE_RE_MEMBER_NFLOOR = PE_RE2_MEMBER_NFLOOR, PE_RE_MEMBER_ROUTINE0 = PE_RE2_MEMBER_ROUTINE0, PE_RE_MEMBER_ROUTINE1 = PE_RE2_MEMBER_ROUTINE1 };
+       PE_RE_MEMBER_NFLOOR = PE_RE2_MEMBER_NFLOOR, PE_RE_MEMBER_ROUTINE0 = PE_RE2_MEMBER_ROUTINE0, PE_RE_MEMBER_ROUTINE1 = PE_RE2_MEMBER_ROUTINE1,
+       PE_RE_MEMBER_ROUTINE2 = PE_RE2_MEMBER_ROUTINE2 };
 
 typedef enum {
     PE_RE_ZOMBIE_IDLE, PE_RE_ZOMBIE_PURSUIT, PE_RE_ZOMBIE_CRAWL, PE_RE_ZOMBIE_PRONE,
@@ -629,7 +630,7 @@ typedef struct {
     struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part; } em_burst[8];
     uint8_t em_burst_count;
     /* blood a field enemy's routine asked for since the last tick, at a part of it (pe_re_scd_enemy_blood) */
-    struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part, spit; } em_drip[8];
+    struct { uint32_t bit; int16_t dir, ofs[3]; uint8_t slot, part, spit; } em_drip[24];
     uint8_t em_drip_count;
     struct { uint32_t bit; int16_t ofs[3]; uint8_t part; } partner_flash[2];   /* the same for the partner's gun */
     uint8_t partner_flashes;
@@ -699,6 +700,7 @@ typedef struct {
     int32_t climbed_x, climbed_z;                  /* and where she climbed from, a floor below, to be put back there: a
                                                     * room loaded again has its things where they began */
     int climbed_floor;
+    uint8_t shooting;                              /* she fires the gun in hand with no fight on: whose moves pl_motion names */
 } PeReScdRun;
 
 /* The gain for the room's sound effects now: 1, or Se_vol's share while a script holds it down. */
@@ -1015,6 +1017,17 @@ int pe_re_scd_sound_at(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdH
 /* A frame of the Flamethrower's burst there (pe_re_esp_flamethrower): 0, or -1 */
 int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                            int frame, const int16_t pos[3], int dir, int rise);
+/* What a gun of the player's draws as she fires it in a room: an effect (Esp_call's bits) at `ofs` from the hand that has it,
+ * turned `turn` from the way she faces, or `rot` in the matrix's own (Esp_call3D); one that flies may have a speed of its own.
+ * `hand` is that hand's place and turn */
+typedef struct {
+    uint32_t bit;
+    int16_t ofs[3], turn, rot[3], speed[3];
+    uint8_t faces, spins, flies;
+    int8_t add_x;
+} PeReGunEffect;
+int pe_re_scd_gun_effect(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, const PeReGunEffect *e,
+                         const PeReEspMatrix *hand);
 /* What a game's own field enemies do in their routines (PeReGamePack.field_enemy), as the stand-ins here do: a frame of
  * its own move `move` (1 as it ends; PeReEnemyRoutine.move_cnt is the frame it shows), that frame's travel, the end of
  * the routine; a sound of the game's bank `bank`, and an effect (Esp_call's bits) at one of its parts */

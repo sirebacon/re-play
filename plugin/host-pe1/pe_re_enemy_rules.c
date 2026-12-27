@@ -3118,7 +3118,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
-        if (!blood(f)) bleed(f, f->habit->bleed);
+        if (!pe_enemy_ivy_is(f) && !blood(f)) bleed(f, f->habit->bleed);     /* (the plant's by its weapon) */
         pe_enemy_turns_to(0);
         pe_enemy_ivy_hurt(f);
     }
@@ -3357,7 +3357,7 @@ static void give_way(Foe *f, const PeBody *b) {
 static void place_effects(const Foe *f) {
     enum { ARM = 512 };
     if (f->slot < 0) return;
-    const uint32_t parts = f->hp > 0 ? pe_re_stage_battle_parts((unsigned)f->slot) : 0;
+    const uint32_t parts = f->hp > 0 || pe_enemy_ivy_dying(f) ? pe_re_stage_battle_parts((unsigned)f->slot) : 0;
     if (!parts) { pe_re_stage_battle_parts_off((unsigned)f->slot); return; }
     for (int part = 0; part < f->pack->bones && part < 32; part++) {
         static const double none[3] = {0, 0, 0};

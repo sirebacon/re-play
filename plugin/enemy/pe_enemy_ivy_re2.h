@@ -81,6 +81,15 @@ int pe_re2_ivy_pulls(int off, int dist, int *turn, int *comes);
 /* What of the pose before is kept this frame, 4096ths; counts it down */
 int pe_re2_ivy_eases(PeRe2Ivy *p);
 
+/* What a hit draws on it: blood, flames, smoke of the acid, sparks (Set_blood, Set_dmg_fire). `follows`: it stays on that
+ * part. By RE2's weapon number; `no_fire` is how long the Flamethrower can't light it again, `crackles` a shock's sparks */
+enum { PE_RE2_IVY_MARKS = 13, PE_RE2_IVY_BLEEDS = 0x111800, PE_RE2_IVY_CRACKLES_HIT = 15, PE_RE2_IVY_CRACKLES_DEAD = 45 };
+typedef struct { int no_fire, crackles; } PeRe2IvyScorch;
+typedef struct { int n; struct { uint8_t part, follows; uint32_t effect; } mark[PE_RE2_IVY_MARKS]; } PeRe2IvyMarks;
+PeRe2IvyMarks pe_re2_ivy_marked(PeRe2IvyScorch *k, int weapon, int dies, PeRe2IvyRnd rnd, void *ctx);
+/* and each frame after, dying too */
+PeRe2IvyMarks pe_re2_ivy_scorches(PeRe2IvyScorch *k, PeRe2IvyRnd rnd, void *ctx);
+
 /* ---- its tentacles ---- */
 
 enum { PE_RE2_TENTACLES = 4, PE_RE2_TENTACLE_PARTS = 3, PE_RE2_TENTACLE_REACH = 700, PE_RE2_TENTACLE_DAMAGE = 5,

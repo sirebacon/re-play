@@ -438,13 +438,17 @@ static int session_camera_view(void *ctx, int32_t eye[3], int32_t target[3]) {
     return 1;
 }
 
+const PeImpMove *pe_re_session_weapon_move(PeReSession *s, unsigned item, unsigned move) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    char asset[PE_IMP_ID_MAX], why[160];
+    if (!pack || !pack->weapon_moves || pack->weapon_moves(s->player_id ? s->player_id : s->player, item, asset, sizeof asset)) return NULL;
+    const PeImpAnimation *set = pe_re_clips(s->store, asset, why, sizeof why);
+    return set && move < set->moves && set->move[move].frames ? &set->move[move] : NULL;
+}
 /* PeReScdHost.weapon_frames */
 static int session_weapon_frames(void *ctx, unsigned item, unsigned move) {
-    PeReSession *s = ctx;
-    const PeReGamePack *pack = pe_re_session_pack(s);
-    char asset[PE_IMP_ID_MAX];
-    if (!pack || !pack->weapon_moves || pack->weapon_moves(s->player_id ? s->player_id : s->player, item, asset, sizeof asset)) return 0;
-    return pe_re_session_asset_frames(s, asset, move);
+    const PeImpMove *m = pe_re_session_weapon_move(ctx, item, move);
+    return m ? (int)m->frames : 0;
 }
 
 static PeReScdHost host_of(PeReSession *s) {
@@ -753,7 +757,7 @@ int pe_re_floor_of(int y) {
 int pe_re_facing_of(int game_dir) { return (game_dir - 1024) & 4095; }
 
 int pe_re_session_controls_locked(const PeReSession *s) {
-    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.held_by ||   /* an arm has her */ s->kneel.step ||
+    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step ||
            pe_re_flag(&s->progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK);
 }
 
@@ -1508,6 +1512,12 @@ int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir) {
     if (!s->game || !s->logic) return -1;
     const PeReScdHost host = host_of(s);
     return pe_re_scd_flame_burst(s->logic, &s->progress.flags, &host, &s->run, pos, dir);
+}
+
+int pe_re_session_gun_effect(PeReSession *s, const PeReGunEffect *e, const PeReEspMatrix *hand) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    return pe_re_scd_gun_effect(s->logic, &s->progress.flags, &host, &s->run, e, hand);
 }
 
 int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise) {

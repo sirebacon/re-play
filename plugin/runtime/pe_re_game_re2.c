@@ -260,8 +260,13 @@ static const PeRePushRule *re2_push_rule(unsigned player) {
 }
 
 static int re2_weapon_moves(unsigned player, unsigned item, char *out, size_t n) {
+    /* The guns there is a file of for each of the two; the host's player may hold any of them, and one of the other's guns is
+     * held as the other holds it */
+    static const uint32_t k_theirs[2] = {0x7A1F7, 0x6FE0B};
     if (!item || item > 0x12) return -1;
-    snprintf(out, n, "re2:weapon/pl%02xw%02x/moves", player < 11 ? player & 1u : player, item);
+    unsigned who = player < 11 ? player & 1u : player;
+    if (who < 2 && !(k_theirs[who] >> item & 1) && k_theirs[who ^ 1] >> item & 1) who ^= 1;
+    snprintf(out, n, "re2:weapon/pl%02xw%02x/moves", who, item);
     return 0;
 }
 
@@ -418,6 +423,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .pursuer = pe_re2_pursuer,
     .field_enemy = pe_re2_field_enemy,
     .scene_enemy = pe_re2_scene_climber,
+    .room_fire = pe_re2_holes_fired,
     .enemy_parts = pe_re2_petals,
     .field_striker = pe_re2_field_striker,
     .enemy_change = pe_re2_enemy_change,

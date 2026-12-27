@@ -32,6 +32,7 @@ typedef struct {
     double base[2];                            /* what her clip's travel is laid from */
     PeEnemyBone3 bone[PE_ENEMY_MAX_BONES];     /* and where that put its parts */
     int placed;
+    PeRe2IvyScorch scorch;                     /* fire and sparks on it */
     uintptr_t own[2][2];                       /* its triangles in each of the two frames: the first and last */
 } Plant;
 static Plant s_plant[PE_ENEMY_FOES];
@@ -239,6 +240,21 @@ static int list_arms(PeReGrown *out, int most) {
 
 /* ---- the plant ---- */
 
+/* What a hit draws on it: what follows a part is the game's to keep there, the rest starts where that part is */
+static void draws(Foe *f, const PeRe2IvyMarks *m) {
+    const PeRePlayApi *api = re_api();
+    const int to_her = pe_enemy_cur_view()->aya_bearing;
+    for (int i = 0; i < m->n; i++) {
+        if (!m->mark[i].follows) pe_enemy_foe_blood(f, m->mark[i].effect, m->mark[i].part, to_her);
+        else if (HAS(api, battle_effect_on))
+            api->battle_effect_on((uint8_t)f->slot, m->mark[i].part, m->mark[i].effect, (f->facing - 0x400 + to_her) & 0xFFF);
+    }
+}
+static void scorches(Foe *f, Plant *k) {
+    const PeRe2IvyMarks m = pe_re2_ivy_scorches(&k->scorch, rnd256, NULL);
+    draws(f, &m);
+}
+
 int pe_enemy_ivy_is(const Foe *f) { return plant_of(f)->on; }
 int pe_enemy_ivy_dying(const Foe *f) { return plant_of(f)->on && plant_of(f)->doomed; }
 
@@ -372,7 +388,7 @@ int pe_enemy_ivy_step(Foe *f, int way, int may) {
     const int does = k->p.does;
     f->attack = 0, f->blow = NULL, f->move = -1;
     f->state = does == PE_RE2_IVY_REVERSES ? ST_ABOUT : does == PE_RE2_IVY_SPITS && was == PE_RE2_IVY_SPITS ? ST_STILL : ST_WALK;
-    goes(f, k, &s);
+    goes(f, k, &s), scorches(f, k);
     if (does != was && does == PE_RE2_IVY_REVERSES) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s turns itself about", f->pack->name);
     if (does != was && does == PE_RE2_IVY_STRIKES) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s strikes (%.0f off)", f->pack->name, see.dist);
     if (s.catches) {
@@ -401,7 +417,7 @@ void pe_enemy_ivy_holds(Foe *f) {
     const PeRe2IvyView see = looks(f, k, 0, 0);
     PeRe2IvyStep s;
     pe_re2_ivy_holds(&k->p, &see, &s, f->hold_frame);
-    goes(f, k, &s);
+    goes(f, k, &s), scorches(f, k);
     const PeRePlayApi *api = re_api();
     if (!pe_re2_ivy_puffs(f->hold_frame) || !k->placed || !HAS(api, battle_effect)) return;
     const PeEnemyBone3 *b = &k->bone[PE_RE2_IVY_FLOWER];
@@ -416,6 +432,8 @@ void pe_enemy_ivy_hurt(Foe *f) {
     Plant *k = plant_of(f);
     if (!k->on || k->doomed) return;
     const int weapon = pe_enemy_weapon_on(f);
+    const PeRe2IvyMarks m = pe_re2_ivy_marked(&k->scorch, weapon, 0, rnd256, NULL);
+    draws(f, &m);
     if (pe_re2_ivy_heavy(weapon)) {
         if (f->holding) pe_enemy_let_go(f);
         pe_re2_ivy_reels(&k->p, pe_enemy_cur_view()->aya_bearing);
@@ -460,12 +478,11 @@ static void breaks(Foe *f, const Plant *k) {
     enum { ARM = 6, ARM_END = 9 };
     const int w = k->weapon, grenade = w == BY_GRENADE || w == BY_ROCKET || w == BY_GATLING;
     if (!grenade && (w < 5 || w > 8)) return;
-    pe_enemy_foe_blood(f, 0x1F40, ARM - 1, rnd256(NULL) << 4);
     if (grenade || k->near || w == 6 || w == 8) breaks_off(f, ARM, ARM_END - 1);
     if (w != BY_ROCKET && w != BY_GATLING) return;
     const int leg = rnd256(NULL) & 1 ? 14 : 20;
     breaks_off(f, leg, leg + 5);
-    pe_enemy_foe_blood(f, 0x1F40, leg, rnd256(NULL) << 4);
+    pe_enemy_foe_blood(f, PE_RE2_IVY_BLEEDS, leg, pe_enemy_cur_view()->aya_bearing);
 }
 static int burns(int weapon) { return weapon == BY_FIRE || weapon == BY_FLAMES; }
 /* What that death does to its colours and to its tentacles (Em2e_Die_fire, _H2SO4, _spark, _gnml, func_801042AC) */
@@ -509,12 +526,13 @@ int pe_enemy_ivy_dies(Foe *f) {
         f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1;
         k->p.eased = 0x3F, k->p.eases = 0x40;
         g->dead = 1;
-        dies_of(f, k, g), breaks(f, k);
+        const PeRe2IvyMarks m = pe_re2_ivy_marked(&k->scorch, k->weapon, 1, rnd256, NULL);
+        draws(f, &m), dies_of(f, k, g), breaks(f, k);
         pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s dies, its tentacles go down", f->pack->name);
     }
     for (int i = 0; at && burns(k->weapon) && i < PE_RE_SHAPE_PARTS; i++)            /* Pcolor_dec */
         for (int c = 0; c < 3; c++) if (f->shape.rgb[i][c]) f->shape.rgb[i][c]--;
-    k->dead++;
+    scorches(f, k), k->dead++;
     const int16_t *speed = speed_of(move, f);
     const int by = speed ? speed[3 * at] - (at ? speed[3 * at - 3] : 0) : 0;
     if (by) pe_enemy_step_along(f, (k->p.back ? -by : by) / f->per);

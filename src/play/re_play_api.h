@@ -320,6 +320,8 @@ typedef struct PeRePlayApi {
     /* A gun shot's damage at a foe in the fight as the preset has it: the source game's own, or `damage` as it is.
      * `weapon`: the source's number; `column`: 0 near, 1 middle, 2 far. */
     int (*battle_shot)(uint8_t slot, int weapon, int column, int damage);
+    /* As battle_effect, on part `part` of the foe of room slot `slot`, which carries it along. */
+    int (*battle_effect_on)(uint8_t slot, unsigned part, uint32_t bit, int dir);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

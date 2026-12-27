@@ -98,6 +98,7 @@ int pe_re2_aloft(unsigned kind, unsigned type);
 int pe_re2_in_a_hole(unsigned kind, unsigned type);
 int pe_re2_hole_frame(PeReScdRun *run, const PeReScdHost *host, int slot);
 void pe_re2_holes_after(PeReSession *s);
+int pe_re2_holes_fired(PeReSession *s);
 /* ... and striking at her in the room (pe_re_strikes_re2.c) */
 int pe_re2_field_striker(const PeReSession *s, const PeReEnemyPlacement *e);
 void pe_re2_field_spits(PeReSession *s, const PeReEnemyPlacement *e, const PeReFieldSight *sight);

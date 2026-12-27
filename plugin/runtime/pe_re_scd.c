@@ -3772,6 +3772,26 @@ int pe_re_scd_flame_burst(const PeImpRoomLogic *l, PeReFlags *flags, const PeReS
     return pe_re_esp_flame_burst(&run->esp, &h, pos, dir);
 }
 
+int pe_re_scd_gun_effect(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, const PeReGunEffect *e,
+                         const PeReEspMatrix *hand) {
+    static const int16_t none[3];
+    Vm vm;
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return -1;
+    const PeReEspHost h = esp_host(&vm);
+    const uint32_t dir = e->faces ? (uint32_t)(run->works[0][PE_RE_MEMBER_CDIR_Y] + e->turn) & 0xFFFF : 0;
+    const unsigned slot = pe_re_esp_call(&run->esp, &h, e->spins ? PE_RE_ESP_CALL3D : PE_RE_ESP_CALL, e->bit, dir, pe_re_esp_mat(0, 0),
+                                         none, e->spins ? e->rot : NULL);
+    if (slot >= PE_RE_ESP_SLOTS) return -1;
+    PeReEspWork *w = &run->esp.slot[slot];
+    int32_t at[3];
+    for (int i = 0; i < 3; i++)
+        at[i] = hand->t[i] + (hand->m[i][0] * e->ofs[0] + hand->m[i][1] * e->ofs[1] + hand->m[i][2] * e->ofs[2]) / 4096;
+    memcpy(w->m, hand->m, sizeof w->m), memcpy(w->t, at, sizeof w->t);
+    w->Pos_x = (int16_t)at[0], w->Pos_y = (int16_t)at[1], w->Pos_z = (int16_t)at[2];
+    if (e->flies) w->Speed_x = e->speed[0], w->Speed_y = e->speed[1], w->Speed_z = e->speed[2], w->Add_x = e->add_x;
+    return 0;
+}
+
 int pe_re_scd_flamethrower(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                            int frame, const int16_t pos[3], int dir, int rise) {
     Vm vm;
@@ -3790,10 +3810,12 @@ static void partner_flashes(Vm *vm) {
     run->partner_flashes = 0;
 }
 
+static void drips(Vm *vm);
 void pe_re_scd_effects_step(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
     partner_flashes(&vm);
+    drips(&vm);
     esp_move(&vm);
 }
 
@@ -3891,13 +3913,10 @@ static void color_init(PeReScdRun *run) {
     }
 }
 
-/* The blood of a body changing shape, on its parts where they were last drawn */
-static void shape_bursts(Vm *vm) {
+/* What the enemies' own routines asked for on their parts */
+static void drips(Vm *vm) {
     PeReScdRun *run = vm->run;
     const PeReEspHost h = esp_host(vm);
-    for (unsigned i = 0; i < run->em_burst_count; i++)
-        pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_burst[i].bit, (uint16_t)run->em_burst[i].dir,
-                       pe_re_esp_mat(0xC0u | run->em_burst[i].part, run->em_burst[i].slot), run->em_burst[i].ofs, NULL);
     static const int16_t at_part[3] = {0, 0, 0};
     for (unsigned i = 0; i < run->em_drip_count; i++) {
         const unsigned slot = run->em_drip[i].slot, part = run->em_drip[i].part;
@@ -3916,6 +3935,16 @@ static void shape_bursts(Vm *vm) {
         pe_re_esp_call_by(&run->esp, &h, slot + 1, PE_RE_ESP_CALL, run->em_drip[i].bit, dir, pe_re_esp_mat(0, 0), from, NULL);
     }
     run->em_drip_count = 0;
+}
+
+/* The blood of a body changing shape, on its parts where they were last drawn */
+static void shape_bursts(Vm *vm) {
+    PeReScdRun *run = vm->run;
+    const PeReEspHost h = esp_host(vm);
+    for (unsigned i = 0; i < run->em_burst_count; i++)
+        pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_burst[i].bit, (uint16_t)run->em_burst[i].dir,
+                       pe_re_esp_mat(0xC0u | run->em_burst[i].part, run->em_burst[i].slot), run->em_burst[i].ofs, NULL);
+    drips(vm);
 }
 
 /* EM2B.C, the Super Tyrant's two last scenes in 7-02. It is fought twice. Worn down, it has the launcher thrown to
