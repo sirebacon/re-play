@@ -9,6 +9,7 @@
 #include "pe_re_game_pack.h"
 #include "pe_re_melee.h"
 #include "pe_re_tuning.h"
+#include "pe_re_plus.h"
 #include "pe_re_run.h"
 #include "pe_game.h"
 #include "pe_mod_host.h"
@@ -133,6 +134,16 @@ static void equip(int value) {
     }
 }
 
+/* What the live gun has that its owned weapon keeps: the loaded rounds and the points bought for it (pe_re_plus.h). */
+static void take_live(unsigned i) {
+    PeReOwnedWeapon *w = &progress->weapons[i];
+    const ItemDataRecord *record = &g_InventoryRuntime.equipment[mounted[i] - 0x100];
+    if (w->loaded != ENDLESS) w->loaded = record->ammo;
+    const ReWeapon *rule = lookup(game_id, w->item);
+    const ItemDataRecord *base = rule ? pe_base_item(rule->base) : NULL;
+    if (base) pe_re_plus_take(w->plus, record->bonusStats, base->bonusStats);
+}
+
 static int mount(unsigned i, const ReWeapon *rule, unsigned loaded) {
     const int override = Inv_IsActiveListOverrideSelected();
     Inv_SelectActiveList(0);
@@ -140,6 +151,7 @@ static int mount(unsigned i, const ReWeapon *rule, unsigned loaded) {
     Inv_SelectActiveList(override);
     if (!record) return 0;
     pe_re_gear_boost(rule, record->baseStats);     /* a custom gun: stronger than its PE gun */
+    if (progress && progress->weapons[i].item == rule->item) pe_re_plus_put(progress->weapons[i].plus, record->bonusStats);
     const int capacity = record->baseStats[2] + record->bonusStats[2];
     record->ammo = (u16)(loaded == ENDLESS && endless_item(game_id ? game_id : pe_re_game_pack_first()->game, rule->item, loaded)
                          ? (capacity > 0 ? capacity : 1) : loaded);
@@ -164,8 +176,7 @@ static void sync(void) {
     int chosen = 0;
     for (unsigned i = 0; i < PE_RE_OWNED_WEAPONS; i++) {
         if (!mounted[i]) continue;
-        if (progress->weapons[i].loaded != ENDLESS)
-            progress->weapons[i].loaded = g_InventoryRuntime.equipment[mounted[i] - 0x100].ammo;
+        take_live(i);
         if (mounted[i] == value) chosen = progress->weapons[i].item;
     }
     if (chosen || value) progress->equipped_weapon = (uint16_t)chosen;
@@ -215,10 +226,14 @@ static void melee_keep(void) {
         melee_made = 0x100 + (int)(record - g_InventoryRuntime.equipment);
         for (int i = 0; i < 50; i++)
             if (g_AyaInventoryItems[i] == melee_made) melee_plan.action = PE_RE_MELEE_KEEP, melee_plan.at = i;
+        pe_re_plus_put(progress->melee_plus, record->bonusStats);
         pe_mod_log("pe_re_play", "melee: baton made, Attack %d", melee_plan.attack);
     }
     if (melee_plan.action != PE_RE_MELEE_KEEP) return;
     ItemDataRecord *record = &g_InventoryRuntime.equipment[g_AyaInventoryItems[melee_plan.at] - 0x100];
+    const ItemDataRecord *base = pe_base_item(MELEE_BASE);
+    if (base && record->itemId == base->itemId)      /* a club of PE's own keeps its points itself */
+        pe_re_plus_take(progress->melee_plus, record->bonusStats, base->bonusStats);
     if (record->baseStats[0] == melee_plan.attack) return;
     record->baseStats[0] = (u8)melee_plan.attack;   /* the preset's; BP stays in bonusStats */
     Inv_RecalcSlotStats();
@@ -307,9 +322,8 @@ int pe_re_weapon_store(const char *game, uint16_t item, char *say, size_t n) {
             return 0;
         }
     }
-    /* Commit: sync live loaded ammo (preserving ENDLESS), unmount, mark stored, equip fallback. */
-    if (progress->weapons[idx].loaded != ENDLESS)
-        progress->weapons[idx].loaded = g_InventoryRuntime.equipment[val - 0x100].ammo;
+    /* Commit: keep the live gun's rounds and points, unmount, mark stored, equip fallback. */
+    take_live((unsigned)idx);
     progress->weapons[idx].stored = 1;
     remove_mounted((unsigned)idx);
     if (was_equipped) {
@@ -378,8 +392,10 @@ int pe_re_weapon_upgrade(const char *game, uint16_t from, uint16_t to, char *say
     const int was_equipped = selected() == mounted[idx];
     const PeReOwnedWeapon before = progress->weapons[idx];
     remove_mounted((unsigned)idx);
-    progress->weapons[idx] = (PeReOwnedWeapon){to, (uint16_t)full, rule->ammo_item, 0};
-    if (!mount((unsigned)idx, rule, (unsigned)full)) {                /* no record for it: put it back */
+    const int loaded = full + before.plus[2] < ENDLESS ? full + before.plus[2] : ENDLESS - 1;   /* its bought rounds too */
+    progress->weapons[idx] = (PeReOwnedWeapon){to, (uint16_t)loaded, rule->ammo_item, 0,
+                                               {before.plus[0], before.plus[1], before.plus[2]}};
+    if (!mount((unsigned)idx, rule, (unsigned)loaded)) {                /* no record for it: put it back */
         progress->weapons[idx] = before;
         const ReWeapon *old = lookup(game, from);
         if (old) mount((unsigned)idx, old, before.loaded);
@@ -393,7 +409,7 @@ int pe_re_weapon_upgrade(const char *game, uint16_t from, uint16_t to, char *say
     }
     Inv_RecalcSlotStats();
     Inv_BuildWeaponList(0, &g_SavedBattleStateTail.weapon);
-    pe_mod_log("pe_re_play", "parts: weapon 0x%02X made 0x%02X, %d loaded%s", (unsigned)from, (unsigned)to, full,
+    pe_mod_log("pe_re_play", "parts: weapon 0x%02X made 0x%02X, %d loaded%s", (unsigned)from, (unsigned)to, loaded,
                was_equipped ? ", in hand" : "");
     return 1;
 }

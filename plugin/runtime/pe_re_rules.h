@@ -37,6 +37,7 @@ typedef struct {
     uint16_t loaded;
     uint16_t ammo_item;
     uint8_t stored;      /* 0 = carried/mounted on host, 1 = stored in Item Box (Phase D, save v6) */
+    int16_t plus[3];     /* the points bought for it (pe_re_plus.h) */
 } PeReOwnedWeapon;
 
 /* What the run is ranked by, besides the saves (pe_re_run.h) */
@@ -57,6 +58,7 @@ typedef struct PeReProgress {
     PeReHeld box[PE_RE_BOX_MAX];                   /* in the item boxes */
     int boxed;
     PeReOwnedWeapon weapons[PE_RE_OWNED_WEAPONS];
+    int16_t melee_plus[3];                         /* the points bought for the melee slot's weapon (pe_re_plus.h) */
     uint16_t equipped_weapon;                    /* source item ID, 0 for native equipment */
     uint16_t save_count;                           /* RE2 SaveData.Save_cnt: card saves made (MEM_CARD.C) */
     uint8_t save_area;                             /* RE2 SaveData.Save_area: the last typewriter's (Sce_Save) */

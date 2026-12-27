@@ -17,7 +17,7 @@ if(NOT MSVC)
 endif()
 
 # Still in the game's history: the captures of the running game. The sims and audits are at the end.
-foreach(name re_depth re_card re_clock re_run re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu re_walls re_solid)
+foreach(name re_depth re_card re_clock re_run re_plus re_results re_rewards re_config re_esp mod_re_inv re_save re_audio mod_re_menu re_walls re_solid)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -199,11 +199,16 @@ target_include_directories(test-re-key-pocket PRIVATE ../host-pe1 ../compat)
 add_executable(test-re-recovery pe_re_recovery_test.c ../host-pe1/pe_re_recovery_pe1.c)
 target_link_libraries(test-re-recovery PRIVATE re-play-core)
 target_include_directories(test-re-recovery PRIVATE ../host-pe1)
+# The points bought for a gun, through every way its PE copy is wiped
+add_executable(test-re-weapon-plus pe_re_weapon_plus_test.c ../host-pe1/pe_re_weapons.c ../host-pe1/pe_re_gear.c
+    ../host-pe1/pe_re_gear_re2.c ../host-pe1/pe_re_weapon_names.c re_host_none.c)
+target_link_libraries(test-re-weapon-plus PRIVATE re-play-core)
+target_include_directories(test-re-weapon-plus PRIVATE ../host-pe1 ../compat)
 # The message that asks for a new scan after an update
 add_executable(test-re-scan-notice pe_re_scan_notice_test.c ../host-pe1/pe_re_scan_notice.c re_host_none.c)
 target_link_libraries(test-re-scan-notice PRIVATE re-play-core SDL3::SDL3-static)
 target_include_directories(test-re-scan-notice PRIVATE ../host-pe1)
-foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery re-scan-notice)
+foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery re-weapon-plus re-scan-notice)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()

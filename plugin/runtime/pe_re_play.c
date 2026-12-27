@@ -60,6 +60,7 @@
 #include "pe_re_battle.h"
 #include "pe_re_walls.h"
 #include "pe_re_clock.h"
+#include "pe_re_plus.h"
 #include "pe_re_run.h"
 #include "pe_re_results.h"
 #include "pe_re_session.h"
@@ -80,18 +81,27 @@ static PeReSession s_session;
  * resumes there once the field is free. */
 static uint8_t s_saved[PE_RE_SAVE_SIZE];
 static uint8_t s_saved_run[PE_RE_RUN_SIZE];    /* beside it: what the run is ranked by (pe_re_run.h) */
+static uint8_t s_saved_plus[PE_RE_PLUS_SIZE];  /* and the points bought for the weapons (pe_re_plus.h) */
 static PeReRunTimer s_run_timer;
 static unsigned s_held_room;                   /* the room load whose weapon in hand was looked at */
 static void encode_saved(int playing) {
     pe_re_save_encode(&s_session, playing, s_saved);
     pe_re_run_encode(&s_session.progress, s_saved_run);
+    pe_re_plus_encode(&s_session.progress, s_saved_plus);
 }
 /* Each frame's: not in the middle of a scene (pe_re_save_keep) */
 static PeReSaveKeep s_keep;
 static void keep_saved(void) {
     int entry;
-    if (pe_re_save_keep(&s_keep, &s_session, s_saved, &entry))
-        pe_re_run_encode(entry ? &s_session.entry : &s_session.progress, s_saved_run);
+    if (!pe_re_save_keep(&s_keep, &s_session, s_saved, &entry)) return;
+    const PeReProgress *p = entry ? &s_session.entry : &s_session.progress;
+    pe_re_run_encode(p, s_saved_run);
+    pe_re_plus_encode(p, s_saved_plus);
+    if (entry) {                               /* the points are paid for already: hers now, not the entry's */
+        uint8_t now[PE_RE_PLUS_SIZE];
+        pe_re_plus_encode(&s_session.progress, now);
+        pe_re_plus_merge(s_saved_plus, now);
+    }
 }
 static uint32_t vblanks(void) { return RE_HOST_HAS(re_host(), vblanks) ? re_host()->vblanks() : 0; }
 /* Room checkpoints, for testers: the progress as it was when she came into the room, kept beside the
@@ -102,8 +112,10 @@ static void load_settings(void) { pe_re_play_load_settings(s_store, &s_settings)
 static void save_settings(void) { pe_re_play_save_settings(s_store, &s_settings); }
 static PeReRewards load_rewards(const char *game) { return pe_re_play_load_rewards(s_store, game); }
 static void save_rewards(const char *game, const PeReRewards *kept) { pe_re_play_save_rewards(s_store, game, kept); }
+static const ReHostProgress s_plus_progress = {PE_RE_PLUS_KEY, PE_RE_PLUS_VERSION, PE_RE_PLUS_READER,
+                                               sizeof s_saved_plus, s_saved_plus, NULL, NULL};
 static const ReHostProgress s_run_progress = {PE_RE_RUN_KEY, PE_RE_RUN_VERSION, PE_RE_RUN_READER,
-                                              sizeof s_saved_run, s_saved_run, NULL, NULL};
+                                              sizeof s_saved_run, s_saved_run, NULL, &s_plus_progress};
 static const ReHostProgress s_progress = {PE_RE_SAVE_KEY, PE_RE_SAVE_VERSION, PE_RE_SAVE_READER,
                                           sizeof s_saved, s_saved, pe_re_save_upgrade, &s_run_progress};
 static int s_registered, s_enabled, s_resume;
@@ -1349,15 +1361,18 @@ static void stop(void) {
     pe_mod_crash_note("pe_re_play", "");
 }
 
+/* A checkpoint file: the progress, the run, the weapons' points. Older ones end sooner. */
+enum { CHECKPOINT_PLUS = PE_RE_SAVE_SIZE + PE_RE_RUN_SIZE, CHECKPOINT_SIZE = CHECKPOINT_PLUS + PE_RE_PLUS_SIZE };
 static int s_checkpoint_key = -1;              /* the room last written, so a room is written once a visit */
 /* at_entry: made on the way into a room, with the progress she came in with (a typewriter's: as it is) */
 static void write_checkpoint(int at_entry) {
     char path[1200];
-    static uint8_t bytes[PE_RE_SAVE_SIZE + PE_RE_RUN_SIZE];     /* the progress, then the run */
+    static uint8_t bytes[CHECKPOINT_SIZE];
     if (!s_playing || !s_session.game) return;
     if (at_entry) pe_re_save_encode_entry(&s_session, 1, bytes);
     else pe_re_save_encode(&s_session, 1, bytes);
     pe_re_run_encode(at_entry ? &s_session.entry : &s_session.progress, bytes + PE_RE_SAVE_SIZE);
+    pe_re_plus_encode(at_entry ? &s_session.entry : &s_session.progress, bytes + CHECKPOINT_PLUS);
     checkpoint_path(path, sizeof path);
     FILE *f = fopen(path, "wb");
     if (!f) { pe_mod_log("pe_re_play", "checkpoint: can't write %s", path); return; }
@@ -1376,7 +1391,7 @@ static const PeReGame *title_game(void) {
 
 static int load_checkpoint(void) {
     char path[1200];
-    static uint8_t bytes[PE_RE_SAVE_SIZE + PE_RE_RUN_SIZE];
+    static uint8_t bytes[CHECKPOINT_SIZE];
     PeReSaved saved;
     checkpoint_path(path, sizeof path);
     FILE *f = fopen(path, "rb");
@@ -1384,11 +1399,13 @@ static int load_checkpoint(void) {
     size_t got = fread(bytes, 1, sizeof bytes, f);
     const int complete = fgetc(f) == EOF && !ferror(f);
     fclose(f);
-    if (got == sizeof bytes) got = PE_RE_SAVE_SIZE;
-    else memset(bytes + PE_RE_SAVE_SIZE, 0, PE_RE_RUN_SIZE);     /* an older one: no run */
+    memset(bytes + got, 0, sizeof bytes - got);                  /* an older one: no points, or no run either */
+    if (got == sizeof bytes || got == CHECKPOINT_PLUS) got = PE_RE_SAVE_SIZE;
     if (!complete || pe_re_save_decode_checkpoint(bytes, got, &saved) || saved.game != title_game() || !saved.playing) return -1;
     memcpy(s_saved, bytes, sizeof s_saved);
     memcpy(s_saved_run, bytes + PE_RE_SAVE_SIZE, sizeof s_saved_run);
+    pe_re_plus_merge(bytes + CHECKPOINT_PLUS, s_saved_plus);     /* and those bought since */
+    memcpy(s_saved_plus, bytes + CHECKPOINT_PLUS, sizeof s_saved_plus);
     return 0;
 }
 
@@ -1514,6 +1531,7 @@ static void resume(void) {
         return;
     }
     pe_re_run_decode(s_saved_run, &saved.progress);
+    pe_re_plus_decode(s_saved_plus, &saved.progress);
     if (!pe_re_imported(s_store, saved.game)) {
         snprintf(s_status, sizeof s_status, "This save is in %s, which isn't imported here.", saved.game->title);
         return;
@@ -1766,6 +1784,7 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
     if (!s_start_pending && s_title != TITLE_WAIT_FIELD) stop();
     memset(s_saved, 0, sizeof s_saved);
     memset(s_saved_run, 0, sizeof s_saved_run);
+    memset(s_saved_plus, 0, sizeof s_saved_plus);
     s_resume = 0;
     s_enabled = 0;
     return 0;

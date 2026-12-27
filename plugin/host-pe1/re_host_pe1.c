@@ -360,8 +360,9 @@ static int on_pad_read(void *ctx, void *user) {
     return 0;
 }
 
-static PeExtensionSection s_progress, s_also;
-static int s_also_registered;
+enum { ALSO_MAX = 4 };
+static PeExtensionSection s_progress, s_also[ALSO_MAX];
+static int s_nalso;                        /* those registered */
 static ReHostCallback s_save_read;
 
 /* The game has put the save's section back (zero: it has none) before any mod hears of the load. */
@@ -392,10 +393,10 @@ static int register_progress(const ReHostProgress *progress, ReHostCallback comm
 {
     s_progress = section_of(progress);
     if (pe_extension_register(&s_progress) < 0) return -1;
-    if (progress->also) {
-        s_also = section_of(progress->also);
-        s_also_registered = pe_extension_register(&s_also) >= 0;
-        if (!s_also_registered) pe_mod_log("pe_re_play", "save: no section for %s", s_also.key);
+    for (const ReHostProgress *p = progress->also; p && s_nalso < ALSO_MAX; p = p->also) {
+        s_also[s_nalso] = section_of(p);
+        if (pe_extension_register(&s_also[s_nalso]) >= 0) s_nalso++;
+        else pe_mod_log("pe_re_play", "save: no section for %s", p->key);
     }
     return pe_hook_add(pe_event_id(PE_EVENT_SAVE_COMMITTED), committed, NULL, PE_PRIORITY_NORMAL, "pe_re_play") < 0 ? -1 : 0;
 }
@@ -403,8 +404,8 @@ static int register_progress(const ReHostProgress *progress, ReHostCallback comm
 static int enable_progress(void)
 {
     if (pe_extension_enable(&s_progress) != PE_REG_OK) return -1;
-    if (s_also_registered && pe_extension_enable(&s_also) != PE_REG_OK)
-        pe_mod_log("pe_re_play", "save: no room for %s", s_also.key);
+    for (int i = 0; i < s_nalso; i++)
+        if (pe_extension_enable(&s_also[i]) != PE_REG_OK) pe_mod_log("pe_re_play", "save: no room for %s", s_also[i].key);
     return 0;
 }
 
