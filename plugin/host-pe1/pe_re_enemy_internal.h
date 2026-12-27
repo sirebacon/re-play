@@ -217,6 +217,8 @@ void pe_enemy_mr_x_effect(Foe *f);
 int pe_enemy_mr_x_step(Foe *f, int hurt);
 void pe_enemy_licker_blood(Foe *f, int back);
 void pe_enemy_licker_begin(Foe *f);
+int pe_enemy_start_leap(Foe *f);
+int pe_enemy_licker_dispatch(Foe *f);
 int pe_enemy_licker_hit(Foe *f, int hurt);
 int pe_enemy_licker_lives(Foe *f, int damage, int hp);
 int pe_enemy_licker_death(Foe *f);

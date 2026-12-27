@@ -24,6 +24,37 @@ int pe_re2_licker_recover(int distance, int bearing, unsigned roll) {
     return aligned ? 30 : 6;
 }
 
+/* Em22_mv0f, Em24_mv0f. The second roll is only used when the first branch calls for it. */
+int pe_re2_licker_dispatch(int evolved, int distance, int bearing, int life, int wait, int recovering, unsigned roll, unsigned next) {
+    const int angle = abs(bearing);
+    if (distance < 2500) {
+        if (wait) return 6;
+        const int mask = evolved && angle < 0x100 ? 1 : 3;
+        if (!(roll & mask)) return 9;
+        return angle < 0x200 ? 6 : 2;
+    }
+    if (distance < 4500) {
+        if (angle >= 0x200) return 2;
+        if (wait) return angle < 0x100 || !(roll & 1) ? 19 : 6;
+        if (angle >= 0x100 || evolved) return 8;
+        if ((roll & 7) < (life >= 100 ? 3 : 2)) return 10;
+        return life >= 100 && (next & 2) ? 19 : 8;
+    }
+    if (distance < 6500) {
+        if (angle < 0x100) {
+            if (recovering) return 19;
+            if (!evolved) return (roll & 7) < (life >= 100 ? 5 : 2) ? 10 : 19;
+            if (!(roll & 2)) return 19;
+            return (next & 7) < 6 ? 10 : 8;
+        }
+        if (angle >= 0x200) return evolved ? 6 : 20;
+        if (!(roll & 3)) return 2;
+        return evolved && (next & 1) && life <= 100 ? 10 : 19;
+    }
+    if (distance >= 10000 || angle >= 0x600) return 12;
+    return (roll & 7) < (evolved || life >= 100 ? 5 : 2) ? 10 : 20;
+}
+
 /* Em22_dm_s, Em24_dm_s, Em22_dm_flame, Em24_dm_flame, Em22_dm_lf, Em24_dm_lf, Em22_dm_lb, Em24_dm_lb */
 int pe_re2_licker_hit_speed(const PeRe2LickerHit *hit) {
     if (hit->move == 8 && hit->frame < 17) return 100 - 6 * (hit->frame + 1);
@@ -63,7 +94,7 @@ void pe_re2_licker_hit_step(PeRe2LickerHit *hit, int frames, int distance, int b
     else if (move == 8 || move == 5 || move == 16 || move == 22) {
         hit->move = pe_re2_licker_recover(distance, bearing, roll);
         if (hit->move == 30 && hit->evolved) hit->move = 22;
-        if (hit->move < 0 && abs(bearing) >= 0x200) hit->move = 2;
+
     } else hit->move = -1;
 }
 

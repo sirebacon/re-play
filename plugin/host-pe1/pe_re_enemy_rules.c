@@ -962,6 +962,13 @@ static int leap_start(Foe *f) {
     if (f->leap_rolled == k + 1 || pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)) < 0) return 0;
     f->leap_rolled = k + 1, f->springs = 0;
     if ((int)(rnd() * 8) >= (life200() >= l[k].split ? l[k].chance8 : l[k].chance8_low)) return 0;
+    return pe_enemy_start_leap(f);
+}
+
+int pe_enemy_start_leap(Foe *f) {
+    const PeJump *j = f->habit->jump;
+    const double re2 = s_v->aya_dist * f->per;
+    if (!j || pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)) < 0) return 0;
     const int start = pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_WINDUP));
     f->state = ST_LEAP;
     if (pe_jump_start(j, &f->jump, start >= 0, re2, rnd()) == PE_JUMP_PLAY_AIR)
@@ -1075,6 +1082,7 @@ static int struck_her(Foe *f, const PeReFieldBlow *blow) {
     if (b && b->move >= 0 && b->hold && f->habit->hold) return grabs(f);
     f->move = blow->move;
     if (!land(f, blow->damage, blow->floor, 1)) return 0;
+    if (f->kind == 0x22 || f->kind == 0x24) f->wait[0] = 40;   /* Em22_mv08, Em22_mv09, Em24_mv08, Em24_mv09 */
     if (blow->poison && !s_re.poisoned) s_re.poisoned = 1, pe_mod_log(MOD_ID, "battle: Aya is poisoned");
     if (pe_enemy_beast_is(f)) pe_enemy_beast_bit(f, blow);
     else if (f->kind == 0x2A && f->habit->ended) f->habit->ended(f, blow->move);   /* Mr. X's wait before the next */
@@ -1158,6 +1166,8 @@ static int choose_attack(Foe *f) {
     const int diff = s_v->aya_bearing, life = life200();
     const double dist = s_v->aya_dist;
     if (s_v->aya_hp <= 0) return 0;
+    const int recovery = pe_enemy_licker_dispatch(f);
+    if (recovery >= 0) return recovery;
     if (leap_start(f)) return 1;
     if (grabber(f))
         return pe_re2_zombie_takes(dist * f->per, diff, (f->dmg.limbs & PE_LIMB_ARM_R) != 0, (f->dmg.limbs & PE_LIMB_ARM_L) != 0) &&

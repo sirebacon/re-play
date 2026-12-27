@@ -49,9 +49,13 @@ int pe_enemy_licker_death(Foe *f) {
 }
 
 static PeRe2LickerHit hits[PE_ENEMY_FOES];
+static int dispatch[PE_ENEMY_FOES];
 
 void pe_enemy_licker_begin(Foe *f) {
-    if (f->kind == 0x22 || f->kind == 0x24) hits[f - pe_enemy_foes()] = (PeRe2LickerHit){.move = -1};
+    if (f->kind != 0x22 && f->kind != 0x24) return;
+    const int index = (int)(f - pe_enemy_foes());
+    hits[index] = (PeRe2LickerHit){.move = -1};
+    dispatch[index] = 0;
 }
 
 int pe_enemy_licker_hit(Foe *f, int hurt) {
@@ -65,6 +69,7 @@ int pe_enemy_licker_hit(Foe *f, int hurt) {
     const int player = f->partner_shot ? pe_enemy_partner_facing(pe_enemy_cur_index()) :
                        g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing + 0x800;
     if (hurt) {
+        dispatch[f - pe_enemy_foes()] = 0;
         pe_enemy_foe_sound(f, 7);
         const int weapon = pe_enemy_weapon_on(f);
         const unsigned roll = (unsigned)(pe_enemy_rnd() * 256);
@@ -120,6 +125,29 @@ int pe_enemy_licker_hit(Foe *f, int hurt) {
     const unsigned roll = frame + 1 == (int)m->frames && distance < 2500 && pe_re2_licker_recover(distance, bearing, 0) < 0
                         ? (unsigned)(pe_enemy_rnd() * 256) : 0;
     pe_re2_licker_hit_step(hit, (int)m->frames, distance, bearing, roll);
-    if (hit->move < 0) pe_enemy_idle(f);
+    if (hit->move < 0) {
+        dispatch[f - pe_enemy_foes()] = 1;
+        pe_enemy_idle(f);
+    }
     return 1;
+}
+
+/* Em22_mv0f, Em24_mv0f: the fight grants the next attack turn. */
+int pe_enemy_licker_dispatch(Foe *f) {
+    if (f->kind != 0x22 && f->kind != 0x24) return -1;
+    const int index = (int)(f - pe_enemy_foes());
+    if (!dispatch[index]) return -1;
+    dispatch[index] = 0;
+    const PeEnemyFoeView *v = pe_enemy_cur_view();
+    const int evolved = f->kind == 0x24;
+    const int distance = (int)(v->aya_dist * f->per);
+    const unsigned roll = (unsigned)(pe_enemy_rnd() * 256);
+    const unsigned next = (unsigned)(pe_enemy_rnd() * 256);
+    const int choice = pe_re2_licker_dispatch(evolved, distance, v->aya_bearing, pe_enemy_life200(), f->wait[0], 0, roll, next);
+    if (choice == 10) return pe_enemy_start_leap(f);
+    if (choice == 8 || choice == 9) return pe_enemy_start_move(f, choice == 8 ? 7 : evolved ? 15 : 21);
+    const int move = choice == 12 ? 6 : choice == 20 ? (evolved ? 22 : 30) : choice == 2 ? 2 : 1;
+    hits[index] = (PeRe2LickerHit){.move = move, .evolved = evolved};
+    f->state = ST_STAGGER;
+    return 0;
 }
