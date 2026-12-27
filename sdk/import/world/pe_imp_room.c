@@ -280,7 +280,7 @@ static int collision(const uint8_t *sca, uint32_t size, unsigned floor, int all,
     if (size < 16) return -1;
     uint32_t count = le32(sca + 4);
     if (!count || count - 1 > PE_RE2_COLLIDER_MAX || count > size / 16) return -1;
-    out->ceiling = (int32_t)pe_le32(sca + 8);
+    out->ceiling = (int32_t)le32(sca + 8);
     for (uint32_t i = 1; i < count; i++) {
         const uint8_t *p = sca + i * 16;
         unsigned shape = le16(p + 8) & 15;
