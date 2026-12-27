@@ -41,10 +41,13 @@ int pe_enemy_crow_flies(const Foe *f) { return f->kind == PE_RE2_CROW && crow_of
 int pe_enemy_crow_unhurt(const Foe *f) { return pe_enemy_crow_flies(f) && crow_of(f)->safe; }
 int pe_enemy_crow_dying(const Foe *f) { return pe_enemy_crow_flies(f) && crow_of(f)->c.last; }
 
-/* A hit that would kill it: it dies once it is on the ground (Em21_dm00). 1 to leave it a life until then. */
+int pe_enemy_crow_beaten(const Foe *f) { return pe_enemy_crow_dying(f) && crow_of(f)->c.at > 5; }
+
+/* A hit that would kill it: it dies once it is on the ground (Em21_dm00), and twitches there (Em21_dead_normal). 1 to
+ * leave it a life until then. */
 int pe_enemy_crow_lives(Foe *f, int damage, int hp) {
     if (!pe_enemy_crow_flies(f)) return 0;
-    if (damage >= hp) crow_of(f)->c.last = 1;
+    if (damage >= hp && !crow_of(f)->c.last) crow_of(f)->c.last = 1, crow_of(f)->c.limp = (uint8_t)pe_re2_crow_left_limp(pe_enemy_weapon_on(f));
     return crow_of(f)->c.last;
 }
 
@@ -107,6 +110,16 @@ static int another_has_her(const Foe *f) {
             (all[i].gripping || pe_re2_crow_at_her(&s_crow[i].c))) return 1;
     return 0;
 }
+/* It keeps the fight: nothing else is left to beat, or it lies in the last place another could come into */
+static int waited_for(const Foe *f) {
+    const Foe *all = pe_enemy_foes();
+    int others = 0, in = 0;
+    for (int i = 0; i < PE_ENEMY_FOES; i++) {
+        in += all[i].used;
+        others += &all[i] != f && all[i].used && all[i].hp > 0 && !pe_enemy_dying(&all[i]);
+    }
+    return !others || in >= PE_RE_BATTLE_MAX_FOES;
+}
 static void her_place(const Foe *f, const Crow *k, int out[3]) {
     int32_t at[3];
     pe_enemy_g5_to_room(f, s_v->aya_x, s_v->aya_z, 0, at);
@@ -147,7 +160,7 @@ int pe_enemy_crow_step(Foe *f, int may) {
     if (k->over) return 0;
     PeRe2CrowView v = {.room = pe_re_stage_collision(), .floor = (unsigned)k->level, .dist = (int)(s_v->aya_dist * f->per),
                        .runs = pe_re_stage_player_running(), .shot = pe_enemy_player_fired(), .alive = s_v->aya_hp > 0, .may = may,
-                       .taken = pe_enemy_grab_busy(f) || another_has_her(f), .player = HAS(api, player) ? api->player() : 0,
+                       .hurry = c->last && waited_for(f), .taken = pe_enemy_grab_busy(f) || another_has_her(f), .player = HAS(api, player) ? api->player() : 0,
                        .press = (g_FieldPadPressed & PE_PAD_GACHA) != 0, .frames = pe_enemy_off_frames, .route = route, .ctx = f, .rnd = rnd_byte};
     her_place(f, k, v.her);
     v.touches = v.dist < SHE_IS_THIS_WIDE + c->radius && v.her[1] - c->pos[1] < SHE_IS_THIS_HIGH + PE_RE2_CROW_SITS_UP;
@@ -157,11 +170,12 @@ int pe_enemy_crow_step(Foe *f, int may) {
         pe_re2_crow_shot(c, v.her, c->last);
         pe_enemy_foe_blood(f, 0x12800, 0, 0);
     }
-    const int did = c->does;
+    const int did = c->does, was = c->at;
     const PeRe2CrowStep s = pe_re2_crow_step(c, &v);
     int began = did != PE_RE2_CROW_DIVES && c->does == PE_RE2_CROW_DIVES;
     k->safe = s.safe;
     if (s.sound >= 0) pe_enemy_foe_sound(f, s.sound);
+    if (c->last && was < 6 && c->at == 6) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s lies dead, twitching", f->pack->name);
     for (int i = 0; i < s.feathers; i++) pe_enemy_foe_blood(f, FEATHER, 0, rnd_byte() << 4);
     pe_enemy_off_stands(f, c->pos, k->floor, c->dir, k->at);
     pe_enemy_off_shows(f, s.move, s.frame);

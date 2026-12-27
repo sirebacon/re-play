@@ -15,6 +15,7 @@
 #include "pe_enemy_arm_re2.h"
 #include "pe_enemy_dog_re2.h"
 #include "pe_enemy_larva_re2.h"
+#include "pe_enemy_spider_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_battle_rules.h"
 #include "pe_crowd.h"
@@ -136,6 +137,8 @@ struct Foe {
     int gone;                        /* beaten, its blood still in the air */
     int lies;                        /* beaten: its body, less what it lost, for as long as it is drawn */
     int death_born;
+    int newborn;                     /* a small spider just out of its parent: frames nothing hurts it (EM26.C's Damage_cnt) */
+    struct { int on; PeRe2YoungFall at; } falls;             /* a small spider dropping from its parent */
     int finish_last;
     int enter_frames;
     double go_x, go_z;
@@ -309,7 +312,9 @@ int pe_enemy_g5_lives(Foe *f, int damage, int hp);
 int pe_enemy_player_fired(void);
 int pe_enemy_placed_type(int slot);
 const struct PeReEnemyPlacement *pe_enemy_placement(int slot);   /* as the room had it when it joined, NULL: none */
-int pe_enemy_weapon_heavy(void);                                  /* what she holds takes one off its wall (Em25_dm_ftl) */
+int pe_enemy_weapon_on(const Foe *f);                             /* RE2's number for what hits this one: hers, or the partner's */
+/* `count` small spiders from the giant one (EM25.C Em25_Set_child): off the floor (`side` its wall's, or -1) they fall */
+void pe_enemy_spider_births(Foe *f, int count, int aloft, int side);
 void pe_enemy_poison(Foe *f, int damage, int poison);             /* its spit has reached her */
 
 /* What moves off the floor by rules of its own plays one clip of its pack, "off": all of its moves, one after another
@@ -329,6 +334,7 @@ void pe_enemy_crow_grips(Foe *f);
 int pe_enemy_crow_unhurt(const Foe *f);
 int pe_enemy_crow_lives(Foe *f, int damage, int hp);
 int pe_enemy_crow_dying(const Foe *f);
+int pe_enemy_crow_beaten(const Foe *f);       /* dead, and only twitching still */
 int pe_enemy_crow_step(Foe *f, int may);      /* 1 as it attacks */
 void pe_enemy_crow_place(Foe *f);
 /* Lickers and the giant spider off the floor (pe_re_enemy_climb_re2.c) */

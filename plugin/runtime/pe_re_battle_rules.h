@@ -61,6 +61,9 @@ typedef struct PeReBattleRules {
     /* a foe busy at something in the room when the fight starts (RE2's feeding zombie) that goes on with it
      * in the battle, as the room's move names it. NULL: none does */
     int (*keeps_room_move)(const PeReEnemyPlacement *foe);
+    /* Optional: the kind a foe of this one gives birth to in a fight (RE2's giant spider, its adult G), which the
+     * room's own placements needn't have; 0: none. NULL: none does */
+    unsigned (*gives_birth_to)(unsigned kind);
     /* Optional: a foe that flies to her over what stands in the way, so no walkable path between them is asked for
      * (RE2's moth, perched on a solid heap). NULL: none does */
     int (*flies_over)(const PeReEnemyPlacement *foe);

@@ -68,6 +68,15 @@ void pe_re2_spider_matrix(const PeRe2SpiderClimb *c, double m[3][3]);
 /* It is hit, by what has it lose a leg (`heavy`), from up close (`near`: the first of its three ranges). What it does about it: */
 enum { PE_RE2_SPIDER_GOES_ON, PE_RE2_SPIDER_FLINCHES, PE_RE2_SPIDER_TURNS_UP, PE_RE2_SPIDER_FALLS };
 int pe_re2_spider_hit(PeRe2SpiderClimb *c, int heavy, int near, int dead);
+/* What takes one of its legs, and it off its wall: Em25_dm's rows for RE2's `weapon` (1-19), its magnums, shotguns and rocket */
+int pe_re2_spider_heavy(int weapon);
+/* The small spiders that come out of it as `weapon` hits it (Em25_Set_child's callers): 6 to 9 as a heavy one kills it, 1 or
+ * 2 as one only takes it off its wall or shakes it there. None from any other */
+int pe_re2_spider_young(int weapon, int aloft, int dead, int (*rnd)(void));
+/* One of those from up there (Em26_Mv_fall): 200 ahead a frame, down faster and faster. 1 once it is down */
+typedef struct { int up, spd; } PeRe2YoungFall;
+enum { PE_RE2_YOUNG_AHEAD = 200, PE_RE2_YOUNG_SAFE = 6 };
+int pe_re2_young_falls(PeRe2YoungFall *f, int floor);
 PeRe2SpiderStep pe_re2_spider_step(PeRe2SpiderClimb *c, const PeRe2SpiderView *v);
 
 #endif

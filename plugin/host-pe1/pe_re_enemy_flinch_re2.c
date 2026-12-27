@@ -1,5 +1,6 @@
 /* How a standing zombie takes Aya's hits in a fight (enemy/pe_enemy_flinch_re2.h has RE2's rules): it sways and walks on,
- * reels, or goes down and gets up again. The reel is the pack's own hurt clip (pe_re_enemy_rules.c). */
+ * reels, goes down and gets up again, is driven back by a bolt or jerks under a machine gun. The reel is the pack's own
+ * hurt clip (pe_re_enemy_rules.c). */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,10 @@ typedef struct {
     PeRe2Nerve nerve;
     PeRe2Sway sway;
     PeRe2Fall fall;
+    PeRe2Push push;
+    PeRe2Jerk jerk;
+    double from;                               /* the way it is driven, in the field */
+    int quiet;                                 /* frames before it may cry out again (EM10.C's 150) */
     double lean;                               /* its chest's, this frame */
 } Flinch;
 static Flinch s_flinch[PE_ENEMY_FOES];
@@ -29,6 +34,10 @@ static int frames_of(int move, void *ctx) {
 static int can_fall(const Foe *f) {
     static const int k_moves[] = {1, 2, 22, 23, 8, 9};
     for (int i = 0; i < 6; i++) if (!pe_enemy_falls_has(f, k_moves[i])) return 0;
+    return 1;
+}
+static int can_jerk(const Foe *f) {
+    for (int m = PE_RE2_JERK_FIRST; m <= PE_RE2_JERK_LAST; m++) if (!pe_enemy_falls_has(f, m)) return 0;
     return 1;
 }
 static int on_its_feet(const Foe *f) {
@@ -84,13 +93,54 @@ static int lies(Foe *f, Flinch *k) {
     return 1;
 }
 
+/* The field's way from her (or her partner, whose shot it was) to it */
+static double off_her(const Foe *f) { return (f->facing + pe_enemy_cur_view()->aya_bearing + 0x800) * PE_ENEMY_PI / 2048; }
+static void cries_out(Foe *f, Flinch *k, int se) {
+    if (k->quiet > 0) return;
+    pe_enemy_foe_sound(f, se), k->quiet = 150;
+}
+static void stops_for(Foe *f, Flinch *k) {
+    k->reels = k->down = k->sway.on = k->push.on = k->jerk.on = 0;
+    f->attack = 0, f->blow = NULL, f->move = -1;
+}
+/* Em10_dm04. It treads on in its walk; the bolt's own way is the one from her to it */
+static int driven(Foe *f, Flinch *k) {
+    const int walk = f->pack->role[PE_ANIM_WALK], by = pe_re2_push_step(&k->push);
+    f->state = ST_WALK;
+    if (walk >= 0) pe_enemy_play(f, walk, 1);
+    pe_enemy_go(sin(k->from) * by / f->per, cos(k->from) * by / f->per);
+    if (!k->push.on) pe_enemy_idle(f);
+    return 1;
+}
+/* Em10_dm08 */
+static int jerks(Foe *f, Flinch *k) {
+    const int move = k->jerk.move, frame = pe_re2_jerk_step(&k->jerk, frames_of, f);
+    f->state = ST_STAGGER;
+    pe_enemy_falls_show(f, move, frame);
+    if (!k->jerk.on) pe_enemy_idle(f);
+    return 1;
+}
+static int begins_jerk(Foe *f, Flinch *k) {
+    int back, aside, turn;
+    stops_for(f, k);
+    pe_re2_jerk_begin(&k->jerk, &back, &aside, &turn, rnd256, NULL);
+    k->from = off_her(f);
+    const double s = sin(k->from), c = cos(k->from);
+    pe_enemy_go((s * back + c * aside) / f->per, (c * back - s * aside) / f->per);
+    pe_enemy_face(f, (f->facing + turn) & 0xFFF);
+    pe_enemy_turn_by(f, f->facing - turn + pe_enemy_cur_view()->aya_bearing, 0x10);
+    cries_out(f, k, 12);
+    return jerks(f, k);
+}
+
 /* 1 while this is all it does. `takes`: a hit now can move it (it isn't at her throat). 0 leaves the hit to its hurt clip;
  * *walks: it sways, but goes about its business */
 int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
     Flinch *k = flinch_of(f);
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     k->lean = 0, *walks = 0;
-    if (!on_its_feet(f)) { k->sway.on = k->down = 0, k->fall.stage = PE_RE2_FALL_OVER; return 0; }
+    if (k->quiet > 0) k->quiet--;
+    if (!on_its_feet(f)) { k->sway.on = k->push.on = k->jerk.on = k->down = 0, k->fall.stage = PE_RE2_FALL_OVER; return 0; }
     if (k->reels && f->state != ST_STAGGER) k->reels = 0, pe_re2_nerve_reeled(&k->nerve, rnd256, NULL);
     if (k->down) {                             /* (its last frame shown, it is told to stand) */
         const int busy = lies(f, k);
@@ -100,9 +150,21 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
     } else if (v->hurt && takes) {
         const int weapon = pe_enemy_weapon(), life = v->hp_max > 0 ? (int)((long long)v->hp * f->pack->hp / v->hp_max) : 0;
         int how = pe_re2_nerve_hit(&k->nerve, weapon, pe_re2_shot_column(v->aya_dist * f->per), life, rnd256, NULL);
-        if (how == PE_RE2_FALLS && !can_fall(f)) how = PE_RE2_REELS;
-        k->sway.on = 0;
-        if (how == PE_RE2_FALLS) {
+        if (how == PE_RE2_DROPS && !can_fall(f)) how = PE_RE2_REELS;
+        if (how == PE_RE2_JERKS && !can_jerk(f)) how = PE_RE2_REELS;
+        k->sway.on = k->push.on = k->jerk.on = 0;
+        if (how == PE_RE2_PUSHED) {
+            stops_for(f, k);
+            pe_re2_push_begin(&k->push), k->from = off_her(f);
+            cries_out(f, k, rnd256(NULL) & 1 ? 12 : 13);
+            pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s is driven back by a bolt", f->pack->name);
+            return driven(f, k);
+        }
+        if (how == PE_RE2_JERKS) {
+            pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s jerks", f->pack->name);
+            return begins_jerk(f, k);
+        }
+        if (how == PE_RE2_DROPS) {
             k->reels = 0, k->down = 1;
             pe_re2_fall_begin(&k->fall, rnd256, NULL);
             pe_enemy_foe_sound(f, rnd256(NULL) & 1 ? 12 : 13);
@@ -113,6 +175,8 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
         sways(f, k, weapon);
         f->state = ST_WALK, f->attack = 0, f->blow = NULL, f->move = -1;
     }
+    if (k->push.on) return driven(f, k);
+    if (k->jerk.on) return jerks(f, k);
     if (!k->sway.on) return 0;
     if (f->state != ST_IDLE && f->state != ST_WALK) { k->sway.on = 0; return 0; }
     const int held = k->sway.at < PE_RE2_SWAY_HELD;

@@ -23,7 +23,7 @@ static void nerve(void) {
     assert(hit(&n, 2, 1, 80) == PE_RE2_SWAYS && n.nerve == 5);
     assert(hit(&n, 2, 1, 60) == PE_RE2_SWAYS && n.nerve == -10);
     assert(hit(&n, 2, 1, 40) == PE_RE2_REELS && n.gone);
-    assert(hit(&n, 2, 1, 20) == PE_RE2_FALLS && !n.gone && n.nerve == 20);
+    assert(hit(&n, 2, 1, 20) == PE_RE2_DROPS && !n.gone && n.nerve == 20);
     /* over its reel in peace it has its nerve back */
     n = (PeRe2Nerve){.nerve = -1};
     assert(hit(&n, 2, 1, 40) == PE_RE2_REELS);
@@ -31,13 +31,44 @@ static void nerve(void) {
     assert(!n.gone && n.nerve == 15 && hit(&n, 2, 1, 20) == PE_RE2_SWAYS);
     /* the knife brings a worn one down at once; a magnum round has its own way */
     n = (PeRe2Nerve){.nerve = 0};
-    assert(hit(&n, 1, 0, 40) == PE_RE2_FALLS);
+    assert(hit(&n, 1, 0, 40) == PE_RE2_DROPS);
     n = (PeRe2Nerve){.nerve = 20};
     assert(hit(&n, 5, 0, 40) == PE_RE2_OTHERS && hit(&n, 7, 1, 40) == PE_RE2_REELS && hit(&n, 7, 2, 40) == PE_RE2_SWAYS);
     assert(hit(&n, 9, 0, 40) == PE_RE2_REELS && hit(&n, 9, 1, 40) == PE_RE2_SWAYS && n.nerve == 20);
     /* a tough one (Type 0x40) gives out at 23, and is given no new nerve */
     n = (PeRe2Nerve){.nerve = 24, .tough = 1};
-    assert(hit(&n, 2, 1, 200) == PE_RE2_SWAYS && n.nerve == 9 && hit(&n, 2, 1, 200) == PE_RE2_REELS && hit(&n, 2, 1, 200) == PE_RE2_FALLS);
+    assert(hit(&n, 2, 1, 200) == PE_RE2_SWAYS && n.nerve == 9 && hit(&n, 2, 1, 200) == PE_RE2_REELS && hit(&n, 2, 1, 200) == PE_RE2_DROPS);
+}
+
+/* Em10_dm04: 300, 300, 250, 150 and 0, 1000 in all */
+static void driven(void) {
+    static const int k_by[5] = {300, 300, 250, 150, 0};
+    PeRe2Nerve n = {.nerve = 20};
+    for (int column = 0; column < 3; column++) assert(hit(&n, 12, column, 100) == PE_RE2_PUSHED);
+    PeRe2Push p;
+    pe_re2_push_begin(&p);
+    for (int i = 0; i < 5; i++) assert(p.on && pe_re2_push_step(&p) == k_by[i]);
+    assert(!p.on && !pe_re2_push_step(&p));
+}
+
+/* Em10_dm08: the submachine gun's and the gatling's, in one of three moves and as often as RE2 has each */
+static void jerks(void) {
+    static const int k_often[3] = {4, 2, 2};
+    PeRe2Nerve n = {.nerve = 20};
+    for (int column = 0; column < 3; column++) assert(hit(&n, 15, column, 100) == PE_RE2_JERKS && hit(&n, 18, column, 100) == PE_RE2_JERKS);
+    int seen[3] = {0};
+    s_seed = 0;
+    for (s_roll = 0; s_roll < 256; s_roll++) {
+        PeRe2Jerk j;
+        int back, aside, turn, shown = 0;
+        pe_re2_jerk_begin(&j, &back, &aside, &turn, rnd, NULL);
+        assert(j.move >= PE_RE2_JERK_FIRST && j.move <= PE_RE2_JERK_LAST);
+        seen[j.move - PE_RE2_JERK_FIRST]++;
+        assert(back == 20 + (s_roll & 63) && aside == 64 - (s_roll & 127) && turn == aside);
+        for (; j.on; shown++) assert(pe_re2_jerk_step(&j, frames, NULL) == shown);
+        assert(shown == 60);
+    }
+    for (int i = 0; i < 3; i++) assert(seen[i] == k_often[i] * 32);
 }
 
 /* Em10_dm00's Timer0 and Timer3: 0, 192, 384, 576 over, then 384 down to 0 by 24 */
@@ -122,7 +153,7 @@ static void in_the_room(void) {
 }
 
 int main(void) {
-    nerve(), sway(), falls(), flower(), in_the_room();
-    puts("ok: a zombie sways, reels and falls as RE2's, and the plant's flower opens");
+    nerve(), driven(), jerks(), sway(), falls(), flower(), in_the_room();
+    puts("ok: a zombie sways, reels, falls, is driven back and jerks as RE2's, and the plant's flower opens");
     return 0;
 }

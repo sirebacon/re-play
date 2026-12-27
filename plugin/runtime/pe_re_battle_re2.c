@@ -70,6 +70,8 @@ static int approaches(unsigned stage, unsigned room, const PeReEnemyPlacement *f
 }
 
 /* A zombie (EM10 to EM1F) busy at something in the room (behaviour 10): feeding, at a door */
+/* EM25.C Em25_Set_child, EM28.C */
+static unsigned gives_birth_to(unsigned kind) { return kind == 0x25 ? 0x26 : kind == 0x28 ? 0x27 : 0; }
 static int keeps_room_move(const PeReEnemyPlacement *foe) {
     return foe->kind >= 0x10 && foe->kind < 0x20 && (foe->behaviour & 0x3f) == 10;
 }
@@ -100,8 +102,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     /* a zombie on the floor (EM10.C, an odd type; its moves are in its first sub set): lying (0x17), crawling
      * (Em10_mv04), hit (Em10_dm06), dying (Em10_die01), and taking, holding and leaving her leg (Em10_mv03); holding her
      * on its feet (Em10_mv03); and in one clip (pe_enemy_falls_show) its falls as it dies or a hit knocks it down, and those
-     * of one a close shot cuts in half (Em10_die00, 02 to 04, Em10_dm02), then lying and getting up (Em10_mv06) */
-    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23};
+     * of one a close shot cuts in half (Em10_die00, 02 to 04, Em10_dm02), then lying and getting up (Em10_mv06), and last its
+     * jerks under a machine gun (Em10_dm08: 28 to 30) */
+    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23, 28, 29, 30};
     static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},
                                                {"crawl_die", 7, "sub0"}, {"crawl_grab", 14, "sub0"},
                                                {"crawl_hold", 15, "sub0"}, {"crawl_off", 16, "sub0"},
@@ -263,6 +266,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .at_side = at_side,
     .approaches = approaches,
     .keeps_room_move = keeps_room_move,
+    .gives_birth_to = gives_birth_to,
     .battle_clips = battle_clips,
     .battle_sounds = battle_sounds,
     .flies_over = flies_over,

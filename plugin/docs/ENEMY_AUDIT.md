@@ -34,7 +34,12 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
   - The moth making for a wall as it is hurt, and G4's jump catching one (`enemy/pe_enemy_cling_re2.c`).
   - Which side of a wall a body is on: `runtime/pe_re_walls.c`.
 - **Births at death, vine, wall-hits & battle cries**:
-  - Giant spider (`0x25`) → small spiders (`0x26`); Adult G (`0x28`) → G young (`0x27`).
+  - Giant spider (`0x25`) → small spiders (`0x26`), from a magnum, shotgun or rocket only: 6 to 9 as it dies, 1 or 2
+    shaken off a wall or the ceiling (`Em25_Set_child`, `pe_re2_spider_young`), as many as the fight has places for.
+    Adult G (`0x28`) → G young (`0x27`). What a kind gives birth to has its pack made with the room's
+    (`PeReBattleRules.gives_birth_to`).
+  - A dead crow twitches where it lies (`Em21_dead_normal`), and the last one only once, so that the fight can end.
+  - A bolt drives a zombie back (`Em10_dm04`), and a machine gun makes it jerk (`Em10_dm08`).
   - Small spider stomp-crush when Aya walks over it.
   - Vine (`0x2F`) strike, gas, and mid-HP cut.
   - Wall-hit tracking (`s_re.wall`) + throw thud & pad shake.

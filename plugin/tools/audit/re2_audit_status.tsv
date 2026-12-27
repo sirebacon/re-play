@@ -483,3 +483,11 @@ partners	Spl_sce_mv04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc
 partners	Spl_Sp_Move	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sp40_00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sp44_00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+EM10	Em10_dm04	done	pe_enemy_flinch_re2.c pe_re2_push_step, played by pe_re_enemy_flinch_re2.c driven: a bolt drives it back 1000 over 5 frames as it treads on; pe_enemy_flinch_test.c
+EM10	Em10_dm08	done	pe_enemy_flinch_re2.c pe_re2_jerk_begin, pe_re2_jerk_step, played by pe_re_enemy_flinch_re2.c: a machine gun's jerks (moves 28 to 30); pe_enemy_flinch_test.c. The rush it may answer with is Em10_mv0d's
+EM10	Em10_mv0d	todo	the rush at her (move 10, a grab within 1800 from its 18th frame), after a machine gun's jerk 1 time in 8 and from two of its walks
+EM21	Em21_dead_normal	done	pe_enemy_crow_re2.c twitches, pe_re2_crow_step: dead it lies, twitches and lies longer; pe_enemy_crow_test.c. The last one's stops after its first, so that the fight can end
+EM21	Em21_dm01	todo	a magnum, a grenade round, fire, acid or a rocket blows a crow apart; ours lies limp (pe_re2_crow_left_limp)
+EM21	Em21_dm02	todo	a bolt pins a crow to the wall it falls against, where it twitches and drops; ours falls as from any shot
+EM25	Em25_Set_child	done	pe_enemy_spider_re2.c pe_re2_spider_young, born by pe_re_enemy_rules.c births: 6 to 9 from one a heavy round kills, 1 or 2 shaken off it up there, as many as the fight has places for; pe_enemy_spider_test.c
+EM26	Em26_Mv_fall	done	pe_enemy_spider_re2.c pe_re2_young_falls: down from the giant one, onto the floor or the water; pe_enemy_spider_test.c

@@ -233,7 +233,13 @@ static int spider_steps(Foe *f, Climb *k, int may) {
         v.stopped = v.other.place == c->place && hypot(at[0] - c->pos[0], at[2] - c->pos[2]) < 1600;
         break;
     }
-    if (s_v->hurt || k->doomed) pe_re2_spider_hit(c, pe_enemy_weapon_heavy(), !pe_re2_shot_column(v.dist), k->doomed);
+    if (s_v->hurt || k->doomed) {
+        const int weapon = pe_enemy_weapon_on(f), side = c->place == PE_RE2_SPIDER_WALL ? c->side : -1;
+        if (pe_re2_spider_hit(c, pe_re2_spider_heavy(weapon), !pe_re2_shot_column(v.dist), k->doomed) != PE_RE2_SPIDER_GOES_ON) {
+            pe_enemy_spider_births(f, pe_re2_spider_young(weapon, 1, k->doomed, rnd_byte), 1, side);
+            f->death_born = k->doomed;
+        }
+    }
     const PeRe2SpiderStep s = pe_re2_spider_step(c, &v);
     int facing;
     k->type = pe_re2_spider_word(c, k->type, &facing);

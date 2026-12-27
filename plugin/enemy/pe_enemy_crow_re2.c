@@ -213,6 +213,29 @@ static void hops(PeRe2CrowFlight *c, const PeRe2CrowView *v) {
     if (plays(c, v, 0)) c->timer = v->rnd() & 0xF, does(c, PE_RE2_CROW_WAITS);
 }
 
+int pe_re2_crow_left_limp(int weapon) { return (weapon >= 5 && weapon <= 11) || weapon == 17; }
+
+/* Em21_dead_normal: dead on its back it lies a while, kicks or beats its wings a little, and lies longer each time until
+ * it lies still for good; the last ones at half the pace */
+static void twitches(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out) {
+    enum { WEAK = 90, LAST = 150, KICKS_FROM = 11 };
+    const int weak = c->timer > WEAK;
+    if (c->at == 6) {
+        if (!out_of(&c->cnt)) return;
+        const int kicks = weak || !(v->rnd() & 1);
+        c->frame = kicks ? KICKS_FROM : 0, c->cnt = weak ? 6 : kicks ? 7 : 12, c->at = 7;
+        return;
+    }
+    if (!weak || !(++c->cnt2 & 1)) {
+        if (!c->frame && v->rnd() & 1 && c->timer < WEAK) out->sound = CRIES;
+        plays(c, v, 0), c->cnt--;
+    }
+    if (c->cnt) return;
+    c->timer = (uint16_t)(c->timer + (v->rnd() & 0xF) + 10);
+    if (c->timer > LAST || v->hurry) out->over = 1;
+    else c->cnt = (uint8_t)c->timer, c->at = 6;
+}
+
 /* Em21_mv_fall_i (it flew into a wall), Em21_mv_crash_i (into her) and Em21_dm00 (it was shot): down it comes, faster by
  * 20 a frame, lies a moment and gets up */
 static void falls(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out) {
@@ -243,10 +266,12 @@ static void falls(PeRe2CrowFlight *c, const PeRe2CrowView *v, PeRe2CrowStep *out
         if (c->last) c->cnt = 11, c->at = 5;
         return;
     }
-    if (c->last) {                                          /* it kicks, and lies still */
-        if (c->at != 5) c->cnt = 11, c->at = 5;
-        if (out_of(&c->cnt)) out->over = 1;
-        else plays(c, v, 0);
+    if (c->last) {                                          /* it kicks, and is dead */
+        if (c->at < 5) c->cnt = 11, c->at = 5;
+        if (c->at > 5) { twitches(c, v, out); return; }
+        if (!out_of(&c->cnt)) plays(c, v, 0);
+        else if (c->limp) out->over = 1;
+        else c->timer = c->cnt = (uint8_t)((v->rnd() & 0x1F) + 25), c->cnt2 = 0, c->at = 6;
         return;
     }
     if (c->at == 3) {

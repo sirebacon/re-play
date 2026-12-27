@@ -152,14 +152,56 @@ static void shot(void) {
             over = pe_re2_crow_step(&c, &v).over;
             down |= c.pos[1] == -250, rolled |= c.roll != 0;
         }
-        assert(down && rolled && !c.roll && over == last && c.pos[0] < -500);
+        assert(down && rolled && !c.roll && (c.at == 6 || !last) && !over && c.pos[0] < -500);
         pe_re2_crow_matrix(&c, m);
         assert(fabs(m[0][0] - cos(c.dir * acos(-1.0) / 2048)) < 1e-9 && fabs(m[1][1] - 1) < 1e-9);
     }
 }
 
+/* Em21_dead_normal: a while still, then a kick or a few beats, and longer still each time; over at last. Counts its
+ * twitches and frames until it is */
+static int dead(unsigned seed, int limp, int hurry, int *twitches) {
+    PeRe2CrowFlight c;
+    s_seed = seed, *twitches = 0;
+    pe_re2_crow_begin(&c, 0, (int[3]){0, -3000, 0}, 0, 1);
+    pe_re2_crow_shot(&c, (int[3]){2000, 0, 0}, 1);
+    c.limp = (uint8_t)limp;
+    int kicks = 0, still = 0, at = 0, waits = 0;
+    for (int i = 0; i < 2000; i++) {
+        PeRe2CrowView v = view(&c, 2000, 0);
+        v.may = 0, v.hurry = hurry;
+        const PeRe2CrowStep s = pe_re2_crow_step(&c, &v);
+        kicks += c.at == 5;
+        if (c.at == 6 && at != 6) {
+            assert(c.timer <= 150 && c.cnt == c.timer && (at != 5 || (c.timer >= 25 && c.timer < 57)));
+            waits = c.timer, still = 0;
+        }
+        if (c.at == 6) still++;
+        if (c.at == 7 && at == 6) {
+            ++*twitches;
+            assert(still == waits + 1);
+            assert(waits > 90 ? c.frame == 11 && c.cnt == 6 : (c.frame == 0 && c.cnt == 12) || (c.frame == 11 && c.cnt == 7));
+        }
+        at = c.at;
+        if (s.over) { assert(kicks); return i; }
+    }
+    assert(!"it never lies still");
+    return 0;
+}
+static void twitches(void) {
+    int n;
+    for (unsigned seed = 1; seed < 300; seed++) {
+        const int all = dead(seed, 0, 0, &n);
+        assert(n >= 4 && n <= 13);                         /* 25 to 56 and 10 to 25 more each time, until over 150 */
+        const int once = dead(seed, 0, 1, &n);
+        assert(n == 1 && once < all);                      /* the fight waits for it alone */
+        assert(dead(seed, 1, 0, &n) < once && !n);         /* a shotgun's */
+    }
+    for (int w = 1; w < 20; w++) assert(pe_re2_crow_left_limp(w) == ((w >= 5 && w <= 11) || w == 17));
+}
+
 int main(void) {
-    wakes(), glides(), walls(), her(), shot();
+    wakes(), glides(), walls(), her(), shot(), twitches();
     puts("crow ok");
     return 0;
 }

@@ -899,11 +899,8 @@ static int re2_weapon(void) {
 
 /* (the partner's shots are the handgun's, W_no 2) */
 int pe_enemy_body_width(const Foe *f) { return body_for(f)->box[0].w; }
-int pe_enemy_weapon(void) { return s_foe[s_cur].partner_shot > 0 ? 2 : re2_weapon(); }
-int pe_enemy_weapon_heavy(void) {
-    const int w = pe_enemy_weapon();
-    return (w >= 4 && w <= 8) || w == 16;
-}
+int pe_enemy_weapon_on(const Foe *f) { return f->partner_shot > 0 ? 2 : re2_weapon(); }
+int pe_enemy_weapon(void) { return pe_enemy_weapon_on(&s_foe[s_cur]); }
 
 /* A hit that took life: the clip it flinches with, or -1. Counts the hit for a PE_FLINCH_COUNT habit
  * even when it then can't flinch. */
@@ -1515,7 +1512,7 @@ static struct {
     struct { int used, type; PeReEnemyPlacement at; } joined[PE_RE_ENEMIES_MAX];   /* those that joined later, by room slot */
     int summon_slot;                 /* the adult G that gives birth this battle (its room slot), -1 none */
     int born;                        /* it has */
-    struct { int foe, angle; double out; } births[8]; /* newborns waiting for their first think to step out */
+    struct { int foe, angle; double out; int up; } births[8]; /* newborns waiting for their first think to step out */
     int canister;                    /* the Alligator has the gas canister in its mouth: a shot sets it off */
     int launcher;                    /* the Super Tyrant's rocket launcher (LAUNCHER_*) */
     int wears_down;                  /* its first fight: worn down it isn't dead, the room goes on with it */
@@ -1608,7 +1605,7 @@ static void place_riders(Foe *f) {
 
 /* Its source gives it no life to lose (EM37.C: Life -1): nothing of Aya's aims at it or hurts it */
 static int out_of_reach(const Foe *f) { return f->gripping && f->grip.safe; }   /* RE2's Damage_cnt 0x80: nothing hits it now */
-static int unhurt(const Foe *f) { return (f->mount && f->mount->unhurt && f->parent >= 0) || pe_enemy_climb_unhurt(f) || pe_enemy_crow_unhurt(f) || pe_enemy_flinch_safe(f); }
+static int unhurt(const Foe *f) { return (f->mount && f->mount->unhurt && f->parent >= 0) || pe_enemy_climb_unhurt(f) || pe_enemy_crow_unhurt(f) || pe_enemy_flinch_safe(f) || f->falls.on || f->newborn > 0; }
 int pe_re_enemy_rules_unhurt(int foe) {
     return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES || pe_enemy_dying(&s_foe[foe]) ||
                                                            pe_enemy_g23_aloft(&s_foe[foe]));
@@ -1639,6 +1636,7 @@ int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone) {
     const int reach = pe_re2_zombie_grab(kind, behaviour, cone);
     return reach ? reach : pe_re_enemy_rules_reach(kind, behaviour, cone);
 }
+int pe_re_enemy_rules_beaten(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_crow_beaten(&s_foe[foe]); }
 int pe_re_enemy_rules_dying(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]); }
 
 /* How far off her aim the foe stands: the game turns Aya to the aim point of each round's target as she fires it
@@ -1728,47 +1726,54 @@ static int summon_starts(Foe *f) {
     return 1;
 }
 
-static void enqueue_birth(int foe, int angle, double out) {
+static void enqueue_birth(int foe, int angle, double out, int up) {
     for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++)
         if (s_battle.births[i].foe < 0) {
-            s_battle.births[i].foe = foe, s_battle.births[i].angle = angle & 0xFFF, s_battle.births[i].out = out;
+            s_battle.births[i].foe = foe, s_battle.births[i].angle = angle & 0xFFF, s_battle.births[i].out = out, s_battle.births[i].up = up;
             return;
         }
 }
 
-static int take_birth(int foe, int *angle, double *out) {
+static int take_birth(int foe, int *angle, double *out, int *up) {
     for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++)
         if (s_battle.births[i].foe == foe) {
-            *angle = s_battle.births[i].angle, *out = s_battle.births[i].out;
+            *angle = s_battle.births[i].angle, *out = s_battle.births[i].out, *up = s_battle.births[i].up;
             s_battle.births[i].foe = -1;
             return 1;
         }
     return 0;
 }
 
-/* EM25.C Em25_Set_child: 3 small spiders from the giant one. EM28.C die00: G young from the adult G, as many as
- * make the enemies 4 with it, where it lies and facing any way. */
-static void spawn_death_young(Foe *f) {
-    if (!f || f->death_born || (f->kind != 0x25 && f->kind != 0x28)) return;
-    static const int k_spider_angles[3] = {-900, 0, 900};
-    const int adult = f->kind == 0x28;
-    const unsigned child_kind = adult ? 0x27 : 0x26;
-    int count = adult ? 4 : 3;
-    for (int i = 0; adult && i < FOES; i++) count -= s_foe[i].used && s_foe[i].hp > 0;
-    f->death_born = 1;
+static int rnd_byte(void) { return (int)(rnd() * 256) & 0xFF; }
+/* `count` of `kind` where it is, or as many as the fight has places for */
+static void births(Foe *f, unsigned kind, int count, int up, int side) {
     const PeEnemyBattleApi *b = battle_api();
     char pack[64];
-    if (!b || !b->active() || pe_re_director_pack(child_kind, pack)) return;
-    int spawned = 0;
-    for (int i = 0; i < count && i < 3; i++) {
-        const int born = b->join(pack, -1, f->x, f->z);
-        if (born < 0 || born >= FOES) break;
-        if (adult) enqueue_birth(born, (int)(rnd() * 256) << 4, -1);
-        else enqueue_birth(born, f->facing + k_spider_angles[i], f->radius);
-        spawned++;
+    int born = 0;
+    if (count <= 0 || !b || !b->active() || pe_re_director_pack(kind, pack)) return;
+    while (born < count) {
+        const int foe = b->join(pack, -1, f->x, f->z);
+        if (foe < 0 || foe >= FOES) break;
+        enqueue_birth(foe, side < 0 ? rnd_byte() << 4 : (side << 10) - (0x200 - (rnd_byte() << 2)) + 0x400, -1, up);
+        born++;
     }
-    if (spawned)
-        pe_mod_log(MOD_ID, "battle: %s spawned %d young (kind 0x%02x) at death", f->pack->name, spawned, child_kind);
+    pe_mod_log(MOD_ID, "battle: %d of %d young (kind 0x%02x) from %s", born, count, kind, f->pack->name);
+}
+void pe_enemy_spider_births(Foe *f, int count, int aloft, int side) {
+    births(f, 0x26, count, aloft ? (int)lround(f->lift * f->per) : 0, side);
+}
+/* EM28.C die00: G young from the adult G, as many as make the enemies 4 with it, where it lies and facing any way; and a
+ * giant spider killed on the floor (EM25_S0.C Em25_Die_ftl00). */
+static void spawn_death_young(Foe *f) {
+    if (!f || f->death_born || (f->kind != 0x25 && f->kind != 0x28)) return;
+    f->death_born = 1;
+    if (f->kind == 0x25) {
+        pe_enemy_spider_births(f, pe_re2_spider_young(pe_enemy_weapon_on(f), 0, 1, rnd_byte), 0, -1);
+        return;
+    }
+    int count = 4;
+    for (int i = 0; i < FOES; i++) count -= s_foe[i].used && s_foe[i].hp > 0;
+    births(f, 0x27, count < 3 ? count : 3, 0, -1);
 }
 void pe_enemy_adult_g_births(Foe *f) { spawn_death_young(f); }
 
@@ -1780,7 +1785,7 @@ static void step_summon(Foe *f) {
         const int born = b && !pe_re_director_pack(0x27, pack) ? b->join(pack, -1, s_v->x, s_v->z) : -1;
         if (born >= 0 && born < FOES) {
             /* out beside it, as far as their bodies need, once it's in */
-            enqueue_birth(born, s_v->facing + 768, f->pack->radius);
+            enqueue_birth(born, s_v->facing + 768, f->pack->radius, 0);
             pe_mod_log(MOD_ID, "battle: %s gave birth", f->pack->name);
         } else {
             pe_mod_log(MOD_ID, "battle: %s's young couldn't join", f->pack->name);
@@ -1851,12 +1856,14 @@ static void seat_clips(const Foe *f) {
 }
 
 static int start_clip(Foe *f) {
-    int birth_angle = 0;
+    int birth_angle = 0, birth_up = 0;
     double birth_out = 0;
-    if (take_birth(s_cur, &birth_angle, &birth_out)) {
+    if (take_birth(s_cur, &birth_angle, &birth_out, &birth_up)) {
         const double out = birth_out < 0 ? 0 : birth_out + f->pack->radius, a = birth_angle * 2 * PE_PI / 4096.0;
         if (birth_out < 0) f->facing = birth_angle, s_ctl->face(s_cur, f->facing);   /* born where its parent lies */
         go(sin(a) * out, cos(a) * out);
+        if (f->kind == 0x26) f->newborn = PE_RE2_YOUNG_SAFE;
+        if (birth_up > 0 && f->per > 0) f->falls.on = 1, f->falls.at = (PeRe2YoungFall){.up = birth_up}, s_ctl->set_lift(s_cur, (int)lround(birth_up / f->per));
         return 0;
     }
     const PeReEnemyPlacement *e = placed_at(f->slot);
@@ -2430,6 +2437,12 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
     }
 }
 
+/* One that has joined and not had its first frame yet: whose it is isn't known by its actor before that */
+static int birth_waits(void) {
+    for (int i = 0; i < (int)(sizeof s_battle.births / sizeof *s_battle.births); i++) if (s_battle.births[i].foe >= 0) return 1;
+    return 0;
+}
+
 /* A hit Aya lands on one of ours: RE-Play's headshot rule, an area weapon's other foes, the Alligator's
  * canister, and the Super Tyrant kept alive for the launcher */
 static int on_enemy_damage(void *ctx, void *user) {
@@ -2437,6 +2450,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     PeHookEnemyDamage *hit = ctx;
     Foe *f = hit && *hit->damage > 0 ? foe_of_actor(hit->target) : NULL;
     EnemyCombatant *core = f && f->actor ? (EnemyCombatant *)f->actor->state : NULL;
+    if (!f && hit && *hit->damage > 0 && hit->target != g_PlayerEntity && birth_waits()) { *hit->damage = 0; return 0; }
     if (!core || core->hpAlive <= 0) return 0;
     if (g_PlayerEntity && hit->source == g_PlayerEntity->state && hit->ordinary) s_struck = (int)(f - s_foe);
     if (unhurt(f) || pe_enemy_g23_unhurt(f) || pe_enemy_dying(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
@@ -2899,6 +2913,19 @@ static void step_swim(Foe *f) {
     if (f->swims && !swam) pe_mod_log(MOD_ID, "battle: %s swims (water %d deep)", f->pack->name, deep);
 }
 
+/* A small spider on its way down from the giant one (Em26_Mv_fall), onto the floor or the water. 1 while it is */
+static int young_falls(Foe *f) {
+    if (!f->falls.on) return 0;
+    const PeRePlayApi *api = re_api();
+    const int deep = RE_API_HAS(api, battle_water) ? api->battle_water(f->x, f->z) : 0, walk = f->pack->role[PE_ANIM_WALK];
+    if (walk >= 0) play(f, walk, 1);
+    f->state = ST_WALK;
+    if (pe_re2_young_falls(&f->falls.at, deep > PE_SPIDER_SWIMS_UNDER ? deep - PE_SPIDER_SWIMS_UNDER : 0)) f->falls.on = 0;
+    s_ctl->set_lift(s_cur, (int)lround(f->falls.at.up / f->per));
+    step_along(f, PE_RE2_YOUNG_AHEAD / f->per);
+    return 1;
+}
+
 /* A frame of G's arm: its own rules (pe_enemy_arm_re2.h), on RE2's own moves. One on its own, on PE's Fights
  * page, which RE2 hasn't, waves about and sweeps when Aya is as near as its tip goes. */
 /* Rate-limited enemy battle cries: pain on hurt, warning on approach/entry, and walk cues. */
@@ -3009,6 +3036,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
     }
     if (f->partner_shot) f->partner_shot--;
+    if (f->newborn) f->newborn--;
     if (f->frames > 1 && v->aya_hp > 0) {
         int column = 0;
         const int hit = pe_enemy_partner_meets(f, v, pe_enemy_dying(f) || pe_enemy_flinch_safe(f), f->habit->crawls || f->dmg.crawling,
@@ -3145,6 +3173,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         return PE_CONTROL_DONE;
     }
     if (pe_enemy_moth_goes(f)) return PE_CONTROL_DONE;
+    if (young_falls(f)) return PE_CONTROL_DONE;
     step_swim(f);
     int started = 0;
     if (v->aya_hp > 0 && pe_enemy_g23_step(f, may, &started)) {

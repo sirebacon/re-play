@@ -488,6 +488,21 @@ static void wall_spits(PeRe2SpiderClimb *c, const PeRe2SpiderView *v, PeRe2Spide
 
 /* ---- off it ---- */
 
+int pe_re2_spider_heavy(int weapon) { return (weapon >= 5 && weapon <= 8) || weapon == 17; }
+int pe_re2_spider_young(int weapon, int aloft, int dead, int (*rnd)(void)) {
+    if (!pe_re2_spider_heavy(weapon)) return 0;
+    return dead ? (rnd() & 3) + 6 : aloft ? (rnd() & 1) + 1 : 0;
+}
+int pe_re2_young_falls(PeRe2YoungFall *f, int floor) {
+    enum { FASTER = 40, FASTEST = 800 };
+    if (!f->spd) f->spd = FASTER;
+    f->up -= f->spd;
+    if (f->spd < FASTEST) f->spd += FASTER;
+    if (f->up > floor) return 0;
+    f->up = floor;
+    return 1;
+}
+
 int pe_re2_spider_hit(PeRe2SpiderClimb *c, int heavy, int near, int dead) {
     if (c->does == FALLS) { c->dies |= dead; return PE_RE2_SPIDER_GOES_ON; }
     if (c->place == PE_RE2_SPIDER_FLOOR) return PE_RE2_SPIDER_GOES_ON;

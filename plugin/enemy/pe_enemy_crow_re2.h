@@ -37,6 +37,7 @@ typedef struct {
     uint8_t glides;                  /* Type 0x40: placed high up, out of reach until it has come down a little */
     uint8_t placed;
     uint8_t last;                    /* the shot it falls from is its last */
+    uint8_t limp;                    /* ... and what killed it leaves nothing to twitch (a shotgun, an explosion) */
 } PeRe2CrowFlight;
 
 typedef struct {
@@ -45,6 +46,7 @@ typedef struct {
     int her[3], dist;                /* her place (y her floor's), and how far off she is */
     int runs, shot;                  /* she runs; she has just fired */
     int alive, may;                  /* she can be gone for now */
+    int hurry;                       /* the fight waits for it alone: dead, it twitches once and is done */
     int taken;                       /* another crow is at her */
     int touches;                     /* it is against her */
     int press;                       /* struggle keys this frame */
@@ -75,6 +77,8 @@ void pe_re2_crow_let_go(PeRe2CrowFlight *c, int had_her, int (*rnd)(void));
 void pe_re2_crow_tell(PeRe2CrowFlight *c, int it_is_done);
 /* A shot: it tumbles down, away from her, and with `last` stays there */
 void pe_re2_crow_shot(PeRe2CrowFlight *c, const int her[3], int last);
+/* Whether RE2's `weapon` (1-19) leaves it limp (Em21_dm's rows: Em21_dm01, Em21_dm03) */
+int pe_re2_crow_left_limp(int weapon);
 /* Its body as it lies, in the room's axes */
 void pe_re2_crow_matrix(const PeRe2CrowFlight *c, double m[3][3]);
 /* Whether it is the one at her */

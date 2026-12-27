@@ -77,6 +77,7 @@ static void test_battle_scale(void) {
 
 static void test_re2_rules(void) {
     const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    CHECK(rules && rules->gives_birth_to(0x25) == 0x26 && rules->gives_birth_to(0x28) == 0x27 && !rules->gives_birth_to(0x10));
     CHECK(rules && rules->max_foes == 7 && rules->floor_height == 1800);
     const unsigned kinds[] = {0x10, 0x20, 0x22, 0x24};
     const unsigned delays[] = {36, 24, 30, 30};

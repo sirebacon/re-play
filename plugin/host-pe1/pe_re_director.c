@@ -92,7 +92,7 @@ static PeTripResult s_trip;         /* the placements the battle stands in for *
 static int s_trip_wait;             /* frames left to see that room again */
 
 /* The packs the battle began with, by asset: a joiner of the same kind fights with the same one */
-static struct { char asset[PE_IMP_ID_MAX], pack[64]; } s_packs[FOES];
+static struct { char asset[PE_IMP_ID_MAX], pack[64]; } s_packs[2 * FOES];
 static int s_pack_count;
 
 static const PeRePlayApi *api_of(void) {
@@ -278,8 +278,11 @@ void pe_re_director_room_ahead(const char *game, const PeReEnemyPlacement *enemi
     const char *archive = api && HAS(api, enemy_archive) ? api->enemy_archive() : NULL;
     int free_now = -1;
     if (archive != asked_archive) asked = 0, asked_archive = archive;
-    for (int i = 0; i < count; i++) {
-        const unsigned kind = enemies[i].kind;
+    const PeReBattleRules *rules = pe_re_battle_rules(game);
+    for (int i = 0; i < 2 * count; i++) {          /* them, then what they give birth to */
+        const unsigned placed = enemies[i % count].kind;
+        const unsigned kind = i < count ? placed : rules && rules->gives_birth_to ? rules->gives_birth_to(placed) : 0;
+        if (i >= count && !kind) continue;
         char name[3][PE_IMP_ID_MAX], asset[PE_IMP_ID_MAX];
         const char *names[3] = {name[0], name[1], name[2]};
         int n = 0;
@@ -330,9 +333,9 @@ static void room_moves_ahead(const RoomPacks *p, const char *asset, const PeReEn
     if (said[0]) pe_mod_log(MOD_ID, "%s", said);
 }
 
-/* The roster's next enemy from the pack `asset` builds into (built first when it isn't current). 1, or 0 */
-static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
-                    RoomPacks *p, char pack[64]) {
+/* The pack `asset` builds into, built first when it isn't current. 1, or 0 */
+static int ready_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
+                      RoomPacks *p, char pack[64]) {
     char why[200] = "";
     if (pack_name(asset, pack, 64)) return 0;
     if (quiet && (!b || b->struct_size < sizeof *b)) return 0;
@@ -348,6 +351,13 @@ static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, cons
         if (quiet) return 0;
         pe_mod_log(MOD_ID, "the room's %s: no fresh build (%s); an older pack is used if there is one", asset, why);
     }
+    return 1;
+}
+
+/* The roster's next enemy, from that pack. 1, or 0 */
+static int try_pack(const PeEnemyBuildApi *b, const char *asset, int quiet, const PeReEnemyPlacement *e,
+                    RoomPacks *p, char pack[64]) {
+    if (!ready_pack(b, asset, quiet, e, p, pack)) return 0;
     /* it opens where it stood beside Aya in the room, as the battle's backdrop draws the room around her */
     const int placed = p->units > 0;
     /* without its later forms: in a room each is an enemy of its own, fought where the story puts it */
@@ -368,6 +378,32 @@ static void battle_moves(const RoomPacks *p, const char *asset, const PeReEnemyP
             pe_mod_log(MOD_ID, "battle: %s's move %u couldn't be loaded", asset, clip[i].move);
 }
 
+/* `takes` the pack of this player's archive for it, or the one all have. Which asset it was, NULL none */
+static const char *pick_pack(int (*takes)(const PeEnemyBuildApi *, const char *, int, const PeReEnemyPlacement *, RoomPacks *, char *),
+                             RoomPacks *p, const char *asset, const PeReEnemyPlacement *e, char variant[PE_IMP_ID_MAX], char pack[64]) {
+    for (int i = 0; p->archive && i < 2; ++i)
+        if (snprintf(variant, PE_IMP_ID_MAX, "%s-%s", asset, archive_name(p->archive, i)) < PE_IMP_ID_MAX && takes(p->build, variant, 1, e, p, pack))
+            return variant;
+    return takes(p->build, asset, 0, e, p, pack) ? asset : NULL;
+}
+
+/* What the room's foes give birth to is no foe of the room's: its pack is seen to as theirs are (a birth builds none) */
+static void young_packs(RoomPacks *p) {
+    const PeReBattleRules *rules = pe_re_battle_rules(s_trip.game);
+    for (int i = 0; rules && rules->gives_birth_to && i < p->foes; i++) {
+        PeReEnemyPlacement young = p->foe[i];
+        char asset[PE_IMP_ID_MAX], variant[PE_IMP_ID_MAX];
+        if (!(young.kind = (uint8_t)rules->gives_birth_to(young.kind)) || pe_imp_enemy_kind_asset(s_trip.game, young.kind, asset, sizeof asset))
+            continue;
+        int k = 0;
+        while (k < s_pack_count && strcmp(s_packs[k].asset, asset)) k++;
+        if (k < s_pack_count || k == (int)(sizeof s_packs / sizeof *s_packs) || !pick_pack(ready_pack, p, asset, &young, variant, s_packs[k].pack))
+            continue;
+        snprintf(s_packs[k].asset, sizeof s_packs[k].asset, "%s", asset);
+        s_pack_count++;
+    }
+}
+
 static int add_room_pack(const char *asset, int already_selected, const char *entrance, const PeReEnemyPlacement *e,
                          void *ctx) {
     RoomPacks *p = ctx;
@@ -384,18 +420,9 @@ static int add_room_pack(const char *asset, int already_selected, const char *en
                 return 1;
             }
     if (p->count >= FOES) return 0;
-    char variant[PE_IMP_ID_MAX];
-    const char *selected = asset;
-    char *pack = p->packs[p->count];
-    if (p->archive) {
-        for (int i = 0; i < 2; ++i)
-            if (snprintf(variant, sizeof variant, "%s-%s", asset, archive_name(p->archive, i)) < (int)sizeof variant &&
-                try_pack(p->build, variant, 1, e, p, pack)) {
-                selected = variant;
-                break;
-            }
-    }
-    if (selected == asset && !try_pack(p->build, asset, 0, e, p, pack)) return 0;
+    char variant[PE_IMP_ID_MAX], *pack = p->packs[p->count];
+    const char *selected = pick_pack(try_pack, p, asset, e, variant, pack);
+    if (!selected) return 0;
     room_move(p, e), battle_moves(p, asset, e);
     snprintf(p->assets[p->count++], PE_IMP_ID_MAX, "%s", asset);
     pe_mod_log(MOD_ID, "battle: room slot %u fights as %s (pack %s)", e->slot, selected, pack);
@@ -524,6 +551,7 @@ static int roster(const PeRePlayApi *api) {
         snprintf(s_packs[i].asset, sizeof s_packs[i].asset, "%s", packs.assets[i]);
         snprintf(s_packs[i].pack, sizeof s_packs[i].pack, "%s", packs.packs[i]);
     }
+    young_packs(&packs);
     pe_re_enemy_rules_battle(&room, s_ap.effect);
     if (s_starts == STARTS_HIT && s.kind == PROXIMITY && s.directed && !s.called) {
         PeReFieldBlow blow;
@@ -618,6 +646,7 @@ static void direct(const PeRePlayApi *api) {
             double rx, rz;
             if (api->battle_foe_moved && !api->battle_point(1, foes[i].x, foes[i].z, &rx, &rz))
                 api->battle_foe_moved((uint8_t)slot, rx, rz);
+            if (pe_re_enemy_rules_beaten(foes[i].foe)) s.dead |= 1u << slot;
         } else if (foes[i].alive == 0 || foes[i].alive == -2) {   /* beaten: its death over, or under way */
             s.dead |= 1u << slot;
             if (!(s.reported & (1u << slot))) {
@@ -682,7 +711,7 @@ static void fight_over(void) {
         for (int i = 0; i < nf && !s.tally.fled; i++) {
             const unsigned slot = (unsigned)foes[i].slot;
             if (slot >= 32) continue;
-            if (!s.tally.live || foes[i].alive == 0 || foes[i].alive == -2) s.dead |= 1u << slot;
+            if (!s.tally.live || pe_re_enemy_rules_beaten(foes[i].foe) || foes[i].alive == 0 || foes[i].alive == -2) s.dead |= 1u << slot;
             if (api && api->battle_foe_died && (s.dead & (1u << slot)) && !(s.reported & (1u << slot))) {
                 s.reported |= 1u << slot;
                 api->battle_foe_died((uint8_t)slot);

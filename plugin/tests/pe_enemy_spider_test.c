@@ -147,12 +147,34 @@ static void falls(void) {
     assert(pe_re2_spider_hit(&c, 1, 0, 0) == PE_RE2_SPIDER_GOES_ON && pe_re2_spider_hit(&c, 0, 0, 1) == PE_RE2_SPIDER_FALLS);
 }
 
+/* Em25_Set_child: 6 to 9 from one killed by a heavy round, 1 or 2 shaken off it up there, none otherwise */
+static int s_byte;
+static int byte(void) { return s_byte; }
+static void young(void) {
+    for (int w = 1; w < 20; w++) {
+        const int heavy = w == 5 || w == 6 || w == 7 || w == 8 || w == 17;
+        assert(pe_re2_spider_heavy(w) == heavy);
+        for (s_byte = 0; s_byte < 256; s_byte++) {
+            for (int aloft = 0; aloft < 2; aloft++) assert(pe_re2_spider_young(w, aloft, 1, byte) == (heavy ? 6 + (s_byte & 3) : 0));
+            assert(pe_re2_spider_young(w, 1, 0, byte) == (heavy ? 1 + (s_byte & 1) : 0) && !pe_re2_spider_young(w, 0, 0, byte));
+        }
+    }
+    /* Em26_Mv_fall: 40 faster every frame, 800 at the most */
+    PeRe2YoungFall f = {.up = 7200};
+    int n = 1, was = 7200;
+    for (int spd = 40; !pe_re2_young_falls(&f, 0); n++, spd += spd < 800 ? 40 : 0) assert(was - f.up == spd), was = f.up;
+    assert(!f.up && n == 19);                              /* 40 * (1 + ... + 19) = 7600 */
+    f = (PeRe2YoungFall){.up = 100};
+    assert(!pe_re2_young_falls(&f, 50) && f.up == 60 && pe_re2_young_falls(&f, 50) && f.up == 50);      /* onto water */
+}
+
 int main(void) {
     room();
     placed();
     walls();
     ceiling();
     falls();
+    young();
     puts("ok");
     return 0;
 }

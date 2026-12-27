@@ -16,7 +16,9 @@ static int takes(int weapon, int column) {
     case SHOTGUN: return column < 2 ? PE_RE2_REELS : PE_RE2_SWAYS;
     case CUSTOM_SHOTGUN: return PE_RE2_REELS;
     case GRENADE: case GRENADE + 1: case ACID: return column ? PE_RE2_SWAYS : PE_RE2_REELS;
-    case MAGNUM: case CUSTOM_MAGNUM: case BOWGUN: case SMG: case GATLING: return PE_RE2_OTHERS;
+    case BOWGUN: return PE_RE2_PUSHED;
+    case SMG: case GATLING: return PE_RE2_JERKS;
+    case MAGNUM: case CUSTOM_MAGNUM: return PE_RE2_OTHERS;
     default: return PE_RE2_SWAYS;
     }
 }
@@ -26,7 +28,7 @@ int pe_re2_nerve_hit(PeRe2Nerve *n, int weapon, int column, int life, PeRe2Rnd r
     if (n->nerve <= (n->tough && weapon != KNIFE ? 0x17 : 0)) {
         if (n->gone || weapon == KNIFE) {                  /* (mv06 begins it whole again) */
             n->nerve = (rnd(ctx) & 15) + 16, n->gone = 0;
-            return PE_RE2_FALLS;
+            return PE_RE2_DROPS;
         }
         n->gone = 1;
     }
@@ -52,6 +54,29 @@ int pe_re2_sway_step(PeRe2Sway *s) {
     if (at < PE_RE2_SWAY_HELD) return -at * s->by * 8 * s->way;
     if (left <= 0) s->on = 0;
     return -left * s->by * s->way;
+}
+
+/* ---- driven back, and shaken ---- */
+
+void pe_re2_push_begin(PeRe2Push *p) { *p = (PeRe2Push){.on = 1, .speed = 300}; }
+int pe_re2_push_step(PeRe2Push *p) {
+    if (!p->on) return 0;
+    const int now = p->speed;
+    p->speed -= p->slows, p->slows += 50;
+    if (p->speed < 0) p->on = 0;
+    return now;
+}
+
+void pe_re2_jerk_begin(PeRe2Jerk *j, int *back, int *aside, int *turn, PeRe2Rnd rnd, void *ctx) {
+    static const unsigned char k_move[8] = {29, 28, 30, 28, 28, 29, 28, 30};       /* Em10_dm08_mot */
+    *j = (PeRe2Jerk){.on = 1, .move = k_move[rnd(ctx) & 7]};
+    *back = (rnd(ctx) & 0x3F) + 20, *aside = 0x40 - (rnd(ctx) & 0x7F);
+    *turn = 0x40 - (rnd(ctx) & 0x7F);
+}
+int pe_re2_jerk_step(PeRe2Jerk *j, int (*frames)(int move, void *ctx), void *ctx) {
+    const int at = j->frame++;
+    if (j->frame >= frames(j->move, ctx)) j->on = 0;
+    return at;
 }
 
 /* ---- on the floor ---- */

@@ -9,8 +9,9 @@ typedef int (*PeRe2Rnd)(void *ctx);
 /* ---- its nerve ---- */
 
 /* SWAYS: its upper body is thrown over its hips and comes back up, as it walks on. REELS: it is knocked back a step
- * (Em10_dm01). FALLS: it goes down, lies there and gets up again. OTHERS: a weapon with a way of its own */
-enum { PE_RE2_SWAYS, PE_RE2_REELS, PE_RE2_FALLS, PE_RE2_OTHERS };
+ * (Em10_dm01). FALLS: it goes down, lies there and gets up again. PUSHED: the Bowgun's bolt drives it back. JERKS: the machine guns shake it.
+ * OTHERS: a weapon with a way of its own */
+enum { PE_RE2_SWAYS, PE_RE2_REELS, PE_RE2_DROPS, PE_RE2_PUSHED, PE_RE2_JERKS, PE_RE2_OTHERS };
 typedef struct {
     int nerve;                    /* what is left of it, worn down by each sway */
     int gone;                     /* it has run out */
@@ -26,6 +27,17 @@ enum { PE_RE2_SWAY_HELD = 4 };    /* the frames it is thrown over in: it goes at
 /* `front`: hit from the front; `flames`: the Flamethrower's hits shake it far less */
 void pe_re2_sway_begin(PeRe2Sway *s, int front, int flames);
 int pe_re2_sway_step(PeRe2Sway *s);        /* a frame: how far its upper body leans, about its own z; its hips lean back as far */
+
+/* Em10_dm04: a bolt drives it back the way it flew, slower by 50 more each frame, as it treads on where it is */
+typedef struct { int on, speed, slows; } PeRe2Push;
+void pe_re2_push_begin(PeRe2Push *p);
+int pe_re2_push_step(PeRe2Push *p);        /* a frame: how far back; `on` is 0 after its last */
+
+/* Em10_dm08: one of three jerks, thrown away from her a little and to a side, and its facing knocked off */
+typedef struct { int on, move, frame; } PeRe2Jerk;
+enum { PE_RE2_JERK_FIRST = 28, PE_RE2_JERK_LAST = 30 };            /* moves of its first sub set */
+void pe_re2_jerk_begin(PeRe2Jerk *j, int *back, int *aside, int *turn, PeRe2Rnd rnd, void *ctx);
+int pe_re2_jerk_step(PeRe2Jerk *j, int (*frames)(int move, void *ctx), void *ctx);     /* a frame: which of it to show */
 
 typedef struct { int stage, back, frame, wait, pause, still; } PeRe2Fall;
 enum { PE_RE2_FALL_OVER, PE_RE2_FALL_FALLING, PE_RE2_FALL_LYING, PE_RE2_FALL_RISING, PE_RE2_FALL_DIES };
