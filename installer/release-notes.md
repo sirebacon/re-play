@@ -2,6 +2,20 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
+**New in v0.6: enemies attack you in the room**
+- **Fights start when you're hit.** Most enemies now attack Aya as she walks around, by RE2's own rules, and the fight opens with the blow, bite, grab or spit that lands. Dodge them and there is no fight. The moth and the bosses still start theirs when you get near. The older ways are kept: F1 > Play imported games > Battles > Fights start.
+- **Choose whom to fight.** Hold R1 to stop the room and pick your targets: Left and Right move, Cross switches one on or off, Square takes everyone, Circle backs out, and letting go of R1 starts the fight. You can also keep the others from joining.
+- **Partners fight.** Ada aims and fires at enemies near her. Enemies can hurt a partner, and a partner's death ends the game. Partners stay in sight during fights.
+- **Mr. X** recoils, walks, goes down and finishes Aya as in RE2, and his body stays where it fell.
+- **Lickers** flinch, drop out of a leap when shot, get back up and turn away from walls.
+- **Plants** fight with their tentacles, burn, spark and melt, and have their killing bite. The tentacles in the sewer duct lash at Aya, and she can burn them with the Lighter, the Flamethrower or fire rounds.
+- **Zombies** walk, reach, lunge, stagger and feed as RE2's do. With the Classic RE2 preset they join a fight one at a time.
+- **Walls and ceilings:** lickers, spiders, crows, the moth and G climb, hang and drop by RE2's rules. Aya slides along slanted walls instead of stopping dead.
+- **Handguns against lickers** do RE2's damage with the Classic RE2 preset: about eight rounds each instead of three.
+- **BP spent on a gun is kept** when you fit a part, use the item box, continue or load a save.
+- **Aya's arms and legs** follow RE2's movements properly when she climbs, kneels, aims or is knocked down.
+- **Fixed pictures:** bodies stay in sight during fights, people start in the right pose, and a stray red line across some rooms is gone.
+
 **New in v0.5.2**
 - **Start a fight yourself with R1.** Tap it to fight the nearest enemy in view. Hold it for half a second to mark everyone in view and fight them all, up to 7. Enemies behind walls are left out. It can be turned off in F1 > Play imported games > Battles.
 - **No more freezes when entering rooms or starting fights.** Doors, people and enemies used to pop in late.
