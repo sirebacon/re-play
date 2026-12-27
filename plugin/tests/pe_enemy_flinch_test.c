@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "pe_enemy_flinch_re2.h"
 #include "pe_enemy_room_re2.h"
 
@@ -114,6 +115,55 @@ static void falls(void) {
     assert(n == 30);
 }
 
+/* Em10_dm01: move 3 for a hit from the front, 4 thrown on from behind; it ends with its move */
+static void reels(void) {
+    for (int front = 0; front < 2; front++) {
+        PeRe2Reel r;
+        int push, n = 0;
+        pe_re2_reel_begin(&r, front);
+        assert(r.move == (front ? 3 : 4));
+        const int most = frames(r.move, NULL);
+        for (; r.on; n++) assert(pe_re2_reel_step(&r, &push, frames, NULL) == n && push == (!front && !n ? -450 : 0));
+        assert(n == most);
+    }
+}
+
+/* Em10_mv0b: 400 a frame, 30 less each; stopped, it goes down most times, else it plays its move out */
+static void shoved(void) {
+    int fell[2] = {0}, stood[2] = {0};
+    for (int i = 0; i < 400; i++) {
+        PeRe2Shove s;
+        const int back = i & 1;
+        int push, at = 0, n = 0, way = 0;
+        pe_re2_shove_begin(&s, back, rnd, NULL);
+        assert(back ? s.move == 4 || s.move == 13 : s.move == 3);
+        assert(s.move == 13 ? s.frame >= 0x14 && s.frame < 0x18 : s.frame < 4);
+        while (s.on) {
+            at = pe_re2_shove_step(&s, &push, frames, rnd, NULL);
+            assert(push == (back ? -1 : 1) * (400 - 30 * n > 0 ? 400 - 30 * n : 0));
+            way += push, n++;
+        }
+        if (at == PE_RE2_SHOVE_FALLS) assert(n == 14 && abs(way) == 2870), fell[back]++;
+        else stood[back]++;
+    }
+    assert(fell[0] > stood[0] && fell[1] > stood[1] && stood[0] && stood[1]);
+}
+
+/* Em10_mv07: from its back with move 9, from its face with move 8, then it stands */
+static void wakes(void) {
+    for (int back = 0; back < 2; back++) {
+        PeRe2Fall d;
+        int at, move, n = 0;
+        pe_re2_fall_wakes(&d, back, rnd, NULL);
+        const int first = d.frame;
+        assert(first < 16);
+        while ((move = pe_re2_fall_step(&d, 0, &at, frames, rnd, NULL)) >= 0) assert(move == 8 + back && at == first + n), n++;
+        assert(n == frames(8 + back, NULL) - first);
+        pe_re2_fall_from(&d, back);
+        assert(pe_re2_fall_step(&d, 0, &at, frames, rnd, NULL) == 1 + back && at == 10 + 5 * back);
+    }
+}
+
 /* EM2E.C: open in 8 frames to spit, in 32 for good; Set_flower's turns */
 static void flower(void) {
     PeRe2Flower f = {0};
@@ -153,7 +203,7 @@ static void in_the_room(void) {
 }
 
 int main(void) {
-    nerve(), driven(), jerks(), sway(), falls(), flower(), in_the_room();
+    nerve(), driven(), jerks(), sway(), falls(), reels(), shoved(), wakes(), flower(), in_the_room();
     puts("ok: a zombie sways, reels, falls, is driven back and jerks as RE2's, and the plant's flower opens");
     return 0;
 }

@@ -56,6 +56,9 @@ EM10	Em10_die05	done	pe_enemy_flinch_re2.c pe_re2_fall_dies: killed as it gets u
 EM10	Em10_dm05	na	only a shot that strikes low (Damage_no 0, 3, 6) takes its legs: Aya's are level
 EM10	Em10_Kahannsin_walk	done	pe_re2_legs_step (pe_enemy_halves_re2.c)
 EM10	Em10_mv01	done	pe_enemy_burn_re2.c: alight or melting it loses 1 life every 8 frames as it walks, and reels. Its burnt colours and the flames on it aren't drawn
+EM10	Em10_dm01	done	pe_enemy_flinch_re2.c pe_re2_reel_step, played by pe_re_enemy_flinch_re2.c: move 3 for a hit from the front, 4 thrown on from behind; pe_enemy_flinch_test.c
+EM10	Em10_mv0b	done	pe_enemy_flinch_re2.c pe_re2_shove_step: one thrown off her knocks another over, and most times it goes down; pe_enemy_flinch_test.c
+EM10	Em10_mv07	done	pe_enemy_flinch_re2.c pe_re2_fall_wakes: one that lay in the room gets up as it comes into a fight. Not seen in the game; pe_enemy_flinch_test.c
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)

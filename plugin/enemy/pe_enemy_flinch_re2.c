@@ -58,6 +58,36 @@ int pe_re2_sway_step(PeRe2Sway *s) {
 
 /* ---- driven back, and shaken ---- */
 
+void pe_re2_reel_begin(PeRe2Reel *r, int front) { *r = (PeRe2Reel){.on = 1, .move = front ? PE_RE2_REEL_FRONT : PE_RE2_REEL_BACK}; }
+int pe_re2_reel_step(PeRe2Reel *r, int *push, int (*frames)(int move, void *ctx), void *ctx) {
+    const int at = r->frame++;
+    *push = !at && r->move == PE_RE2_REEL_BACK ? -450 : 0;
+    if (r->frame >= frames(r->move, ctx)) r->on = 0;
+    return at;
+}
+
+void pe_re2_shove_begin(PeRe2Shove *s, int back, PeRe2Rnd rnd, void *ctx) {
+    static const unsigned char k_move[2][2] = {{3, 3}, {4, 13}};       /* Em10_mv0b_mot */
+    const int other = rnd(ctx) & 1, late = rnd(ctx) & 3;
+    *s = (PeRe2Shove){.on = 1, .back = back != 0, .move = k_move[back != 0][other], .frame = late, .speed = 400};
+    if (back && other) s->frame = (rnd(ctx) & 3) + 0x14;
+}
+int pe_re2_shove_step(PeRe2Shove *s, int *push, int (*frames)(int move, void *ctx), PeRe2Rnd rnd, void *ctx) {
+    *push = s->back ? -s->speed : s->speed;
+    s->speed -= 30;
+    if (s->speed < 0) {
+        s->speed = 0;
+        if (!s->stopped) {
+            const int r = rnd(ctx);
+            s->stopped = 1;
+            if (r >> (rnd(ctx) & 3) & 7) { s->on = 0; return PE_RE2_SHOVE_FALLS; }
+        }
+    }
+    const int at = s->frame++, n = frames(s->move, ctx);
+    if (s->frame >= n) s->on = 0;
+    return at < n ? at : n - 1;
+}
+
 void pe_re2_push_begin(PeRe2Push *p) { *p = (PeRe2Push){.on = 1, .speed = 300}; }
 int pe_re2_push_step(PeRe2Push *p) {
     if (!p->on) return 0;
@@ -88,8 +118,13 @@ static int lies_for(PeRe2Rnd rnd, void *ctx) {
 }
 
 void pe_re2_fall_begin(PeRe2Fall *d, PeRe2Rnd rnd, void *ctx) {
-    const int back = rnd(ctx) & 1;
-    *d = (PeRe2Fall){.stage = PE_RE2_FALL_FALLING, .back = back, .frame = back * 5 + 10};
+    pe_re2_fall_from(d, rnd(ctx) & 1);
+}
+void pe_re2_fall_from(PeRe2Fall *d, int back) {
+    *d = (PeRe2Fall){.stage = PE_RE2_FALL_FALLING, .back = back != 0, .frame = (back != 0) * 5 + 10};
+}
+void pe_re2_fall_wakes(PeRe2Fall *d, int back, PeRe2Rnd rnd, void *ctx) {
+    *d = (PeRe2Fall){.stage = PE_RE2_FALL_RISING, .back = back != 0, .frame = rnd(ctx) & 15};
 }
 
 int pe_re2_fall_step(PeRe2Fall *d, int hit, int *frame, int (*frames)(int move, void *ctx), PeRe2Rnd rnd, void *ctx) {

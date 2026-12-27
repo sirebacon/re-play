@@ -159,7 +159,7 @@ struct Foe {
     double neck_up;                  /* its neck above its floor, in room units */
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int marked;                      /* it plays its death or its cut: marked as no target */
-    int vine_cut, mr_x_downed;
+    int vine_cut;
     int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */
     int dying;                       /* a zombie or a swimming spider playing its own death (pe_re_enemy_death_re2.c) */
     int halves;                      /* a zombie cut in half: 0 whole (pe_re_enemy_halves_re2.c) */
@@ -348,6 +348,8 @@ void pe_enemy_flinch_begin(Foe *f);
 int pe_enemy_flinch_safe(const Foe *f);
 int pe_enemy_flinch_lives(Foe *f, int damage, int hp);
 int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks);
+int pe_enemy_flinch_shoved(Foe *f, const Foe *by);   /* `by` is thrown against it: 1 when it staggers */
+int pe_enemy_flinch_wakes(Foe *f, int type);         /* it lay, or fed, in the room: 1 when it gets up from that */
 void pe_enemy_flinch_place(Foe *f);
 /* The plant's flower (pe_re_enemy_flower_re2.c) */
 int pe_enemy_flower_has(const Foe *f);

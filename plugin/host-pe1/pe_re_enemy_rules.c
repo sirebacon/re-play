@@ -24,6 +24,7 @@
 #include "pe_enemy_damage_re2.h"
 #include "pe_enemy_limbs_re2.h"
 #include "pe_enemy_death_re2.h"
+#include "pe_enemy_flinch_re2.h"
 #include "pe_enemy_jump_re2.h"
 #include "pe_enemy_grip_re2.h"
 #include "pe_enemy_cling_re2.h"
@@ -727,6 +728,7 @@ static int spare_bite(Foe *f, int damage200) {
 
 /* Holding her: it bites on the habit's frame of each round of its attack clip, or on its own schedule;
  * the hold's timer falls each frame, and more on a frame she presses a key that counts */
+enum { GRAB_FRAMES = 5 };            /* EM10's move 11 */
 static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
 static void step_hold(Foe *f) {
     const PeHabit *h = f->habit;
@@ -740,9 +742,8 @@ static void step_hold(Foe *f) {
                 const double dx = o->x - f->x, dz = o->z - f->z;
                 const double d2 = dx * dx + dz * dz, reach = 2200.0 / f->per;
                 if (d2 > 0 && d2 <= reach * reach) {
-                    o->state = ST_STAGGER, o->attack = 0, o->blow_done = 0;
-                    const int hurt = o->pack->role[PE_ANIM_HURT];
-                    if (hurt >= 0) play(o, hurt, 0);
+                    if (!pe_enemy_flinch_shoved(o, f)) continue;
+                    o->blow_done = 0;
                     pe_mod_log(MOD_ID, "battle: %s, thrown off, staggers %s", f->pack->name, o->pack->name);
                     break;
                 }
@@ -753,8 +754,10 @@ static void step_hold(Foe *f) {
     }
     if (f->took > 1) {   /* the grab: its hold's timer and bites start after it */
         f->took--;
-        s_ctl->set_frame(s_cur, 0);
+        if (pe_enemy_falls_has(f, PE_RE2_ZOMBIE_GRABS)) pe_enemy_falls_show(f, PE_RE2_ZOMBIE_GRABS, GRAB_FRAMES - f->took);
+        else s_ctl->set_frame(s_cur, 0);
         f->frame = 0;
+        if (f->took == 1 && pack_anim(f->pack, "grab_hold") >= 0) f->took = 0, restart(f, pack_anim(f->pack, "grab_hold"), 1);
         return;
     }
     if (h->crawls) {   /* its grab plays once, and then it holds */
@@ -1017,7 +1020,6 @@ static void step_leap(Foe *f) {
     }
 }
 
-enum { GRAB_FRAMES = 5 };            /* EM10's move 11 */
 static int s_taker;                  /* the room slot of the one that has her as the battle opens, plus 1; 0 none */
 static PeReFieldBlow s_taker_blow;   /* what it landed in the room (move -1: nothing) */
 
@@ -1151,6 +1153,8 @@ static int choose_attack(Foe *f) {
     if (grabber(f))
         return pe_re2_zombie_takes(dist * f->per, diff, (f->dmg.limbs & PE_LIMB_ARM_R) != 0, (f->dmg.limbs & PE_LIMB_ARM_L) != 0) &&
                grabs(f);
+    /* (Em10_mv03 is all a zombie on its feet has: with no arms it only walks at her) */
+    if (room_zombie(f) && !f->habit->crawls && !f->habit->blows && !f->dmg.crawling) return 0;
     if (f->habit->grip && f->habit->grip_reach && pack_anim(pack, pe_grip_clip(f->habit->grip, 0)) >= 0)
         return dist * f->per < f->habit->grip_reach && dist * f->per > f->habit->grip_least &&
                abs(diff) <= (f->habit->cone ? f->habit->cone : 0x800) && start_grip(f);
@@ -1885,6 +1889,9 @@ static int start_clip(Foe *f) {
             return 1;
         }
     }
+    /* EM10.C Em10_Init: lying or feeding by its Type, else on its feet (the pack's start clips for a zombie are numbered
+     * by another bank) */
+    if (room_zombie(f)) return pe_enemy_flinch_wakes(f, e->behaviour & 0x3F);
     const PeImpEnemyStart *start = pe_imp_enemy_starts(asset);
     while (start && start->name && (e->behaviour & start->mask) != start->value) start++;
     const int clip = start && start->name ? pack_anim(f->pack, start->name) : -1;
@@ -3023,17 +3030,6 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->dmg.hidden_parts |= 0x38u;   /* upper vine segments cut off */
         if (!blood(f)) bleed(f, 8);
         pe_mod_log(MOD_ID, "battle: %s cut into parts", f->pack->name);
-    }
-    if (f->habit == pe_enemy_habit_of(0x2A) && !f->mr_x_downed && v->hurt && v->hp_max > 0 && v->hp * 100 <= v->hp_max * 35) {
-        /* EM2A.C Em2a_dm_down: drops to a knee when heavily worn, then rises back up */
-        f->mr_x_downed = 1;
-        const int down = pack_anim(f->pack, "hurt_alt") >= 0 ? pack_anim(f->pack, "hurt_alt") : f->pack->role[PE_ANIM_HURT];
-        if (down >= 0) {
-            f->state = ST_STAGGER;
-            restart(f, down, 0);
-            pe_mod_log(MOD_ID, "battle: %s drops to one knee (Em2a_dm_down)", f->pack->name);
-            return PE_CONTROL_DONE;
-        }
     }
     if (f->partner_shot) f->partner_shot--;
     if (f->newborn) f->newborn--;

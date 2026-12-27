@@ -9,7 +9,8 @@ typedef int (*PeRe2Rnd)(void *ctx);
 /* ---- its nerve ---- */
 
 /* SWAYS: its upper body is thrown over its hips and comes back up, as it walks on. REELS: it is knocked back a step
- * (Em10_dm01). FALLS: it goes down, lies there and gets up again. PUSHED: the Bowgun's bolt drives it back. JERKS: the machine guns shake it.
+ * (Em10_dm01). DROPS: it goes down, lies there and gets up again. PUSHED: the Bowgun's bolt drives it back. JERKS: the
+ * machine guns shake it.
  * OTHERS: a weapon with a way of its own */
 enum { PE_RE2_SWAYS, PE_RE2_REELS, PE_RE2_DROPS, PE_RE2_PUSHED, PE_RE2_JERKS, PE_RE2_OTHERS };
 typedef struct {
@@ -28,6 +29,20 @@ enum { PE_RE2_SWAY_HELD = 4 };    /* the frames it is thrown over in: it goes at
 void pe_re2_sway_begin(PeRe2Sway *s, int front, int flames);
 int pe_re2_sway_step(PeRe2Sway *s);        /* a frame: how far its upper body leans, about its own z; its hips lean back as far */
 
+/* Em10_dm01, its reel: one move for a hit from the front, another from behind, which also throws it on. It goes as far
+ * as the move does */
+typedef struct { int on, move, frame; } PeRe2Reel;
+enum { PE_RE2_REEL_FRONT = 3, PE_RE2_REEL_BACK = 4 };              /* moves of its first sub set */
+void pe_re2_reel_begin(PeRe2Reel *r, int front);
+int pe_re2_reel_step(PeRe2Reel *r, int *push, int (*frames)(int move, void *ctx), void *ctx);   /* a frame: which to show */
+
+/* Em10_mv0b: one thrown off her knocks it over: it staggers the way it is thrown, `back` or forward, slower by 30 each
+ * frame, and most times goes down as that ends */
+typedef struct { int on, back, move, frame, speed, stopped; } PeRe2Shove;
+void pe_re2_shove_begin(PeRe2Shove *s, int back, PeRe2Rnd rnd, void *ctx);
+enum { PE_RE2_SHOVE_FALLS = -1 };          /* told in place of a frame: it goes down (pe_re2_fall_from) */
+int pe_re2_shove_step(PeRe2Shove *s, int *push, int (*frames)(int move, void *ctx), PeRe2Rnd rnd, void *ctx);
+
 /* Em10_dm04: a bolt drives it back the way it flew, slower by 50 more each frame, as it treads on where it is */
 typedef struct { int on, speed, slows; } PeRe2Push;
 void pe_re2_push_begin(PeRe2Push *p);
@@ -42,6 +57,10 @@ int pe_re2_jerk_step(PeRe2Jerk *j, int (*frames)(int move, void *ctx), void *ctx
 typedef struct { int stage, back, frame, wait, pause, still; } PeRe2Fall;
 enum { PE_RE2_FALL_OVER, PE_RE2_FALL_FALLING, PE_RE2_FALL_LYING, PE_RE2_FALL_RISING, PE_RE2_FALL_DIES };
 void pe_re2_fall_begin(PeRe2Fall *d, PeRe2Rnd rnd, void *ctx);
+void pe_re2_fall_from(PeRe2Fall *d, int back);                      /* on its back, or on its face */
+/* Em10_mv07: one that lay in the room (its Type 2 on its back, 4 on its face) gets up */
+void pe_re2_fall_wakes(PeRe2Fall *d, int back, PeRe2Rnd rnd, void *ctx);
+enum { PE_RE2_ZOMBIE_GRABS = 11, PE_RE2_ZOMBIE_LEAVES_MEAL = 21 };  /* Em10_mv03 case 0; Em10_mv0a case 3 (Type 8) */
 /* A frame: the move of its first sub set to show, and its frame; -1 once it stands. `hit`: it was hit as it lay */
 int pe_re2_fall_step(PeRe2Fall *d, int hit, int *frame, int (*frames)(int move, void *ctx), PeRe2Rnd rnd, void *ctx);
 

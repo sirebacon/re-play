@@ -20,7 +20,7 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
   - G2: faster claw combo phase (`Em31_mv06`), lunge (`Em31_mv0b`), threat/roar, grab.
   - G3: jump out of room & land (`Em33_Mv_jump`), combo hits, finisher.
   - Alligator: weaker 30-damage low-HP bite, body-crush kill, swallow death clips, canister shot.
-  - Mr. X: punch/swing/grab choices, knee-drop stagger (`Em2a_dm_down`).
+  - Mr. X: punch/swing/grab choices. (`Em2a_dm_down` is his fall once his life has run out, not a stagger.)
   - Super Tyrant: full attack set, dash, combo, finish.
   - G4: upright mid-swing claw switch, floor leaps, and ledge climbing/leaping/dropping.
 - **G's Last Form (`0x36`) & G's Arms (`0x37`)** (`host-pe1/pe_re_enemy_g5_re2.c`, `enemy/pe_enemy_arm_re2.c`):
