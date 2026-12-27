@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "pe_re_scd.h"
+#include "pe_enemy_mr_x_re2.h"
 #include "pe_re_session.h"
 #include "pe_re_sce.h"
 #include "pe_re2_decomp.h"
@@ -1206,6 +1207,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
     r->em_alerted[slot - 2] = 0;
     r->em_idle_ticks[slot - 2] = 0;
+    r->em_prone &= ~(1u << (slot - 2));
     r->em_ready[slot - 2] = 0;
     r->em_model_type[slot - 2] = ins[8];           /* SCE_EM_SET_WORK.Model_type (DOOR.H) */
     em_model_subs(r, ins[3], &r->em_model_type[slot - 2], r->em_sub_from[slot - 2]);
@@ -1657,7 +1659,7 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
         const int destination_pose = (run->enemy_dest[slot].owned || has_part_fx) && !motion->active;
         const int field_pose = destination_pose ||
                                (motion->active && (motion->direct || motion->routine || (kind >= 0x10 && kind < 0x20)));
-        if (!work[0] || run->em_dead[slot] || (!field_pose && !pe_re_scene_kind(kind))) continue;
+        if (!work[0] || (run->em_dead[slot] && !(run->em_prone >> slot & 1)) || (!field_pose && !pe_re_scene_kind(kind))) continue;
         PeReSceneActor *actor = &out[count++];
         int wx = work[PE_RE_MEMBER_POS_X], wy = work[PE_RE_MEMBER_POS_Y], wz = work[PE_RE_MEMBER_POS_Z];
         int wrx = work[14], wry = work[PE_RE_MEMBER_CDIR_Y], wrz = work[16];
@@ -1863,6 +1865,18 @@ enum { EM_GUESS_FRAMES = 60, EM_GUESS_LONG = 0x50, EM_GUESS_ROOTED = 120 };
 static void mr_x_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
     int16_t *w = run->works[2 + slot];
     PeReEnemyRoutine *r = &run->em_routine[slot];
+    /* Em2a_dm_down: the fight played move 10. The room now owns the body. */
+    if (run->em_prone >> slot & 1) {
+        int16_t *signal = &w[PE_RE_MEMBER_SCE_FREE0];
+        const int step = r->step;
+        if (step == PE_X_WAIT) w[0] |= 2;
+        if (step == PE_X_FIRST) r->move_cnt = 0;
+        const int ended = (step == PE_X_FIRST || step == PE_X_PLAY)
+                       && em_joint(run, host, slot, PE_RE_CLIP_SUB0, 11, EM_GUESS_FRAMES);
+        r->step = (uint8_t)pe_enemy_mr_x_down(step, *signal, ended);
+        if (step == PE_X_WAIT && r->step != step) *signal = 0;
+        return;
+    }
     if (run->em_dead[slot]) return;
     if (!r->routine) {
         if (!(w[PE_RE_MEMBER_TYPE] & 0x4000)) { r->routine = 0xFF; return; }   /* placed to fight */
@@ -3554,7 +3568,7 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
         int order = 0, frames = 0;
         PeReSceneMotion *motion = &run->scene[n];
         if (run->actor_stopped[2 + n]) continue;
-        clip_step(motion);
+        if (!(run->em_prone >> n & 1)) clip_step(motion);
         /* an enemy routine's clip (start_enemy_routine) plays on: one frame a tick, wrapping as it loops */
         if (motion->active && motion->routine && !motion->direct && motion->elapsed < UINT16_MAX) motion->elapsed++;
         /* a person (0x40 up, e.g. Marvin 0x4A in 2-02) given a scripted move with Type bit 0x200 set: the bit

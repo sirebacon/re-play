@@ -7,6 +7,7 @@
 
 #include "pe_re_diedemo_re2.h"
 #include "pe_re_game_re2.h"
+#include "pe_enemy_mr_x_re2.h"
 #include "pe_re_solid.h"
 #include "pe_re_drops.h"
 #include "pe_re_battle_rules.h"
@@ -220,6 +221,17 @@ static int re2_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out)
     return 1;
 }
 static int re2_boss_change(PeReSession *s, unsigned slot) {
+    int16_t *work = s->run.works[2 + slot];
+    if (work[0] && work[PE_RE_MEMBER_ID] == 0x2A && !s->run.em_dead[slot]) {
+        /* Em2a_dm_down: let the usual defeat mark the kill flag, but keep the scripted pose. */
+        work[PE_RE_MEMBER_TYPE] |= 0x4000;
+        work[PE_RE_MEMBER_SCE_FREE0] = 0;
+        s->run.em_prone |= 1u << slot;
+        s->run.em_routine[slot] = (PeReEnemyRoutine){.step = PE_X_WAIT};
+        s->run.scene[slot] = (PeReSceneMotion){.active = 1, .direct = 1, .routine = 1,
+            .move = 10, .bank = PE_RE_CLIP_SUB0, .mode = PE_RE_CLIP_SUB0, .elapsed = 255, .speed = 1};
+        return 0;
+    }
     PeReBossPart part;
     if (re2_final_boss(s, slot)) {
         const int fired = s->run.em_end.worn;

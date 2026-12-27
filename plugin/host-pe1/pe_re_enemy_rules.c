@@ -3038,6 +3038,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_climb_begin(f);
         pe_enemy_crow_begin(f);
         pe_enemy_cling_begin(f);
+        pe_enemy_mr_x_begin(f);
         pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f), pe_enemy_ivy_begin(f);
         double at;
         if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
@@ -3142,7 +3143,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     int sways = 0;
     if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
     if (pe_enemy_flower_step(f, f->state == ST_IDLE || f->state == ST_WALK)) return PE_CONTROL_DONE;
-    if (v->hurt && !sways && !own_way && (!f->lane || f->lane == LANE_RESTS || f->lane == LANE_ARRIVES)) {
+    if (pe_enemy_mr_x_step(f, v->hurt)) return PE_CONTROL_DONE;
+    if (v->hurt && f->kind != 0x2A && !sways && !own_way && (!f->lane || f->lane == LANE_RESTS || f->lane == LANE_ARRIVES)) {
         f->tally = 0;   /* (the Super Tyrant's Escape_cnt starts again when it's hit) */
         if (f->pack->stagger && f->pack->role[PE_ANIM_HURT] >= 0) {
             const int c = f->habit->crawls ? pack_anim(f->pack, "crawl_hurt") : flinch(f);

@@ -209,6 +209,9 @@ void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other);
 void pe_enemy_limbs_head_melts(Foe *f);
 void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading);
 int pe_enemy_limbs_flying(const Foe *f);   /* a part of it is loose still */
+void pe_enemy_mr_x_begin(Foe *f);
+int pe_enemy_mr_x_lives(Foe *f, int damage, int hp);
+int pe_enemy_mr_x_step(Foe *f, int hurt);
 int pe_enemy_death_lives(Foe *f, int damage, int hp);   /* its last hit: 1 to leave it a life for now */
 int pe_enemy_death_step(Foe *f);                        /* 1 while its death is all it does */
 void pe_enemy_death_place(Foe *f);                       /* once it stands where it is drawn */
