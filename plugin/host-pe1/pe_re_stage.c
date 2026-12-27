@@ -3676,6 +3676,10 @@ int pe_re_stage_show_picture(const uint8_t *rgb24) {
 static int on_background(void *ctx, void *user) {
     (void)user;
     PeHookFieldBackground *b = ctx;
+    /* whatever is shown in the host room's place, a battle's picture too: none of the room's own lights over it. One off
+     * the picture's side is no better: past 1023 its corners wrap, and it is a line right across */
+    if ((s_full || s_door_scene || s_backdrop.on || s_show || pe_re_stage_movie_active()) && b->stage && b->ordering && b->slot >= 0 && b->slot <= 1)
+        pe_re_host_sprites_drop(b->ordering, ROOM_BACKGROUND_OT + 1);
     if (s_full) {
         if (b->stage == 0 || b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
         RenderTexturedQuad *q = s_full->quads[b->slot];
@@ -3771,7 +3775,6 @@ static int on_background(void *ctx, void *user) {
     if (b->slot < 0 || b->slot > 1 || !b->ordering) return 0;
     RenderNativeTag *ordering = b->ordering;
     RenderTexturedQuad *quads = s_quads[b->slot];
-    pe_re_host_sprites_drop(ordering, ROOM_BACKGROUND_OT + 1);
     if (pe_re_stage_movie_active()) {
         picture_quad(&quads[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);
         picture_quad(&quads[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
