@@ -239,6 +239,9 @@ static void chase_step(PeReSession *s, PeReEnemyPlacement *foes, int count, doub
         pe_re_session_chase(s, &collision, foes, count, x, z, floor);
 }
 
+/* The zombies; dogs, crows and the rest come at her together, as in RE2 */
+static int takes_turns(const PeReEnemyPlacement *foe) { return foe->kind >= 0x10 && foe->kind <= 0x1F; }
+
 const PeReBattleRules pe_re_battle_re2_rules = {
     .game = "re2",
     .alert_radius = 2400,
@@ -272,6 +275,7 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .battle_sounds = battle_sounds,
     .flies_over = flies_over,
     .aloft = aloft,
+    .takes_turns = takes_turns,
     .approach_reach = approach_reach,
     .zone_names = k_zone_names,
     .zone_help = k_zone_help,

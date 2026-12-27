@@ -67,6 +67,8 @@ typedef struct PeReBattleRules {
     /* Optional: a foe that flies to her over what stands in the way, so no walkable path between them is asked for
      * (RE2's moth, perched on a solid heap). NULL: none does */
     int (*flies_over)(const PeReEnemyPlacement *foe);
+    /* Optional: one that waits its turn to join a fight (PeReCombatTuning.join_gap_ticks). NULL: none does */
+    int (*takes_turns)(const PeReEnemyPlacement *foe);
     /* Optional: a foe off the floor, on a wall or the ceiling, out of reach of her there. NULL: none is */
     int (*aloft)(const PeReEnemyPlacement *foe);
     /* how near the one that reaches her comes before the fight starts and how far round it its group

@@ -10,6 +10,16 @@
 /* PE1's starting pistol takes 12 hits to drop RE2's 80-life zombie, RE2's own handgun about 6: Attack 12 + 11
  * makes it 14 a hit at level 1, 6 hits. The step matters less as her level's own Attack grows. */
 #define STARTER_ATTACK 11
+/* One zombie at a time comes up to a fight in Classic (measured in 1-00, tools/balance) */
+#define JOIN_GAP 240
+
+/* PL_WEP.C Em22_damage_tbl and Em24_damage_tbl, the handguns' rows (1-3): seven or eight of them for a licker. PE's do
+ * twice that, and half as much again up close, where each is a critical hit: three. The other guns do about RE2's. */
+static int licker_shot(unsigned kind, int weapon, int column) {
+    static const uint8_t k_takes[2][3] = {{14, 13, 12}, {10, 9, 8}};
+    if ((kind != 0x22 && kind != 0x24) || weapon < 2 || weapon > 4 || column < 0 || column > 2) return 0;
+    return k_takes[kind == 0x24][column];
+}
 
 /* RE2 calibrated presets (derived from tools/re2_balance_sim.py across Leon A/B, Claire A/B, HUNK). */
 const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
@@ -27,6 +37,8 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
          * no rare drop (RE2 drops nothing), no PE extras, no Requisition */
         .attack_gap_ticks = 0,
         .crowd_gap_ticks = 45,
+        .join_gap_ticks = JOIN_GAP,
+        .shot_damage = licker_shot,
         .boss_headshot_cap_pct = 65,
     },
     [PE_RE_TUNING_PE_RPG] = {

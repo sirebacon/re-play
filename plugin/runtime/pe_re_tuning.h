@@ -90,6 +90,12 @@ typedef struct PeReCombatTuning {
      * (measured by playing RE2's room 2-0A). While one holds her the others' gap waits
      * (pe_re_enemy_rules.c). 0: a crowd attacks as fast as it can. */
     uint16_t crowd_gap_ticks;
+    /* Battle steps after one of the crowd's walkers joins a fight before the next may (the rules say who they are:
+     * PeReBattleRules.takes_turns). The others keep their distance till then. 0: whoever reaches her joins. */
+    uint16_t join_gap_ticks;
+    /* The source game's own damage for a gun shot (its weapon number; 0 near, 1 middle, 2 far) at a kind the host's
+     * gun would make too easy, 0 to leave the host's. NULL: the host's for all. */
+    int (*shot_damage)(unsigned kind, int weapon, int column);
     uint16_t boss_headshot_cap_pct;             /* cap on headshot bonus portion for bosses (e.g. 65%) */
     PeReHeadshotRule headshot[PE_RE_WCLASS_COUNT];
 } PeReCombatTuning;

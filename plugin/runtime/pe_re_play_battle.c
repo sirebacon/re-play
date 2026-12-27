@@ -884,6 +884,13 @@ static int api_battle_headshot(uint8_t slot, int weapon_class, int cur_hp, int m
                                       hs_next_100(), hs_next_100(), base_damage, out_headshot, out_decap);
 }
 
+static int api_battle_shot(uint8_t slot, int weapon, int column, int damage) {
+    if (!s_playing || !s_session.game || damage <= 0) return damage;
+    const PeReCombatTuning *t = pe_re_tuning_active(s_session.game->game);
+    const int own = t->shot_damage ? t->shot_damage((unsigned)api_battle_foe_kind(slot), weapon, column) : 0;
+    return own > 0 ? own : damage;
+}
+
 /* The escape clock on the picture as it stands, or off it. The host keeps it off its own menus. */
 void pe_re_play_battle_show_clock(int on) {
     const ReHost *h = re_host();
@@ -1078,7 +1085,7 @@ static const PeRePlayApi s_api = {
     api_player_number, api_battle_route, api_battle_water, api_battle_death, api_battle_death_step, api_battle_death_hides,
     api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
     api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat,
-    api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost
+    api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost, api_battle_shot
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

@@ -12,7 +12,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FIELDS = ("name", "save", "at", "camera", "level", "gun", "enemy", "joins", "to", "what")
-PE_GUN = {"starter": "44", "handgun": "45", "shotgun": "68", "magnum": "7C"}      # the PE gun each is on (pe_re_gear_re2.c)
+# the PE gun each is on and its own Attack: RE2's plain and custom guns share one (pe_re_gear_re2.c)
+PE_GUN = {"starter": ("44", None), "handgun": ("45", 40), "shotgun": ("68", 48), "magnum": ("7C", 85)}
 FIGHT_SECONDS, PASS_SECONDS, FULL = 90, 40, 9000
 KINDS = ("Street", "Police station", "Other")
 PADS = [("right",), ("right", "up"), ("up",), ("up", "left"), ("left",), ("left", "down"), ("down",), ("down", "right")]
@@ -169,14 +170,14 @@ class Bot:
         """Her own starting pistol, or the game's gun by its number: one of those the cheat gives."""
         s = self.s
         s.command(f"mod-action {MENU}Testing/Give all weapons"); s.advance(5)
-        if gun == "starter": s.command("give " + PE_GUN["starter"])
+        if gun == "starter": s.command("give " + PE_GUN["starter"][0])
         bag = [int(v, 16) for v in s.command("bag").split()[-1].split(",")]
         want = PE_GUN[gun]
         for i, v in enumerate(bag):
             if not 0x100 <= v < 0x180: continue
             try: got = s.command(f"equip {i}")
             except Exception: continue
-            if got.split("id=")[-1].split()[0] == want: return
+            if got.split("id=")[-1].split()[0] == want[0] and want[1] in (None, s.battle()["weapon"]["base"][0]): return
         raise RuntimeError(f"no {gun} in the bag")
 
     # ---- moving: the pad is the camera's, so which way it takes her is learnt from how she went ----

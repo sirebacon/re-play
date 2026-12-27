@@ -232,8 +232,12 @@ static void test_player_distance(void) {
     for (int tick = 0; tick < 100; ++tick)
         CHECK(!pe_re_battle_step(&battle, &s, 0, 0, 0, view, ev, 2));
     CHECK(battle.alert[3] == 35);
-    CHECK(pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2) == 2);
-    CHECK(ev[0].slot == 3 && ev[1].slot == 4 && !battle.foe[4].visible);
+    /* both have noticed her by now; they join in turn, the nearer first, and stopped time brings nobody's turn nearer */
+    const int gap = pe_re_tuning_active("re2")->join_gap_ticks;
+    for (int tick = 36; tick < gap; ++tick) CHECK(!pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2));
+    CHECK(pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2) == 1 && ev[0].slot == 3);
+    for (int tick = 1; tick < gap; ++tick) CHECK(!pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2));
+    CHECK(pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2) == 1 && ev[0].slot == 4 && !battle.foe[4].visible);
 
     pe_re_battle_init(&battle);
     battle.reachable = blocked_desk;
@@ -249,6 +253,7 @@ static void test_player_distance(void) {
         CHECK(rules->flies_over && rules->flies_over(&moth) && !rules->flies_over(&zombie));
     }
     battle.reachable = NULL;
+    battle.join_wait = 0;                                  /* its turn has come: only the way to her is asked about */
     CHECK(pe_re_battle_step(&battle, &s, 0, 0, 1, view, ev, 2) == 1 && ev[0].slot == 1);
 
     PeReBattleRules small = *rules;
@@ -263,6 +268,7 @@ static void test_player_distance(void) {
     pe_re_battle_init(&battle);
     CHECK(!pe_re_battle_begin(&battle, &s, &small, &lead, view));
     CHECK(battle.initial_count == 1);
+    battle.join_wait = 0;
     CHECK(pe_re_battle_step(&battle, &s, 500, 0, 1, view, ev, 2) == 1 && ev[0].slot == 1);
     free(s.logic);
 }
@@ -585,6 +591,7 @@ static void test_actor_transfer(void) {
     PeReBattle b = {0};
     PeReBattleRules rules = *pe_re_battle_rules("re2");
     rules.max_foes = 2;
+    rules.takes_turns = NULL;
     const PeReEnemyPlacement lead = lead_at(0, 10);
     uint8_t order[2];
     CHECK(!pe_re_battle_begin(&b, &s, &rules, &lead, view));
@@ -644,6 +651,7 @@ static void test_noise_and_rejection(void) {
     PeReSession s;
     battle_room(&s);
     PeReBattleRules rules = *pe_re_battle_rules("re2");
+    rules.takes_turns = NULL;
     rules.chase_step = investigate;
     rules.pursuit_radius = 4000;   /* a game's own limit: beyond it only a listener walks */
     rules.investigate_ticks = 3;
@@ -700,6 +708,7 @@ static void test_join_and_target(void) {
     battle_room(&s);
     PeReBattleRules rules = *pe_re_battle_rules("re2");
     rules.max_foes = 2;
+    rules.takes_turns = NULL;                              /* the places alone (the turns: pe_re_crowd_test) */
     s.x = -1400;
     s.run.works[6][PE_RE_MEMBER_POS_X] = 3000;
     PeReBattle battle = {0};
@@ -777,7 +786,7 @@ static void test_live_bystander_pursuit(void) {
     CHECK(s.run.works[4][PE_RE_MEMBER_POS_X] == 4500);   /* faces away, not noticed her yet: as in the field */
     CHECK(s.run.works[5][PE_RE_MEMBER_POS_X] == 310);
     CHECK(s.run.works[2][PE_RE_MEMBER_POS_X] == 10);
-    for (int tick = 0; tick < 120 && b.joined == 1; ++tick)
+    for (int tick = 0; tick < 300 && b.joined == 1; ++tick)
         pe_re_battle_step(&b, &s, 0, 0, 1, view, ev, PE_RE_ENEMIES_MAX);
     CHECK(b.joined == 2 && b.foe[1].state == PE_RE_BATTLE_FOE_JOINED);
     free(s.logic);
@@ -856,6 +865,7 @@ static void test_pursuit_and_grace(void) {
     battle_room(&s);
     PeReBattleRules rules = *pe_re_battle_rules("re2");
     rules.chase_step = test_chase;
+    rules.takes_turns = NULL;
     rules.encounter_radius = small_radius;
     PeReBattle battle;
     pe_re_battle_init(&battle);
@@ -1225,6 +1235,9 @@ static void test_combat_tuning(void) {
     int hs = 0, decap = 0;
     CHECK(pe_re_tuning_eval_headshot(classic, PE_RE_WCLASS_SHOTGUN, 0, 1, 40, 80, 0, 0, 20, &hs, &decap) == 20);
     CHECK(!hs && !decap);
+    /* RE2's own handguns on lickers, near, middle and far, and nobody else's shots or foes */
+    CHECK(classic->shot_damage(0x22, 2, 0) == 14 && classic->shot_damage(0x22, 4, 2) == 12 && classic->shot_damage(0x24, 3, 1) == 9);
+    CHECK(!classic->shot_damage(0x22, 7, 0) && !classic->shot_damage(0x10, 2, 0) && !classic->shot_damage(0x22, 2, 3));
 
     /* Parasite Eve RPG: St 1 slows EXP + tighter hearing; St 6 boosts EXP for Liberate + scales boss HP. */
     const PeReCombatTuning *rpg = pe_re_tuning_for("re2", PE_RE_TUNING_PE_RPG);

@@ -64,6 +64,7 @@ typedef struct {
     PeReBattleGrace grace[PE_RE_ENEMIES_MAX];
     int grace_frames; /* longest active grace remaining */
     int boss_fight;
+    unsigned join_wait;         /* steps till the next of the crowd may join (rules->takes_turns) */
     int closed;                 /* nobody else joins this one (settings.called_only) */
     PeReBossFight boss;
     uint8_t called[PE_RE_ENEMIES_MAX];   /* the player's own call for a fight: whom, the nearest first */

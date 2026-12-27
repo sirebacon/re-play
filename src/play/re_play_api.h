@@ -317,6 +317,9 @@ typedef struct PeRePlayApi {
     int (*battle_partner_hurt)(uint8_t slot, int damage, int how);
     /* 1 once she has died in the fight, and lies there: it is lost. */
     int (*battle_partner_lost)(void);
+    /* A gun shot's damage at a foe in the fight as the preset has it: the source game's own, or `damage` as it is.
+     * `weapon`: the source's number; `column`: 0 near, 1 middle, 2 far. */
+    int (*battle_shot)(uint8_t slot, int weapon, int column, int damage);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_tuning.h"
 #include "pe_crowd.h"
 #include "pe_imp_enemy.h"
 #include "pe_re_battle.h"
@@ -104,6 +105,7 @@ static PeRe2RoomCollision s_room;
 static const PeRe2RoomCollision *live_room(void) { return &s_room; }
 static int reachable(double x, double z, double tx, double tz) { return clear(&s_room, 200, x, z, tx, tz); }
 
+static uint8_t s_kind = 0x10;
 static void people(PeReSession *s, int count) {
     enum { SIZE = 22 };
     uint8_t rdt[1 + 16 * SIZE] = {0};
@@ -113,9 +115,9 @@ static void people(PeReSession *s, int count) {
     for (int i = 0; i < count; ++i) {
         const unsigned at = 1 + (unsigned)i * SIZE;
         s->run.enemy[i] = at;
-        rdt[at + 2] = rdt[at + 9] = (uint8_t)i, rdt[at + 3] = 0x10;
+        rdt[at + 2] = rdt[at + 9] = (uint8_t)i, rdt[at + 3] = s_kind;
         int16_t *work = s->run.works[2 + i];
-        work[0] = 1, work[PE_RE_MEMBER_ID] = 0x10, work[PE_RE_MEMBER_CDIR_Y] = 2048;
+        work[0] = 1, work[PE_RE_MEMBER_ID] = s_kind, work[PE_RE_MEMBER_CDIR_Y] = 2048;
         s->run.em_alerted[i] = 1;
     }
     PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 1, 0, 4);
@@ -220,7 +222,76 @@ static void test_attack_spacing(void) {
     for (int i = 0; i < rules->max_foes; ++i) CHECK(starts[i] > 5);
 }
 
+/* 5. Three stand in range of a fight with a zombie. In the Classic preset they join one at a time, a gap apart, and
+ * the next at once when she has nobody left; dogs, and zombies in a preset with no gap, all come together. */
+static void turns(int kind, int preset, int beaten, int *second, int *third) {
+    static PeReSession s;
+    PeReBattle b = {0};
+    PeReBattleEvent ev[4];
+    s_room.count = 0;
+    put_box(&s_room, 9000, 9000, 9100, 9100);
+    s_kind = (uint8_t)kind;
+    people(&s, 3);
+    s_kind = 0x10;
+    put(&s, 0, 300, 0, 0), put(&s, 1, 0, 1900, 0), put(&s, 2, -1950, 0, 0);
+    pe_re_tuning_set_preset(preset);
+    const PeReEnemyPlacement lead = placed(&s, 0);
+    pe_re_battle_init(&b);
+    b.settings.outside_pace = -100;                        /* they stand: only their turn is asked about */
+    b.reachable = reachable;
+    CHECK(!pe_re_battle_begin(&b, &s, pe_re_battle_rules("re2"), &lead, NULL) && b.joined == 1);
+    *second = *third = 0;
+    for (int tick = 1; tick < 2000 && !*third; ++tick) {
+        if (tick == beaten) pe_re_battle_foe_died(&b, 0), s.run.em_dead[0] = 1;
+        for (int n = pe_re_battle_step(&b, &s, 0, 0, 1, NULL, ev, 4); n > 0; --n) {
+            CHECK(ev[n - 1].kind == PE_RE_BATTLE_EV_JOIN);
+            if (*second) *third = tick; else *second = tick;
+        }
+    }
+    free(s.logic);
+    pe_re_tuning_set_preset(PE_RE_TUNING_CLASSIC);
+}
+
+/* She runs from a fight while one waits its turn beside it: that one lets her go as the fighter does. */
+static void test_turn_escaped(void) {
+    static PeReSession s;
+    PeReBattle b = {0};
+    PeReBattleEvent ev[4];
+    s_room.count = 0;
+    put_box(&s_room, 9000, 9000, 9100, 9100);
+    people(&s, 3);
+    put(&s, 0, 300, 0, 0), put(&s, 1, 0, 1900, 0), put(&s, 2, 8000, 0, 0);
+    const PeReEnemyPlacement lead = placed(&s, 0);
+    pe_re_battle_init(&b);
+    b.settings.outside_pace = -100;
+    b.reachable = reachable;
+    CHECK(!pe_re_battle_begin(&b, &s, pe_re_battle_rules("re2"), &lead, NULL));
+    for (int tick = 0; tick < 60; ++tick) CHECK(!pe_re_battle_step(&b, &s, 0, 0, 1, NULL, ev, 4));
+    CHECK(b.joined == 1 && b.waiting_count == 1);
+    pe_re_battle_end(&b, &s, 1);
+    CHECK(!pe_re_battle_encounter_allowed_for(&b, &s, 0) && !pe_re_battle_encounter_allowed_for(&b, &s, 1));
+    CHECK(pe_re_battle_encounter_allowed_for(&b, &s, 2));
+    CHECK(s.run.works[3][PE_RE_MEMBER_POS_Z] == 1900);
+    free(s.logic);
+}
+
+static void test_turns(void) {
+    const int gap = pe_re_tuning_for("re2", PE_RE_TUNING_CLASSIC)->join_gap_ticks;
+    int second, third;
+    CHECK(gap > 60);
+    turns(0x10, PE_RE_TUNING_CLASSIC, 0, &second, &third);
+    CHECK(second == gap && third == 2 * gap);
+    turns(0x10, PE_RE_TUNING_CLASSIC, 60, &second, &third);
+    CHECK(second == 60 && third == 60 + gap);
+    turns(0x20, PE_RE_TUNING_CLASSIC, 0, &second, &third);
+    CHECK(third && third < 60);
+    turns(0x10, PE_RE_TUNING_PE_RPG, 0, &second, &third);
+    CHECK(third && third < 60);
+}
+
 int main(void) {
+    test_turns();
+    test_turn_escaped();
     test_furniture();
     test_door_and_floor();
     test_full_room();

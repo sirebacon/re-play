@@ -105,6 +105,13 @@ static int catches(const PeReBattle *b, const PeReEnemyPlacement *e, double dist
     return abs(((to_her - e->dir + 2048) & 4095) - 2048) <= cone;
 }
 
+/* The crowd's turns to join (PeReCombatTuning.join_gap_ticks): is this one still to wait? */
+static unsigned join_gap(const PeReBattle *b) { return pe_re_tuning_active(b->rules->game)->join_gap_ticks; }
+static int waits_turn(const PeReBattle *b, const PeReEnemyPlacement *e) {
+    return b->join_wait && b->joined && !b->boss_fight && b->rules->takes_turns && b->rules->takes_turns(e);
+}
+
+enum { WAITS_IN = 200 };           /* how far inside the alert radius one waiting its turn stops: near enough to be next */
 enum { CALL_STANDS = 30 };                                  /* field ticks for the host to begin the fight */
 
 void pe_re_battle_call(PeReBattle *b, const uint8_t *slots, int count) {
@@ -237,6 +244,7 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
     battle->aya_x = s->x, battle->aya_z = s->z, battle->camera = s->camera;
     battle->joined = battle->initial_count = battle->waiting_count = 0;
     battle->boss_fight = is_boss;
+    battle->join_wait = join_gap(battle);
     battle->boss = bf;
     battle->sound_pending = 0;
     if (!retain_grace || is_boss) {
@@ -385,6 +393,8 @@ static void chase_unjoined(PeReBattle *battle, PeReSession *s, PeReEnemyPlacemen
         if (distant && !heard_only && pursuit > 0 &&
             distance_squared(e->x, e->z, battle->aya_x, battle->aya_z) > pursuit * pursuit) continue;
         if (*ticks) --*ticks;
+        if (waits_turn(battle, e) &&
+            distance_squared(e->x, e->z, battle->aya_x, battle->aya_z) <= (alert - WAITS_IN) * (alert - WAITS_IN)) continue;
         moving[heard_only][n[heard_only]] = *e;
         index[heard_only][n[heard_only]++] = i;
     }
@@ -447,13 +457,19 @@ int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, in
     if (!time_runs) return 0;
     if (!battle->closed) queue_nearby(battle, s, by_slot, 1);
     int emitted = 0;
-    while (emitted < battle->waiting_count && emitted < max && battle->joined < battle->rules->max_foes) {
-        const uint8_t slot = battle->waiting[emitted];
+    if (battle->join_wait) --battle->join_wait;
+    int left = 0;
+    for (int i = 0; i < battle->waiting_count; ++i) {
+        const uint8_t slot = battle->waiting[i];
+        if (emitted >= max || battle->joined >= battle->rules->max_foes || waits_turn(battle, by_slot[slot])) {
+            battle->waiting[left++] = slot;
+            continue;
+        }
         join(battle, by_slot[slot], battle->foe[slot].visible);
+        if (battle->rules->takes_turns && battle->rules->takes_turns(by_slot[slot])) battle->join_wait = join_gap(battle);
         ev[emitted++] = (PeReBattleEvent){.kind = PE_RE_BATTLE_EV_JOIN, .slot = slot};
     }
-    battle->waiting_count -= emitted;
-    memmove(battle->waiting, battle->waiting + emitted, (size_t)battle->waiting_count);
+    battle->waiting_count = left;
     if (!battle->joined && emitted < max) {
         battle->phase = PE_RE_BATTLE_ENDING;
         ev[emitted++] = (PeReBattleEvent){.kind = PE_RE_BATTLE_EV_END};
@@ -487,8 +503,10 @@ void pe_re_battle_end(PeReBattle *battle, PeReSession *s, int escaped) {
     if (escaped && same_room(battle, s)) {
         for (unsigned slot = 0; slot < PE_RE_ENEMIES_MAX; ++slot) {
             const PeReBattleFoe *foe = &battle->foe[slot];
-            if (foe->state != PE_RE_BATTLE_FOE_JOINED || (battle->pending_actors & (1u << slot))) continue;
-            save_foe_position(s, foe);
+            /* One that only waited its turn to join is of this fight too: she got away from it as well. */
+            const int waited = foe->state == PE_RE_BATTLE_FOE_QUEUED && battle->join_wait;
+            if ((foe->state != PE_RE_BATTLE_FOE_JOINED && !waited) || (battle->pending_actors & (1u << slot))) continue;
+            if (!waited) save_foe_position(s, foe);
             battle->field_generation[slot] = s->run.em_generation[slot];
             PeReBattleGrace *grace = &battle->grace[slot];
             const double seconds = battle->settings.seconds, distance = battle->settings.distance;

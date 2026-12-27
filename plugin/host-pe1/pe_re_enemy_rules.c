@@ -2474,6 +2474,12 @@ static int on_enemy_damage(void *ctx, void *user) {
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();
     int decap = 0, hs = 0;
     const int walled = aya && hit->ordinary && !f->holding && pe_enemy_walled(f);
+    if (aya && hit->ordinary && f->slot >= 0 && gun && (gun->kind == 1 || (RE_API_HAS(api, weapon_item) && api->weapon_item(gun))) &&
+        RE_API_HAS(api, battle_shot)) {   /* (a club, and her own bigger guns, stay the host's) */
+        const double ax = g_PlayerEntity->pos_x / 65536.0, az = g_PlayerEntity->pos_z / 65536.0;
+        *hit->damage = api->battle_shot((uint8_t)f->slot, re2_weapon(), pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per),
+                                        *hit->damage);
+    }
     if (aya && hit->ordinary && !walled && f->slot >= 0 && api &&
         api->struct_size >= offsetof(PeRePlayApi, battle_headshot) + sizeof api->battle_headshot && api->battle_headshot) {
         const int wclass = headshot_class(api, gun);
