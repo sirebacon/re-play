@@ -1,4 +1,4 @@
-/* RE2's G in its second form (pe_enemy_g2_re2.h). Each rule's routine in EM31.C is named beside it. */
+/* RE2's G in its second form (pe_enemy_g2_re2.h: EM31.C Em31_Move, Em31_mv00, Em31_mv0c). Each rule's routine in EM31.C is named beside it. */
 #include "pe_enemy_g2_re2.h"
 
 #include <stddef.h>

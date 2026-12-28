@@ -1,4 +1,5 @@
-/* See pe_enemy_ivy_re2.h. */
+/* See pe_enemy_ivy_re2.h (EM2E.C Em2e_Move, Em2e_Move_flower, Em2e_Mv_0b, Em2e_Mv_fall, Em2e_Mv_turn;
+ * EM2F.C Em2f_Move, Em2f_move_ivyfall). */
 #include <stdlib.h>
 #include <string.h>
 #include "pe_enemy_ivy_re2.h"

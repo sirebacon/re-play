@@ -3222,6 +3222,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     }
     if (pe_enemy_moth_goes(f)) return PE_CONTROL_DONE;
     if (young_falls(f)) return PE_CONTROL_DONE;
+    /* EM26.C Em26_Mv_swim; EM10.C Em10_Move, Em10_mv09, Em10_mv0f, Em10_mv11; EM2A.C Em2a_Move; EM36.C Em36_Move. */
     step_swim(f);
     int started = 0;
     if (v->aya_hp > 0 && pe_enemy_g23_step(f, may, &started)) {
@@ -3282,7 +3283,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (adult) g_adult_walk(f, way);
     else if (past) step_along(f, f->pack->speed);
     else if (f->habit->crawls) step_crawl(f, way);
-    else if (f->habit == pe_enemy_habit_of(0x23)) {   /* EM23.C Em23_Damage (7), Em23_turn (2, 3), slow walk (0) */
+    else if (f->habit == pe_enemy_habit_of(0x23)) {   /* EM23.C Em23_Move, Em23_walk, Em23_Damage (7), Em23_turn (2, 3), slow walk (0) */
         if (v->hurt && pack_anim(f->pack, "damage") >= 0) {
             f->state = ST_STAGGER;
             restart(f, pack_anim(f->pack, "damage"), 0);
@@ -3297,7 +3298,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             if (slow >= 0) pe_enemy_goes_by(f, PE_ALLIGATOR_WALKS, (int)f->frame);
         } else if (!riding) walk(f, way, straight);
     } else if (f->kind == 0x29 && v->aya_hp > 0 && v->aya_dist * f->per < 2400 && pack_anim(f->pack, "fly") >= 0) {
-        /* EM29.C Em29_fly: roach takes off and dives toward Aya. */
+        /* EM29.C Em29_Move, Em29_fly: roach takes off and dives toward Aya. */
         f->state = ST_WALK;
         play(f, pack_anim(f->pack, "fly"), 1);
         step_along(f, f->pack->speed * 1.4);

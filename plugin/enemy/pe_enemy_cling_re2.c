@@ -1,3 +1,5 @@
+/* EM3A.C Em3a_Move, Em3a_Move_ikaku, Em3a_Move_newfly, Em3a_Move_taiki, Em3a_Move_turn, Em3a_Move_walk2,
+ * Em3a_Mv_fly10, Em3a_Mv_fly20, Em3a_Mv_fly30. */
 #include "pe_enemy_cling_re2.h"
 
 #include <math.h>

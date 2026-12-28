@@ -396,6 +396,7 @@ int pe_enemy_g_adult_react(Foe *f) {
     return 1;
 }
 
+/* EM28.C Em28_Move, Em28_mv02, Em28_mv04, Em28_mv05, Em28_mv07, Em28_mv09: Adult G walk, back-off, about-turn. */
 int pe_enemy_g_adult_back_off(Foe *f, int may) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     const PeEnemyPack *pack = f->pack;
@@ -452,6 +453,7 @@ void pe_enemy_g_adult_walk(Foe *f, int way) {
     pe_enemy_step_travel(f);
 }
 
+/* EM2B.C Em2b_Move, Em2b_walk: Super Tyrant chase, punch, and charge selection. */
 static int pe_tyrant_choose(Foe *f, int dist, int bearing, int life) {
     const int b = abs(bearing), old = (signed char)(f->memo & 0xFF);
     int near, far;
@@ -501,9 +503,10 @@ static void pe_tyrant_landed(Foe *f, int move) {
     if (move == 4) f->wait[0] = 48;
 }
 
-/* EM30.C Em30_mv01, Em30_mv05, Em30_mv06, Em30_mv08: after a swing, G1 takes a recovery step (move 7, Em30_mv06),
- * optionally repositions (move 14, Em30_mv08), backs off in reverse while on cooldown (Em30_mv05), and uses its
- * enraged gait (move 12, EM30_EF_IKARI) once hurt below half life (Em30_mv01/05). */
+/* EM30.C Em30_Move, Em30_mv00, Em30_mv01, Em30_mv05, Em30_mv06, Em30_mv07, Em30_mv08, Em30_mv0b, Em30_mv0c:
+ * after a swing, G1 takes a recovery step (move 7, Em30_mv06), optionally repositions (move 14, Em30_mv08),
+ * backs off in reverse while on cooldown (Em30_mv05), and uses its enraged gait (move 12, EM30_EF_IKARI, Em30_mv07)
+ * once hurt below half life (Em30_mv01/05). */
 static void pe_g1_ended(Foe *f, int move) {
     (void)move;
     if (pe_enemy_find_anim(f->pack, "recover_step") >= 0) f->memo = 1;
@@ -569,10 +572,10 @@ int pe_enemy_g1_step(Foe *f, int way, int may) {
     return 1;
 }
 
-/* EM34.C Em34_mv01, Em34_mv08, Em34_mv09, Em34_mv0a, Em34_mv0b, Em34_mv0c, Em34_Damage:
- * upright G4 chases with move 2 (Em34_mv01), backs off in reverse for 40 frames (Em34_mv08), roars with move 10
- * (Em34_mv09), and flinches with move 8 (Em34_Damage); beast G4 roars with move 18 (Em34_mv0a), high-leaps with
- * moves 19 -> 20 (Em34_mv0b), and launches from a perch/turn with move 21 (Em34_mv0c). */
+/* EM34.C Em34_Move, Em34_mv01, Em34_mv03, Em34_mv06, Em34_mv08, Em34_mv09, Em34_mv0a, Em34_mv0b, Em34_mv0c,
+ * Em34_mv10, Em34_Damage: upright G4 chases with move 2 (Em34_mv01), backs off in reverse for 40 frames (Em34_mv08),
+ * roars with move 10 (Em34_mv09), and flinches with move 8 (Em34_Damage); beast G4 roars with move 18 (Em34_mv0a),
+ * high-leaps with moves 19 -> 20 (Em34_mv0b), and launches from a perch/turn with move 21 (Em34_mv0c). */
 int pe_enemy_g4_step(Foe *f, int way, int may) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     if (f->kind != 0x34 || v->aya_hp <= 0 || f->per <= 0) return 0;

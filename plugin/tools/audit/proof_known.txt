@@ -23,8 +23,6 @@ EM30:Em30_mv03
 EM33:Em33_Mv_critical00
 EM34:Em34_mv04
 EM34:Em34_mv0e
-EM37:Em37_mv0b
-EM37:Em37_mv0d
 EM3A:Em3a_Mv_atck10
 audio:Snd_bgm_ck
 audio:Snd_bgm_data
