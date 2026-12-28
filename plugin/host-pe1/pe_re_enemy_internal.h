@@ -160,6 +160,8 @@ struct Foe {
     int springs;                     /* G's fourth form: it comes off a wall in this jump */
     int cry_cd, step_sound_cd;
     double neck_up;                  /* its neck above its floor, in room units */
+    double head_at[3];               /* live 3D head bone world position for Aya's target aim */
+    int head_valid;
     int walled;                      /* a wall is between Aya's gun and it: marked as no target */
     int marked;                      /* it plays its death or its cut: marked as no target */
     int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */

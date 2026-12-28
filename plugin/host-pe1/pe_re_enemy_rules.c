@@ -1514,11 +1514,25 @@ static int on_battle_update(void *ctx, void *user) {
     step_flames(aya);
     if (ayc->curHP) finish_reset(), pe_re_death_reset();   /* alive, or revived */
     for (int i = 0; i < FOES; i++) {
-        if (!s_foe[i].gone) continue;
+        Foe *f = &s_foe[i];
+        if (f->used && !f->gone && f->actor && f->hp > 0) {
+            RenderObjectEntity *o = &((FieldActor *)f->actor)->render_object;
+            if (f->head_valid) {
+                o->target_x = (s16)lrint(f->head_at[0]);
+                o->target_y = (s16)lrint(f->head_at[1]);
+                o->target_z = (s16)lrint(f->head_at[2]);
+            } else if ((!f->habit || !f->habit->crawls) && f->kind != 0x26 && f->kind != 0x29 &&
+                       f->kind != 0x3B && !(f->dmg.limbs & PE_LIMB_HEAD)) {
+                const int floor_y = (f->actor->pos_y >> 16) - f->lift;
+                const int dy = floor_y - o->target_y;
+                if (dy > 0) o->target_y = (s16)(floor_y - dy * 4 / 3);
+            }
+        }
+        if (!f->gone) continue;
         step_flecks(i);
         int live = 0;
         for (int k = 0; k < BLOOD_MAX; k++) live |= s_fleck[i][k].life > 0;
-        s_foe[i].gone = live;
+        f->gone = live;
     }
     return 0;
 }
@@ -3467,7 +3481,13 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
         b = pe_enemy_g23_body(f, body_for(f));   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);
     }
-    if (f->used) place_effects(f), pe_enemy_limbs_step(f);
+    if (f->used) {
+        place_effects(f), pe_enemy_limbs_step(f);
+        static const double k_head_ofs[3] = {0, 0, 0};
+        const int zombie = f->kind >= 0x10 && f->kind <= 0x1F;
+        f->head_valid = zombie && !(f->dmg.limbs & PE_LIMB_HEAD) && f->pack && f->pack->bones > 8 &&
+                        !s_ctl->bone_point(foe, 8, k_head_ofs, f->head_at);
+    }
     if (f->go_x || f->go_z) s_ctl->move(foe, f->go_x, f->go_z);
     return done;
 }
