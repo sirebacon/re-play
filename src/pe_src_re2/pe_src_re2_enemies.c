@@ -20,8 +20,8 @@ static const struct { unsigned em; int life; } k_life[] = {
     {0x25, 100},
     {0x28, 600},   /* G adult (it spawns embryos) */
     {0x29, 10},    /* roaches */
-    {0x2A, 250},   /* Mr. X */
-    {0x2B, 200},   /* Mr. X, the last form */
+    {0x2A, 350},   /* Mr. X (Em2a_life spans 250-450 across rooms; 350 midpoint) */
+    {0x2B, 450},   /* Mr. X, the last form (Phase 1 wear-down before rocket launcher) */
     {0x2D, 250},
     {0x2E, 100},   /* ivy */
     {0x30, 500},   /* G1 */

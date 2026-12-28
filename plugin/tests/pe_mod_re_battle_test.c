@@ -1114,9 +1114,9 @@ static void test_level_band(void) {
     pe_re_tuning_enemy_stats_at(rpg, 2, 0, 16, 100, 10, &hp_in, &exp_in);
     CHECK(hp == 189 && hp_in == 244 && exp == 35 && exp_in == 35);
     pe_re_tuning_enemy_stats_at(rpg, 5, 1, 1, 900, 150, &hp, &exp);  /* bosses too, down to the cap */
-    CHECK(hp == 1312 && exp == 43500);
+    CHECK(hp == 1859 && exp == 43500);
     pe_re_tuning_enemy_stats_at(classic, 5, 1, 1, 900, 150, &hp, &exp);
-    CHECK(hp == 900 && exp == 150);
+    CHECK(hp == 2340 && exp == 150);
 }
 
 /* Inventory build step 3: the BP shop's prices, bag cap and kill BP per preset (doc 13.3) */
@@ -1258,10 +1258,12 @@ static void test_combat_tuning(void) {
     pe_re_tuning_enemy_stats(other, 5, 1, 500, 80, &hp, &exp);
     CHECK(hp == 500 && exp == 80 && pe_re_tuning_hearing_scale(other, 0) == 1.0f);
 
-    /* Classic RE2 leaves RE2 life, EXP, ammo, and headshots vanilla. */
+    /* Classic RE2 leaves regular RE2 life, EXP, ammo, and headshots vanilla, while scaling boss HP with Aya's level. */
     const PeReCombatTuning *classic = pe_re_tuning_for("re2", PE_RE_TUNING_CLASSIC);
+    pe_re_tuning_enemy_stats(classic, 5, 0, 100, 15, &hp, &exp);
+    CHECK(hp == 100 && exp == 15);
     pe_re_tuning_enemy_stats(classic, 5, 1, 900, 150, &hp, &exp);
-    CHECK(hp == 900 && exp == 150 && classic->attack_gap_ticks == 0 && pe_re_tuning_hearing_scale(classic, 0) == 1.0f);
+    CHECK(hp == 2340 && exp == 150 && classic->attack_gap_ticks == 0 && pe_re_tuning_hearing_scale(classic, 0) == 1.0f);
     int hs = 0, decap = 0;
     CHECK(pe_re_tuning_eval_headshot(classic, PE_RE_WCLASS_SHOTGUN, 0, 1, 40, 80, 0, 0, 20, &hs, &decap) == 20);
     CHECK(!hs && !decap);
@@ -1275,7 +1277,7 @@ static void test_combat_tuning(void) {
     pe_re_tuning_enemy_stats(rpg, 0, 0, 80, 13, &hp, &exp);
     CHECK(hp == 113 && exp == 3);
     pe_re_tuning_enemy_stats(rpg, 5, 1, 900, 150, &hp, &exp);
-    CHECK(hp == 1750 && exp == 43500);
+    CHECK(hp == 2479 && exp == 43500);
     CHECK(pe_re_tuning_hearing_scale(rpg, 0) < 0.6f && rpg->attack_gap_ticks == 42);
     CHECK(pe_re_tuning_ammo_count(rpg, 15) == 15);
 

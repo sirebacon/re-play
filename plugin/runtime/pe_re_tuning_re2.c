@@ -26,7 +26,8 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
     [PE_RE_TUNING_CLASSIC] = {
         .preset = "Classic RE2",
         .hp_scale = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-        .boss_hp_scale = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+        /* Scales boss HP along Aya's Lv 1->18 growth so Classic RE2 bosses match vanilla RE2's 15-40s TTK. */
+        .boss_hp_scale = {1.0f, 1.3f, 1.6f, 2.0f, 2.3f, 2.6f, 2.8f, 2.8f},
         .exp_scale = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
         .hearing_scale = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
         .ammo_pickup_scale = 1.0f,
@@ -46,7 +47,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         /* Stage 1..7 (0-based 0..6): scales regular & boss HP with Aya's Lv 7 -> 34 curve
          * so Energyshot and Liberate feel impactful without trivializing late bosses. */
         .hp_scale = {1.5f, 2.2f, 2.8f, 3.5f, 4.5f, 5.5f, 6.0f, 6.0f},
-        .boss_hp_scale = {2.0f, 3.2f, 3.6f, 4.0f, 3.5f, 2.4f, 3.8f, 3.8f},
+        .boss_hp_scale = {2.0f, 3.2f, 3.6f, 4.0f, 3.8f, 3.4f, 4.2f, 4.2f},
         /* Matches PE1's exponential LEVEL_EXP table: St1 Lv7, St2 Lv13, St3 Lv18, St4 Lv23,
          * St5 Lv28, St6 Lv33 (unlocks Liberate for the escape's bosses).
          * tools/re2_preset_check.py plays the fights and checks the levels. */
@@ -86,7 +87,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
     [PE_RE_TUNING_SURVIVAL_HARD] = {
         .preset = "Survival Hard",
         .hp_scale = {1.8f, 2.7f, 3.4f, 4.2f, 5.4f, 6.6f, 7.2f, 7.2f},
-        .boss_hp_scale = {2.4f, 3.8f, 4.2f, 4.8f, 4.2f, 3.0f, 4.5f, 4.5f},
+        .boss_hp_scale = {2.4f, 3.8f, 4.2f, 4.8f, 4.6f, 4.1f, 5.0f, 5.0f},
         .exp_scale = {0.25f, 1.5f, 3.5f, 18.0f, 125.0f, 290.0f, 300.0f, 300.0f},
         .hearing_scale = {0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
         .ammo_pickup_scale = 0.80f,
