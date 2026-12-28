@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/sirebacon/re-play/main/installer/install-latest.sh | sh
 # Optional env vars:
 #   RE_PLAY_REPO    GitHub owner/repo (default: sirebacon/re-play)
-#   RE_PLAY_VERSION Specific tag such as v0.6.2 (default: latest release)
+#   RE_PLAY_VERSION Specific tag such as v0.6.3 (default: latest release)
 set -eu
 
 REPO="${RE_PLAY_REPO:-sirebacon/re-play}"

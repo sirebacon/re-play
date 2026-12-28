@@ -2,6 +2,13 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
+**New in v0.6.3**
+
+- **Install and update from the terminal.** The one-line installers in the README download the release for your system, verify its SHA-256 checksum and run the bundled installer.
+- **Version tracking.** The standalone installers record the installed version for Parasite Eve PC builds with the mod updater. Run the new installer to update an existing copy.
+- **Combat.** Shotgun, Magnum and Grenade Launcher shots hit harder. Boss health and damage scaling have been adjusted across stages. Aya aims at standing enemies' chests and crawling enemies' heads.
+- **Sound and animation.** Enemy cries, doors, the title screen and death sounds use the original pitch and volume settings. Aya's arm movements and standing zombie grab distance have been adjusted.
+
 **New in v0.6: enemies attack you in the room**
 - **Fights start when you're hit.** Most enemies now attack Aya as she walks around, by RE2's own rules, and the fight opens with the blow, bite, grab or spit that lands. Dodge them and there is no fight. The moth and the bosses still start theirs when you get near. The older ways are kept: F1 > Play imported games > Battles > Fights start.
 - **Choose whom to fight.** Hold R1 to stop the room and pick your targets: Left and Right move, Cross switches one on or off, Square takes everyone, Circle backs out, and letting go of R1 starts the fight. You can also keep the others from joining.
