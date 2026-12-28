@@ -923,6 +923,16 @@ static void esp_sound(void *ctx, uint32_t code, const int32_t pos[3]) {
     PeReSeTone t[8];
     uint8_t cue = PE_RE_SOUND_ROOM;
     unsigned nt = 0;
+    if (bank == 3) {
+        if (vm->host && vm->host->bank_tones) {
+            nt = vm->host->bank_tones(vm->host->ctx, bank, se, t, &cue);
+            for (unsigned k = 0; k < nt && k < 8; k++) {
+                sound_sides(vm, bank, flag, at, t[k].vol, &l, &r);
+                cue_tone(vm, cue, t[k].wave, l, r, t[k].semis);
+            }
+        } else pe_re_scd_enemy_sound(vm->run, 0, se);
+        return;
+    }
     if ((bank == 1 || bank == 4) && vm->host && vm->host->bank_tones)
         nt = vm->host->bank_tones(vm->host->ctx, bank, se, t, &cue);
     for (unsigned k = 0; k < nt && k < 8; k++) {
@@ -1338,13 +1348,13 @@ static void sce_motion(void *ctx, const PeReSceMotion *m) {
             else r->partner_dest = (PeReActorDestination){0};
             return;
         }
-        /* the other modes only for people (0x40 up), whose scripted move clears Type bit 0x200 when it's
-         * played (enemy_standins) */
-        if (!enemy_work(work) || (mode && (uint16_t)w[PE_RE_MEMBER_ID] < 0x40) || !clip_mode_ok(mode)) {
+        /* Scripted clips on enemies and people: mode 0 on enemies (< 0x40) keeps legacy bank selection,
+         * while non-zero modes and people (0x40 up) select the bank by mode. */
+        if (!enemy_work(work) || !clip_mode_ok(mode)) {
             sce_skipped(vm, m->code, PE_RE_SKIP_MOTION);
             return;
         }
-        r->scene[work - 2] = scripted_clip(rec, (uint16_t)w[PE_RE_MEMBER_ID] >= 0x40);
+        r->scene[work - 2] = scripted_clip(rec, mode != 0 || (uint16_t)w[PE_RE_MEMBER_ID] >= 0x40);
         r->actor_stopped[work] = 0;
         r->arrived[work] = 0;
         r->enemy_dest[work - 2] = (PeReActorDestination){0};

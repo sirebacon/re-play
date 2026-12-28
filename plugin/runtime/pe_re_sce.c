@@ -2321,7 +2321,7 @@ static ULONG Se_on(SCE_TASK* pSce)
             run->door_se[run->door_se_count++] = p[2];
         return 1;
     }
-    if (!audio || !audio->sound || (bank != 1 && bank != 2 && bank != 4 && bank != 5)) {
+    if (!audio || !audio->sound || bank > 5) {
         Sce_skip(*p, PE_RE_SKIP_SOUND);
         return 1;
     }
