@@ -499,6 +499,61 @@ static void dies(PeGArm *a, const PeImpAnimation *mv, const PeGArmHost *h) {
     }
 }
 
+/* EM37.C Em37_mv02: extends through move 9 into move 1, then retracts on move 0. */
+static void thrusts(PeGArm *a, const PeImpAnimation *mv) {
+    switch (a->step) {
+    case 0:
+        move_to(a, 0, 0, 0), a->step = 1, a->turn[0] = 0, a->turn[2] = -0x40;
+        a->t0 = 0, a->t1 = 0x28, a->t3 = 0;
+        /* fall through */
+    case 1:
+        play(a, mv, 0x40);
+        a->size[0] += a->t0, a->t0 += 2;
+        if (a->size[0] > 0x800 && !a->t3) move_to(a, 9, 0, 0x3F), a->t3 = 1;
+        if (a->size[0] > 0xDDC) a->step = 2, move_to(a, 1, 0, 0x3F);
+        a->turn[2] = (int16_t)(a->turn[2] - a->t1), a->t1--;
+        break;
+    case 2:
+        if (a->size[0] < PE_G_ARM_WHOLE) a->size[0] += a->t0;
+        if (a->size[0] > PE_G_ARM_WHOLE) a->size[0] = PE_G_ARM_WHOLE;
+        if (play(a, mv, 0x40)) a->step = 3, move_to(a, 0, 0, 0x3F);
+        break;
+    case 3:
+        play(a, mv, 0x40);
+        a->size[0] -= 0x80;
+        if (a->size[0] <= 0) a->size[0] = 0, done(a);
+        break;
+    }
+}
+
+/* EM37.C Em37_mv0c: extends, plays move 22 (0x16) curling upward, then retracts on move 0. */
+static void curls(PeGArm *a, const PeImpAnimation *mv) {
+    static const int16_t k_roll[4] = {-0x400, -0x400, 0x400, 0x400};
+    switch (a->step) {
+    case 0:
+        move_to(a, 0, 0, 0), a->step = 1, a->busy = 1;
+        a->turn[0] = (int16_t)(k_roll[a->no & 3] - 0x400), a->turn[1] = 0, a->turn[2] = 0x40;
+        /* fall through */
+    case 1:
+        play(a, mv, 0x40);
+        a->size[0] += 0x40;
+        if (a->size[0] > PE_G_ARM_WHOLE) a->size[0] = PE_G_ARM_WHOLE, a->step = 2, move_to(a, 0x16, 0, 0x1F);
+        break;
+    case 2:
+        a->turn[2] = (int16_t)(a->turn[2] + 8);
+        if (play(a, mv, 0x80)) a->step = 3, move_to(a, 0, 0, 0x3F);
+        break;
+    case 3:
+        play(a, mv, 0x40);
+        a->turn[2] = (int16_t)(a->turn[2] - 4);
+        a->size[0] -= 0x80;
+        if (a->size[0] <= 0) a->size[0] = 0, done(a);
+        break;
+    }
+}
+
+/* EM37.C Em37_mv00..Em37_mv0e step dispatcher (mv00 idle, mv02 thrust, mv03 sweep, mv06 retract,
+ * mv08 burst, mv09 grip, mv0a wave, mv0b haul, mv0c curl, mv0d stab, mv0e die). */
 int pe_g_arm_step(PeGArm *a, const PeImpAnimation *moves, const PeGArmView *v, const PeGArmHost *h) {
     int hit = 0;
     switch (a->act) {
@@ -515,6 +570,8 @@ int pe_g_arm_step(PeGArm *a, const PeImpAnimation *moves, const PeGArmView *v, c
     case PE_G_ARM_HAULS: hit = hauls(a, moves, v, h); break;
     case PE_G_ARM_STABS: hit = stabs(a, moves, v, h); break;
     case PE_G_ARM_DIES: dies(a, moves, h); break;
+    case PE_G_ARM_THRUSTS: thrusts(a, moves); break;
+    case PE_G_ARM_CURLS: curls(a, moves); break;
     }
     if (a->quake) a->quake--, shake(h, 1, 3, 130, 130, 0), shake(h, 1, 25, 130, 0, 3);   /* Em37_hari_quake */
     return hit;

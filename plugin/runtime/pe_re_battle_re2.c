@@ -151,6 +151,10 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const PeReBattleClip k_spider[] = {{"off", 0, NULL, k_spider_off, sizeof k_spider_off}};
     static const uint8_t k_mr_x_moves[] = {5, 9, 10, 11, 1, 8, 13, 2, 12};
     static const PeReBattleClip k_mr_x[] = {{"mr_x", 4, "sub0", k_mr_x_moves, sizeof k_mr_x_moves}};
+    /* G's arms (EM37.C Em37_mv00..0e, pe_enemy_arm_re2.c): idle/retract (0), thrust (1), grip/haul (2),
+     * wave/sway (9, 10, 11), burst (14, 15, 16), die (17, 18, 20), stab (21, 23), curl (22). */
+    static const uint8_t k_g_arm_moves[] = {1, 2, 9, 10, 11, 14, 15, 16, 17, 18, 20, 21, 22, 23};
+    static const PeReBattleClip k_g_arm[] = {{"arm", 0, NULL, k_g_arm_moves, sizeof k_g_arm_moves}};
     *n = 0;
     if (kind >= 0x10 && kind < 0x20) return CLIPS(k_crawler);
     switch (kind) {
@@ -168,6 +172,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     case 0x33: return CLIPS(k_g3);
     case 0x34: return CLIPS(k_g4);
     case 0x36: return CLIPS(k_g5);
+    case 0x37: return CLIPS(k_g_arm);
     case 0x3A: return CLIPS(k_moth);
     case 0x2A: return CLIPS(k_mr_x);
     default: return NULL;

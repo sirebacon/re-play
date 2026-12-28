@@ -23,7 +23,9 @@ enum {
     PE_G_ARM_WAVES,        /* mv0a */
     PE_G_ARM_HAULS,        /* mv0b: lashes out as PE_G_ARM_GRIPS as G lunges, and shortens as G comes up to its hold */
     PE_G_ARM_STABS,        /* mv0d: rises over Aya and stabs down (move 21 or 23) */
-    PE_G_ARM_DIES          /* mv0e: bursts out once more, falls, darkens and shrivels */
+    PE_G_ARM_DIES,         /* mv0e: bursts out once more, falls, darkens and shrivels */
+    PE_G_ARM_THRUSTS,      /* mv02: extends through move 9 to move 1, then retracts */
+    PE_G_ARM_CURLS         /* mv0c: extends, curls with move 22 (0x16), then retracts */
 };
 /* Where its root is (Nemoto_no): on G's body at its seat, left where it is in the room, or on G's body at the
  * lower seat of the arms that come in with it */
