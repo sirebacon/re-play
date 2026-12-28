@@ -66,6 +66,8 @@ void pe_re_shape_places(const PeReShapes *data, const PeReShape *s, const int16_
         if (up >= 0 && up < PE_RE_SHAPE_PARTS && (s->moved >> up & 1) && data->part[up].blocks)
             place_by(data, s, (unsigned)up, b, 0, rel[b]);
         else if (s->placed_by) place_by(data, s, s->placed_by - 1u, b, 1, rel[b]);
+        if (b < PE_RE_SHAPE_PARTS && up >= 0 && up < PE_RE_SHAPE_PARTS && (s->follows >> b & 1))
+            for (int c = 0; c < 3; c++) rel[b][c] = rel[b][c] * s->size[up][c] >> 12;
         if (b < PE_RE_SHAPE_PARTS) rel[b][1] += s->lift[b];
     }
 }

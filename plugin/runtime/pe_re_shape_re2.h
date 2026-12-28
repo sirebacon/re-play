@@ -79,10 +79,18 @@ int pe_re2_shape_licker_step(PeReShape *s, PeReShapeMotion *m);
  * somewhere new each time its move makes a sound (`sounded`), within 3 texels down and 15 across. `data` gives
  * the first shape's weight as the file has it, which the breath takes from. A frame of each. */
 void pe_re2_shape_adult_g(PeReShape *s, PeReShapeMotion *m);
-void pe_re2_shape_adult_g_grow_init(PeReShape *s);
-int pe_re2_shape_adult_g_grow_step(PeReShape *s, unsigned frame);
 void pe_re2_shape_adult_g_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, const PeReShapes *data,
                                int sounded);
+
+/* Its growth as the player watches (Em28_mv08): _before is Em28_Init's body, curled into its back with next to no
+ * limbs. A frame of _grows, once its step has moved t0 on; _grown as it is over; and _grew after every frame. It
+ * looks somewhere new with _glances. */
+void pe_re2_shape_adult_g_before(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_adult_g_grows(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+void pe_re2_shape_adult_g_grown(PeReShape *s, PeReShapeMotion *m);
+void pe_re2_shape_adult_g_grew(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+void pe_re2_shape_adult_g_glances(PeReShapeMotion *m, const PeReShapeHost *h);
+void pe_re2_shape_adult_g_looks_ahead(PeReShapeMotion *m);
 
 /* Its death (Em28_die00): it looks about anew every 16 frames of its fall (`frame`, move 7). Then a frame of its
  * body sinking into itself while its back swells in heaves and darkens, bleeding (`frame`, its move's): 1 once
@@ -107,11 +115,18 @@ void pe_re2_shape_g2_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost 
  * side of its facing she is); a hit makes it blink (Em33_Mv_core20); twitch on, while it kills her, makes it
  * jump about (core10). Its eye slides within -17..20 texels. */
 void pe_re2_shape_g3(PeReShape *s, PeReShapeMotion *m);
-void pe_re2_shape_g3_enter_init(PeReShape *s);
-int pe_re2_shape_g3_enter_step(PeReShape *s);
 void pe_re2_shape_g3_hurt(PeReShapeMotion *m);
 void pe_re2_shape_g3_twitch(PeReShapeMotion *m, int on);
 void pe_re2_shape_g3_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int beats, int aya_side);
+
+/* Its entrance (Em33_Mv_tojo20): curled up small it strains at its folded arm and claw, which then open, its eye next,
+ * then the rest while it swells past its size and settles, and last the tips of its claws grow. A frame of a step: 1
+ * when the body has the step over; the move ends the others. */
+enum { PE_RE2_G3_STRAINS = 1, PE_RE2_G3_CLAW_OPENS, PE_RE2_G3_ARM_OPENS, PE_RE2_G3_EYE_OPENS, PE_RE2_G3_OPENS,
+       PE_RE2_G3_ARMS_OPEN, PE_RE2_G3_SWELLS, PE_RE2_G3_SETTLES, PE_RE2_G3_TIPS_GROW };
+void pe_re2_shape_g3_curled(PeReShape *s, PeReShapeMotion *m);
+int pe_re2_shape_g3_unfolds(PeReShape *s, PeReShapeMotion *m, int step);
+void pe_re2_shape_g3_unfolded(PeReShape *s, PeReShapeMotion *m);
 
 /* The Super Tyrant (EM2B.C): its heart beats in its chest (part 5) while it lives, a frame at a time. */
 void pe_re2_shape_tyrant(PeReShape *s, PeReShapeMotion *m);

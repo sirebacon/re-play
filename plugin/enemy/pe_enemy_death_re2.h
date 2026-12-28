@@ -32,4 +32,8 @@ void pe_re2_death_begin(PeRe2Death *d, int how, int weapon, int front, int facin
 /* A frame; `frames(move, ctx)`: how long a move is. PE_RE2_DEATH_*: OVER it is dead, RISES it was not: it crawls on
  * with 1 life */
 int pe_re2_death_step(PeRe2Death *d, PeRe2DeathPose *out, int (*frames)(int move, void *ctx), int (*rnd)(void *ctx), void *ctx);
+
+/* The small spider killed as it swims (EM26.C Em26_Die10): it goes under where it is, turning and rolling over */
+typedef struct { int lift, turn, roll; } PeRe2Sink;   /* above the bottom; about the upright, and about its own z */
+int pe_re2_sink_step(PeRe2Sink *s);                   /* a frame: 1 until it is on the bottom, where it is gone */
 #endif

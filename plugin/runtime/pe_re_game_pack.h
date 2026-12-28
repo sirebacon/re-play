@@ -144,6 +144,10 @@ typedef struct PeReGamePack {
      * frame: 1 when it did and `e` and its work say where it is now, 0 when it is the pursuer's */
     int (*field_enemy)(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                        const PeReFieldSight *sight);
+    /* a frame of an enemy that changes in front of the player before it fights (em_ready once it does): 1 when the one
+     * in `slot` is such an enemy, 0 when it is not */
+    int (*enemy_change)(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host, int slot,
+                        const PeReShapeHost *h);
     /* an enemy as the room lists it (work: its script's, or NULL): 0 leaves it out; it may change its
      * behaviour bits */
     int (*list_enemy)(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work);

@@ -2945,10 +2945,36 @@ static double field_ground_offset(unsigned kind, unsigned index, const PeImpMode
     return (double)s_field_mesh[kind].ground_y[index];
 }
 
-/* JOINT.C Joint_move: the root's height in a move is scaled by the body's (Parts0_pos_y) */
+/* A scene's pose as it eases out of the one drawn before (JOINT.C J_seq's Hokan_flg): the root's place and every
+ * angle, the short way round, mixed once for each of the script's frames. The frame itself when it doesn't. */
+static const int16_t *eased_frame(const PeReSceneActor *scene, const int16_t *frame, unsigned bones) {
+    static struct { int16_t at[3 + 3 * PE_IMP_MODEL_BONES_MAX]; uint32_t eased; unsigned bones; uint8_t kind, on; } s_eased[16];
+    if (scene->slot >= 16 || bones > PE_IMP_MODEL_BONES_MAX) return frame;
+    int16_t *at = s_eased[scene->slot].at;
+    const int same = s_eased[scene->slot].on && s_eased[scene->slot].kind == scene->kind && s_eased[scene->slot].bones == bones;
+    const int keep = scene->ease > 4096 ? 4096 : scene->ease, news = s_eased[scene->slot].eased != scene->eased;
+    s_eased[scene->slot].on = 1, s_eased[scene->slot].kind = scene->kind, s_eased[scene->slot].bones = bones;
+    s_eased[scene->slot].eased = scene->eased;
+    if (!same || !keep) memcpy(at, frame, (3 + 3 * bones) * sizeof *at);
+    else if (news)
+        for (unsigned k = 0; k < 3 + 3 * bones; k++) {
+            int off = frame[k] - at[k];
+            if (k >= 3) off = ((off + 2048) & 4095) - 2048;
+            at[k] = (int16_t)(at[k] + (off * (4096 - keep) >> 12));
+        }
+    return at;
+}
+
+/* JOINT.C Joint_move: the root's height in a move is scaled by the body's (Parts0_pos_y); Joint_pos_trans: the whole
+ * body by its size (Size), about where it stands */
 static void shape_root(const PeReShape *shape, const PeImpModel *model, int root_y, FieldBonePose *pose) {
     const double by = (root_y * shape->root_y >> 12) - root_y;
     for (uint32_t b = 0; b < model->bones; b++) pose[b].t[1] += by;
+    for (uint32_t b = 0; shape->whole && b < model->bones; b++)
+        for (int r = 0; r < 3; r++) {
+            pose[b].t[r] *= shape->whole / 4096.0;
+            for (int c = 0; c < 3; c++) pose[b].r[r][c] *= shape->whole / 4096.0;
+        }
 }
 
 /* Where a corner of part `b` at x hangs on a skin that bends (pe_re_mount.h): its two parts' poses mixed, each
@@ -3040,9 +3066,9 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                                    scene->reverse ? ", reversed" : "");
                     }
                     world_y = scene->y;
-                    field_pose(model, move->data + frame * (3u + 3u * model->bones), move->data,
-                               scene->field_pose && !scene->room_clip ? NULL : scene, scene, pose);
-                    if (shape) shape_root(shape, model, move->data[frame * (3u + 3u * model->bones) + 1], pose);
+                    const int16_t *now = eased_frame(scene, move->data + frame * (3u + 3u * model->bones), model->bones);
+                    field_pose(model, now, move->data, scene->field_pose && !scene->room_clip ? NULL : scene, scene, pose);
+                    if (shape) shape_root(shape, model, now[1], pose);
                     animated = 1;
                 }
             }
@@ -3107,11 +3133,13 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         pe_re_light_model(&s_room_light, world_x + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
                           world_y + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
                           world_z + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
-        const uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         const PeReBend *bend = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
+            uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+            if (shape && b < PE_RE_SHAPE_PARTS && (shape->tinted >> b & 1))      /* the part's own colour (Poly_rgb) */
+                for (int c = 0; c < 3; c++) own[c] = (uint8_t)(own[c] * shape->rgb[b][c] / 128);
             const PeImpPart *part = &model->part[b];
             static const int32_t zero[3] = {0};
             for (int quad = 0; quad < 2; quad++) {

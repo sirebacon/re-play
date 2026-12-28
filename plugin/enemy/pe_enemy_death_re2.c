@@ -73,3 +73,9 @@ int pe_re2_death_step(PeRe2Death *d, PeRe2DeathPose *out, int (*frames)(int move
     d->stage = ENDED;
     return news | (d->alive_after && !(rnd(ctx) & 3) ? PE_RE2_DEATH_RISES : PE_RE2_DEATH_OVER);
 }
+
+int pe_re2_sink_step(PeRe2Sink *s) {
+    s->lift -= 30;
+    s->turn = (s->turn + 0x20) & 0xFFF, s->roll = (s->roll + 0x40) & 0xFFF;
+    return s->lift > 0;
+}

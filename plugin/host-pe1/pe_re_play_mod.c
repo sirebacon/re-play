@@ -114,10 +114,10 @@ static int init(void)
     if (imp && imp->struct_size >= sizeof *imp) {
         pe_re_import_set_kit(imp);
         pe_mod_log("pe_re_play", "import: using the game's shared import library (%s)", PE_IMPORT_KIT);
-    } else {
-        /* fallback on older hosts without pe.import: register compiled-in readers into the local copy */
-        if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
     }
+    /* Always register compiled-in RE2 readers into the plugin's local import library too, since
+     * pe_re_stage / pe_re_ahead / pe_re_door call pe_imp_catalog_* directly. */
+    if (pe_mod_pe_src_re2.init()) pe_mod_log("pe_re_play", "RE2's readers: some refused by the import library");
     if (pe_re_card_saves_install()) pe_mod_log("pe_re_play", "RE2's saves: the game has no imported_saves service; no RE2 save screen");
     if (pe_re_enemy_rules_install())
         pe_mod_log("pe_re_play", "RE2's enemies: the game has no enemy_control service; they fight by its own rules");

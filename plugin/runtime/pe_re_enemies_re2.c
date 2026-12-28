@@ -6,12 +6,12 @@
 #include "pe_re_game_re2.h"
 #include "re_encounter_rooms.h"
 
-/* EM28.C: the first adult G begins dormant and wakes on Sce_free0. Its Type
- * 1 re-entry placement is already awake. Wait for the room's entrance to end. */
-static int adult_g_dormant(const PeReSession *s, const int16_t *work) {
+/* EM28.C: the first adult G begins dormant and wakes once it has grown (pe_re2_adult_g_enters). Its
+ * Type 1 re-entry placement is already awake. Wait for the room's entrance to end. */
+static int adult_g_dormant(const PeReSession *s, const PeReEnemyPlacement *p, const int16_t *work) {
     if (s->stage != 2 || (s->room != 3 && s->room != 9) || work[PE_RE_MEMBER_TYPE] != 0) return 0;
     const unsigned entrance = s->room == 3 ? 16 : 10;
-    return !(work[PE_RE_MEMBER_SCE_FREE0] & 1) || pe_re_scd_running(&s->run, entrance) ||
+    return !(work[PE_RE_MEMBER_SCE_FREE0] & 1) || !s->run.em_ready[p->slot & 15] || pe_re_scd_running(&s->run, entrance) ||
            pe_re_scd_running(&s->run, entrance + 1);
 }
 
@@ -21,7 +21,7 @@ static int g1_dormant(const PeReSession *s, const PeReEnemyPlacement *p, const i
 }
 
 int pe_re2_list_enemy(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work) {
-    if (work && p->kind == 0x28 && adult_g_dormant(s, work)) p->behaviour |= 0x4000;
+    if (work && p->kind == 0x28 && adult_g_dormant(s, p, work)) p->behaviour |= 0x4000;
     if (work && p->kind == 0x30 && g1_dormant(s, p, work)) p->behaviour |= 0x4000;
     return !(pe_re2_g_attached_embryo(s->stage, s->room, p) &&
              (!s->run.works[2][0] || s->run.works[2][PE_RE_MEMBER_ID] != 0x28 || s->run.em_dead[0]));

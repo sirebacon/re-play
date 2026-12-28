@@ -1104,6 +1104,7 @@ static void show_room(int place) {
     pe_re_room_id(s_session.game->game, s_session.stage, s_session.room, room, sizeof room);
     if (re_host()->show_room(room, s_session.logic, pe_re_session_picture_camera(&s_session), s_session.floor, place,
                              s_session.x, s_session.z, s_session.facing, why, sizeof why)) {
+        pe_mod_log(MOD_ID, "show_room(%s, cam %d): %s", room, pe_re_session_picture_camera(&s_session), why);
         snprintf(s_status, sizeof s_status, "Stopped: %s.", why);
         pe_re_door_cancel();
         re_host()->hide_room();

@@ -414,6 +414,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .sub_player_items = re2_sub_player_items,
     .pursuer = pe_re2_pursuer,
     .field_enemy = pe_re2_field_enemy,
+    .enemy_change = pe_re2_enemy_change,
     .list_enemy = pe_re2_list_enemy,
     .menu_title = "Resident Evil 2",
 };
