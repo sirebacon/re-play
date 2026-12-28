@@ -91,4 +91,17 @@ int pe_g3_jump_step(PeG3Jump *j, int count, int strides, double her_x, double he
 int pe_g3_jump_aloft(const PeG3Jump *j);
 void pe_g3_jump_ends(PeG3 *g, double (*rnd)(void));
 
+/* EM33.C Em33_Die. Heights are above the floor, in RE2 units. */
+typedef struct {
+    int move, frame, direction, wall_height, runs, passes;
+    int airborne, lift, vertical, rising;
+} PeG3Death;
+
+typedef struct {
+    int restart, sound, turn, travel, forward, finished;
+} PeG3DeathFrame;
+
+void pe_g3_death_begin(PeG3Death *d, int area, int facing);
+PeG3DeathFrame pe_g3_death_step(PeG3Death *d, int facing, int at_wall);
+
 #endif

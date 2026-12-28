@@ -36,6 +36,7 @@ int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f) ||
 
 int pe_enemy_death_lives(Foe *f, int damage, int hp) {
     if (f->dying || pe_enemy_licker_lives(f, damage, hp) || pe_enemy_mr_x_lives(f, damage, hp)) return 1;
+    if (damage >= hp && pe_enemy_g3_death_ready(f)) return f->dying = 1;
     if (f->kind == 0x27 && damage >= hp && pe_enemy_find_anim(f->pack, "young_flat") >= 0) return f->dying = 1;
     if (f->kind == SMALL_SPIDER) return f->dying = damage >= hp && f->per > 0 && f->swims && f->state != ST_LEAP;
     if (damage < hp || f->slot < 0 || f->kind < 0x10 || f->kind > 0x1F || f->habit->crawls || f->halves || f->per <= 0) return 0;
@@ -121,6 +122,7 @@ int pe_enemy_death_step(Foe *f) {
     if (f->kind == 0x22 || f->kind == 0x24) return pe_enemy_licker_death(f);
     if (f->kind == 0x20) return pe_enemy_dog_death(f);
     if (f->kind == 0x27) return pe_enemy_young_death(f);
+    if (f->kind == 0x33) return pe_enemy_g3_death(f);
     if (f->kind == 0x2A) return pe_enemy_mr_x_step(f, 0);
     if (f->kind == SMALL_SPIDER) return sinks(f);
     PeRe2Death *d = death_of(f);

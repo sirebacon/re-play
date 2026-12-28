@@ -219,6 +219,61 @@ static void test_g3_jump(void) {
     CHECK(g.no_jump == 60);
 }
 
+/* EM33.C Em33_Die, Die_move_rot. The marks, not the ends of the clips, start the climb and jump. */
+static void test_g3_death(void) {
+    const int moves[] = {4, 2, 17, 18, 19, 15, 20};
+    const int lengths[] = {40, 82, 54, 30, 18, 6, 20};
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    unsigned count = 0;
+    const PeReBattleClip *clips = rules->battle_clips(0x33, -1, &count);
+    for (int i = 0; i < 7; ++i) {
+        int found = 0;
+        for (unsigned j = 0; j < count; ++j)
+            if (clips[j].move == (unsigned)moves[i] && !strncmp(clips[j].name, "death_", 6)) found++;
+        CHECK(found == 1);
+    }
+    for (int diagonal = 0; diagonal < 2; ++diagonal) {
+        PeG3Death d;
+        pe_g3_death_begin(&d, diagonal ? 1 : 0, 0);
+        CHECK(d.direction == (diagonal ? 2560 : 2048));
+        int facing = (d.direction + 256) & 0xFFF, phase = 0, done = 0, ticks = 0, peak = 0;
+        int sounds[16] = {0};
+        while (!done && ticks++ < 500) {
+            CHECK(d.move == moves[phase] && d.frame >= 0 && d.frame < lengths[phase]);
+            const int frame = d.frame;
+            const PeG3DeathFrame out = pe_g3_death_step(&d, facing, phase == 1 && frame >= 40);
+            facing = (facing + out.turn) & 0xFFF;
+            if (out.sound >= 0) sounds[out.sound]++;
+            if (d.lift > peak) peak = d.lift;
+            if (out.restart) {
+                CHECK(phase < 6 && d.move == moves[phase + 1] && !d.frame);
+                if (phase == 0) CHECK(frame == 39);
+                if (phase == 1) CHECK(frame == 40 && out.sound == 12);
+                if (phase == 2) CHECK(frame == 30);
+                if (phase == 3) CHECK(frame == 20 && d.passes == 2);
+                if (phase == 4) CHECK(d.lift == (diagonal ? 1500 : 1600) && out.sound == (diagonal ? 9 : 8));
+                if (phase == 5) CHECK(frame == 5 && out.sound == 6);
+                ++phase;
+            }
+            if (d.move == 19 && d.airborne && !d.lift) CHECK(d.frame == 12);
+            done = out.finished;
+        }
+        CHECK(done && phase == 6 && d.lift > 13000 && peak > 13000);
+        CHECK(sounds[8] == (diagonal ? 2 : 3) && sounds[9] == diagonal);
+        CHECK(sounds[12] == 1 && sounds[6] == 1 && sounds[14] == 1);
+    }
+    /* A battle without the room collision map still finishes after two runs. */
+    PeG3Death d;
+    pe_g3_death_begin(&d, -1, 4090);
+    int facing = 10, done = 0;
+    for (int n = 0; !done && n < 500; ++n) {
+        const PeG3DeathFrame out = pe_g3_death_step(&d, facing, 0);
+        facing = (facing + out.turn) & 0xFFF;
+        done = out.finished;
+    }
+    CHECK(done && d.runs == 2);
+}
+
 /* The battle's list names the moves the rules start, and adds a clip for each one a pack may lack */
 static void test_blows(void) {
     static const int g2[] = {PE_G2_GRAB, PE_G2_SWING, PE_G2_SWING_AGAIN, PE_G2_REARS, PE_G2_LUNGE, PE_G2_CLAWS,
@@ -277,6 +332,7 @@ int main(void) {
     test_g3_combo();
     test_g3_turns();
     test_g3_jump();
+    test_g3_death();
     test_blows();
     if (s_fail) fprintf(stderr, "%d failed\n", s_fail);
     return s_fail != 0;

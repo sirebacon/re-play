@@ -3417,10 +3417,10 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     f->go_x = f->go_z = 0;
     s_at_aya = NULL;
     const PeBody *b = pe_enemy_g23_body(f, body_for(f));
-    if (b) push_aya(f, b);
+    if (b && !(f->kind == 0x33 && f->dying)) push_aya(f, b);
     const int done = step(user, foe, v);
     pe_enemy_turns_to(0);
-    if (f->used && b && done == PE_CONTROL_DONE) {
+    if (f->used && b && done == PE_CONTROL_DONE && !(f->kind == 0x33 && f->dying)) {
         b = pe_enemy_g23_body(f, body_for(f));   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);
     }

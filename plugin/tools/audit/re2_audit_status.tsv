@@ -546,3 +546,5 @@ EM27	Em27_Move	covered	pe_enemy_young_walk_test.c: idle, approach, leap, pause a
 EM27	Em27_Dead	done	pe_enemy_young_death_test.c: move 9, 30 frame hold and RGB fade after flattening
 EM27	Em27_gacha_ch	done	pe_enemy_grip_test.c: key press, shot alone and both together weaken the grip
 EM27	Em27_pl_on	covered	pe_enemy_grip_test.c: the young holds its offset around the player; grip placement in pe_re_enemy_rules.c
+EM33	Em33_Die	done	pe_enemy_g23_test.c: seven death moves, two climbs, both ledges, sounds and exit; pe_re_enemy_g23_re2.c
+EM33	Die_move_rot	done	pe_enemy_g23_test.c: turn toward the guide direction through the wrap and approach the wall

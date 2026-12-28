@@ -36,6 +36,7 @@ typedef struct {
     PeG2 g2;
     PeG3 g3;
     PeG3Jump jump;
+    PeG3Death death;
     double mended;                  /* the part of a point of its life still owed */
     int skip;                       /* G2: the frame its next move starts from */
     int fixed;                      /* G2: this move goes on whatever hits it */
@@ -302,6 +303,83 @@ static int g3_touches(const Foe *f, int touch) {
     if (reeling() || pe_enemy_life200() <= 0 || s_ctl->bone_point(s_cur, t->part, none, p)) return 0;
     const double floor = f->actor ? f->actor->pos_y / 65536.0 : 0;
     return hypot(p[0] - s_v->aya_x, p[2] - s_v->aya_z) * f->per < t->near && fabs(p[1] - floor) * f->per < 3300;
+}
+
+/* EM33.C Em33_Die. A room battle builds these clips alongside the attack clips. */
+static int death_clip(const Foe *f, int move) {
+    switch (move) {
+    case 4: return pack_anim(f->pack, "death_start");
+    case 2: return pack_anim(f->pack, "death_run");
+    case 17: return pack_anim(f->pack, "death_wall");
+    case 18: return pack_anim(f->pack, "death_climb");
+    case 19: return pack_anim(f->pack, "death_jump");
+    case 15: return pack_anim(f->pack, "death_land");
+    case 20: return pack_anim(f->pack, "death_exit");
+    }
+    return -1;
+}
+
+int pe_enemy_g3_death_ready(const Foe *f) {
+    static const int moves[] = {4, 2, 17, 18, 19, 15, 20};
+    if (f->kind != G3 || f->per <= 0) return 0;
+    for (unsigned i = 0; i < sizeof moves / sizeof *moves; ++i)
+        if (death_clip(f, moves[i]) < 0) return 0;
+    return 1;
+}
+
+static void begin_g3_death(Foe *f, PeG3Death *d) {
+    const PeImpRoomLogic *room = pe_re_stage_battle_room();
+    double x, z;
+    int area = -1;
+    if (room && !pe_re_stage_battle_point(1, f->x, f->z, &x, &z))
+        area = pe_re_scd_area(room, (int)x, (int)z, NULL);
+    pe_g3_death_begin(d, area, f->facing);
+    f->dying = 2;
+    f->holding = f->gripping = 0;
+    pe_enemy_restart(f, death_clip(f, d->move), 0);
+    s_ctl->set_lift(s_cur, 0);
+    cry(f, 10);
+}
+
+static int g3_sprays(void) { return (0x17E4 >> (int)(rnd() * 16)) & 1; }
+
+static int g3_wall_ahead(const Foe *f) {
+    double x, z;
+    if (pe_re_stage_battle_point(1, f->x, f->z, &x, &z)) return 0;
+    const double angle = f->facing * 2 * PE_PI / 4096.0;
+    return pe_re_stage_blocked(x + 900 * sin(angle), z + 900 * cos(angle));
+}
+
+int pe_enemy_g3_death(Foe *f) {
+    PeG3Death *d = &own_of(f)->death;
+    if (f->dying == 1) {
+        begin_g3_death(f, d);
+        return 1;
+    }
+    const int move = d->move, frame = d->frame;
+    const PeG3DeathFrame step = pe_g3_death_step(d, f->facing, move == 2 && g3_wall_ahead(f));
+    if (step.turn) pe_enemy_face(f, (f->facing + step.turn) & 0xFFF);
+    if (step.travel) goes(f, move, frame, 1);
+    if (step.forward) pe_enemy_step_along(f, step.forward / f->per);
+    if (step.restart) pe_enemy_restart(f, death_clip(f, d->move), 0);
+    /* Hold the marked poses, including the last frame of the takeoff during the jump. */
+    pe_enemy_set_frame(d->frame);
+    s_ctl->set_lift(s_cur, (int)lround(d->lift / f->per));
+    if (step.sound >= 0) cry(f, step.sound);
+    /* Em33_Die: a rare spray on the ground, then blood from the two parts during the escape. */
+    if (!d->airborne) {
+        static const int parts[] = {24, 1, 3};
+        if ((int)(rnd() * 16) == 15)
+            pe_enemy_foe_blood(f, 0x11800, parts[pe_enemy_weapon_on(f) % 3], s_v->aya_bearing);
+    } else if (d->lift <= 9999 && g3_sprays()) {
+        pe_enemy_foe_blood(f, 0x52000, 1, s_v->aya_bearing);
+        if (g3_sprays()) pe_enemy_foe_blood(f, 0x52000, 2, s_v->aya_bearing);
+    }
+    if (step.finished) {
+        s_ctl->set_death_pose(s_cur, 1);
+        s_ctl->defeat(s_cur);
+    }
+    return 1;
 }
 
 /* The areas it and she stand in, when the room is the one its jump is about */

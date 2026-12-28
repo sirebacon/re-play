@@ -101,7 +101,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                           {"lunge", 11},        {"claws", 12},     {"claws_alt", 13}, {"roar", 14},
                                           {"threat", 23}};
     static const PeReBattleClip k_g3[] = {{"stride", 1},  {"low_stride", 3}, {"arm_left", 8}, {"finish", 11},
-                                          {"missed", 12}, {"leap", 13},      {"lands", 14}};
+                                          {"missed", 12}, {"leap", 13},      {"lands", 14},
+                                          {"death_start", 4}, {"death_run", 2}, {"death_wall", 17}, {"death_climb", 18},
+                                          {"death_jump", 19}, {"death_land", 15}, {"death_exit", 20}};
     static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1}};   /* pe_enemy_alligator_re2.h */
     /* the dog's (EM20.C), each named by its number (pe_re_enemy_beasts_re2.c) */
     static const PeReBattleClip k_dog[] = {{"dog_14", 14}, {"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},

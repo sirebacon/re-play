@@ -290,6 +290,8 @@ void pe_enemy_fin_set_over(int over);
 void pe_enemy_carry_aya(double x, double z);   /* while she reels: she is there now */
 
 /* G's second and third forms (pe_re_enemy_g23_re2.c): each does nothing for any other kind */
+int pe_enemy_g3_death_ready(const Foe *f);
+int pe_enemy_g3_death(Foe *f);
 void pe_enemy_g23_begin(Foe *f, int easy);
 void pe_enemy_g23_frame(Foe *f);                     /* its timers, each frame it fights */
 int pe_enemy_g23_step(Foe *f, int may, int *started); /* what it does while no attack has it; 1 when it did it */

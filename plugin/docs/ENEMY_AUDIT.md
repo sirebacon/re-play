@@ -58,7 +58,7 @@ Status of RE2 enemy behaviors on `main` (as of commit `f1a49c6`, Dec 25, 2026), 
 | [x] | **Vine (`0x2F`)** | Strike, gas, and mid-HP cut | `EM2F.C` |
 | [x] | **Adult G (`0x28`)** | Two-sided swipe, back-off, eye/breath morphs, and young at death are in. It grows on screen (`pe_re_entrances_re2.c`, `pe_re2_shape_adult_g_grows`), coughs (`Em28_mv06`), and walks up to her until its fight (`Em28_mv01`). Still open: the young it coughs up isn't seen until the fight | `EM28.C` (`Em28_mv08`) |
 | [x] | **G, first form (`0x30`)** | Catch lunge `2000..3300` band (`Em30_mv04`, `pe_re2_g1_blows`), dying swipe (`Em30_die00`), 600 reach, and battle eye morph | `EM30.C` |
-| [x] | **G, third form (`0x33`)** | Jump, combo, and finisher are in. It unfolds and swells as it comes in at 5-09 (`pe_re_entrances_re2.c`, `pe_re2_shape_g3_unfolds`); the frames its move marks for that are written there, as the disc reader does not keep them | `EM33.C` (`Em33_Mv_tojo`) |
+| [x] | **G, third form (`0x33`)** | Jump, combo, and finisher are in. Its death runs to a wall, climbs, jumps and leaves above the screen (Em33_Die). It unfolds and swells as it comes in at 5-09 (`pe_re_entrances_re2.c`, `pe_re2_shape_g3_unfolds`); the frames its move marks for that are written there, as the disc reader does not keep them | `EM33.C` (`Em33_Mv_tojo`) |
 | [x] | **G, last form (`0x36`)** | Dedicated eye texture page (`k_slide_sets` `page = 3` in `pe_re_shape_re2.c`) and eye morph weights (`pe_re2_shape_g5_eyes`) | `EM36.C` |
 | [x] | **Enemy sounds (all)** | Full per-enemy `ENEMSE` sound bank mapping across all 25 RE2 combat enemy kinds (`pe_re_battle_re2.c` `battle_sounds` + `pe_re_sound_tables.c`) | `SND.C` / `EMxx.C` |
 

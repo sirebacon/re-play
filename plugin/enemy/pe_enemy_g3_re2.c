@@ -4,6 +4,7 @@
 #include "pe_enemy_g3_re2.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* one chance bit of 16 (n: how many of them it takes) */
@@ -155,3 +156,101 @@ int pe_g3_jump_step(PeG3Jump *j, int count, int strides, double her_x, double he
 int pe_g3_jump_aloft(const PeG3Jump *j) { return j->phase >= PE_G3_RISES && j->phase <= PE_G3_FALLS; }
 
 void pe_g3_jump_ends(PeG3 *g, double (*rnd)(void)) { g->turns = 0, g->no_jump = 60 + (of16(rnd, 10) ? 60 : 0); }
+
+/* EM33.C Em33_Die and Die_move_rot. The room guide selects the way out and the height of the ledge. */
+void pe_g3_death_begin(PeG3Death *d, int area, int facing) {
+    static const int escape[] = {2048, 2560, 3072, 0, 1536, 1024, 3072, 3072, 1024, 1024, 3072, 0};
+    const int direction = area >= 0 && area < 12 ? escape[area] : facing & 0xFFF;
+    *d = (PeG3Death){.move = 4, .direction = direction, .wall_height = direction & 0x3FF ? 1500 : 1600};
+}
+
+static int death_turn(int facing, int target, int step) {
+    int delta = target - (facing & 0xFFF);
+    if (abs(delta) < step) return 0;
+    if (abs(delta) >= 0x800) delta = -delta;
+    return delta > 0 ? step : -step;
+}
+
+/* The PS1 EDD marks (bit 16) are at frames 31, 21 and 12 on moves 17, 18 and 19.
+ * Both US discs agree. The importer retains the poses but discards those bits. */
+PeG3DeathFrame pe_g3_death_step(PeG3Death *d, int facing, int at_wall) {
+    PeG3DeathFrame out = {.sound = -1};
+    int next = d->move;
+    switch (d->move) {
+    case 4:
+        out.travel = 1;
+        if (++d->frame == 40) next = 2;
+        break;
+    case 2:
+        out.turn = death_turn(facing, d->direction, 16);
+        if ((at_wall || d->runs >= 2) && abs(d->direction - ((facing + out.turn) & 0xFFF)) < 0x400) {
+            next = 17;
+            out.sound = 12;
+        } else {
+            out.travel = 1;
+            if (d->frame == 0 || d->frame == 34) out.sound = 8;
+            if (++d->frame == 82) {
+                d->frame = 0;
+                ++d->runs;
+            }
+        }
+        break;
+    case 17:
+        out.turn = death_turn(facing, d->direction, 24);
+        out.travel = 1;
+        if (++d->frame == 31) next = 18;
+        break;
+    case 18:
+        if (++d->frame == 21 && ++d->passes == 2) next = 19;
+        if (d->frame == 30) d->frame = 0;
+        break;
+    case 19:
+        if (!d->airborne) {
+            if (++d->frame == 12) {
+                d->airborne = 1;
+                d->vertical = 1000;
+            }
+        } else {
+            if (d->frame < 17) ++d->frame;
+            out.forward = 220;
+            d->lift += d->vertical;
+            d->vertical -= 160;
+            if (d->vertical < 0 && d->lift < d->wall_height) {
+                d->lift = d->wall_height;
+                next = 15;
+                out.sound = d->wall_height == 1500 ? 9 : 8;
+            }
+        }
+        break;
+    case 15:
+        if (++d->frame == 6) {
+            next = 20;
+            d->vertical = 900;
+            d->rising = 1;
+            out.sound = 6;
+        }
+        break;
+    case 20:
+        if (d->rising) {
+            out.forward = 220;
+            d->lift += d->vertical;
+            d->vertical -= 160;
+            if (d->vertical <= 0) {
+                d->rising = 0;
+                out.sound = 14;
+            }
+        }
+        if (d->frame < 19) ++d->frame;
+        else if (!d->rising) {
+            d->lift += 180;
+            out.finished = d->lift > 13000;
+        }
+        break;
+    }
+    if (next != d->move) {
+        d->move = next;
+        d->frame = 0;
+        out.restart = 1;
+    }
+    return out;
+}
