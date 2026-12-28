@@ -863,6 +863,35 @@ static void test_enemy_routines(void)
     for (int i = 0; i < 65; i++) pe_re_scd_tick(logic, &flags, NULL, &run);
     CHECK(!(run.works[2][PE_RE_MEMBER_SCE_FREE0] & 0x10));
 
+    /* 3b. G2 (0x31) shell exit (Em31_mv0a): plays 0x13 -> 0x14 -> 0x15 -> 0x16 -> sets bit 2 & em_ready,
+     * then on bit 4 plays 0x0F and ends. */
+    memset(&run.works[2], 0, sizeof run.works[2]);
+    run.scene[0] = (PeReSceneMotion){0};
+    run.em_routine[0] = (PeReEnemyRoutine){0};
+    run.em_ready[0] = 0;
+    run.works[2][0] = 1;
+    run.works[2][PE_RE_MEMBER_ID] = 0x31;
+    run.works[2][PE_RE_MEMBER_SCE_FREE0] = 1;
+    for (int i = 0; i < 360 && !run.em_ready[0]; i++) pe_re_scd_tick(logic, &flags, NULL, &run);
+    CHECK(run.em_ready[0] && (run.works[2][PE_RE_MEMBER_SCE_FREE0] & 2));
+    run.works[2][PE_RE_MEMBER_SCE_FREE0] |= 4;
+    for (int i = 0; i < 120 && run.em_routine[0].routine != 0xFF; i++) pe_re_scd_tick(logic, &flags, NULL, &run);
+    CHECK(run.em_routine[0].routine == 0xFF);
+
+    /* 3c. G1 (0x30) rail entrance (Type 2, Em30_mv0a): holds 0x14 until Sce_free0 bit 1, plays 0x14, sets em_ready. */
+    memset(&run.works[2], 0, sizeof run.works[2]);
+    run.scene[0] = (PeReSceneMotion){0};
+    run.em_routine[0] = (PeReEnemyRoutine){0};
+    run.em_ready[0] = 0;
+    run.works[2][0] = 1;
+    run.works[2][PE_RE_MEMBER_ID] = 0x30;
+    run.works[2][PE_RE_MEMBER_TYPE] = 2;
+    pe_re_scd_tick(logic, &flags, NULL, &run);
+    CHECK(run.em_routine[0].move == 0x14 && !run.em_ready[0]);
+    run.works[2][PE_RE_MEMBER_SCE_FREE0] = 1;
+    for (int i = 0; i < 120 && !run.em_ready[0]; i++) pe_re_scd_tick(logic, &flags, NULL, &run);
+    CHECK(run.em_ready[0] && run.em_routine[0].routine == 0xFF);
+
     /* 4. Neither Mizu_div_set (its count only limits the water cells parted: pe_re_objects.c) nor
      * Sce_scr_move (Swap_Cbuff draws it from a second picture: pe_re_scd_scroll) moves a screen line. */
     run.looks.scroll_set = 1;

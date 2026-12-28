@@ -2276,6 +2276,69 @@ static void g1_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
                            was.timer - 1, run->works[2 + slot][PE_RE_MEMBER_CDIR_Y]);
 }
 
+/* EM30.C Em30_Init / Em30_mv0a: G's first form rail/pipe entrance (Type 2). Holds move 0x14 until Sce_free0 bit 1,
+ * plays move 0x14, then hands off to combat. */
+static void g1_rail_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    const int16_t *w = run->works[2 + slot];
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    if (r->routine == 0xFF) return;
+    r->routine = 1;
+    if (r->step == 0) {
+        em_set_move(r, PE_RE_CLIP_OWN, 0x14, 0);
+        if (w[PE_RE_MEMBER_SCE_FREE0] & 1) r->step = 1;
+        return;
+    }
+    if (!em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x14, EM_GUESS_FRAMES)) return;
+    run->em_ready[slot] = 1;
+    em_routine_end(run, slot);
+}
+
+/* EM31.C Em31_Init / Em31_mv0a: G's second form shell transformation entrance. Holds move 0x13 until Sce_free0 bit 1,
+ * plays 0x13 -> 0x14 -> 0x15 -> 0x16, signals Sce_free0 bit 2 and em_ready, then on bit 4 plays 0x0F and ends. */
+static void g2_shell_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    int16_t *w = run->works[2 + slot];
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    if (r->routine == 0xFF) return;
+    r->routine = 1;
+    switch (r->step) {
+    case 0:
+        em_set_move(r, PE_RE_CLIP_OWN, 0x13, 0);
+        if (w[PE_RE_MEMBER_SCE_FREE0] & 1) r->step = 1;
+        return;
+    case 1:
+        if (em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x13, EM_GUESS_FRAMES))
+            em_set_move(r, PE_RE_CLIP_OWN, 0x14, 0), r->timer = 0, r->step = 2;
+        return;
+    case 2:
+        em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x14, EM_GUESS_FRAMES);
+        if (++r->timer >= 90) em_set_move(r, PE_RE_CLIP_OWN, 0x15, 0), r->step = 3;
+        return;
+    case 3:
+        if (em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x15, EM_GUESS_FRAMES))
+            em_set_move(r, PE_RE_CLIP_OWN, 0x16, 0), r->timer = 45, r->step = 4;
+        return;
+    case 4:
+        if (r->timer-- == 0) r->step = 5;
+        return;
+    case 5:
+        if (!em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x16, EM_GUESS_FRAMES)) return;
+        w[PE_RE_MEMBER_SCE_FREE0] |= 2;
+        run->em_ready[slot] = 1;
+        r->step = 6;
+        return;
+    case 6:
+        if (!(w[PE_RE_MEMBER_SCE_FREE0] & 4)) return;
+        em_set_move(r, PE_RE_CLIP_OWN, 0x0F, 0);
+        r->step = 7;
+        return;
+    case 7:
+        if (!em_play_sp(run, host, slot, PE_RE_CLIP_OWN, 0x0F, EM_GUESS_FRAMES)) return;
+        break;
+    default: break;
+    }
+    em_routine_end(run, slot);
+}
+
 /* EM36.C Em36_mv02: G's last form waits outside the tunnel (7-04 places it at -32000, -32000) until bit 1. It
  * is then put at the tunnel's far end, facing up it, and its moves 1 and 4 carry it in. The battle starts as it
  * comes, so it stands where they end; without the host's travel, where they begin. */
@@ -3691,7 +3754,10 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
         }
         if (w[0] && w[PE_RE_MEMBER_ID] == 0x31) {
             if (*f & 0x10) order = 0x10, frames = 60;              /* out of the pod: about a second */
-            else if ((*f & 1) && !(*f & 2)) order = 1, frames = 90; /* out of the shell: a second and a half */
+            else if (!run->em_dead[n] && (w[PE_RE_MEMBER_TYPE] & 0xFFF) != 2 && (w[PE_RE_MEMBER_TYPE] & 0xFFF) != 3) {
+                g2_shell_standin(run, host, n);
+                continue;
+            }
         } else if (w[0] && change_standin(l, flags, run, host, pack, n)) {
             continue;
         } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x36) {
@@ -3715,6 +3781,7 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
             continue;
         } else if (w[0] && w[PE_RE_MEMBER_ID] == 0x30) {
             if (!run->em_dead[n] && !(w[PE_RE_MEMBER_TYPE] & 0xFFF)) g1_standin(run, host, n);
+            else if (!run->em_dead[n] && (w[PE_RE_MEMBER_TYPE] & 0xFFF) == 2) g1_rail_standin(run, host, n);
             continue;
         }
         if (!order) {

@@ -96,7 +96,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
     static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16},
                                             {"arm_hit", 2}, {"arm_recover", 3}, {"recoil", 6}, {"reel", 10}, {"arm_release", 11}};
-    static const PeReBattleClip k_g1[] = {{"death_turn", 17}, {"death_lunge", 4}, {"die_swipe", 8}};
+    /* G's first form (EM30.C Em30_die00, Em30_mv01, Em30_mv05, Em30_mv06, Em30_mv08) */
+    static const PeReBattleClip k_g1[] = {{"death_turn", 17}, {"death_lunge", 4}, {"die_swipe", 8},
+                                          {"enraged_walk", 12}, {"recover_step", 7}, {"reposition", 14}};
     static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16}};
     /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h) */
     static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},

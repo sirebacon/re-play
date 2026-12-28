@@ -3258,6 +3258,13 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
         if (pe_enemy_mr_x_walk(f, way)) return PE_CONTROL_DONE;
     }
+    if (!riding && f->kind == 0x30) {
+        if (may && !f->memo && choose_attack(f)) {
+            pe_attack_started(&s_pace, now);
+            return PE_CONTROL_DONE;
+        }
+        if (pe_enemy_g1_step(f, way, 0)) return PE_CONTROL_DONE;
+    }
     if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, f->facing + way, TURN_STEP);   /* a rider turns as its seat does */
     if (summon_starts(f)) { step_summon(f); return PE_CONTROL_DONE; }
     if (may && choose_attack(f)) {
