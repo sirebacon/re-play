@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SYSTEM = platform.system()
 PLUGIN = {"Windows": "re_play.dll", "Darwin": "re_play.dylib"}.get(SYSTEM, "re_play.so")
 EXE = {"Windows": "parasite-eve-pc.exe", "Darwin": "Parasite Eve.app/Contents/MacOS/Parasite Eve"}.get(SYSTEM, "parasite-eve-pc")
+RECORD = "mods/.installed/sirebacon__re-play.ver"
 SWITCHES = {"mods.native=1", "Manage mods/All mods=1"}
 
 
@@ -24,6 +25,7 @@ class Case:
             (self.game / "portable.txt").touch()
         for f in ("install.sh", "install.ps1", "Install RE-Play.cmd"):
             shutil.copy(ROOT / "installer" / f, self.pack)
+        shutil.copy(ROOT / "VERSION", self.pack)
         for f in (PLUGIN, "resident-evil.pemod"):
             (self.pack / f).write_bytes(b"new " + f.encode())
         if portable:
@@ -74,11 +76,23 @@ def main():
             discs.mkdir()
             code, out = c.run("--game", str(c.game), "--discs", str(discs), "--yes")
             check(code == 0 and c.installed(), f"installs where the game looks ({where or 'standard folder'})", out)
+            check(c.lines(RECORD) == ["v" + (ROOT / "VERSION").read_text().strip()], "PE sees the release tag", out)
             check(set(c.ini()) == SWITCHES, "both switches are on", out)
             check(c.lines("import/folders.txt") == [str(discs)], "the disc folder is added", out)
             code, out = c.run("--game", str(c.game), "--discs", str(discs), "--yes")
             check(code == 0 and len(c.lines("import/folders.txt")) == 1 and len(c.ini()) == 2,
                   "a second run adds nothing twice", out)
+
+        c = Case(base, "manual update", portable="userdata")
+        record = c.data / RECORD
+        record.parent.mkdir(parents=True)
+        record.write_text("v0.1.0\n")
+        (c.pack / "VERSION").write_text("0.2.0\n")
+        code, out = c.run("--game", str(c.game), "--yes")
+        check(code == 0 and c.installed() and c.lines(RECORD) == ["v0.2.0"], "updates the old version record", out)
+        (c.pack / "VERSION").write_text("invalid tag\n")
+        code, out = c.run("--game", str(c.game), "--yes")
+        check(code == 1 and c.lines(RECORD) == ["v0.2.0"], "rejects invalid metadata before updating", out)
 
         c = Case(base, "settings kept", portable="userdata")
         (c.data / "pe_mods.ini").write_text("# Mods panel settings (page/label=value)\nmods.native=0\n"

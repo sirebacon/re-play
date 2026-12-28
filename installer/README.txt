@@ -16,7 +16,8 @@ You need:
 4. Load a save or start a game, then F1 > Play imported games > Start.
 
 To update RE-Play, run the new version's installer. To remove it, delete re_play.dll (or .so or .dylib)
-and resident-evil.pemod from the mods folder the installer names.
+and resident-evil.pemod from the mods folder the installer names. Also delete the version record
+.installed/sirebacon__re-play.ver in that folder.
 
 If it doesn't show up, pe_mods.log says why. It is in the folder above that mods folder.
 

@@ -32,6 +32,7 @@ def main(build):
             add(build / "resident-evil.pemod", "resident-evil.pemod")
             for path, to, run in scripts:
                 add(HERE / path, to, run, text=True)
+            add(ROOT / "VERSION", "VERSION")
             add(HERE / "README.txt", "README.txt", text=True)
             for f in ("LICENSE", "NOTICES.md"):
                 add(ROOT / f, f)

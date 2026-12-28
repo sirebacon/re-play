@@ -53,9 +53,14 @@ processor() {
 
 echo "RE-Play: Resident Evil 2 in Parasite Eve PC"
 echo
-for f in "$plugin" resident-evil.pemod; do
+for f in "$plugin" resident-evil.pemod VERSION; do
     [ -f "$here/$f" ] || fail "$f isn't beside this installer. Unpack the whole zip first."
 done
+version=$(cat "$here/VERSION")
+case $version in
+    ''|*[!A-Za-z0-9._-]*) fail "Invalid VERSION. Unpack the whole zip again." ;;
+esac
+[ "${#version}" -lt 63 ] || fail "Invalid VERSION. Unpack the whole zip again."
 if pgrep -x parasite-eve-pc >/dev/null 2>&1 || pgrep -x "Parasite Eve" >/dev/null 2>&1; then
     fail "Parasite Eve is running. Close it and run this again."
 fi
@@ -95,11 +100,20 @@ elif [ "$(uname)" = Darwin ]; then data="$HOME/Library/Application Support/Paras
 else data=${XDG_CONFIG_HOME:-$HOME/.config}/parasite-eve
 fi
 
-mkdir -p "$data/mods" "$data/import" || fail "can't write to \"$data\"."
+record=$data/mods/.installed/sirebacon__re-play.ver
+mkdir -p "$data/mods/.installed" "$data/import" || fail "can't write to \"$data\"."
+# Prepare both files before replacing either. A partial update must never report the old version.
 for f in "$plugin" resident-evil.pemod; do
-    # beside it first, then into place: never half a file
-    { cp "$here/$f" "$data/mods/$f.new" && mv -f "$data/mods/$f.new" "$data/mods/$f"; } || fail "can't write to \"$data/mods\"."
+    [ ! -d "$data/mods/$f" ] && [ ! -d "$data/mods/$f.new" ] || fail "Expected a file at $data/mods/$f."
+    cp "$here/$f" "$data/mods/$f.new" || fail "can't write to \"$data/mods\"."
 done
+[ ! -d "$record.new" ] || fail "Expected a version file at $record.new."
+printf 'v%s\n' "$version" > "$record.new" || fail "can't write the version record."
+rm -f "$record" || fail "can't replace the version record."
+for f in "$plugin" resident-evil.pemod; do
+    mv -f "$data/mods/$f.new" "$data/mods/$f" || fail "can't write to \"$data/mods\"."
+done
+mv -f "$record.new" "$record" || fail "can't save the version record."
 echo "Installed in $data/mods"
 
 # ---- the game's switches ----

@@ -26,6 +26,8 @@ try {
     foreach ($f in $files) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $f))) { Fail "$f isn't beside this installer. Unpack the whole zip first." }
     }
+    $version = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'VERSION')).TrimEnd([char[]]@(13, 10))
+    if ($version -notmatch '\A[A-Za-z0-9._-]{1,62}\z') { Fail 'Invalid VERSION. Unpack the whole zip again.' }
     if (Get-Process -Name 'parasite-eve-pc' -ErrorAction SilentlyContinue) { Fail 'Parasite Eve is running. Close it and run this again.' }
 
     # ---- the game ----
@@ -55,7 +57,20 @@ try {
     $mods = Join-Path $data 'mods'
     [void][IO.Directory]::CreateDirectory($mods)
     [void][IO.Directory]::CreateDirectory((Join-Path $data 'import'))
-    foreach ($f in $files) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $mods $f) -Force }
+    $installed = Join-Path $mods '.installed'
+    [void][IO.Directory]::CreateDirectory($installed)
+    $record = Join-Path $installed 'sirebacon__re-play.ver'
+    foreach ($f in $files) {
+        [IO.File]::Copy((Join-Path $PSScriptRoot $f), (Join-Path $mods "$f.new"), $true)
+    }
+    [IO.File]::WriteAllText("$record.new", "v$version`n", [Text.Encoding]::ASCII)
+    [IO.File]::Delete($record)
+    foreach ($f in $files) {
+        $target = Join-Path $mods $f
+        if ([IO.File]::Exists($target)) { [IO.File]::Replace("$target.new", $target, $null) }
+        else { [IO.File]::Move("$target.new", $target) }
+    }
+    [IO.File]::Move("$record.new", $record)
     Write-Host "Installed in $mods"
 
     # ---- the game's switches ----
