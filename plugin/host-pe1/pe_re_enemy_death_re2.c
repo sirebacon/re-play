@@ -78,7 +78,7 @@ static void begins(Foe *f, PeRe2Death *d) {
     }
 }
 
-/* Em26_Die10: its move goes on as it sinks */
+/* EM26.C Em26_Die, Em26_Die10: its move goes on as it sinks */
 static int sinks(Foe *f) {
     PeRe2Sink *s = &s_sink[f - pe_enemy_foes()];
     const PeEnemyControlApi *ctl = pe_enemy_ctl();
@@ -121,7 +121,7 @@ void pe_enemy_death_place(Foe *f) {
     }
 }
 
-/* EM30.C Em30_die00: the last hit is still dangerous until the claw has passed Aya. */
+/* EM30.C Em30_Die, Em30_die00: the last hit is still dangerous until the claw has passed Aya. */
 static int g1_death(Foe *f) {
     const PeEnemyControlApi *ctl = pe_enemy_ctl();
     const PeEnemyFoeView *v = pe_enemy_cur_view();
@@ -163,6 +163,8 @@ static int g1_death(Foe *f) {
     return 1;
 }
 
+/* Unified enemy death dispatcher: Em10_Dead, Em10_pldie00, Em23_Die, Em26_Die, Em28_Die, Em29_Die,
+ * Em2a_Die, Em2b_Die, Em30_Die, Em31_Die, Em33_Pl_to_die, Em3b_Die, Em3b_Dead. */
 int pe_enemy_death_step(Foe *f) {
     if (!f->dying) return 0;
     if (f->kind == 0x22 || f->kind == 0x24) return pe_enemy_licker_death(f);

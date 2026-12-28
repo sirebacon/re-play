@@ -165,7 +165,10 @@ static void dies(Foe *f, Climb *k) {
     s_ctl->set_death_pose(s_cur, 1), s_ctl->defeat(s_cur);
 }
 
-/* EM25_S0.C Em25_Die and Em25_Dead. Use the same joint bank as the fall. */
+static int spider_rnd(void *ctx) { (void)ctx; return rnd_byte(); }
+
+/* EM25_S0.C Em25_Die, Em25_Dead, Em25_Die_nml, Em25_Die_nml1010, Em25_Die_nml201, Em25_Die_ftl,
+ * Em25_Die_fire, Em25_Die_H2SO4, Em25_Die_spark, Em25_Die_gnml, Die_break_set. Use the same joint bank as the fall. */
 int pe_enemy_spider_death(Foe *f) {
     Climb *k = climb_of(f);
     PeRe2SpiderDeath *d = &k->death;
@@ -173,6 +176,14 @@ int pe_enemy_spider_death(Foe *f) {
         const int weapon = pe_enemy_weapon_on(f);
         pe_re2_spider_death_begin(d, pe_re2_spider_heavy(weapon) || weapon == 9, k->off, rnd_byte);
         f->dying = 2;
+        if (weapon == 10 || weapon == 15) pe_enemy_foe_blood(f, 0x91000u, 0, 0);
+        else if (weapon == 11) pe_enemy_foe_blood(f, 0x31000u, 0, 0);
+        else if (weapon == 14) pe_enemy_foe_blood(f, 0x41000u, 0, 0);
+        else if (weapon == 9 || weapon == 16 || weapon == 17) pe_enemy_foe_blood(f, 0x21000u, 0, 0);
+        if (weapon == 11 || weapon == 9 || weapon == 16 || weapon == 17) {
+            const int leg = pe_re2_spider_leg(&f->burn, spider_rnd, NULL);
+            if (leg >= 0) pe_enemy_limbs_spider(f, leg, weapon == 11);
+        }
         if (!k->off) {
             pe_enemy_spider_births(f, pe_re2_spider_young(weapon, 0, 1, rnd_byte), 0, -1);
             f->death_born = 1;

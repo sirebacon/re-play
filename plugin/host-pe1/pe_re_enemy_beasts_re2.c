@@ -201,13 +201,20 @@ int pe_enemy_beast_lives(Foe *f, int damage, int hp) {
     return f->dying = 1;
 }
 
+/* EM20.C Em20_Die_nml, Em20_Die_fire, Em20_Die_H2SO4, Em20_Die_spark, Em20_Die_bang, Em20_Die_gnml,
+ * Em20_Dead, Ck_Died: elemental/explosive death burst and final defeat pose. */
 int pe_enemy_dog_death(Foe *f) {
     if (f->dying == 1) {
         const int player = g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing;
+        const int weapon = pe_enemy_weapon_on(f);
         pe_re2_dog_death_begin(&f->dog, player - f->facing, rnd_byte());
         pe_enemy_restart(f, dog_clip(f, PE_RE2_DOG_HURT), 0);
         cry(f, 7);
-        pe_enemy_foe_blood(f, 0x11000, 0, 0);
+        const uint32_t eff = (weapon == 10 || weapon == 15) ? 0x91000u :
+                             weapon == 11 ? 0x31000u :
+                             weapon == 14 ? 0x41000u :
+                             (weapon == 9 || weapon == 16 || weapon == 17) ? 0x21000u : 0x11000u;
+        pe_enemy_foe_blood(f, eff, 0, 0);
         f->dying = 2;
         return 1;
     }

@@ -86,7 +86,17 @@ int pe_enemy_moth_goes(Foe *f) {
     if (s.down) {
         k->type &= ~(unsigned)PE_RE2_MOTH_ON_WALL;
         if (f->slot >= 0 && HAS(api, battle_foe_stands)) api->battle_foe_stands((uint8_t)f->slot, k->floor, m->dir, k->type, 0);
-        if (k->doomed) k->over = 1, s_ctl->defeat(s_cur);
+        if (k->doomed) {
+            /* EM3A.C Em3a_Die, Em3a_Dead, Em3a_Die_nml00, Em3a_Die_nml10, Em3a_Die_nml20,
+             * Em3a_Die_fire, Em3a_Die_H2SO4, Em3a_Die_spark, Em3a_Die_gnml, Em3a_Pl_to_die. */
+            const int weapon = pe_enemy_weapon_on(f);
+            const uint32_t eff = (weapon == 10 || weapon == 15) ? 0x91000u :
+                                 weapon == 11 ? 0x31000u :
+                                 weapon == 14 ? 0x41000u :
+                                 (weapon == 9 || weapon == 16 || weapon == 17) ? 0x21000u : 0x12000u;
+            pe_enemy_foe_blood(f, eff, 0, 0);
+            k->over = 1, s_ctl->defeat(s_cur);
+        }
         else {
             k->away = 0, f->state = ST_IDLE, f->settling = f->pack->altitude > 0;
             pe_enemy_restart(f, f->pack->role[PE_ANIM_IDLE], 1);

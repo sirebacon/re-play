@@ -484,8 +484,10 @@ static void breaks(Foe *f, const Plant *k) {
     breaks_off(f, leg, leg + 5);
     pe_enemy_foe_blood(f, PE_RE2_IVY_BLEEDS, leg, pe_enemy_cur_view()->aya_bearing);
 }
+/* Fire_die_ck: fire/flamethrower death check */
 static int burns(int weapon) { return weapon == BY_FIRE || weapon == BY_FLAMES; }
-/* What that death does to its colours and to its tentacles (Em2e_Die_fire, _H2SO4, _spark, _gnml, func_801042AC) */
+/* What that death does to its colours and to its tentacles (Em2e_Die, Em2e_Dead, Em2e_Die_nml00, Em2e_Die_nml10,
+ * Em2e_Die_fire, Em2e_Die_H2SO4, Em2e_Die_spark, Em2e_Die_gnml00, Em2e_Pl_die00, Em2e_Pl_to_die, func_801042AC) */
 static void dies_of(Foe *f, const Plant *k, Arms *g) {
     const int w = k->weapon, all = PE_RE2_ARMS_BOTH, last = f->pack->bones - 1;
     if (burns(w)) paints(f, 0, last, 0x80, 0x80, 0x80);
