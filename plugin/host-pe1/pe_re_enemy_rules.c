@@ -3132,7 +3132,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
-    if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
+    const int zombie = f->kind >= 0x10 && f->kind <= 0x1F;
+    if (!dying && !zombie && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
         if (!pe_enemy_ivy_is(f) && f->kind != 0x22 && f->kind != 0x24 && !blood(f)) bleed(f, f->habit->bleed);   /* (theirs by the weapon) */

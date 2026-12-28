@@ -473,8 +473,9 @@ int pe_re_session_partner_step(PeReSession *s, double x, double z, int dir);
 int pe_re_session_partner_struck(PeReSession *s, unsigned from, int damage, int how);
 int pe_re_session_partner_open(const PeReSession *s);
 /* Sound effect `se` of enemy bank `bank` (the game's own number): its waves' sound ids, up to 8 into
- * out, the count; 0 when the bank or its table isn't imported */
-unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]);
+ * out (and optionally their VAB tones into `tones`), the count; 0 when the bank or its table isn't imported */
+unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48],
+                                   PeReSeTone tones[8]);
 
 /* Side-effect-free field interaction prompt query (Phase C). Mirrors pe_re_session_step's examine
  * check without mutating session, script, or inventory state. */

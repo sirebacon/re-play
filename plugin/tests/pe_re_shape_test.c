@@ -697,13 +697,13 @@ static void test_scene_sounds(const char *store) {
         char ids[8][48];
         unsigned first = 0;
         const int bank = pe_re_battle_rules("re2")->battle_sounds(k[i].kind, &first);
-        const unsigned n = bank < 0 ? 0 : pe_re_session_enemy_sound(s, (unsigned)bank, first + k[i].n, ids);
+        const unsigned n = bank < 0 ? 0 : pe_re_session_enemy_sound(s, (unsigned)bank, first + k[i].n, ids, NULL);
         printf("enemy %02x sound %d: %s\n", k[i].kind, k[i].n, n ? ids[0] : "none");
         silent += !n;
     }
     assert(!silent);
     char none[8][48];                                      /* the fourth form's 13, as it dies, is not there */
-    assert(!pe_re_session_enemy_sound(s, 24, 13, none));
+    assert(!pe_re_session_enemy_sound(s, 24, 13, none, NULL));
     pe_re_enemy_sound_clear();
     free(s);
 }

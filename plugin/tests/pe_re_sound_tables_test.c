@@ -42,7 +42,7 @@ int main(void) {
     PeReSession *s = calloc(1, sizeof *s);
     char ids[8][48];
     s->store = "one", s->game = pe_re_game_named("re2");
-    for (int i = 0; i < 20; i++) pe_re_session_enemy_sound(s, i & 1 ? 0 : 8, 10, ids);
+    for (int i = 0; i < 20; i++) pe_re_session_enemy_sound(s, i & 1 ? 0 : 8, 10, ids, NULL);
     assert(s_reads == 3);
     pe_re_session_end(s);                                  /* play ended: let go, and read again after */
     assert(!pe_re_enemy_sound_table_kept("one", "re2", 0));

@@ -292,17 +292,19 @@ static unsigned bank_tones(void *ctx, unsigned bank, unsigned se, PeReSeTone out
     return pe_re_se_tones(edt, el, se, vh, vl, out);
 }
 
-unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48]) {
+unsigned pe_re_session_enemy_sound(PeReSession *s, unsigned bank, unsigned se, char out[8][48],
+                                   PeReSeTone tones[8]) {
     if (!s || !s->store || !s->game || bank > 99) return 0;
     const PeImpRoomLogic *table = pe_re_enemy_sound_table(s->store, s->game->game, bank);
     if (!table) return 0;
     uint32_t el = 0, vl = 0;
     const uint8_t *edt = pe_imp_logic_section(table, PE_IMP_SOUND_EDT0, NULL, &el);
     const uint8_t *vh = pe_imp_logic_section(table, PE_IMP_SOUND_VAB0, NULL, &vl);
-    uint8_t waves[8];
-    const unsigned n = pe_re_se_waves(edt, el, se, vh, vl, waves);
+    PeReSeTone local[8];
+    PeReSeTone *dst = tones ? tones : local;
+    const unsigned n = pe_re_se_tones(edt, el, se, vh, vl, dst);
     for (unsigned k = 0; k < n; k++)
-        snprintf(out[k], 48, "%s:sound/enemy%02u/wave%02u", s->game->game, bank, waves[k]);
+        snprintf(out[k], 48, "%s:sound/enemy%02u/wave%02u", s->game->game, bank, dst[k].wave);
     return n;
 }
 

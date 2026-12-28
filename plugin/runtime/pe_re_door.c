@@ -1,4 +1,5 @@
 /* Going through a door. See pe_re_door.h. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,7 +43,7 @@ static struct {
 /* The fallback's two sounds, and the scene's cues as they wait to be ready. */
 static PeAssetHandle s_wave[2];
 static int s_played[2];
-static struct { PeAssetHandle h; int tries; } s_cue[CUES];
+static struct { PeAssetHandle h; int tries; float gain; int8_t semis; } s_cue[CUES];
 
 void pe_re_door_scene_id(const char *game, const PeImpDoor *d, char *out, size_t n) {
     snprintf(out, n, "%s:door/%02x", game, d->texture < 55 ? (unsigned)d->texture : 0u);
@@ -72,7 +73,7 @@ static void release(void) {
 }
 
 /* The door's sound `wave` (from 1): started now, or as soon as it's ready. */
-static void cue(unsigned wave) {
+static void cue_tone(unsigned wave, float gain, int semis) {
     const PeAssetsApi *a = pe_service_get(RE_ASSETS_SERVICE, 1);
     char id[PE_IMP_ID_MAX];
     if (!a) return;
@@ -81,33 +82,40 @@ static void cue(unsigned wave) {
         pe_re_door_sound_id(s.game, &s.door, wave, id, sizeof id);
         s_cue[i].h = a->acquire_sound(id);
         s_cue[i].tries = CUE_TRIES;
+        s_cue[i].gain = gain;
+        s_cue[i].semis = (int8_t)(semis < -48 ? -48 : semis > 48 ? 48 : semis);
         return;
     }
 }
 
-unsigned pe_re_door_se_waves(const PeImpRoomLogic *l, unsigned se, uint8_t out[8]) {
+unsigned pe_re_door_se_tones(const PeImpRoomLogic *l, unsigned se, PeReSeTone out[8]) {
     uint32_t el = 0, vl = 0;
     const uint8_t *edt = l ? pe_imp_logic_section(l, PE_IMP_DOOR_EDT0, NULL, &el) : NULL;
     const uint8_t *vh = l ? pe_imp_logic_section(l, PE_IMP_DOOR_VAB0, NULL, &vl) : NULL;
-    const unsigned n = pe_re_se_waves(edt, pe_re_door_edt_len(edt, el), se, vh, vl, out);
+    const unsigned n = pe_re_se_tones(edt, pe_re_door_edt_len(edt, el), se, vh, vl, out);
     if (n) return n;
-    out[0] = (uint8_t)(se + 1);                         /* no table, or it doesn't name a wave: the old guess */
+    out[0] = (PeReSeTone){(uint8_t)(se + 1), 127, 0};   /* no table, or it doesn't name a wave: the old guess */
     return se < 0xFF ? 1 : 0;
 }
 
 /* SE `se` of the door file's bank (Se_on(0, se), Snd_se_stad(se << 16)) */
 static void cue_se(unsigned se) {
-    uint8_t waves[8];
-    const unsigned n = pe_re_door_se_waves(s.logic, se, waves);
-    for (unsigned k = 0; k < n; k++) cue(waves[k]);
+    PeReSeTone tones[8];
+    const unsigned n = pe_re_door_se_tones(s.logic, se, tones);
+    for (unsigned k = 0; k < n; k++) cue_tone(tones[k].wave, (float)tones[k].vol / 127.0f, tones[k].semis);
 }
 
 static void play_cues(void) {
     const PeAssetsApi *a = pe_service_get(RE_ASSETS_SERVICE, 1);
     const PeFieldAudioApi *audio = field_audio();
+    const int voice = audio && audio->struct_size >= offsetof(PeFieldAudioApi, play_clip_voice) +
+                      sizeof audio->play_clip_voice && audio->play_clip_voice;
     for (int i = 0; i < CUES; i++) {
         if (!s_cue[i].h) continue;
-        const int played = audio ? audio->play_clip(s_cue[i].h, pe_re_music_se_gain(1.0f)) : -1;
+        const float g = pe_re_music_se_gain(s_cue[i].gain);
+        const int played = !audio ? -1
+                         : voice && s_cue[i].semis ? audio->play_clip_voice(s_cue[i].h, g, g, powf(2.0f, s_cue[i].semis / 12.0f))
+                         : audio->play_clip(s_cue[i].h, g);
         if (played == 0 && --s_cue[i].tries > 0) continue;          /* still being prepared */
         if (a) a->release(s_cue[i].h);                            /* started or not to be: done with it */
         s_cue[i].h = 0;

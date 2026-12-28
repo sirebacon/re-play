@@ -169,15 +169,15 @@ static int play_table_sfx(PeReTitle *t, const ReTitleGameDesc *g, int kind) {
     uint32_t el = 0, vl = 0;
     const uint8_t *edt = pe_imp_logic_section(t->sfx_table, PE_IMP_SOUND_EDT0, NULL, &el);
     const uint8_t *vh = pe_imp_logic_section(t->sfx_table, PE_IMP_SOUND_VAB0, NULL, &vl);
-    uint8_t waves[8];
-    const unsigned n = pe_re_se_waves(edt, el, se, vh, vl, waves);
+    PeReSeTone tones[8];
+    const unsigned n = pe_re_se_tones(edt, el, se, vh, vl, tones);
     const char *colon = strchr(g->sfx_table, ':'), *bank = strrchr(g->sfx_table, '/');
     if (!n || !colon || !bank) return 0;
     for (unsigned k = 0; k < n; k++) {                   /* "re2:soundtable/core11" -> "re2:sound/core11/waveNN" */
         char id[64];
         snprintf(id, sizeof id, "%.*s:sound/%s/wave%02u", (int)(colon - g->sfx_table), g->sfx_table, bank + 1,
-                 (unsigned)waves[k]);
-        pe_re_music_sfx(id);
+                 (unsigned)tones[k].wave);
+        pe_re_music_sfx_tone(id, (float)tones[k].vol / 127.0f, tones[k].semis);
     }
     return 1;
 }

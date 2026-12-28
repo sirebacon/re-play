@@ -147,16 +147,17 @@ static void play_effects(PeReSession *session, const PeFieldAudioApi *audio, con
             }
             snprintf(s_effect_id[free_slot++], sizeof s_effect_id[0], "%s", id);
         }
-        /* an enemy routine's own sounds (the wall arms'), from its bank's table, at full volume */
+        /* an enemy routine's own sounds (the wall arms'), from its bank's table */
         for (unsigned cue = 0; cue < run->em_se_count; ++cue) {
             char ids[8][48];
-            const unsigned waves = pe_re_session_enemy_sound(session, run->em_se[cue].bank, run->em_se[cue].se, ids);
+            PeReSeTone tones[8];
+            const unsigned waves = pe_re_session_enemy_sound(session, run->em_se[cue].bank, run->em_se[cue].se, ids, tones);
             if (!waves) note_sound("enemy sound", "not imported, or its bank has none");
             for (unsigned k = 0; k < waves; ++k) {
                 while (free_slot < PENDING_EFFECTS && s_effects[free_slot]) ++free_slot;
                 if (free_slot == PENDING_EFFECTS) break;
-                s_effect_left[free_slot] = s_effect_right[free_slot] = 1.0f;
-                s_effect_semis[free_slot] = 0;
+                s_effect_left[free_slot] = s_effect_right[free_slot] = (float)tones[k].vol / 127.0f;
+                s_effect_semis[free_slot] = tones[k].semis;
                 s_effects[free_slot] = assets->acquire_sound(ids[k]);
                 if (!s_effects[free_slot]) {
                     note_sound(ids[k], "couldn't be asked for");
@@ -373,9 +374,15 @@ void pe_re_music_results_volume(int level)
 static void play_title_effects(const PeFieldAudioApi *audio, const PeAssetsApi *assets)
 {
     if (audio->struct_size < offsetof(PeFieldAudioApi, play_clip) + sizeof audio->play_clip || !audio->play_clip) return;
+    const int voice = audio->struct_size >= offsetof(PeFieldAudioApi, play_clip_voice) +
+                      sizeof audio->play_clip_voice && audio->play_clip_voice;
     for (unsigned i = 0; i < PENDING_EFFECTS; ++i) {
         if (!s_effects[i]) continue;
-        const int status = audio->play_clip(s_effects[i], pe_re_music_se_gain(0.85f));
+        const float left = s_effect_left[i], right = s_effect_right[i];
+        const float gain = pe_re_music_se_gain(1.0f);
+        const int status = voice && (left != right || s_effect_semis[i])
+            ? audio->play_clip_voice(s_effects[i], gain * left, gain * right, powf(2.0f, s_effect_semis[i] / 12.0f))
+            : audio->play_clip(s_effects[i], gain * (left > right ? left : right));
         if (status) {
             note_sound(s_effect_id[i], status > 0 ? "playing" : "unavailable (not imported, or it can't be read)");
             assets->release(s_effects[i]);
@@ -434,9 +441,13 @@ void pe_re_music_title_gain(float gain)
     }
 }
 
-void pe_re_music_sfx(const char *sound_id)
+void pe_re_music_sfx_tone(const char *sound_id, float gain, int semis)
 {
     if (!sound_id || !*sound_id) return;
+    if (gain < 0.0f) gain = 0.0f;
+    if (gain > 1.0f) gain = 1.0f;
+    if (semis < -48) semis = -48;
+    if (semis > 48) semis = 48;
     const PeFieldAudioApi *audio = audio_api();
     const PeAssetsApi *assets = song_assets();
     if (!audio || !assets ||
@@ -446,7 +457,12 @@ void pe_re_music_sfx(const char *sound_id)
     }
     PeAssetHandle h = assets->acquire_sound(sound_id);
     if (!h) return;
-    const int status = audio->play_clip(h, pe_re_music_se_gain(0.85f));
+    const float g = pe_re_music_se_gain(gain);
+    const int voice = audio->struct_size >= offsetof(PeFieldAudioApi, play_clip_voice) +
+                      sizeof audio->play_clip_voice && audio->play_clip_voice;
+    const int status = voice && semis
+        ? audio->play_clip_voice(h, g, g, powf(2.0f, (float)semis / 12.0f))
+        : audio->play_clip(h, g);
     if (status) {
         note_sound(sound_id, status > 0 ? "playing" : "unavailable (not imported, or it can't be read)");
         assets->release(h);
@@ -456,11 +472,17 @@ void pe_re_music_sfx(const char *sound_id)
         if (!s_effects[i]) {
             s_effects[i] = h;
             snprintf(s_effect_id[i], sizeof s_effect_id[i], "%s", sound_id);
-            s_effect_left[i] = s_effect_right[i] = 1.0f, s_effect_semis[i] = 0;
+            s_effect_left[i] = s_effect_right[i] = gain;
+            s_effect_semis[i] = (int8_t)semis;
             return;
         }
     }
     assets->release(h);
+}
+
+void pe_re_music_sfx(const char *sound_id)
+{
+    pe_re_music_sfx_tone(sound_id, 0.85f, 0);
 }
 
 /* While a battle holds the room its music waits, but its effects' sounds play */

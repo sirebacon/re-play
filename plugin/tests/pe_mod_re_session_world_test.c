@@ -271,16 +271,16 @@ static void test_door_sounds(void) {
     pe_imp_logic_add(b, PE_IMP_DOOR_EDT0, 0, head, sizeof head);
     pe_imp_logic_add(b, PE_IMP_DOOR_VAB0, 0, vab, sizeof vab);
     PeImpRoomLogic *l = pe_imp_logic_finish(b);
-    uint8_t w[8];
-    CHECK(l && pe_re_door_se_waves(l, 0, w) == 2 && w[0] == 3 && w[1] == 1);
-    CHECK(pe_re_door_se_waves(l, 1, w) == 1 && w[0] == 2);             /* the closing sound */
-    CHECK(pe_re_door_se_waves(l, 2, w) == 1 && w[0] == 3);             /* past the table: n + 1 */
+    PeReSeTone w[8];
+    CHECK(l && pe_re_door_se_tones(l, 0, w) == 2 && w[0].wave == 3 && w[1].wave == 1);
+    CHECK(pe_re_door_se_tones(l, 1, w) == 1 && w[0].wave == 2);             /* the closing sound */
+    CHECK(pe_re_door_se_tones(l, 2, w) == 1 && w[0].wave == 3);             /* past the table: n + 1 */
     free(l);
     b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);                         /* imported before EDT0 was kept */
     pe_imp_logic_add(b, PE_IMP_DOOR_VAB0, 0, vab, sizeof vab);
     l = pe_imp_logic_finish(b);
-    CHECK(l && pe_re_door_se_waves(l, 0, w) == 1 && w[0] == 1);
-    CHECK(pe_re_door_se_waves(NULL, 4, w) == 1 && w[0] == 5);
+    CHECK(l && pe_re_door_se_tones(l, 0, w) == 1 && w[0].wave == 1);
+    CHECK(pe_re_door_se_tones(NULL, 4, w) == 1 && w[0].wave == 5);
     free(l);
 }
 

@@ -41,7 +41,7 @@ void pe_re_door_cancel(void);
 void pe_re_door_skip(int on);            /* drop it at once: no fade, sounds released, the scene gone */
 /* The waves SE `se` of a door file's bank plays (see Sounds above); the n + 1 fallback when `l` has no
  * table that names one. */
-unsigned pe_re_door_se_waves(const PeImpRoomLogic *l, unsigned se, uint8_t out[8]);
+unsigned pe_re_door_se_tones(const PeImpRoomLogic *l, unsigned se, PeReSeTone out[8]);
 
 /* The door file's scene and model ids in the store, "re2:door/0a" and "re2:doormodel/0a" for Dtex_type
  * 10. 55 and up reuse DOOR00, as the door sounds do. */

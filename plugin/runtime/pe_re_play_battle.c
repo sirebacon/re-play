@@ -614,8 +614,10 @@ static CueCount battle_cues(const PeRePlayerState *st, int kind) {
         const PeReCue *c = due[i];
         if (c->what == PE_RE_CUE_SOUND) {
             char ids[8][48];
-            const unsigned waves = pe_re_session_enemy_sound(&s_session, (unsigned)c->bank, (unsigned)c->a, ids);
-            for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
+            PeReSeTone tones[8];
+            const unsigned waves = pe_re_session_enemy_sound(&s_session, (unsigned)c->bank, (unsigned)c->a, ids, tones);
+            for (unsigned k = 0; k < waves; k++)
+                pe_re_music_sfx_tone(ids[k], (float)tones[k].vol / 127.0f, tones[k].semis);
             ++*(waves ? &count.sounds : &count.silent);
         } else if (c->what == PE_RE_CUE_SHAKE) {
             pe_re_rumble_start(&s_battle_rumble, c->a, c->b, c->c, c->d, c->e);
@@ -756,8 +758,10 @@ static int api_battle_sound(unsigned kind, unsigned n) {
     unsigned first = 0;
     const int bank = rules && rules->battle_sounds ? rules->battle_sounds(kind, &first) : -1;
     char ids[8][48];
-    const unsigned waves = bank < 0 ? 0 : pe_re_session_enemy_sound(&s_session, (unsigned)bank, first + n, ids);
-    for (unsigned k = 0; k < waves; k++) pe_re_music_sfx(ids[k]);
+    PeReSeTone tones[8];
+    const unsigned waves = bank < 0 ? 0 : pe_re_session_enemy_sound(&s_session, (unsigned)bank, first + n, ids, tones);
+    for (unsigned k = 0; k < waves; k++)
+        pe_re_music_sfx_tone(ids[k], (float)tones[k].vol / 127.0f, tones[k].semis);
     return waves ? 0 : -1;
 }
 /* ---- her death (pe_re_diedemo.h) ---- */
@@ -765,6 +769,7 @@ static int api_battle_sound(unsigned kind, unsigned n) {
 static int api_player_number(void) { return s_session.player_id ? s_session.player_id : (int)s_session.player; }
 static PeReDieDemo s_death;
 static char s_death_wave[8][48];             /* what the words' sound plays */
+static PeReSeTone s_death_tone[8];
 static unsigned s_death_waves;
 
 /* The words' picture of the player, "<game>:died/00": 1 when the store has it; its sound's waves with it */
@@ -787,10 +792,9 @@ int pe_re_play_death_picture(char *out, size_t size) {
         uint32_t el = 0, vl = 0;
         const uint8_t *edt = pe_imp_logic_section(l, PE_IMP_SOUND_EDT0, NULL, &el);
         const uint8_t *vh = pe_imp_logic_section(l, PE_IMP_SOUND_VAB0, NULL, &vl);
-        uint8_t waves[8];
-        s_death_waves = pe_re_se_waves(edt, el, 0, vh, vl, waves);
+        s_death_waves = pe_re_se_tones(edt, el, 0, vh, vl, s_death_tone);
         for (unsigned k = 0; k < s_death_waves; k++)
-            snprintf(s_death_wave[k], sizeof s_death_wave[k], "%s:sound/%s/wave%02u", pack->game, bank, waves[k]);
+            snprintf(s_death_wave[k], sizeof s_death_wave[k], "%s:sound/%s/wave%02u", pack->game, bank, s_death_tone[k].wave);
     }
     free(l);
     return 1;
@@ -823,7 +827,8 @@ static int api_battle_death_step(const PeReDieWorld *world, PeReDieStep *out) {
     }
     pe_re_diedemo_tick(&s_death, world, out);
     if (out->clear_esp) pe_re_esp_die(&s_session.run.esp);
-    for (unsigned k = 0; out->sound && k < s_death_waves; k++) pe_re_music_sfx(s_death_wave[k]);
+    for (unsigned k = 0; out->sound && k < s_death_waves; k++)
+        pe_re_music_sfx_tone(s_death_wave[k], (float)s_death_tone[k].vol / 127.0f, s_death_tone[k].semis);
     return out->done;
 }
 
