@@ -470,4 +470,5 @@ const PeBodyBox *pe_enemy_aya_body(void);
 int pe_enemy_g_adult_react(Foe *f);
 int pe_enemy_g_adult_back_off(Foe *f, int may);
 void pe_enemy_g_adult_walk(Foe *f, int way);
-int pe_enemy_g1_step(Foe *f, int way, int may);   /* way: its way to Aya, off its facing */
+int pe_enemy_g1_step(Foe *f, int way, int may);
+int pe_enemy_g4_step(Foe *f, int way, int may);   /* way: its way to Aya, off its facing */

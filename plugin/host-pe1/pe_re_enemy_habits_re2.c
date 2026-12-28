@@ -283,7 +283,11 @@ static int pe_g4_upright_during(Foe *f, int move, int count, int dist, int beari
     if (move == 4 && bearing > 0x40) { f->memo = 1; return 3; }
     return PE_GO_ON;
 }
-static void pe_g4_upright_ended(Foe *f, int move) { (void)move; f->memo = 0; }
+static void pe_g4_upright_ended(Foe *f, int move) {
+    (void)move;
+    f->memo = 0;
+    f->wait[0] = 40;
+}
 
 enum { X_PUNCH, X_LONG, X_SWING, X_GRAB };
 static int pe_mr_x_choose(Foe *f, int dist, int bearing, int life) {
@@ -559,4 +563,116 @@ int pe_enemy_g1_step(Foe *f, int way, int may) {
     pe_enemy_turn_by(f, f->facing + way, b >= 0x338 ? 32 : 16);
     pe_enemy_step_travel(f);
     return 1;
+}
+
+/* EM34.C Em34_mv01, Em34_mv08, Em34_mv09, Em34_mv0a, Em34_mv0b, Em34_mv0c, Em34_Damage:
+ * upright G4 chases with move 2 (Em34_mv01), backs off in reverse for 40 frames (Em34_mv08), roars with move 10
+ * (Em34_mv09), and flinches with move 8 (Em34_Damage); beast G4 roars with move 18 (Em34_mv0a), high-leaps with
+ * moves 19 -> 20 (Em34_mv0b), and launches from a perch/turn with move 21 (Em34_mv0c). */
+int pe_enemy_g4_step(Foe *f, int way, int may) {
+    const PeEnemyFoeView *v = pe_enemy_cur_view();
+    if (f->kind != 0x34 || v->aya_hp <= 0 || f->per <= 0) return 0;
+    const int upright = f->habit == pe_enemy_habit_g4_upright();
+    const int dist = (int)(v->aya_dist * f->per), b = abs(v->aya_bearing);
+    if (upright) {
+        if (v->hurt && f->state != ST_ATTACK && f->state != ST_STAGGER) {
+            const int hurt = pe_enemy_find_anim(f->pack, "upright_hurt");
+            if (hurt >= 0) {
+                f->memo = 0, f->state = ST_STAGGER;
+                pe_enemy_restart(f, hurt, 0);
+                return 1;
+            }
+        }
+        if (f->memo == 2) {
+            pe_enemy_step_travel(f);
+            if (!v->clip_done) return 1;
+            f->memo = 0, f->wait[1] = 180, f->state = ST_IDLE;
+            return 1;
+        }
+        const int walk = pe_enemy_find_anim(f->pack, "upright_walk");
+        if (f->memo == 3) {
+            if (walk < 0 || dist > 2800 || f->back_left-- <= 0) { f->memo = 0, f->state = ST_IDLE; return 0; }
+            pe_enemy_turn_by(f, pe_enemy_want_facing(), 32);
+            const int frames = f->pack->anim[walk].frames, at = (int)(f->back_count++ * f->pack->fps / 30.0) % frames;
+            pe_enemy_set_frame(frames - 1 - at);
+            pe_enemy_step_along(f, -10 / f->per);
+            return 1;
+        }
+        if (!may && f->wait[0] > 0 && walk >= 0 && dist < 2200) {
+            f->memo = 3, f->back_left = 40, f->back_count = 0, f->state = ST_BACK_OFF;
+            pe_enemy_restart(f, walk, 1);
+            return 1;
+        }
+        if (!may && !f->wait[1] && dist > 2800) {
+            const int roar = pe_enemy_find_anim(f->pack, "upright_roar");
+            if (roar >= 0) {
+                f->memo = 2, f->state = ST_BACK_OFF;
+                pe_enemy_restart(f, roar, 0);
+                return 1;
+            }
+        }
+        if (may || walk < 0) return 0;
+        if (f->state != ST_WALK || f->anim != walk) pe_enemy_restart(f, walk, 1);
+        f->state = ST_WALK;
+        pe_enemy_turn_by(f, f->facing + way, b >= 0x338 ? 32 : 16);
+        pe_enemy_step_travel(f);
+        return 1;
+    }
+    /* Beast G4: Em34_mv0a (roar 18), Em34_mv0b (leap 19 -> 20), Em34_mv0c (perch launch 21). */
+    if (f->memo == 10) {
+        pe_enemy_step_travel(f);
+        if (!v->clip_done) return 1;
+        f->memo = 0, f->wait[1] = 180, f->state = ST_IDLE;
+        return 1;
+    }
+    if (f->memo == 11) {
+        pe_enemy_turn_by(f, pe_enemy_want_facing(), 32);
+        pe_enemy_step_along(f, 22 / f->per);
+        if (!v->clip_done) return 1;
+        const int land = pe_enemy_find_anim(f->pack, "leap_land");
+        if (land >= 0) {
+            f->memo = 12, f->state = ST_BACK_OFF;
+            pe_enemy_restart(f, land, 0);
+            return 1;
+        }
+        f->memo = 0, f->wait[2] = 240, f->state = ST_IDLE;
+        return 1;
+    }
+    if (f->memo == 12) {
+        pe_enemy_step_travel(f);
+        if (!v->clip_done) return 1;
+        f->wait[2] = 240;
+        const int perch = pe_enemy_find_anim(f->pack, "perch_launch");
+        if (perch >= 0 && b >= 0x400) {
+            f->memo = 13, f->state = ST_BACK_OFF;
+            pe_enemy_restart(f, perch, 0);
+            return 1;
+        }
+        f->memo = 0, f->state = ST_IDLE;
+        return 1;
+    }
+    if (f->memo == 13) {
+        pe_enemy_turn_by(f, pe_enemy_want_facing(), 32);
+        pe_enemy_step_travel(f);
+        if (!v->clip_done) return 1;
+        f->memo = 0, f->state = ST_IDLE;
+        return 1;
+    }
+    if (!may && !f->wait[2] && dist >= 4800) {
+        const int up = pe_enemy_find_anim(f->pack, "leap_up");
+        if (up >= 0) {
+            f->memo = 11, f->state = ST_BACK_OFF;
+            pe_enemy_restart(f, up, 0);
+            return 1;
+        }
+    }
+    if (!may && !f->wait[1] && dist > 2600 && dist < 4800) {
+        const int roar = pe_enemy_find_anim(f->pack, "beast_roar");
+        if (roar >= 0) {
+            f->memo = 10, f->state = ST_BACK_OFF;
+            pe_enemy_restart(f, roar, 0);
+            return 1;
+        }
+    }
+    return 0;
 }

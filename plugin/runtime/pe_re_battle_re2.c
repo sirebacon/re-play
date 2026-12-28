@@ -99,7 +99,10 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     /* G's first form (EM30.C Em30_die00, Em30_mv01, Em30_mv05, Em30_mv06, Em30_mv08) */
     static const PeReBattleClip k_g1[] = {{"death_turn", 17}, {"death_lunge", 4}, {"die_swipe", 8},
                                           {"enraged_walk", 12}, {"recover_step", 7}, {"reposition", 14}};
-    static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16}};
+    /* G's fourth form (EM34.C Em34_die00, Em34_mv01/08/09/0a/0b/0c, Em34_Damage) */
+    static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16},
+                                          {"upright_walk", 2}, {"upright_hurt", 8}, {"upright_roar", 10},
+                                          {"beast_roar", 18}, {"leap_up", 19}, {"leap_land", 20}, {"perch_launch", 21}};
     /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h) */
     static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},
                                           {"lunge", 11},        {"claws", 12},     {"claws_alt", 13}, {"roar", 14},
