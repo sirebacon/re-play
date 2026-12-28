@@ -1,6 +1,8 @@
 #include <math.h>
 #include "pe_re_enemy_internal.h"
 #include "pe_enemy_young_birth_re2.h"
+#include "pe_enemy_young_walk_re2.h"
+#include "pe_enemy_young_death_re2.h"
 #include "pe_enemy_battle_api.h"
 #include "pe_re_stage.h"
 #include "pe_mod_api.h"
@@ -8,6 +10,8 @@
 
 typedef struct {
     PeRe2YoungBirth birth;
+    PeYoungWalk walk;
+    PeYoungDeath death;
     int parent, facing;
 } Young;
 
@@ -93,4 +97,70 @@ int pe_enemy_young_step(Foe *f) {
     const char *name = b->move == 12 ? "young_attached" : b->move == 11 ? "young_birth" : "young_down";
     pe_enemy_play(f, pe_enemy_find_anim(f->pack, name), 1);
     return 1;
+}
+
+/* Em27_mv01, Em27_mv02, Em27_mv05 and Em27_mv07. The grip controller takes over at contact. */
+int pe_enemy_young_walk(Foe *f, int way, int may) {
+    Young *y = &young[pe_enemy_cur_index()];
+    const PeEnemyFoeView *view = pe_enemy_cur_view();
+    if (f->state != ST_ABOUT) {
+        pe_re2_young_walk_begin(&y->walk);
+        f->state = ST_ABOUT;
+    }
+    const int distance = (int)(view->aya_dist * f->per);
+    if (distance < 400 && pe_re_stage_player_running() && y->walk.routine != 2) {
+        crush(f);
+        return 0;
+    }
+    const int facing = f->facing;
+    const PeYoungStep step = pe_re2_young_walk_step(&y->walk, distance, view->aya_bearing, way, facing,
+                                                    may && !f->grip.rest, view->clip_done, roll);
+    const char *name = step.move == 0 ? "young_walk" : step.move == 1 ? "young_pause" :
+                       step.move == 2 ? "young_jump" : step.move == 3 ? "grip_drop" : "young_rush";
+    const int clip = pe_enemy_find_anim(f->pack, name);
+    if (clip >= 0) pe_enemy_play(f, clip, step.move < 2);
+    if (step.turn) pe_enemy_face(f, (facing + step.turn) & 0xFFF);
+    if (step.move == 13) pe_enemy_step_travel(f);
+    else if (step.speed) {
+        const int heading = step.move == 0 ? step.direction : f->facing;
+        const double angle = heading * PE_ENEMY_PI / 2048;
+        pe_enemy_go(sin(angle) * step.speed / f->per, cos(angle) * step.speed / f->per);
+    }
+    if (step.move == 2 || step.move == 3) pe_enemy_ctl()->set_lift(pe_enemy_cur_index(), (int)lround(y->walk.height / f->per));
+    return step.grip && pe_enemy_start_grip(f);
+}
+
+int pe_enemy_young_death(Foe *f) {
+    Young *y = &young[pe_enemy_cur_index()];
+    PeYoungDeath *d = &y->death;
+    if (f->dying == 1) {
+        const int weapon = pe_enemy_weapon_on(f);
+        pe_re2_young_death_begin(d, f->state == ST_ABOUT ? y->walk.speed : 80, weapon, roll());
+        f->dying = 2;
+        f->gripping = 0;
+        pe_enemy_restart(f, pe_enemy_find_anim(f->pack, "young_down"), 1);
+        pe_enemy_set_frame(roll() & 7);
+        pe_enemy_foe_sound(f, 3);
+        pe_enemy_foe_blood(f, 0x817D0, 0, 0);
+        if (d->effect) pe_enemy_foe_blood(f, d->effect, 0, 0);
+    }
+    int travel, splash;
+    const int done = pe_re2_young_death_step(d, !d->shrinking ? roll() : 0, &travel, &splash);
+    if (travel) pe_enemy_step_along(f, travel / f->per);
+    if (f->lift > 0) pe_enemy_ctl()->set_lift(pe_enemy_cur_index(), (int)fmax(0, f->lift - 100 / f->per));
+    if (d->move != 9) pe_enemy_play(f, pe_enemy_find_anim(f->pack, d->move == 10 ? "young_flat" : "young_birth"), 1);
+    if (splash) {
+        const int16_t offset[] = {(int16_t)(64 + (roll() >> 1)), 200, (int16_t)(64 - (roll() >> 1))};
+        pe_enemy_g5_burst(f, 0x805F4, roll() << 4, 0, offset);
+    }
+    if (done) {
+        pe_enemy_ctl()->set_death_pose(pe_enemy_cur_index(), 1);
+        pe_enemy_ctl()->defeat(pe_enemy_cur_index());
+    }
+    return 1;
+}
+
+int pe_enemy_young_scale(const Foe *f, int axis) {
+    const PeYoungDeath *d = &young[f - pe_enemy_foes()].death;
+    return axis == 1 ? (d->height > 0 ? d->height : 0) : d->width;
 }

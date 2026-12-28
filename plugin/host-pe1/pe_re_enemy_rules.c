@@ -404,7 +404,8 @@ static void draw_sized(PeHookActorDraw *d, const Foe *f, const FieldActor *a) {
     for (int r = 0; r < 3; r++) {
         double t = v->t[r];
         for (int c = 0; c < 3; c++) {
-            s_view.m.m[r][c] = (s16)lrint(v->m[r][c] * f->grip.size / 4096.0);
+            const int size = f->kind == 0x27 && f->dying == 2 ? pe_enemy_young_scale(f, c) : f->grip.size;
+            s_view.m.m[r][c] = (s16)lrint(v->m[r][c] * size / 4096.0);
             t += (v->m[r][c] - s_view.m.m[r][c]) * at[c] / 4096.0;
         }
         s_view.m.t[r] = (s32)lrint(t);
@@ -441,6 +442,9 @@ static int on_actor_render(void *ctx, void *user) {
         if (s_foe[i].used && s_foe[i].habit == pe_enemy_habit_of(0x37) && s_foe[i].actor == a && s_foe[i].pack) {
             pose_arm(&s_foe[i], a);
             tint_begin(&s_foe[i]);
+            break;
+        } else if (s_foe[i].used && s_foe[i].kind == 0x27 && s_foe[i].dying == 2 && s_foe[i].actor == a) {
+            draw_sized(d, &s_foe[i], a);
             break;
         } else if (s_foe[i].used && (s_foe[i].gripping || (s_foe[i].kind == 0x27 && s_foe[i].newborn)) && s_foe[i].grip.size != 4096 && s_foe[i].actor == a) {
             draw_sized(d, &s_foe[i], a);
@@ -3239,6 +3243,10 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
     }
+    if (!riding && f->kind == 0x27 && pe_enemy_find_anim(f->pack, "young_walk") >= 0) {
+        if (pe_enemy_young_walk(f, way, may)) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
     if (!riding && f->kind == 0x2A) {
         if (may && choose_attack(f)) {
             pe_attack_started(&s_pace, now);
@@ -3326,7 +3334,7 @@ static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 
 static void push_aya(Foe *f, const PeBody *b) {
     f->touched = 0;
     if (f->habit == pe_enemy_habit_of(0x37) && (!f->limb.size[0] || f->limb.no_body)) return;   /* in, or dying: it isn't there */
-    if (f->kind == 0x27 && f->newborn) return;
+    if (f->kind == 0x27) return;
     if (f->habit == pe_enemy_habit_of(0x26)) return;            /* EM26.C: Aya walks over it to crush it */
     if (f->frames < 2 || !bodies_meet(f)) return;
     double aya[3], push[2];

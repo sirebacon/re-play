@@ -119,7 +119,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     /* those that get onto her (pe_enemy_grip_re2.c) */
     static const uint8_t k_crow_off[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}, {"off", 0, NULL, k_crow_off, sizeof k_crow_off}};
-    static const PeReBattleClip k_young[] = {{"grip_climb", 7}, {"grip_bite", 8}, {"grip_drop", 3}, {"grip_devour", 15}, {"young_birth", 11}, {"young_attached", 12}, {"young_down", 9}};
+    static const PeReBattleClip k_young[] = {{"grip_climb", 7}, {"grip_bite", 8}, {"grip_drop", 3}, {"grip_devour", 15}, {"young_birth", 11}, {"young_attached", 12}, {"young_down", 9}, {"young_walk", 0}, {"young_jump", 2}, {"young_rush", 13}, {"young_pause", 1}, {"young_flat", 10}};
     static const uint8_t k_moth_off[] = {1, 3, 4, 5, 8};   /* on her way to a wall and on it (pe_enemy_cling_re2.h) */
     static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}, {"off", 0, NULL, k_moth_off, sizeof k_moth_off}};
     /* off the floor (pe_enemy_climb_re2.h, pe_enemy_spider_re2.h): a clip of all it plays there (pe_re_enemy_climb_re2.c) */

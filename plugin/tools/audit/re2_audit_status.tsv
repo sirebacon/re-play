@@ -527,3 +527,8 @@ EM21	Em21_dm01	done	pe_enemy_crow_re2.c comes_apart, pe_re2_loose_crow: seen in 
 EM21	Em21_dm02	done	pe_enemy_crow_re2.c is_carried, hangs (Em21_dead_bow): seen in 1-09, pinned to both walls; pe_enemy_crow_test.c bolted
 EM21	Em21_dm03	done	pe_enemy_crow_re2.c is_thrown (Em21_dead_instant): a shotgun throws it back 600 a frame, off a wall it drops; pe_enemy_crow_test.c thrown
 EM27	Em27_mv06	done	pe_enemy_young_birth_test.c: attachment, release, growth and crushing
+EM27	Em27_mv01	done	pe_enemy_young_walk_test.c: approach and delayed heading
+EM27	Em27_mv02	done	pe_enemy_young_walk_test.c: leap and grip range
+EM27	Em27_mv05	done	pe_enemy_young_walk_test.c: pause
+EM27	Em27_mv07	done	pe_enemy_young_walk_test.c: rush and restart
+EM27	Em27_Die	done	pe_enemy_young_death_test.c: slide, flattening, effects and weapon selection
