@@ -11,7 +11,7 @@ const PeBlow pe_re2_g1_blows[] = {{2, 20}, {8, 30},
                                   {6, PE_BLOW_KILLS, .reach = 3300, .least = 2000, .test = PE_TEST_NEAR, .part = 6,
                                    .near = 600, .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
                                   PE_BLOWS_END};
-/* EM30.C Em30_die00: G1's dying lunge/swipe (move 8 from frame 0x2E) deals 30 with its claw (part 6,
+/* EM30.C Em30_die00: G1's dying lunge/swipe (move 4 switches to move 8 at frame 0x2E) deals 30 with its claw (part 6,
  * Sv0={500, 0x183, 0}..Sv1={0x44C, 0x183, 0}) on marked frames (0x30000). */
 const PeBlow pe_re2_g1_die_blow = {8, 30, .test = PE_TEST_NEAR, .part = 6, .near = 1100, .marked = 1,
                                    .clip = "die_swipe"};
@@ -59,3 +59,48 @@ const PeBlow pe_re2_g4_blows[] = {{0, 20}, {26, 20},
                                    .near = 3800, .face = 0x100, .when = PE_WHEN_STEADY, .every = 3,
                                    .every_spread = 3, .low = 30, .down_to = 100, .clip = "bite"},
                                   PE_BLOWS_END};
+
+/* EM30.C Em30_die00. Cdir_ck chooses the initial recoil. Move 4 starts at frame 33. */
+void pe_g1_death_begin(PeG1Death *d, int same_way) {
+    *d = (PeG1Death){.move = same_way ? 9 : 10};
+}
+
+int pe_g1_death_step(PeG1Death *d) {
+    ++d->frame;
+    if ((d->move == 9 || d->move == 10) && d->frame == 25) *d = (PeG1Death){.move = 17};
+    else if (d->move == 17 && d->frame == 40) *d = (PeG1Death){.move = 4, .frame = 33};
+    else if (d->move == 4 && d->frame == 46) *d = (PeG1Death){.move = 8};
+    return d->move == 8 && d->frame == 40;
+}
+
+/* EM28.C Em28_Damage, Em28_dm00, Em28_dm01, Em28_dm02. The arm starts with six points. */
+int pe_adult_reaction(PeAdultReaction *r, int weapon, int bearing) {
+    static const int loss[] = {3, 1, 1, 1, 3, 3, 2, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0};
+    if (r->move || weapon < 1 || weapon > 18) return 0;
+    if (!r->arm) r->arm = 6;
+    r->arm -= loss[weapon - 1];
+    if (r->arm < 1) r->arm = 1;
+    if (r->arm == 1 && bearing >= 0x23E - 450 && bearing < 0x23E + 450) {
+        r->move = 2;
+        r->arm = 0;
+    } else {
+        r->move = 6;
+        r->follow = weapon == 11 || weapon == 14 || weapon == 17;
+    }
+    return r->move;
+}
+
+int pe_adult_recover(PeAdultReaction *r, int clip_done) {
+    if (r->move == 9) {
+        if (--r->wait > 0) return 9;
+        r->move = 11;
+    } else if (clip_done) {
+        switch (r->move) {
+        case 2: r->move = 9; r->wait = 180; break;
+        case 11: r->move = 3; break;
+        case 6: r->move = r->follow ? 10 : 0; break;
+        default: r->move = 0; break;
+        }
+    }
+    return r->move;
+}

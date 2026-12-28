@@ -353,6 +353,40 @@ static int g_adult_about(Foe *f) {
     return 1;
 }
 
+/* EM28.C Em28_dm00, Em28_dm01 and Em28_dm02. The arm injury holds its hurt pose for
+ * six seconds before the release and recovery clips. */
+int pe_enemy_g_adult_react(Foe *f) {
+    const PeEnemyFoeView *v = pe_enemy_cur_view();
+    PeAdultReaction *r = &f->adult_reaction;
+    if (f->kind != 0x28 || f->g5_due || f->g5 || f->per <= 0) return 0;
+    const int previous = r->move;
+    if (!previous) {
+        if (!v->hurt || f->state == ST_ENTER || f->state == ST_SUMMON || f->state == ST_ATTACK ||
+            pe_enemy_find_anim(f->pack, "recoil") < 0 || pe_enemy_find_anim(f->pack, "reel") < 0 ||
+            pe_enemy_find_anim(f->pack, "arm_hit") < 0 || pe_enemy_find_anim(f->pack, "arm_release") < 0 ||
+            pe_enemy_find_anim(f->pack, "arm_recover") < 0 || f->pack->role[PE_ANIM_HURT] < 0) return 0;
+        pe_adult_reaction(r, pe_enemy_weapon_on(f), v->aya_bearing);
+        if (!r->move) return 0;
+        f->state = ST_STAGGER;
+    } else {
+        if (previous == 2 || previous == 6 || previous == 10) pe_enemy_goes_by(f, previous, (int)f->frame);
+        pe_adult_recover(r, v->clip_done);
+    }
+    if (r->move != previous) {
+        if (!r->move) {
+            pe_enemy_idle(f);
+            return 1;
+        }
+        const char *name = r->move == 2 ? "arm_hit" : r->move == 3 ? "arm_recover" :
+                           r->move == 6 ? "recoil" : r->move == 10 ? "reel" : "arm_release";
+        const int clip = r->move == 9 ? f->pack->role[PE_ANIM_HURT] : pe_enemy_find_anim(f->pack, name);
+        pe_enemy_restart(f, clip, r->move == 9);
+        if (r->move == 10) pe_enemy_foe_blood(f, 0x40F17D0, 9, 0);
+    }
+    if (r->move == 9 && !(r->wait & 3)) pe_enemy_foe_blood(f, 0x91000, 9, 0);
+    return 1;
+}
+
 int pe_enemy_g_adult_back_off(Foe *f, int may) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     const PeEnemyPack *pack = f->pack;

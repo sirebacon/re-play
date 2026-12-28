@@ -16,6 +16,7 @@
 #include "pe_enemy_dog_re2.h"
 #include "pe_enemy_larva_re2.h"
 #include "pe_enemy_spider_re2.h"
+#include "pe_enemy_blows_re2.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_battle_rules.h"
 #include "pe_crowd.h"
@@ -137,6 +138,8 @@ struct Foe {
     int gone;                        /* beaten, its blood still in the air */
     int lies;                        /* beaten: its body, less what it lost, for as long as it is drawn */
     int death_born;
+    PeG1Death g1_death;
+    PeAdultReaction adult_reaction;
     int newborn;                     /* a small spider just out of its parent: frames nothing hurts it (EM26.C's Damage_cnt) */
     struct { int on; PeRe2YoungFall at; } falls;             /* a small spider dropping from its parent */
     int finish_last;
@@ -436,6 +439,7 @@ int pe_enemy_climb_dying(const Foe *f);
 int pe_enemy_climb_unhurt(const Foe *f);
 int pe_enemy_climb_leap_hit(Foe *f, int dead);
 int pe_enemy_climb_lives(Foe *f, int damage, int hp);
+int pe_enemy_spider_death(Foe *f);
 void pe_enemy_climb_spat(Foe *f, int may);
 int pe_enemy_climb_step(Foe *f, int may, int *began);
 int pe_enemy_climb_starts(Foe *f);
@@ -463,5 +467,6 @@ const PeHabit *pe_enemy_habit_on_floor(int kind);   /* a zombie placed lying: it
 const PeBody *pe_enemy_body_of(int kind);
 const PeBody *pe_enemy_body_for(const Foe *f);
 const PeBodyBox *pe_enemy_aya_body(void);
+int pe_enemy_g_adult_react(Foe *f);
 int pe_enemy_g_adult_back_off(Foe *f, int may);
 void pe_enemy_g_adult_walk(Foe *f, int way);   /* way: its way to Aya, off its facing */

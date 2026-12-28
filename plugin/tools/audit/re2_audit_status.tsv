@@ -130,7 +130,7 @@ EM2F	Em2f_dmg_cut	done	pe_enemy_ivy_re2.c ARMS_CUT: a grenade blows one off, a r
 EM2F	Em2f_move_hole	done	pe_enemy_ivy_re2.c pe_re2_hole_step, pe_re_holes_re2.c: those in 6-0A's duct sway and lash at her in the room, 1 life each; pe_enemy_ivy_test.c holes, seen: 6-0A
 EM2F	Em2f_Die_fire	done	pe_re2_hole_step: lit by the Lighter's scene they shrivel and burn, and the way opens; pe_enemy_ivy_test.c holes, seen: 6-0A. A Flamethrower or fire round fired at them from the room does it too: pe_re_shot_re2.c, pe_re_shot_re2_test.c, seen: 6-0A
 EM2F	Em2f_Die_nml	done	pe_re_holes_re2.c gun_hits: any other gun only counts, and the fifth hit has the room say it looks unharmed; pe_re_shot_re2_test.c tentacles, seen: 6-0A
-EM30	Em30_die00	done	pe_enemy_blows_re2.c pe_re2_g1_die_blow (move 8, 30 dmg, part 6)
+EM30	Em30_die00	done	pe_enemy_g23_test.c: recoil, turn 17, lunge 4 and swipe 8; pe_re_enemy_death_re2.c tests the claw
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
 EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
@@ -548,3 +548,10 @@ EM27	Em27_gacha_ch	done	pe_enemy_grip_test.c: key press, shot alone and both tog
 EM27	Em27_pl_on	covered	pe_enemy_grip_test.c: the young holds its offset around the player; grip placement in pe_re_enemy_rules.c
 EM33	Em33_Die	done	pe_enemy_g23_test.c: seven death moves, two climbs, both ledges, sounds and exit; pe_re_enemy_g23_re2.c
 EM33	Die_move_rot	done	pe_enemy_g23_test.c: turn toward the guide direction through the wrap and approach the wall
+EM28	Em28_dm00	done	pe_enemy_g23_test.c: arm injury, 180 frame hold and recovery
+EM28	Em28_dm01	done	pe_enemy_g23_test.c: recoil on a normal hit
+EM28	Em28_dm02	done	pe_enemy_g23_test.c: recoil and reel on a special hit
+EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
+EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
+EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12
+EM25	Em25_Die_nml102	done	pe_enemy_spider_test.c: landing and move 12

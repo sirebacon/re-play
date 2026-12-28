@@ -94,7 +94,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                           {"enter_advance", 4}, {"dying", 6},       {"dying_wait", 7},  {"dying_alt", 8},
                                           {"finish", 9},        {"dying_end", 10}};
     /* the deaths of the adult G and of its fourth form (pe_enemy_scene_re2.c) */
-    static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16}};
+    static const PeReBattleClip k_adult[] = {{"dying", 7}, {"sinks", 14}, {"sinks_on", 15}, {"sunk", 16},
+                                            {"arm_hit", 2}, {"arm_recover", 3}, {"recoil", 6}, {"reel", 10}, {"arm_release", 11}};
+    static const PeReBattleClip k_g1[] = {{"death_turn", 17}, {"death_lunge", 4}, {"die_swipe", 8}};
     static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16}};
     /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h) */
     static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},
@@ -135,7 +137,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     /* off the floor (pe_enemy_climb_re2.h, pe_enemy_spider_re2.h): a clip of all it plays there (pe_re_enemy_climb_re2.c) */
     static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34, 28, 29, 5, 30, 8, 10, 2, 4};
     static const uint8_t k_licker2_off[] = {3, 9, 11, 12, 13, 16, 19, 20, 21, 5, 17, 18, 2, 0, 6, 8, 10, 4, 22};
-    static const uint8_t k_spider_off[] = {1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 14};
+    static const uint8_t k_spider_off[] = {1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14};
     /* all the plant does (pe_enemy_ivy_re2.h) */
     static const uint8_t k_ivy_moves[] = {1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 24, 25};
     static const PeReBattleClip k_ivy[] = {{"plant", 0, NULL, k_ivy_moves, sizeof k_ivy_moves}};
@@ -155,6 +157,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     case 0x25: return CLIPS(k_spider);
     case 0x27: return CLIPS(k_young);
     case 0x28: return CLIPS(k_adult);
+    case 0x30: return CLIPS(k_g1);
     case 0x2E: case 0x39: return CLIPS(k_ivy);
     case 0x31: return CLIPS(k_g2);
     case 0x33: return CLIPS(k_g3);

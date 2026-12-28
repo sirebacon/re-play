@@ -38,6 +38,7 @@ typedef struct {
     double at[3], foot[3];           /* where it is in the field; and where its foot was, off that */
     PeRe2Climber c;
     PeRe2SpiderClimb spider;
+    PeRe2SpiderDeath death;
 } Climb;
 static Climb s_climb[PE_ENEMY_FOES];
 static Climb *climb_of(const Foe *f) { return &s_climb[f - pe_enemy_foes()]; }
@@ -71,7 +72,12 @@ int pe_enemy_climb_leap_hit(Foe *f, int dead) {
 
 /* A hit that would kill it: it dies of the fall. 1 to leave it a life until then. */
 int pe_enemy_climb_lives(Foe *f, int damage, int hp) {
-    if (!pe_enemy_climb_aloft(f)) return 0;
+    if (!pe_enemy_climb_aloft(f)) {
+        if (!is_spider(f) || damage < hp || pe_enemy_off_clip(f) < 0) return 0;
+        climb_of(f)->doomed = 1;
+        f->dying = 1;
+        return 1;
+    }
     if (damage >= hp) climb_of(f)->doomed = 1;
     return climb_of(f)->doomed;
 }
@@ -157,6 +163,26 @@ static void lands(Foe *f, Climb *k) {
 static void dies(Foe *f, Climb *k) {
     if (k->over++) return;
     s_ctl->set_death_pose(s_cur, 1), s_ctl->defeat(s_cur);
+}
+
+/* EM25_S0.C Em25_Die and Em25_Dead. Use the same joint bank as the fall. */
+int pe_enemy_spider_death(Foe *f) {
+    Climb *k = climb_of(f);
+    PeRe2SpiderDeath *d = &k->death;
+    if (f->dying == 1) {
+        const int weapon = pe_enemy_weapon_on(f);
+        pe_re2_spider_death_begin(d, pe_re2_spider_heavy(weapon) || weapon == 9, k->off, rnd_byte);
+        f->dying = 2;
+        if (!k->off) {
+            pe_enemy_spider_births(f, pe_re2_spider_young(weapon, 0, 1, rnd_byte), 0, -1);
+            f->death_born = 1;
+        }
+    }
+    shows(f, k, d->move, d->frame);
+    if (d->frame == d->dead_at && d->move == 12 && !k->off)
+        pe_enemy_foe_blood(f, 0x17D0, d->dead_at == 12 ? 19 : 0, 0);
+    if (pe_re2_spider_death_step(d)) dies(f, k);
+    return 1;
 }
 
 /* As it joins the fight */
@@ -262,7 +288,11 @@ static int spider_steps(Foe *f, Climb *k, int may) {
     int facing;
     k->type = pe_re2_spider_word(c, k->type, &facing);
     cry(f, s.sound);
-    if (s.over) { dies(f, k); return 0; }
+    if (s.over) {
+        f->dying = 1;
+        pe_enemy_spider_death(f);
+        return 0;
+    }
     pe_enemy_off_stands(f, c->pos, k->floor, facing, k->at);
     if (s.landed && !k->doomed) { lands(f, k); return 0; }
     shows(f, k, s.move, s.frame);

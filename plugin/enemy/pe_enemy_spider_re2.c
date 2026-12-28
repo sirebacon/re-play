@@ -488,6 +488,24 @@ static void wall_spits(PeRe2SpiderClimb *c, const PeRe2SpiderView *v, PeRe2Spide
 
 /* ---- off it ---- */
 
+/* The first 0x40000 and 0x80000 marks in move 12 are on frames 12 and 180.
+ * The dead routine finishes that clip, waits 30..61 frames and twitches in move 13.
+ * PE ends the encounter after one twitch, rather than keeping a corpse in the fight. */
+void pe_re2_spider_death_begin(PeRe2SpiderDeath *d, int heavy, int landed, int (*rnd)(void)) {
+    *d = (PeRe2SpiderDeath){.move = 12, .frame = landed ? 180 : 0, .delay = 30 + (rnd() & 31)};
+    d->dead_at = heavy && !landed ? 12 : 180;
+}
+
+int pe_re2_spider_death_step(PeRe2SpiderDeath *d) {
+    if (d->move == 13) return ++d->frame == 68;
+    if (d->frame < 205) ++d->frame;
+    else if (!--d->delay) {
+        d->move = 13;
+        d->frame = 0;
+    }
+    return 0;
+}
+
 int pe_re2_spider_heavy(int weapon) { return (weapon >= 5 && weapon <= 8) || weapon == 17; }
 int pe_re2_spider_young(int weapon, int aloft, int dead, int (*rnd)(void)) {
     if (!pe_re2_spider_heavy(weapon)) return 0;
@@ -555,6 +573,13 @@ static void falls(PeRe2SpiderClimb *c, const PeRe2SpiderView *v, PeRe2SpiderStep
         return;
     }
     out->swims = c->dies && v->water;
+    /* Em25_Die_nml102 enters the dead routine at the first 0x80000 mark. */
+    if (c->dies && c->move == 12 && c->frame == 180) {
+        out->move = 12;
+        out->frame = c->frame;
+        out->over = 1;
+        return;
+    }
     if (!plays(c, v, out)) return;
     if (!c->dies) out->landed = 1;
     else out->over = 1, c->frame = v->frames(v->ctx, c->move) - 1;

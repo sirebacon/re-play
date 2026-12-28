@@ -219,6 +219,39 @@ static void test_g3_jump(void) {
     CHECK(g.no_jump == 60);
 }
 
+/* EM28.C Em28_dm00, Em28_dm01 and Em28_dm02. */
+static void test_adult_reactions(void) {
+    PeAdultReaction r = {0};
+    CHECK(pe_adult_reaction(&r, 2, 0) == 6 && r.arm == 5);
+    CHECK(pe_adult_recover(&r, 0) == 6 && pe_adult_recover(&r, 1) == 0);
+    CHECK(pe_adult_reaction(&r, 11, 0) == 6 && r.arm == 5);
+    CHECK(pe_adult_recover(&r, 1) == 10 && pe_adult_recover(&r, 1) == 0);
+    CHECK(pe_adult_reaction(&r, 5, 0x23E) == 6 && r.arm == 2);
+    CHECK(pe_adult_recover(&r, 1) == 0);
+    CHECK(pe_adult_reaction(&r, 2, 0x23E) == 2);
+    CHECK(pe_adult_recover(&r, 1) == 9 && r.wait == 180);
+    for (int i = 0; i < 179; ++i) CHECK(pe_adult_recover(&r, 1) == 9);
+    CHECK(pe_adult_recover(&r, 1) == 11);
+    CHECK(pe_adult_recover(&r, 1) == 3 && pe_adult_recover(&r, 1) == 0);
+    CHECK(pe_adult_reaction(&r, 1, 0) == 6 && r.arm == 3);
+}
+
+/* EM30.C Em30_die00: both starting directions lead into the same turn and swipe. */
+static void test_g1_death(void) {
+    for (int same = 0; same <= 1; ++same) {
+        PeG1Death d;
+        pe_g1_death_begin(&d, same);
+        CHECK(d.move == (same ? 9 : 10));
+        for (int i = 0; i < 25; ++i) CHECK(!pe_g1_death_step(&d));
+        CHECK(d.move == 17 && !d.frame);
+        for (int i = 0; i < 40; ++i) CHECK(!pe_g1_death_step(&d));
+        CHECK(d.move == 4 && d.frame == 33);
+        for (int i = 0; i < 13; ++i) CHECK(!pe_g1_death_step(&d));
+        CHECK(d.move == 8 && !d.frame);
+        for (int i = 0; i < 40; ++i) CHECK(pe_g1_death_step(&d) == (i == 39));
+    }
+}
+
 /* EM33.C Em33_Die, Die_move_rot. The marks, not the ends of the clips, start the climb and jump. */
 static void test_g3_death(void) {
     const int moves[] = {4, 2, 17, 18, 19, 15, 20};
@@ -332,6 +365,8 @@ int main(void) {
     test_g3_combo();
     test_g3_turns();
     test_g3_jump();
+    test_adult_reactions();
+    test_g1_death();
     test_g3_death();
     test_blows();
     if (s_fail) fprintf(stderr, "%d failed\n", s_fail);

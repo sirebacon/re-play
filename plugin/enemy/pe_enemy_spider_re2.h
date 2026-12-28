@@ -73,6 +73,10 @@ int pe_re2_spider_heavy(int weapon);
 /* The small spiders that come out of it as `weapon` hits it (Em25_Set_child's callers): 6 to 9 as a heavy one kills it, 1 or
  * 2 as one only takes it off its wall or shakes it there. None from any other */
 int pe_re2_spider_young(int weapon, int aloft, int dead, int (*rnd)(void));
+/* EM25_S0.C Em25_Die_nml00, Em25_Die_ftl00 and Em25_Dead. */
+typedef struct { int move, frame, delay, dead_at; } PeRe2SpiderDeath;
+void pe_re2_spider_death_begin(PeRe2SpiderDeath *d, int heavy, int landed, int (*rnd)(void));
+int pe_re2_spider_death_step(PeRe2SpiderDeath *d);
 /* One of those from up there (Em26_Mv_fall): 200 ahead a frame, down faster and faster. 1 once it is down */
 typedef struct { int up, spd; } PeRe2YoungFall;
 enum { PE_RE2_YOUNG_AHEAD = 200, PE_RE2_YOUNG_SAFE = 6 };

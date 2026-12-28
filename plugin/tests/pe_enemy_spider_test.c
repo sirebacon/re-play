@@ -150,6 +150,27 @@ static void falls(void) {
 /* Em25_Set_child: 6 to 9 from one killed by a heavy round, 1 or 2 shaken off it up there, none otherwise */
 static int s_byte;
 static int byte(void) { return s_byte; }
+static void death(void) {
+    /* Em25_Die_ftl00, Em25_Die_nml00, Em25_Die_nml102 and Em25_Dead. */
+    for (int landed = 0; landed <= 1; ++landed) {
+        for (int heavy = 0; heavy <= 1; ++heavy) {
+            PeRe2SpiderDeath d;
+            s_byte = heavy ? 31 : 0;
+            pe_re2_spider_death_begin(&d, heavy, landed, byte);
+            assert(d.move == 12 && d.frame == (landed ? 180 : 0));
+            assert(d.dead_at == (heavy && !landed ? 12 : 180));
+            while (d.frame < 205) assert(!pe_re2_spider_death_step(&d));
+            const int pause = 30 + s_byte;
+            for (int i = 1; i < pause; ++i) {
+                assert(!pe_re2_spider_death_step(&d));
+                assert(d.move == 12 && d.frame == 205);
+            }
+            assert(!pe_re2_spider_death_step(&d) && d.move == 13 && d.frame == 0);
+            for (int i = 0; i < 68; ++i) assert(pe_re2_spider_death_step(&d) == (i == 67));
+        }
+    }
+}
+
 static void young(void) {
     for (int w = 1; w < 20; w++) {
         const int heavy = w == 5 || w == 6 || w == 7 || w == 8 || w == 17;
@@ -174,6 +195,7 @@ int main(void) {
     walls();
     ceiling();
     falls();
+    death();
     young();
     puts("ok");
     return 0;

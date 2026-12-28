@@ -12,4 +12,14 @@ extern const PeBlow pe_re2_g3_blows[];   /* G's third form (EM33) */
 extern const PeBlow pe_re2_g4_blows[];   /* G's fourth form (EM34), changed */
 extern const PeBlow pe_re2_g4_upright_blows[];   /* before that */
 
+/* EM30.C Em30_die00: the final swipe takes over from move 4 at frame 46. */
+typedef struct { int move, frame; } PeG1Death;
+void pe_g1_death_begin(PeG1Death *d, int same_way);
+int pe_g1_death_step(PeG1Death *d);
+
+/* EM28.C Em28_Damage: weapon pressure on the arm and the recovery sequence. */
+typedef struct { int arm, move, wait, follow; } PeAdultReaction;
+int pe_adult_reaction(PeAdultReaction *r, int weapon, int bearing);
+int pe_adult_recover(PeAdultReaction *r, int clip_done);
+
 #endif
