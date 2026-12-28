@@ -67,6 +67,7 @@ static void run(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)(
     }
     s->ahead = d->spd;
     run_clip(d, s, s->turn);
+    /* Atck_range_ck: within reach and cone, leap to bite or flee/spin when stressed */
     if (v->dist < REACH) {
         const int faces = !pe_re2_goto(v->bearing - s->turn, CONE);
         const int behind = ((v->her_facing - s->turn + 0x400) & 0xFFF) < 0x800;
@@ -119,6 +120,8 @@ static int falls(PeRe2Dog *d) {
     return 1;
 }
 
+/* Em20_Move_atck, Em20_Move_jumpin, Jump_set, Em20_Mv_jump10, Em20_Mv_jump20, Dog_rot_neck:
+ * leap takeoff (0x41, -0x118, timer 8), rising bite check (700/1000), fall and land. */
 static void leap(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)(void)) {
     switch (d->at) {
     case LEAP_STARTS:

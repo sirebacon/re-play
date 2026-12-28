@@ -103,8 +103,10 @@ static const PeBlow k_spider_blows[] = {{7, 20}, {11, 0, 1, 6000, 1000}, PE_BLOW
 /* a hit plays move 1 (Em25_dm_nml00) and bleeds blood_id_tbl[0]: id 0, type 25, zoom 8192; dies into EM26 */
 static const PeHabit k_spider = {"spider", .reach = 1500, .blows = k_spider_blows, .bleed = 8, .blood = 0x192000,
                                  .young = 0x26};
-/* EM26.C: its leap takes 1; a handgun's hit kills it with blood_id_tbl[0] (id 0, type 25, zoom 4096) */
-static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, .blood = 0x191000};
+/* EM26.C Em26_Mv_jump, Em26_Pl_to_dmg: its leap takes 1 from within 1800; a handgun's hit kills it with blood_id_tbl[0] (id 0, type 25, zoom 4096) */
+static const PeLeap k_small_spider_leap[] = {{400, 1800, 0x200, 180, 6, 12, 1}, {0}};
+static const PeHabit k_small_spider = {"small spider", .damage = 1, .bleed = 2, .blood = 0x191000,
+                                       .leap = k_small_spider_leap};
 /* EM27.C: within 700 it climbs her (Em27_mv04) and bites for 10; a hit kills it with Esp_call(0x817D0)
  * (Em27_die00) */
 static const PeHabit k_embryo = {"G young", .reach = 700, .damage = 10, .bleed = 6, .blood = 0x817D0,
@@ -118,7 +120,7 @@ static const PeBlow k_g_adult_blows[] = {
 static const PeHabit k_g_adult = {"G adult", .reach = 3500, .blows = k_g_adult_blows, .bleed = 14, .blood = 0x91FA0,
                                   .young = 0x27, .choose = pe_g_adult_choose, .during = pe_g_adult_during,
                                   .ended = pe_g_adult_ended};
-/* EM29.C: a roach clings (no life): its hold lasts 90 + Rnd()/16 frames, falling 1 a frame, 8 on a frame
+/* EM29.C Em29_hold: a roach clings (no life): its hold lasts 90 + Rnd()/16 frames, falling 1 a frame, 8 on a frame
  * any button is pressed */
 static const PeHabit k_roach = {"roaches", .damage = -1, .hold = 90, .hold_spread = 15, .hold_fall = 1, .hold_press = 7,
                                 .hold_keys = PE_KEYS_ANY, .cling = 1, .bleed = 2,

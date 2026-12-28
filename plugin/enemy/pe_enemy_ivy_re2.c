@@ -222,6 +222,7 @@ void pe_re2_ivy_reels(PeRe2Ivy *p, int bearing) {
     p->way = front != !!p->back ? HURT : HURT_BACK;        /* Cdir_ck: by its body, not its front */
 }
 
+/* EM2E.C Em2e_Mv_neck00, Catch_pos_set: draws Aya in to PE_RE2_IVY_HOLDS_AT and turns her toward the plant. */
 int pe_re2_ivy_pulls(int turn_left, int dist, int *turn, int *comes) {
     enum { STEP = 0x100 };
     const int err = (turn_left + STEP) & 0xFFF;            /* Goto00_ck */
@@ -230,6 +231,7 @@ int pe_re2_ivy_pulls(int turn_left, int dist, int *turn, int *comes) {
     return !*turn && !*comes;
 }
 
+/* EM2E.C Em2e_Mv_neck10, Em2e_Mv_neck20: catch -> hold -> devour bite sequence. */
 int pe_re2_ivy_devours(const PeRe2IvyView *v, int held, int age, int *frame) {
     static const uint8_t k_move[] = {CATCH, HOLD, BITES};
     for (unsigned i = held ? 2 : 0; i < sizeof k_move; i++) {
@@ -313,7 +315,8 @@ static void droops(PeRe2Tentacle *t, const PeRe2TentacleView *v, PeRe2IvyRnd rnd
 }
 
 enum { SWISHES = 2, FROM = 3, TO = 14 };                   /* the lash's sequence: its sound and 0x20000; then 0x10000 to its end */
-static void lash(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lands, int *sounds, PeRe2IvyRnd rnd, void *ctx) {   /* Em2f_move_atck */
+/* EM2F.C Em2f_move_atck, Atck_hit_ck, Em2f_Pl_to_dmg, Em2f_Pl_to_die: lash swing and hit window. */
+static void lash(PeRe2Tentacle *t, const PeRe2TentacleView *v, int *lands, int *sounds, PeRe2IvyRnd rnd, void *ctx) {
     if (!t->step) {
         t->step = 1, t->timer = t->number * 2 + (rnd(ctx) & 3) + 1;
         arm_plays(t, v);
@@ -509,7 +512,7 @@ PeRe2IvyMarks pe_re2_ivy_marked(PeRe2IvyScorch *k, int weapon, int dies, PeRe2Iv
     static const uint8_t k_combo[8] = {11, 10, 14, 20, 0, 1, 5, 21};                                /* combo_mark_rnd */
     PeRe2IvyMarks m = {0};
     if (dies) { marked_dead(&m, k, weapon, rnd, ctx); return m; }
-    if (weapon == COMBO || weapon == SUBMACHINE || weapon == GAS) {                                /* Em2e_dmg_combo */
+    if (weapon == COMBO || weapon == SUBMACHINE || weapon == GAS) {                                /* Em2e_dmg_combo, Em2e_Mv_gas, Em2f_move_gas */
         marks(&m, k_combo[rnd(ctx) & 7], BIG_BLOOD);
         if (weapon == GAS) marks(&m, k_combo[rnd(ctx) & 7], BLOOD);
         return m;

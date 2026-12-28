@@ -52,7 +52,7 @@ int pe_g3_turn_begins(PeG3 *g, const PeG3Sees *s) {
 
 int pe_g3_turn(int dist) { return dist > 5000 ? 0x20 : 0x18; }
 
-/* Em33_Mv_atck00, Em33_Mv_atck10 */
+/* Em33_Mv_atck, Em33_Mv_atck00, Em33_Mv_atck10 */
 int pe_g3_arm_open(int move, int count) {
     return move == PE_G3_ARM ? count >= 25 && count <= 31 : count >= 14 && count <= 17;
 }
@@ -87,7 +87,7 @@ int pe_g3_combo_carries(int count) {   /* Em33_pldmg_combo1, catch_parts_tbl */
     return count == 14 || count == 15 ? 9 : count >= 27 && count <= 29 ? 6 : -1;
 }
 
-/* jump_dest_tbl: a bit for each area she can be in without it jumping, by the area it is in */
+/* jump_ck_main / jump_dest_tbl: a bit for each area she can be in without it jumping, by the area it is in */
 int pe_g3_out_of_reach(int from, int to, int low) {
     static const unsigned short k[2][PE_G3_AREAS] = {
         {0x013, 0x007, 0x4CE, 0x488, 0x333, 0x330, 0x4CE, 0x4CE, 0x330, 0x330, 0x4CE},
