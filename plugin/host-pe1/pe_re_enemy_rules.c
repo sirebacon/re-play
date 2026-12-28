@@ -1517,15 +1517,17 @@ static int on_battle_update(void *ctx, void *user) {
         Foe *f = &s_foe[i];
         if (f->used && !f->gone && f->actor && f->hp > 0) {
             RenderObjectEntity *o = &((FieldActor *)f->actor)->render_object;
-            if (f->head_valid) {
+            const int crawling = (f->habit && f->habit->crawls) || f->dmg.crawling;
+            if (f->headshot_flash > 0) f->headshot_flash--;
+            if (f->head_valid && (crawling || f->headshot_flash > 0)) {
                 o->target_x = (s16)lrint(f->head_at[0]);
                 o->target_y = (s16)lrint(f->head_at[1]);
                 o->target_z = (s16)lrint(f->head_at[2]);
-            } else if ((!f->habit || !f->habit->crawls) && f->kind != 0x26 && f->kind != 0x29 &&
-                       f->kind != 0x3B && !(f->dmg.limbs & PE_LIMB_HEAD)) {
+            } else if (!crawling && f->kind != 0x26 && f->kind != 0x29 && f->kind != 0x3B) {
+                /* Natural RE2 level aim: upper chest / neck (~72% height, matching blood burst height). */
                 const int floor_y = (f->actor->pos_y >> 16) - f->lift;
                 const int dy = floor_y - o->target_y;
-                if (dy > 0) o->target_y = (s16)(floor_y - dy * 4 / 3);
+                if (dy > 0) o->target_y = (s16)(floor_y - dy * 6 / 5);
             }
         }
         if (!f->gone) continue;
@@ -2525,6 +2527,23 @@ static int on_enemy_damage(void *ctx, void *user) {
                                                                *hit->damage, &hs, &decap);
         if (hs) {
             *hit->damage = next;
+            if (f->head_valid) {
+                f->headshot_flash = 8;
+                if (f->actor) {
+                    RenderObjectEntity *o = &((FieldActor *)f->actor)->render_object;
+                    o->target_x = (s16)lrint(f->head_at[0]);
+                    o->target_y = (s16)lrint(f->head_at[1]);
+                    o->target_z = (s16)lrint(f->head_at[2]);
+                }
+                if (RE_API_HAS(api, battle_effect) && f->habit && f->habit->blood) {
+                    const double up = (f->actor->pos_y / 65536.0 - f->head_at[1]) * f->per;
+                    const int dir = g_PlayerEntity
+                        ? ((int)lrint(atan2(f->head_at[0] - g_PlayerEntity->pos_x / 65536.0,
+                                            f->head_at[2] - g_PlayerEntity->pos_z / 65536.0) * 2048.0 / PE_PI) - 0x400) & 0xFFF
+                        : (f->facing - 0x400) & 0xFFF;
+                    api->battle_effect(f->head_at[0], f->head_at[2], up, f->habit->blood, dir);
+                }
+            }
             pe_mod_log(MOD_ID, "battle: %s on %s (class %d, %d of %d)", decap ? "headshot, decapitated" : "headshot",
                        f->pack->name, wclass, next, core->hpAlive);
             pe_toast(decap ? "Headshot! Decapitated!" : "Headshot!");
