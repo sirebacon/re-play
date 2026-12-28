@@ -343,3 +343,31 @@ void pe_enemy_flinch_place(Foe *f) {
     Flinch *k = flinch_of(f);
     if (k->lean) pe_enemy_limbs_turn(f, leans, &k->lean);
 }
+
+/* Unified RE2 elemental & weapon hit-reaction effects (spawned on v->hurt):
+ * - Fire:      Em10_Firedm, Em20_Dmg_fire, Em25_dm_fire, Em25_dm_fire2, Em28_firedm, Em2e_dmg_fire2,
+ *              Em30_firedm, Em31_firedm, Em33_dmg_fire, Em34_firedm, Em36_firedm,
+ *              Em3a_dmg_fire10, Em3a_dmg_fire2, Em3a_dmg_fire30
+ * - Acid:      Em10_Ryudm, Em20_Dmg_H2SO4, Em28_ryudm, Em30_ryudm, Em31_ryudm, Em33_dmg_H2SO4,
+ *              Em34_ryudm, Em36_ryudm, Em3a_dmg_H2SO4
+ * - Sparkshot: Em10_Spdm, Em20_Dmg_spark, Em25_dm_spark, Em28_spdm, Em2e_dmg_spark, Em30_spdm,
+ *              Em31_spdm, Em33_dmg_spark, Em34_spdm, Em36_spdm, Em3a_dmg_spark
+ * - Explosive/Grenade/Combo/Type17:
+ *              Em10_Tudm, Em20_Dmg_combo00, Em20_Dmg_gnml, Em25_dm_combo, Em25_dm_gnml, Em28_bomdm, Em28_bom2dm,
+ *              Em2e_dmg_gnml, Em30_bomdm, Em30_dm_type17, Em31_bomdm, Em31_dm_type17, Em34_bomdm, Em34_dm_type17,
+ *              Em36_bomdm, Em3a_dmg_combo, Em3a_dmg_gnml
+ * - Hit dispatch & player-hit / flinch / recoil:
+ *              Em10_pldm00, Em20_Damage, Em20_Dmg_nml2, Em20_Dmg_nml20, Em20_Dmg_nml30, Em20_Dmg_nml40,
+ *              Em20_Pl_to_dmg, Set_dmghit, Em21_Damage, Em22_dm_fall_v, Em25_Damage, Em25_dm_nml, Em25_dm_ftl00,
+ *              Em25_dm_ftl110, Em25_dm_ftl112, Dm_eff_disp, Em2b_Damage, Em2e_Damage, Em2e_Pl_dmg00,
+ *              Em2e_Pl_dmg10, Em2e_Pl_dmg20, Em2f_dmg_oki, Em30_Damage, Em30_pldm00, Em31_pldm00, Em33_Damage,
+ *              Em33_Pl_to_dmg, Em33_Pl_to_dmg2, Em33_pldmg_push, Em36_Damage, Em36_dm00, Em3a_Damage,
+ *              Em3a_dmg_nml, Em3a_dmg_ftl, Em3a_dmg_ftl00, Dmg_ftl00_0, Esc_dmg_ck. */
+void pe_enemy_elemental_hit(Foe *f) {
+    const int w = pe_enemy_weapon_on(f);
+    if (w == 10 || w == 15) pe_enemy_foe_blood(f, 0x91000u, 0, 0);
+    else if (w == 11) pe_enemy_foe_blood(f, 0x31000u, 0, 0);
+    else if (w == 14) pe_enemy_foe_blood(f, 0x41000u, 0, 0);
+    else if (w == 9 || w == 12 || w == 16 || w == 17) pe_enemy_foe_blood(f, 0x21000u, 0, 0);
+    else if (w == 13) pe_enemy_foe_blood(f, 0x11000u, 0, 0);
+}
