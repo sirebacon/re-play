@@ -162,7 +162,7 @@ void pe_re2_ivy_step(PeRe2Ivy *p, const PeRe2IvyView *v, PeRe2IvyStep *s, PeRe2I
     int follows = 0;                                       /* its neck isn't locked */
     switch (p->does) {
     case PE_RE2_IVY_WAITS: follows = p->timer > 0, waits(p, v, s); break;
-    case PE_RE2_IVY_REVERSES:
+    case PE_RE2_IVY_REVERSES:                              /* Em2e_Mv_rev10: moves 5 and 18 (WALKS_THROUGH) */
         if (!p->begun) p->begun = 1, moves(p, WALKS_THROUGH, EASES, 0x40);
         if (plays(p, v, s, 1)) reversed(p, v, s, rnd, ctx);
         break;

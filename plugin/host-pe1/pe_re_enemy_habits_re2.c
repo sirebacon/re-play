@@ -614,13 +614,17 @@ int pe_enemy_g4_step(Foe *f, int way, int may) {
             }
         }
         if (may || walk < 0) return 0;
-        if (f->state != ST_WALK || f->anim != walk) pe_enemy_restart(f, walk, 1);
+        /* Em34_mv02 / Em34_mv00: upright turn (9) when wide off-axis, idle (12) when halted, walk (2) otherwise. */
+        const int turn = b >= 0x380 ? pe_enemy_find_anim(f->pack, "upright_turn") : -1;
+        const int idle = dist < 1400 ? pe_enemy_find_anim(f->pack, "upright_idle") : -1;
+        const int clip = turn >= 0 ? turn : idle >= 0 ? idle : walk;
+        if (f->state != ST_WALK || f->anim != clip) pe_enemy_restart(f, clip, 1);
         f->state = ST_WALK;
         pe_enemy_turn_by(f, f->facing + way, b >= 0x338 ? 32 : 16);
         pe_enemy_step_travel(f);
         return 1;
     }
-    /* Beast G4: Em34_mv0a (roar 18), Em34_mv0b (leap 19 -> 20), Em34_mv0c (perch launch 21). */
+    /* Beast G4: Em34_mv0a (roar 18), Em34_mv0b (leap 19 -> 20), Em34_mv0c (perch 21), Em34_mv0d (rail 23 -> 25). */
     if (f->memo == 10) {
         pe_enemy_step_travel(f);
         if (!v->clip_done) return 1;
@@ -631,7 +635,7 @@ int pe_enemy_g4_step(Foe *f, int way, int may) {
         pe_enemy_turn_by(f, pe_enemy_want_facing(), 32);
         pe_enemy_step_along(f, 22 / f->per);
         if (!v->clip_done) return 1;
-        const int land = pe_enemy_find_anim(f->pack, "leap_land");
+        const int land = pe_enemy_find_anim(f->pack, f->springs ? "rail_land" : "leap_land");
         if (land >= 0) {
             f->memo = 12, f->state = ST_BACK_OFF;
             pe_enemy_restart(f, land, 0);
@@ -661,7 +665,7 @@ int pe_enemy_g4_step(Foe *f, int way, int may) {
         return 1;
     }
     if (!may && !f->wait[2] && dist >= 4800) {
-        const int up = pe_enemy_find_anim(f->pack, "leap_up");
+        const int up = pe_enemy_find_anim(f->pack, f->springs ? "rail_leap" : "leap_up");
         if (up >= 0) {
             f->memo = 11, f->state = ST_BACK_OFF;
             pe_enemy_restart(f, up, 0);
