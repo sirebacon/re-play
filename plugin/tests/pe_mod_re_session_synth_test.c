@@ -479,6 +479,27 @@ int main(void) {
             for (int tick = 0; tick < 31; tick++) pe_re_session_chase(&chase, &pen, &dog, 1, dog.x + k_dogs[k].near, dog.z, 0);
             CHECK(chase.run.em_alerted[1] && w[PE_RE_MEMBER_TYPE] == k_dogs[k].then);
         }
+        /* Em20_Move_sleep: the room holds its sleeping dog until the wake and look finish. */
+        PeReEnemyPlacement sleeper = foes[1];
+        int16_t *sleep_work = chase.run.works[3];
+        sleeper.x = sleeper.z = sleeper.dir = 0;
+        sleeper.behaviour = 0x2003;
+        sleep_work[PE_RE_MEMBER_TYPE] = 0x2003;
+        sleep_work[PE_RE_MEMBER_POS_X] = sleep_work[PE_RE_MEMBER_POS_Z] = 0;
+        chase.run.em_alerted[1] = 0;
+        chase.run.scene[1] = (PeReSceneMotion){0};
+        chase.run.em_routine[1] = (PeReEnemyRoutine){0};
+        pe_re_session_chase(&chase, &pen, &sleeper, 1, 3501, 0, 0);
+        CHECK(chase.run.scene[1].move == 6 && !pe_re2_proximity_enemy(&sleeper, 0));
+        pe_re_session_chase(&chase, &pen, &sleeper, 1, 3500, 0, 0);
+        CHECK(chase.run.scene[1].move == 8 && !chase.run.em_alerted[1]);
+        for (int tick = 0; tick < 29; ++tick) pe_re_session_chase(&chase, &pen, &sleeper, 1, 3500, 0, 0);
+        CHECK(sleeper.behaviour == 3 && !pe_re2_proximity_enemy(&sleeper, 0));
+        pe_re_session_chase(&chase, &pen, &sleeper, 1, 3500, 0, 0);
+        CHECK(chase.run.scene[1].move == 0);
+        for (int tick = 0; tick < 30 && sleeper.behaviour == 3; ++tick)
+            pe_re_session_chase(&chase, &pen, &sleeper, 1, 3500, 0, 0);
+        CHECK(sleeper.behaviour == 1 && chase.run.em_alerted[1] && pe_re2_proximity_enemy(&sleeper, 0));
         static PeRe2RoomCollision cage = {.count = 4, .entries = {
             {-1600, -1600, -1500, 1600, 0, 0, 1, 0x8400, 0}, {1500, -1600, 1600, 1600, 0, 0, 1, 0x8400, 1},
             {-1600, -1600, 1600, -1500, 0, 0, 1, 0x8400, 2}, {-1600, 1500, 1600, 1600, 0, 0, 1, 0x8400, 3}
@@ -490,13 +511,20 @@ int main(void) {
         w[PE_RE_MEMBER_POS_X] = w[PE_RE_MEMBER_POS_Z] = w[PE_RE_MEMBER_CDIR_Y] = 0;
         chase.run.em_alerted[1] = 0, chase.run.scene[1] = (PeReSceneMotion){0}, chase.run.em_routine[1] = (PeReEnemyRoutine){0};
         chase.run.esp.random = 0x1234;
-        int hits = 0;
+        int hits = 0, paces = 0;
         for (int tick = 0; tick < 6000; tick++) {
             pe_re_session_chase(&chase, &cage, &dog, 1, dog.x + 500, dog.z, 0);
             CHECK(!pe_imp_re2_blocked_on(&cage, 0, dog.x, dog.z, 209) && dog.y <= 0 && dog.y > -1500 && dog.behaviour == 7);
-            if (w[PE_RE_MEMBER_SCE_FREE0]) hits++, w[PE_RE_MEMBER_SCE_FREE0] = 0;
+            if (!tick) CHECK(chase.run.scene[1].move == 0);
+            if (tick == 1) CHECK(chase.run.scene[1].move == 11 && chase.run.scene[1].elapsed < 32);
+            if (chase.run.scene[1].move == 26) paces++;
+            if (w[PE_RE_MEMBER_SCE_FREE0]) {
+                CHECK(chase.run.scene[1].move == 22 && !chase.run.scene[1].elapsed);
+                hits++;
+                w[PE_RE_MEMBER_SCE_FREE0] = 0;
+            }
         }
-        CHECK(hits > 2);
+        CHECK(hits > 2 && paces > 0);
         CHECK(!pe_re2_proximity_enemy(&dog, 0));
         w[PE_RE_MEMBER_ROUTINE1] = 14;
         int out = 0;

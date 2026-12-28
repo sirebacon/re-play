@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_enemy_dog_sleep_re2.h"
+#include "pe_enemy_dog_init_re2.h"
 #include "pe_imp_enemy.h"
 #include "pe_re_clips.h"
 #include "pe_re_game_re2.h"
@@ -17,7 +19,7 @@
 
 enum { DOG = 0x20, DOG_BANK = 6, DOG_RADIUS = 0x1C2, DOG_SQUEEZES = 210, ROUTINE_OVER = 0xFF };
 /* its Types (em20_routine_tbl), and what the kennel's scripts put in Routine_1 to let the two out */
-enum { WANDERS = 0, WANDERS_ON = 4, EATS = 5, KENNEL = 7, KENNEL_WAITS = 8, FREE = 2, OUT_RUNS = 2, OUT_LEAPS = 14 };
+enum { WANDERS = 0, SLEEPS = 3, WANDERS_ON = 4, EATS = 5, KENNEL = 7, KENNEL_WAITS = 8, FREE = 2, OUT_RUNS = 2, OUT_LEAPS = 14 };
 
 /* its steps */
 enum { WALK_ON = 1, WALK_STANDS, WALK_TO, EAT_BEGINS = 1, EATING, EAT_HEARD, EAT_RISES,
@@ -68,6 +70,8 @@ static void marks(Dog *d, unsigned move, unsigned frame) {
 static int plays(Dog *d, const PeReScdHost *host, unsigned move) {
     if (d->r->move != move) d->r->move = (uint8_t)move, d->r->move_cnt = 0;
     marks(d, move, d->r->move_cnt);
+    if (move == 8) return pe_re_scd_routine_frame(&d->s->run, host, d->slot, move, 30);
+    if (move == 26) return pe_re_scd_routine_frame(&d->s->run, host, d->slot, move, 65);
     return pe_re_scd_routine_clip(&d->s->run, host, d->slot, move);
 }
 static void turn(Dog *d, int by) { d->w[PE_RE_MEMBER_CDIR_Y] = (int16_t)((d->w[PE_RE_MEMBER_CDIR_Y] + by) & 0xFFF); }
@@ -112,6 +116,23 @@ static void wanders(Dog *d, const PeReScdHost *host) {
     }
     }
     plays(d, host, r->step == WALK_STANDS ? 0 : 1);
+}
+
+/* Em20_Init, Em20_Move_sleep: the sleeping pose is held until the wake animation starts. */
+static int sleeps(Dog *d, const PeReScdHost *host, const PeReFieldSight *sight) {
+    PeReEnemyRoutine *r = d->r;
+    const PeReFieldSight target = pe_re2_field_target(sight);
+    const int near = target.dist <= (target.runs ? 5000 : 3500);
+    uint8_t *first = &d->s->run.dog_alarm;
+    const int choosing = r->step == PE_DOG_ASLEEP && !near && sight->heard && *first;
+    const int move = pe_re2_dog_sleep_step(&r->step, &r->timer, near, sight->heard, first, 0, choosing ? rnd(d) : 0);
+    if (move < 0) return 0;
+    if (plays(d, host, move) && move == 8) {
+        pe_re2_dog_sleep_step(&r->step, &r->timer, 0, 0, first, 1, rnd(d));
+        d->w[PE_RE_MEMBER_TYPE] &= ~0x2000;
+        d->e->behaviour = (uint16_t)d->w[PE_RE_MEMBER_TYPE];
+    }
+    return 1;
 }
 
 /* Em20_mv_eat00 and Em20_Mv_sleep30: 0 once it is up and comes for her */
@@ -169,12 +190,18 @@ static int kennel(Dog *d, const PeReScdHost *host) {
         r->base[0] = 1;
         leaps(d, -0x140);
     } else if (type == KENNEL_WAITS && !r->base[0]) {
-        r->move_cnt = 0;
-        pe_re_scd_routine_clip(&d->s->run, host, d->slot, 0);
+        plays(d, host, 0);
         return 1;
     }
     switch (r->step) {
-    case 0: r->step = PACE_BEGINS; /* fall through */
+    case 0: {
+        const unsigned frame = rnd(d), count = rnd(d);
+        r->step = PACES;
+        /* Em20_Init falls through to the waiting pose for the initial Joint_move. */
+        pe_re_scd_routine_frame(&d->s->run, host, d->slot, 0, 60);
+        pe_re2_dog_init_kennel(type, frame, count, &r->move, &r->move_cnt, &r->timer);
+        break;
+    }
     case PACE_BEGINS:
         r->step = PACES, r->move = k_paces[rnd(d) & 7], r->move_cnt = 0, r->timer = (uint8_t)((rnd(d) & 3) + 1);
         /* fall through */
@@ -187,7 +214,9 @@ static int kennel(Dog *d, const PeReScdHost *host) {
         break;
     }
     case SPIN_BEGINS:
-        r->step = SPINS, r->timer = k_wait[rnd(d) & 7], r->base[1] = rnd(d) & 1 ? 0x7F : -0x7F; /* fall through */
+        r->step = SPINS, r->timer = k_wait[rnd(d) & 7], r->base[1] = rnd(d) & 1 ? 0x7F : -0x7F;
+        if (rnd(d) & 1) r->base[1] = -r->base[1];
+        /* fall through */
     case SPINS: case SPINS_ON: case CHARGES:
         turn(d, r->base[1]);
         if (r->step == SPINS) {
@@ -214,6 +243,7 @@ static int kennel(Dog *d, const PeReScdHost *host) {
         plays(d, host, r->step == FALLS ? 21 : 20);
         if (d->walled && !r->base[0]) {
             r->step = HITS, r->move = 22, r->move_cnt = 0, r->spd[0] = (int16_t)-(r->spd[0] >> 1), r->spd[2] = 0;
+            plays(d, host, 22);
             w[PE_RE_MEMBER_SCE_FREE0] = 1;
         }
         break;
@@ -229,7 +259,7 @@ static int kennel(Dog *d, const PeReScdHost *host) {
         r->step = SPIN_BEGINS;
         break;
     case HITS:
-        if (flies(d, w[PE_RE_MEMBER_CDIR_Y] + 0x800)) r->step = HIT_LANDS, pe_re_scd_enemy_sound(&d->s->run, DOG_BANK, 10);
+        if (flies(d, w[PE_RE_MEMBER_CDIR_Y])) r->step = HIT_LANDS, pe_re_scd_enemy_sound(&d->s->run, DOG_BANK, 10);
         if (r->move_cnt <= 16) plays(d, host, 22);
         else r->spd[0] = 0;
         break;
@@ -242,12 +272,14 @@ static int kennel(Dog *d, const PeReScdHost *host) {
 
 int pe_re2_field_dog(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                      const PeReFieldSight *sight) {
-    if (e->kind != DOG || e->behaviour & 0xE000) return 0;
+    if (e->kind != DOG || e->slot >= 16 || e->behaviour & 0xC000) return 0;
+    if ((e->behaviour & 0x2000) && (e->behaviour & 0x7F) != SLEEPS) return 0;
     Dog d = {s, room, e, s->run.works[2 + e->slot], &s->run.em_routine[e->slot], e->slot, 0};
     const unsigned type = e->behaviour & 0x7F;
     const int noticed = s->run.em_alerted[e->slot];
     int stays;
-    if (type == EATS) stays = eats(&d, host, sight->dist, sight->runs, sight->heard);
+    if (type == SLEEPS) stays = sleeps(&d, host, sight);
+    else if (type == EATS) stays = eats(&d, host, sight->dist, sight->runs, sight->heard);
     else if (type == KENNEL || type == KENNEL_WAITS) {
         stays = kennel(&d, host);
         d.w[PE_RE_MEMBER_AT_SCE_NO] = (int16_t)pe_re_zone_actor_id(s->logic, &s->run, &s->progress, d.w[PE_RE_MEMBER_POS_X],
@@ -259,7 +291,7 @@ int pe_re2_field_dog(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCol
         if (stays) wanders(&d, host);
     } else return 0;
     if (!stays) {
-        if (type != WANDERS && type != WANDERS_ON) d.w[PE_RE_MEMBER_TYPE] = (int16_t)((d.w[PE_RE_MEMBER_TYPE] & ~0x7F) | (type == EATS ? 1 : FREE));
+        if (type != WANDERS && type != WANDERS_ON) d.w[PE_RE_MEMBER_TYPE] = (int16_t)((d.w[PE_RE_MEMBER_TYPE] & ~0x7F) | (type == EATS || type == SLEEPS ? 1 : FREE));
         d.w[PE_RE_MEMBER_POS_Y] = (int16_t)(-1800 * e->floor);
         s->run.em_alerted[e->slot] = 1;
         pe_re_scd_routine_end(&s->run, e->slot);
