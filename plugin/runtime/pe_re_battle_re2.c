@@ -111,7 +111,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                           {"missed", 12}, {"leap", 13},      {"lands", 14},
                                           {"death_start", 4}, {"death_run", 2}, {"death_wall", 17}, {"death_climb", 18},
                                           {"death_jump", 19}, {"death_land", 15}, {"death_exit", 20}};
-    static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1}};   /* pe_enemy_alligator_re2.h */
+    /* EM23.C: slow walk (0), bite (1), turns (2, 3: Em23_turn), damage recoil (7: Em23_Damage). */
+    static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1},
+                                                 {"turn_l", 2}, {"turn_r", 3}, {"damage", 7}};
     /* the dog's (EM20.C), each named by its number (pe_re_enemy_beasts_re2.c) */
     static const PeReBattleClip k_dog[] = {{"dog_14", 14}, {"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},
                                            {"dog_7", 7},   {"dog_9", 9},   {"dog_12", 12}, {"dog_13", 13},
@@ -125,7 +127,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
      * getting up from a meal (Em10_mv0a: 21) throwing itself at her (Em10_mv0d: 10),
      * turning on her and its lunge (Em10_mv0e: 25, 27), being sick (Em10_mv10: 17) and going down to feed on her
      * (Em10_mv08: 24). Its two walks and the same with its arms out are another (Em10_mv01, mv02) */
-    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23, 28, 29, 30, 11, 13, 21, 10, 25, 27, 17, 24};
+    static const uint8_t k_falls[] = {2, 3, 4, 8, 9, 22, 23, 28, 29, 30, 11, 13, 21, 10, 25, 27, 17, 24, 18, 19, 20};
     static const uint8_t k_walks[] = {2, 4, 6};
     static const PeReBattleClip k_crawler[] = {{"crawl_idle", 0x17, "sub0"}, {"crawl", 5, "sub0"}, {"crawl_hurt", 6, "sub0"},
                                                {"crawl_die", 7, "sub0"}, {"crawl_grab", 14, "sub0"},
@@ -137,7 +139,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const uint8_t k_crow_off[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     static const PeReBattleClip k_crow[] = {{"grip_fly", 4}, {"grip_peck", 5}, {"off", 0, NULL, k_crow_off, sizeof k_crow_off}};
     static const PeReBattleClip k_young[] = {{"grip_climb", 7}, {"grip_bite", 8}, {"grip_drop", 3}, {"grip_devour", 15}, {"young_birth", 11}, {"young_attached", 12}, {"young_down", 9}, {"young_walk", 0}, {"young_jump", 2}, {"young_rush", 13}, {"young_pause", 1}, {"young_flat", 10}};
-    static const uint8_t k_moth_off[] = {1, 3, 4, 5, 8};   /* on her way to a wall and on it (pe_enemy_cling_re2.h) */
+    static const uint8_t k_moth_off[] = {1, 2, 3, 4, 5, 8};   /* floor walk (2: Em3a_Move_walk/walk3), wall flight & cling (pe_enemy_cling_re2.h) */
     static const PeReBattleClip k_moth[] = {{"grip_near", 9}, {"grip_drain", 10}, {"grip_leave", 4}, {"off", 0, NULL, k_moth_off, sizeof k_moth_off}};
     /* off the floor (pe_enemy_climb_re2.h, pe_enemy_spider_re2.h): a clip of all it plays there (pe_re_enemy_climb_re2.c) */
     static const uint8_t k_licker_off[] = {1, 3, 6, 9, 11, 12, 14, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 34, 28, 29, 5, 30, 8, 10, 2, 4};
@@ -149,8 +151,10 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const PeReBattleClip k_licker[] = {{"off", 0, NULL, k_licker_off, sizeof k_licker_off}};
     static const PeReBattleClip k_licker2[] = {{"off", 1, NULL, k_licker2_off, sizeof k_licker2_off}};
     static const PeReBattleClip k_spider[] = {{"off", 0, NULL, k_spider_off, sizeof k_spider_off}};
-    static const uint8_t k_mr_x_moves[] = {5, 9, 10, 11, 1, 8, 13, 2, 12};
+    static const uint8_t k_mr_x_moves[] = {5, 9, 10, 11, 1, 8, 13, 2, 12, 15};
     static const PeReBattleClip k_mr_x[] = {{"mr_x", 4, "sub0", k_mr_x_moves, sizeof k_mr_x_moves}};
+    static const PeReBattleClip k_roach[] = {{"fly", 3}};               /* EM29.C Em29_fly */
+    static const PeReBattleClip k_super_tyrant[] = {{"stance", 0}};     /* EM2B.C Em2b_Init */
     /* G's arms (EM37.C Em37_mv00..0e, pe_enemy_arm_re2.c): idle/retract (0), thrust (1), grip/haul (2),
      * wave/sway (9, 10, 11), burst (14, 15, 16), die (17, 18, 20), stab (21, 23), curl (22). */
     static const uint8_t k_g_arm_moves[] = {1, 2, 9, 10, 11, 14, 15, 16, 17, 18, 20, 21, 22, 23};
@@ -166,6 +170,8 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     case 0x25: return CLIPS(k_spider);
     case 0x27: return CLIPS(k_young);
     case 0x28: return CLIPS(k_adult);
+    case 0x29: return CLIPS(k_roach);
+    case 0x2B: return CLIPS(k_super_tyrant);
     case 0x30: return CLIPS(k_g1);
     case 0x2E: case 0x39: return CLIPS(k_ivy);
     case 0x31: return CLIPS(k_g2);

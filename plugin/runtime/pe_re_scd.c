@@ -2520,7 +2520,7 @@ static void zombie_scenario(PeReScdRun *run, const PeReScdHost *host, int slot) 
             w[PE_RE_MEMBER_ROUTINE0] = 8, w[PE_RE_MEMBER_ROUTINE1] = 3, *step = 2;
             return;
         }
-    case 3: {
+    case 3: {                                              /* EM10_S0.C Em10_sce03: feeding loop (sub0 18, 19, 20) */
         const unsigned roll = pe_re_esp_rnd(&run->esp) & 7, feed = 18 + roll % 3;
         switch (*step) {
         case 0:
@@ -3697,8 +3697,9 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
              * over 2800 away; proc 11 waits for both, and has the launcher thrown (Room_flg 13). */
             if (run->em_end.worn && !pe_re_flag(flags, 5, 0x0D))
                 w[PE_RE2_MEMBER_SCE_FREE2] = w[PE_RE_MEMBER_SCE_FREE3] = 1;
-            /* EM2B.C: 7-02 Super Tyrant entrance clip while proc 7 prepares the launcher fight. */
+            /* EM2B.C Em2b_Init / entrance: 7-02 Super Tyrant holds stance (move 0), then clip 1 while proc 7 prepares. */
             if (*f == 3 && pe_re_scd_running(run, 7)) start_enemy_routine(motion, 1, 1);
+            else if (pe_re_scd_running(run, 7)) start_enemy_routine(motion, 0, 1);
             else if (motion->routine) *motion = (PeReSceneMotion){0};
             continue;
         }

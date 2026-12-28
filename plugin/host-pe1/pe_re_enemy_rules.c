@@ -3281,11 +3281,31 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (adult) g_adult_walk(f, way);
     else if (past) step_along(f, f->pack->speed);
     else if (f->habit->crawls) step_crawl(f, way);
-    else if (f->habit == pe_enemy_habit_of(0x23) && f->wait[0]) {   /* after a bite it only walks */
-        const int slow = pack_anim(f->pack, "slow");
-        f->state = ST_IDLE;
-        play(f, slow >= 0 ? slow : f->pack->role[PE_ANIM_WALK], 1);
-        if (slow >= 0) pe_enemy_goes_by(f, PE_ALLIGATOR_WALKS, (int)f->frame);
+    else if (f->habit == pe_enemy_habit_of(0x23)) {   /* EM23.C Em23_Damage (7), Em23_turn (2, 3), slow walk (0) */
+        if (v->hurt && pack_anim(f->pack, "damage") >= 0) {
+            f->state = ST_STAGGER;
+            restart(f, pack_anim(f->pack, "damage"), 0);
+        } else if (abs(way) > 0x200 && pack_anim(f->pack, way > 0 ? "turn_r" : "turn_l") >= 0) {
+            f->state = ST_WALK;
+            play(f, pack_anim(f->pack, way > 0 ? "turn_r" : "turn_l"), 1);
+            turn_by(f, f->facing + way, TURN_STEP);
+        } else if (f->wait[0]) {   /* after a bite it only walks */
+            const int slow = pack_anim(f->pack, "slow");
+            f->state = ST_IDLE;
+            play(f, slow >= 0 ? slow : f->pack->role[PE_ANIM_WALK], 1);
+            if (slow >= 0) pe_enemy_goes_by(f, PE_ALLIGATOR_WALKS, (int)f->frame);
+        } else if (!riding) walk(f, way, straight);
+    } else if (f->kind == 0x29 && v->aya_hp > 0 && v->aya_dist * f->per < 2400 && pack_anim(f->pack, "fly") >= 0) {
+        /* EM29.C Em29_fly: roach takes off and dives toward Aya. */
+        f->state = ST_WALK;
+        play(f, pack_anim(f->pack, "fly"), 1);
+        step_along(f, f->pack->speed * 1.4);
+    } else if (f->kind == 0x3A && (f->dmg.grounded || (f->dmg.limbs & PE_LIMB_WINGS)) && pe_enemy_off_clip(f) >= 0) {
+        /* EM3A.C Em3a_Move_walk / Em3a_Move_walk3: grounded moth crawls on move 2 at 50 RE2 units/frame. */
+        f->state = ST_WALK;
+        pe_enemy_off_shows(f, 2, (int)f->frames % (pe_enemy_off_frames(f, 2) > 0 ? pe_enemy_off_frames(f, 2) : 20));
+        turn_by(f, f->facing + way, 16);
+        step_along(f, 50.0 / f->per);
     } else if (!riding) walk(f, way, straight);
     return PE_CONTROL_DONE;
 }

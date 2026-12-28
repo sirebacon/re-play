@@ -130,6 +130,7 @@ static const PeBlow k_mr_x_blows[] = {
     {12, 40, .test = PE_TEST_NEAR, .part = 12, .from = 0x2F, .to = 0x32, .near = 0x226, .behind = 2, .turn = 8},
     {3, 30, .test = PE_TEST_NEAR, .part = 12, .from = 0x15, .to = 0x19, .near = 0x2EE, .behind = 2, .turn = 0x18},
     {2, 50, .test = PE_TEST_NEAR, .part = 12, .from = 0x38, .to = 0x3B, .near = 0x352, .behind = 2, .turn = 4, .clip = "grab"},
+    {15, 30, .test = PE_TEST_NEAR, .part = 15, .from = 14, .to = 19, .near = 0x3B6, .behind = 2, .turn = 8},   /* Em2a_att_t */
     PE_BLOWS_END};
 static const PeHabit k_mr_x = {"Mr. X", .reach = 2200, .walk_to = 0x640, .blows = k_mr_x_blows, .bleed = 4, .blood = 0x61000,
                                .flinch_alt16 = 8, .choose = pe_mr_x_choose, .during = pe_mr_x_during,
@@ -293,6 +294,7 @@ enum { X_PUNCH, X_LONG, X_SWING, X_GRAB };
 static int pe_mr_x_choose(Foe *f, int dist, int bearing, int life) {
     const int b = abs(bearing);
     if (life < 0x33 && !f->wait[X_GRAB] && b < 0x2AA && dist < 0x898) return 2;
+    if (!f->wait[X_PUNCH] && dist < 0x3B6 && b < 0x100 && (int)(pe_enemy_rnd() * 4) == 0) return 15;   /* Em2a_att_t */
     if (f->wait[X_PUNCH] && !f->wait[X_SWING] && b < 0x2AA && dist < 0x898) return 12;
     if (life >= 0x29) {
         if (!f->wait[X_PUNCH] && dist < 0x898 && b < 0x320 && (b >= 0x24 || dist < 0x640)) return bearing > 0 ? 6 : 7;
