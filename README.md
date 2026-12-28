@@ -20,6 +20,71 @@ Resident Evil 2 PlayStation disc image (a `.cue` with its `.bin`).
 
 If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 
+## Controls
+
+| Action | Button | Notes |
+|---|---|---|
+| Move / Run | D-pad / Stick | Screen-relative by default; switch to **Tank controls** in F1 > Controls & UI |
+| Interact / Confirm | `Cross` (`X`) | Open doors, pick up items, examine objects, use keys, save at typewriters |
+| Start a fight (tap) | `R1` | Tap `R1` to start a battle with the nearest visible enemy |
+| Pick targets (hold) | Hold `R1` | Freezes the room to choose who to fight: `Left`/`Right` move, `Cross` toggle one, `Square` all/none, `Circle` cancel, release `R1` to fight (or fights all visible enemies up to 7 if *Hold R1 to choose* is off) |
+| Status / Inventory / Files | `Triangle` | Opens RE2's status, inventory, and files menu |
+| Map | `Select` | Opens the room/stage map (with optional orange *Items left* and *Keys on the map* markers) |
+| Pause / System | `Start` | Opens the pause/system menu and RE2 options |
+| Menu page up / down | `L1` / `R1` | Jumps 6 rows at a time in lists |
+| Break free from grabs | Mash buttons / D-pad | Rapidly drains zombie/enemy hold timers |
+| Rocket Launcher (Super Tyrant) | `Square` | Pick up the dropped launcher and fire at full ATB |
+
+## Options (`F1 > Play imported games`)
+
+### Main Page
+- **Game / Scenario:** Choose the imported game and scenario (**Leon A/B**, **Claire A/B**, **4th Survivor (HUNK)**).
+- **Title menu / Start / Continue / Stop:** Open RE2's title screen, start fresh, resume your save, or return to Parasite Eve.
+- **Status / Discs:** Shows current room/status and whether your scanned discs match this RE-Play version (rescan in **F1 > Import** after updates).
+
+### Gameplay
+- **Combat preset:**
+  - **Classic RE2:** Vanilla RE2 regular enemy HP, EXP, and ammo with boss HP scaled to match vanilla RE2 fight lengths.
+  - **RPG Balanced:** Full Parasite Eve RPG progression (Lv 1–34, unlocks Liberate for late bosses), headshots/decapitations, BP shop, and scaled enemy/boss curves.
+  - **Survival Hard:** Tougher enemies and bosses, 0.8× ammo pickups, tighter enemy attack gaps, and reduced melee damage.
+- **Assist:** *Off*, *Easier* (weaker enemies, less damage, more ammo), or *Very easy* (story mode) — can be changed mid-run in any preset.
+- **Game's melee weapon:** Show RE2's melee weapon in Aya's hand when scripted, or keep Aya's own weapon.
+
+### Battles (`R1` & Encounter Rules)
+- **Zone toggles:** Independently toggle battles in *Street battles*, *Police station battles*, and *Other battles*.
+- **R1 starts a fight:** Enable or disable the `R1` battle-call button.
+- **Fights start:**
+  - *When you get close:* Starts as soon as a nearby enemy notices you.
+  - *When you're caught:* Only starts when an enemy is close enough to grab or strike you, letting you run past crowds.
+  - *When you're hit (RE2):* Enemies attack you directly in the room, and the fight opens with the enemy that lands a hit.
+  *(Bosses and `R1` start fights in all three modes.)*
+- **R1 fights start ready:** Fights started with `R1` begin with Aya's AT bar full so you get the first shot.
+- **Hold R1 to choose:** Holding `R1` pauses the room so you can hand-pick targets; off pulls every visible enemy (up to 7).
+- **Who joins a fight you start:** *Anyone close* (nearby enemies join as they reach you) or *Only who I pick* (other enemies stay put until the fight ends; bosses keep their own rules).
+- **Escape grace:** *Grace after running (s)* (`0–30s`), *Grace distance* (`0–20000`), and *Shorter grace each time* (halves grace on repeated escapes from the same group).
+- **Escape clock in battles:** Run RE2's countdown at *Half speed*, *Full speed*, or *Stopped* during combat (always paused until your first full AT bar and in menus).
+- **Pace outside a fight (%):** How fast bystander enemies approach while you fight (`0–200%`).
+- **Sound when one joins:** Play a chime when another enemy enters the battle.
+
+### Ammo
+- **Separate ammo per weapon type:** Tracks RE2's own ammo pools (Handgun, Shotgun, Magnum, SMG, Grenade / Flame / Acid, Bowgun, Sparkshot, Fuel, Rockets) separately instead of sharing Parasite Eve's bullet pool.
+
+### Controls & UI
+- **Tank controls:** Switch between RE2 tank movement and screen-relative movement.
+- **Menu style:** *Game's own* (RE2 art/layout) or *Plain* (clean high-readability panels).
+- **Skip doors:** Jump straight to the next room without door-opening animations.
+- **Button prompts / Ask before taking:** Toggle context prompts for `Cross` and item pickup confirmations.
+- **Items left / Keys on the map:** Highlight rooms with remaining items in orange and label locked doors with their required key once inspected.
+- **Foreground / Aya's size:** Toggle room foreground masks and adjust Aya's height (`50–200%`).
+
+### HD Packs & Story Packs
+- **HD Packs:** Toggle HD room/model packs per game, manage individual packs, or add external pack folders via **Add HD pack folder** (see [`plugin/docs/HD_PACKS.md`](plugin/docs/HD_PACKS.md)).
+- **Story Packs:** Load, reorder, toggle, and validate custom dialogue/character/voice packs from `re_story/` (see [`plugin/docs/RE_STORY_GUIDE.md`](plugin/docs/RE_STORY_GUIDE.md)).
+
+### Extras & Testing
+- **Extras > All weapons:** Cheat starting a new game with every RE2 weapon (overflow goes to the item box).
+- **Testing:** Bug report generator (screenshot + room/script state), grenade round cycler, room warps (next door / pickup / ramp), and enemy placement markers/meshes.
+
 **State:** RE2's rooms, battles, music, items and saves have been played on Linux (x86-64). The Linux arm64 and
 macOS versions are built and tested automatically and the Windows one is only built; none of the three has been
 played yet. [`plugin/README.md`](plugin/README.md) lists what has been seen working and what is still to come.
