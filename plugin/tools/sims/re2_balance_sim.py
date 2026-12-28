@@ -186,10 +186,10 @@ SCENARIO_FIGHTS: dict[str, dict[int, tuple[tuple[str, int], ...]]] = {
 
 WEAPONS = (
     WeaponProfile("Handgun (M84F/M92F)", "Handgun", "handgun", 18, 2, 92, 2.2, 1.0, 0.14, 1.85, 0.10),
-    WeaponProfile("Shotgun (M870)",      "Shotgun", "shotgun", 26, 1, 95, 2.7, 1.8, 0.28, 2.10, 0.45),
+    WeaponProfile("Shotgun (M870)",      "Shotgun", "shotgun", 52, 1, 95, 2.7, 1.8, 0.28, 2.10, 0.45),
     WeaponProfile("SMG (MP5)",           "SMG",     "smg",     12, 4, 86, 2.1, 1.2, 0.08, 1.55, 0.05),
-    WeaponProfile("Rifle / Magnum",      "Rifle",   "magnum",  36, 1, 98, 2.8, 1.0, 0.24, 2.25, 0.40),
-    WeaponProfile("G.Launcher (M203)",   "Grenade", "grenade", 34, 1, 96, 2.8, 2.1, 0.10, 1.40, 0.00),
+    WeaponProfile("Rifle / Magnum",      "Rifle",   "magnum", 100, 1, 98, 2.8, 1.0, 0.24, 2.25, 0.40),
+    WeaponProfile("G.Launcher (M203)",   "Grenade", "grenade", 82, 1, 96, 2.8, 2.1, 0.10, 1.40, 0.00),
     WeaponProfile("Bowgun (3-bolt)",     "Bowgun",  "bolts",   14, 3, 90, 2.3, 1.6, 0.12, 1.60, 0.05),
     WeaponProfile("Sparkshot",           "Spark",   "spark",   16, 4, 96, 2.4, 1.0, 0.05, 1.35, 0.00),
     WeaponProfile("Club / Baton",        "Club",    "none",    22, 1, 95, 2.0, 1.0, 0.05, 1.50, 0.00),

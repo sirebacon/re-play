@@ -35,12 +35,17 @@ static const ReRound k_re2_launcher_rounds[] = {
     {0x18, "re2.grenade", 0}, {0x19, "re2.flame", 9}, {0x1A, "re2.acid", 12},
 };
 
-/* RE2's custom guns over the plain ones (doc 11.4): the plain gun's PE gun, 25-30% more Attack (the
- * balance sim's figures, tools/re2_design_check.py CUSTOM_DAMAGE) and RE2's extra rounds (Item_data_tbl's
- * magazines: handgun 15 to 18, Magnum 6 to 8, shotgun 5 to 7). RE-Play's own numbers until a disc run. */
+/* RE2's single-shot power weapons (Shotgun, Magnum, Grenade Launcher) ride PE's single-shot guns,
+ * which otherwise lose in single-target DPS to the 3-shot boosted handgun (LEON_HANDGUN 235%).
+ * Boost them so Shotgun, Grenade Launcher, and Magnum hit like RE2's heavy weapons; custom parts
+ * add 25-30% Attack and RE2's extra magazine rounds (Item_data_tbl: handgun 15->18, Magnum 6->8,
+ * shotgun 5->7). */
 #define CUSTOM_HANDGUN 294, 3       /* 125% of LEON_HANDGUN */
-#define CUSTOM_MAGNUM 130, 2
-#define CUSTOM_SHOTGUN 125, 2
+#define BASE_MAGNUM 280, 0
+#define CUSTOM_MAGNUM 360, 2        /* ~129% of BASE_MAGNUM */
+#define BASE_SHOTGUN 200, 0
+#define CUSTOM_SHOTGUN 250, 2       /* 125% of BASE_SHOTGUN */
+#define BASE_GRENADE 240, 0
 
 /* Leon's handgun: PE's M9 fires three weak shots a turn, 7 each on RE2's zombie at level 1. Attack 17 to 40
  * makes them 16, what RE2's own handgun does, so it costs no more bullets a kill than Aya's starting pistol
@@ -50,8 +55,8 @@ static const ReRound k_re2_launcher_rounds[] = {
 #define CLAIRE_HANDGUN 235, 4
 
 static const ReWeapon k_weapons[] = {
-    {0x05, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
-    {0x07, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0},
+    {0x05, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, BASE_MAGNUM},
+    {0x07, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0, BASE_SHOTGUN},
     /* Leon's handgun (Handgun Parts fit it) and Claire's, both on PE's M9: they wait in the first
      * item box, Aya's own handgun stays in hand. */
     {0x02, 0x14, ITEM_M9, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0, LEON_HANDGUN},
@@ -60,7 +65,7 @@ static const ReWeapon k_weapons[] = {
     {0x06, 0x16, ITEM_SAR, NULL, PE_RE_WEAPON_PIERCING, NULL, 0, CUSTOM_MAGNUM},
     {0x08, 0x15, ITEM_M870, NULL, PE_RE_WEAPON_CLOSE_SHOTGUN, NULL, 0, CUSTOM_SHOTGUN},
     {0x09, 0x18, ITEM_M203_5, NULL, PE_RE_WEAPON_GRENADE_SPLASH, k_re2_launcher_rounds,
-     sizeof k_re2_launcher_rounds / sizeof *k_re2_launcher_rounds},
+     sizeof k_re2_launcher_rounds / sizeof *k_re2_launcher_rounds, BASE_GRENADE},
     {0x0C, 0x1D, ITEM_MP5K, "re2.bolts", PE_RE_WEAPON_DEFAULT, NULL, 0},
     {0x0E, 0x1C, ITEM_MP5A5, "re2.spark", PE_RE_WEAPON_SPARK_BEAM, NULL, 0},
     {0x0F, 0x1B, ITEM_MP5K, NULL, PE_RE_WEAPON_DEFAULT, NULL, 0},
