@@ -2532,7 +2532,7 @@ static int on_enemy_damage(void *ctx, void *user) {
         pe_enemy_climb_lives(f, *hit->damage, core->hpAlive) || pe_enemy_crow_lives(f, *hit->damage, core->hpAlive) ||
         pe_enemy_moth_lives(f, *hit->damage, core->hpAlive) || pe_enemy_ivy_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
-         * forms until their deaths are over; a dog in the air until it is down */
+         * forms until their deaths are over; a dog until its final pose */
         core->coreFlags &= ~0x400u;
         if (*hit->damage >= core->hpAlive) *hit->damage = core->hpAlive - 1;
     }

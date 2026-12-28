@@ -171,7 +171,7 @@ struct Foe {
     int dog_area;                    /* the walking area it flees to, -1 none */
     int way_count, way_set;          /* the way round the room: frames until it looks again (RE2's Root_ck_cnt) */
     double way_x, way_z;             /* the point it heads for */
-    int dog_asked, dog_leapt, dog_doomed;
+    int dog_asked, dog_leapt;
     int dog_kill;                    /* its kill's frames so far, 0 none */
     double dog_base[2], dog_root[2]; /* its kill: the point it and Aya are placed about */
     PeGripState grip;                /* on her, while `gripping` */
@@ -429,6 +429,7 @@ int pe_enemy_beast_is(const Foe *f);
 /* its blow landed in the room and has just landed here: a dog is thrown back off her */
 void pe_enemy_beast_bit(Foe *f, const PeReFieldBlow *blow);
 int pe_enemy_beast_step(Foe *f, int may);
+int pe_enemy_dog_death(Foe *f);
 int pe_enemy_beast_lives(Foe *f, int damage, int hp);
 void pe_enemy_dog_after(Foe *f, int killer);
 int pe_enemy_dog_devours(Foe *f);

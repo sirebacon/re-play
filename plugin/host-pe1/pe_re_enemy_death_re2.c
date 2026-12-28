@@ -118,6 +118,7 @@ void pe_enemy_death_place(Foe *f) {
 int pe_enemy_death_step(Foe *f) {
     if (!f->dying) return 0;
     if (f->kind == 0x22 || f->kind == 0x24) return pe_enemy_licker_death(f);
+    if (f->kind == 0x20) return pe_enemy_dog_death(f);
     if (f->kind == 0x2A) return pe_enemy_mr_x_step(f, 0);
     if (f->kind == SMALL_SPIDER) return sinks(f);
     PeRe2Death *d = death_of(f);

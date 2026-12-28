@@ -70,6 +70,7 @@ EM10	Em10_mv10	done	pe_enemy_gait_re2.c is_sick: sick before her partner; pe_ene
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM20	Em20_Move_sleep	done	pe_enemy_dog_sleep_test.c and pe_mod_re_session_synth_test.c: sleep, alarm, wake and follow
 EM20	Em20_Init	covered	pe_enemy_dog_init_test.c and pe_mod_re_session_synth_test.c: kennel start and sleeping pose
+EM20	Em20_Die_nml	done	pe_enemy_dog_death_test.c: ground slide and airborne landing followed by the lying pose
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
 EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)
