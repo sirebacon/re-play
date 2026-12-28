@@ -245,6 +245,10 @@ static void g3_enters(PeReScdRun *run, const PeReScdHost *host, int slot, const 
 int pe_re2_enemy_change(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host, int slot,
                         const PeReShapeHost *h) {
     const int16_t *w = run->works[2 + slot];
+    if (w[PE_RE_MEMBER_ID] == 0x27 && (w[PE_RE_MEMBER_TYPE] & 0xFFF) == 1) {
+        pe_re2_young_scene(run, host, slot);
+        return 1;
+    }
     if (w[PE_RE_MEMBER_ID] == 0x28) {
         if (!(w[PE_RE_MEMBER_TYPE] & 0xFFF)) adult_g_enters(l, flags, run, host, slot, h);   /* (1: awake, on a later visit) */
         return 1;

@@ -532,3 +532,4 @@ EM27	Em27_mv02	done	pe_enemy_young_walk_test.c: leap and grip range
 EM27	Em27_mv05	done	pe_enemy_young_walk_test.c: pause
 EM27	Em27_mv07	done	pe_enemy_young_walk_test.c: rush and restart
 EM27	Em27_Die	done	pe_enemy_young_death_test.c: slide, flattening, effects and weapon selection
+EM27	Em27_mv03	done	pe_enemy_young_scene_test.c

@@ -111,6 +111,7 @@ int pe_re2_partner_blow(unsigned kind);        /* how its blow takes her: PE_RE_
 int pe_re2_field_strikes(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                          const PeReFieldSight *sight);
 /* adult G, and G's third form, before their fights (pe_re_entrances_re2.c) */
+void pe_re2_young_scene(PeReScdRun *run, const PeReScdHost *host, int slot);
 int pe_re2_enemy_change(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host, int slot,
                         const PeReShapeHost *h);
 int pe_re2_field_adult_g(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e);
