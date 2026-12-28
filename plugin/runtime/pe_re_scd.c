@@ -1360,11 +1360,13 @@ static void sce_motion(void *ctx, const PeReSceMotion *m) {
         r->enemy_dest[work - 2] = (PeReActorDestination){0};
         return;
     }
-    case PE_RE2_OP_PLC_CNT: {                                     /* Move_cnt: the clip's start frame */
+    case PE_RE2_OP_PLC_CNT: {                                     /* Move_cnt: the clip's start frame (direct or routine) */
         PeReSceneMotion *c = work < 2 ? &r->pl_motion[work] : enemy_work(work) ? &r->scene[work - 2] : NULL;
-        if (!c || !c->direct) { sce_skipped(vm, m->code, PE_RE_SKIP_MOTION); return; }
-        c->start_frame = m->move_cnt;
-        c->elapsed = 0;
+        if (c) {
+            c->start_frame = m->move_cnt;
+            c->elapsed = 0;
+        }
+        if (enemy_work(work)) r->em_routine[work - 2].move_cnt = m->move_cnt;
         return;
     }
     case PE_RE2_OP_PLC_STOP:                                      /* the routine word at 0x1404: held */
