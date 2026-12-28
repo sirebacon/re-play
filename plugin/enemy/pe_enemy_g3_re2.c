@@ -1,5 +1,6 @@
-/* RE2's G in its third form (pe_enemy_g3_re2.h: EM33.C Em33_Move, Em33_Mv_combo, Em33_Mv_critical,
- * Em33_Mv_ikaku, Em33_Mv_taiki, Em33_Mv_tojo, Em33_Mv_walk). Each rule's routine in EM33.C is named beside it. Its landing
+/* RE2's G in its third form (pe_enemy_g3_re2.h: EM33.C Em133, Em33_Init, Em33_Move, Em33_Mv_combo, Em33_Mv_critical,
+ * Em33_Mv_ikaku, Em33_Mv_taiki, Em33_Mv_tojo, Em33_Mv_walk, Em33_sce00, Em33_sce10, Em33_sce20, Em33_sce30,
+ * Em33_sce40, Em33_Yure_ck, Arm_spark_ck, Ck_core_tate, Ck_core_yoko, Set_sabun). Each rule's routine in EM33.C is named beside it. Its landing
  * takes no life: the routine tests an arm as it lands, but only while it hasn't struck, which it sets as it
  * comes down, and the clip marks no frame as hitting. */
 #include "pe_enemy_g3_re2.h"

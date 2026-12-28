@@ -1,4 +1,5 @@
-/* RE2's crows (EM21.C) in the room: where they sit, what wakes them, their flight about her and off elsewhere, and what
+/* RE2's crows (EM21.C Em21_Init, Em21_Scenario, Em21_r0_set, Em21_r1_set, Em21_sce_crash, Em21_sce_rush,
+ * Em21_sce_wait, Em_21_feather_call) in the room: where they sit, what wakes them, their flight about her and off elsewhere, and what
  * they do to her, one of them at a time. RE-Play's own code; what each does is its own rules' (pe_enemy_crow_re2.h, and
  * pe_enemy_grip_re2.h once it goes for her head), a frame of them a field tick. The ones a scene sends in are its script's
  * until it has let them go (pe_re_reach_re2.c). */

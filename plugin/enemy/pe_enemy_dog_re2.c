@@ -1,5 +1,6 @@
 /* EM20.C Em20_Move, Em20_Move_run, Em20_Move_walk, Em20_Move_walk2, Em20_Move_back, Em20_Move_escape,
- * Em20_Move_ikaku, Em20_Move_yori, Em20_Move_floorout, Em20_Mv_rush00, Em20_Mv_rush10. */
+ * Em20_Move_ikaku, Em20_Move_yori, Em20_Move_floorout, Em20_Mv_rush00, Em20_Mv_rush10,
+ * Ck_Floor, Rate_speed_up, Rate_speed_down, Set_head_bomb, Set_run_motion. */
 #include "pe_enemy_dog_re2.h"
 
 #include <stdlib.h>

@@ -2470,6 +2470,7 @@ static void zombie_scenario(PeReScdRun *run, const PeReScdHost *host, int slot) 
     const unsigned sub0 = PE_RE_CLIP_SUB0;
     int16_t spd[3];
     if (run->em_dead[slot]) return;
+    /* EM10_S0.C Em10_sce01, Em10_sce02, Em10_sce03, Em10_sce04: scripted zombie scenario routines. */
     switch (w[PE_RE_MEMBER_ROUTINE1]) {
     case 0:
         if (!*step) em_set_move(r, sub0, 0, 0), *step = 1;
@@ -3708,7 +3709,7 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
             continue;
         }
         if (w[0] && w[PE_RE_MEMBER_ID] == 0x23 && alligator) {
-            /* EM23.C Em23_ent, its first routine: on Sce_free0 it locks the camera in the letterbox and plays
+            /* EM23.C Em123, Em23_Init, Em23_ent, Em23_last, Set_esp_w: on Sce_free0 it locks the camera in the letterbox and plays
              * its own move 6, cutting to camera 0 at frame 0x46 and, as the move ends, to camera 1 (4-0A's
              * proc 3 holds the player until then; no script cuts there) with the body moved to z -0x52DC.
              * Then move 3; at its end the view is let go, it turns a quarter and fights. Both moves carry

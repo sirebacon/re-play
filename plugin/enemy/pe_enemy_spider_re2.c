@@ -1,5 +1,6 @@
 /* EM25.C Em25_Move, Em25_Mv_wall000, Em25_Mv_wall001, Em25_Mv_wall10, Em25_Mv_wall200, Em25_Mv_wall201,
- * Em25_Mv_wall30, Em25_Mv_wall40, Em25_Mv_wall50, Em25_Mv_wall60, Em25_float_move, Em25_mv09. */
+ * Em25_Mv_wall30, Em25_Mv_wall40, Em25_Mv_wall50, Em25_Mv_wall60, Em25_float_move, Em25_mv09,
+ * Chg_modelcol, Ck_land, Set_foot_se; EM26.C Em26_Init, Get_sc_hit. */
 #include "pe_enemy_spider_re2.h"
 
 #include <math.h>

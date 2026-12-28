@@ -3,7 +3,7 @@
 #include "pe_enemy_blows_re2.h"
 #include "pe_enemy_g3_re2.h"
 
-/* EM30.C: move 2 20, move 8 30. Its catch (move 6, the named clip "catch"): while Aya reels within 3300
+/* EM30.C Em30_hand: move 2 20, move 8 30. Its catch (move 6, the named clip "catch"): while Aya reels within 3300
  * of it and 0x100 of its facing it lunges, and on the frames its clip marks its hand (the part chain
  * ending at part 6) catches her within 600 and kills her (PE_BLOW_KILLS). Not followed: its walk up
  * first and its hand missing in the ground. */

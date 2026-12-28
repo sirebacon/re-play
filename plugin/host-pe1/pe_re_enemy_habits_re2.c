@@ -120,12 +120,12 @@ static const PeBlow k_g_adult_blows[] = {
 static const PeHabit k_g_adult = {"G adult", .reach = 3500, .blows = k_g_adult_blows, .bleed = 14, .blood = 0x91FA0,
                                   .young = 0x27, .choose = pe_g_adult_choose, .during = pe_g_adult_during,
                                   .ended = pe_g_adult_ended};
-/* EM29.C Em29_hold: a roach clings (no life): its hold lasts 90 + Rnd()/16 frames, falling 1 a frame, 8 on a frame
+/* EM29.C Em29_Init, Em29_Dir_set, Em29_fall, Em29_run, Em29_taiki, Em29_hold: a roach clings (no life): its hold lasts 90 + Rnd()/16 frames, falling 1 a frame, 8 on a frame
  * any button is pressed */
 static const PeHabit k_roach = {"roaches", .damage = -1, .hold = 90, .hold_spread = 15, .hold_fall = 1, .hold_press = 7,
                                 .hold_keys = PE_KEYS_ANY, .cling = 1, .bleed = 2,
                                 .blood = 0x101000};
-/* EM2A.C, each blow as its routine tests it, part 12 his right hand and 15 his left */
+/* EM2A.C Em2a_att2_l, Em2a_att_c, Em2a_att_cf, Em2a_brain, Get_dir_pl, each blow as its routine tests it, part 12 his right hand and 15 his left */
 static const PeBlow k_mr_x_blows[] = {
     {6, 20, .test = PE_TEST_ARC, .part = 12, .from = 5, .to = 14, .near = 0x258, .width = 2, .behind = 2, .turn = 8},
     {7, 20, .test = PE_TEST_ARC, .part = 15, .from = 5, .to = 14, .near = 0x258, .width = 2, .behind = 2, .turn = 8},
@@ -453,7 +453,8 @@ void pe_enemy_g_adult_walk(Foe *f, int way) {
     pe_enemy_step_travel(f);
 }
 
-/* EM2B.C Em2b_Move, Em2b_walk: Super Tyrant chase, punch, and charge selection. */
+/* EM2B.C Em12b, Em2b_Move, Em2b_walk, Em2b_dash, Em2b_taiki, Em2a_att_t2, Em2a_critical, Em2a_opening,
+ * Get_dir_pl, Set_esp_w: Super Tyrant chase, punch, and charge selection. */
 static int pe_tyrant_choose(Foe *f, int dist, int bearing, int life) {
     const int b = abs(bearing), old = (signed char)(f->memo & 0xFF);
     int near, far;
@@ -573,7 +574,7 @@ int pe_enemy_g1_step(Foe *f, int way, int may) {
 }
 
 /* EM34.C Em34_Move, Em34_mv01, Em34_mv03, Em34_mv06, Em34_mv08, Em34_mv09, Em34_mv0a, Em34_mv0b, Em34_mv0c,
- * Em34_mv10, Em34_Damage: upright G4 chases with move 2 (Em34_mv01), backs off in reverse for 40 frames (Em34_mv08),
+ * Em34_mv10, Em34_Damage, Em34_dir_spd: upright G4 chases with move 2 (Em34_mv01), backs off in reverse for 40 frames (Em34_mv08),
  * roars with move 10 (Em34_mv09), and flinches with move 8 (Em34_Damage); beast G4 roars with move 18 (Em34_mv0a),
  * high-leaps with moves 19 -> 20 (Em34_mv0b), and launches from a perch/turn with move 21 (Em34_mv0c). */
 int pe_enemy_g4_step(Foe *f, int way, int may) {

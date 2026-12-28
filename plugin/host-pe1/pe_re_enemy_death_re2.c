@@ -163,7 +163,7 @@ static int g1_death(Foe *f) {
     return 1;
 }
 
-/* Unified enemy death dispatcher: Em10_Dead, Em10_pldie00, Em23_Die, Em26_Die, Em28_Die, Em29_Die,
+/* Unified enemy death dispatcher: Em10_Dead, Em10_pldie00, Em10_water, Em23_Die, Em26_Die, Em28_Die, Em29_Die,
  * Em2a_Die, Em2b_Die, Em30_Die, Em31_Die, Em33_Pl_to_die, Em3b_Die, Em3b_Dead. */
 int pe_enemy_death_step(Foe *f) {
     if (!f->dying) return 0;

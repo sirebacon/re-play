@@ -552,8 +552,9 @@ static void curls(PeGArm *a, const PeImpAnimation *mv) {
     }
 }
 
-/* EM37.C Em37_Move, Em37_move, Em37_mv00, Em37_mv01, Em37_mv02, Em37_mv03, Em37_mv04, Em37_mv05, Em37_mv06,
- * Em37_mv07, Em37_mv08, Em37_mv09, Em37_mv0a, Em37_mv0b, Em37_mv0c, Em37_mv0d, Em37_mv0e step dispatcher. */
+/* EM36.C Em36_Init, Em36_core_set_dest, Em36_set_em37_all;
+ * EM37.C Em37_Move, Em37_move, Em37_mv00, Em37_mv01, Em37_mv02, Em37_mv03, Em37_mv04, Em37_mv05, Em37_mv06,
+ * Em37_mv07, Em37_mv08, Em37_mv09, Em37_mv0a, Em37_mv0b, Em37_mv0c, Em37_mv0d, Em37_mv0e, Goto00_x. */
 int pe_g_arm_step(PeGArm *a, const PeImpAnimation *moves, const PeGArmView *v, const PeGArmHost *h) {
     int hit = 0;
     switch (a->act) {

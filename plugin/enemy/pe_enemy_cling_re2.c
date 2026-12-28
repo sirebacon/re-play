@@ -1,5 +1,6 @@
 /* EM3A.C Em3a_Move, Em3a_Move_ikaku, Em3a_Move_newfly, Em3a_Move_taiki, Em3a_Move_turn, Em3a_Move_walk2,
- * Em3a_Mv_fly10, Em3a_Mv_fly20, Em3a_Mv_fly30. */
+ * Em3a_Mv_fly10, Em3a_Mv_fly20, Em3a_Mv_fly30, Em3a_steer_update, Set_fire, Set_schit, Set_smoke,
+ * Set_under_smoke, Touch_ck_main, Wing_fast_main, Wing_set. */
 #include "pe_enemy_cling_re2.h"
 
 #include <math.h>

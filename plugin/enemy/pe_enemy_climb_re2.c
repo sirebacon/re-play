@@ -1,5 +1,5 @@
-/* EM22.C Em22_mv03, Em22_mv05, Em22_mv06, Em22_mv0e, Em22_mv11, Em22_mv12, Em22_mv13, Em22_mv16;
- * EM24.C Em24_mv00, Em24_mv03, Em24_mv05, Em24_mv06, Em24_mv0b, Em24_mv0e, Em24_mv13, Em24_mv17. */
+/* EM22.C Em22_mv03, Em22_mv05, Em22_mv06, Em22_mv0e, Em22_mv11, Em22_mv12, Em22_mv13, Em22_mv16, Em22_Atd_set_1;
+ * EM24.C Em24_mv00, Em24_mv03, Em24_mv05, Em24_mv06, Em24_mv0b, Em24_mv0e, Em24_mv13, Em24_mv17, Em24_Atd_set_1, Em24_search_lv0. */
 #include "pe_enemy_climb_re2.h"
 
 #include <math.h>
