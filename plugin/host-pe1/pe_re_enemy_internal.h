@@ -265,6 +265,9 @@ void pe_enemy_step_shape(Foe *f);
 void pe_enemy_wear_shape(const Foe *f, const PeReShape *shape);
 void pe_enemy_let_go(Foe *f);
 void pe_enemy_adult_g_births(Foe *f);   /* the young its death gives birth to, once */
+struct PeEnemyBattleApi;
+void pe_enemy_young_call(Foe *parent, int age, const struct PeEnemyBattleApi *battle, const char *pack);
+int pe_enemy_young_step(Foe *f);
 const char *pe_enemy_import_store(void);
 void pe_enemy_bleed(Foe *f, int n);
 void pe_enemy_idle(Foe *f);
