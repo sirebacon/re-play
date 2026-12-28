@@ -11,6 +11,23 @@ RE-Play is a mod. It isn't part of Parasite Eve PC, and it isn't made or approve
 You need [Parasite Eve PC](https://github.com/khasinski/parasite-eve-pc), **0.18 or newer**, and your own
 Resident Evil 2 PlayStation disc image (a `.cue` with its `.bin`).
 
+### Quick install / update from GitHub (1 command)
+
+Close the game, then run:
+
+- **Linux / macOS:**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/sirebacon/re-play/main/installer/install-latest.sh | sh
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  irm https://raw.githubusercontent.com/sirebacon/re-play/main/installer/install-latest.ps1 | iex
+  ```
+
+This fetches the latest GitHub Release for your OS and CPU, verifies its `SHA256SUMS` checksum, and launches the RE-Play installer. After it finishes, start the game, open **F1 > Import**, wait for the scan to finish, then **F1 > Play imported games > Start**.
+
+### Manual download from Releases
+
 1. Download the zip for your system from [Releases](https://github.com/sirebacon/re-play/releases) and unpack it. On
    Linux, take the one for the same processor as your game: `linux` for x86-64, `linux-arm64` for arm64.
 2. Close the game and run the installer: `Install RE-Play.cmd` on Windows, `Install RE-Play.command` on macOS, or
