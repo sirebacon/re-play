@@ -578,6 +578,7 @@ typedef struct {
     uint8_t alligator_chosen;                  /* the player chose how to enter the battle in 4-0A */
     uint8_t em_dead[16];                       /* beaten (pe_re_session_beaten): 1, then 2 once the stand-in saw it
                                                 * (the Alligator's: 3 once it let the player go) */
+    uint8_t dog_alarm;                            /* first sleeping dog to hear a disturbance */
     uint8_t em_alerted[16];                    /* room-local awareness survives movement and camera cuts */
     uint16_t em_idle_ticks[16];                /* standing zombie's time since script release */
     uint8_t partner_model_type;                /* Sce_em_set's Model_type for work 1 (Em_no 0xFF) */

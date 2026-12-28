@@ -407,7 +407,8 @@ static void draw_sized(PeHookActorDraw *d, const Foe *f, const FieldActor *a) {
     for (int r = 0; r < 3; r++) {
         double t = v->t[r];
         for (int c = 0; c < 3; c++) {
-            s_view.m.m[r][c] = (s16)lrint(v->m[r][c] * f->grip.size / 4096.0);
+            const int size = f->kind == 0x27 && f->dying == 2 ? pe_enemy_young_scale(f, c) : f->grip.size;
+            s_view.m.m[r][c] = (s16)lrint(v->m[r][c] * size / 4096.0);
             t += (v->m[r][c] - s_view.m.m[r][c]) * at[c] / 4096.0;
         }
         s_view.m.t[r] = (s32)lrint(t);
@@ -445,7 +446,10 @@ static int on_actor_render(void *ctx, void *user) {
             pose_arm(&s_foe[i], a);
             tint_begin(&s_foe[i]);
             break;
-        } else if (s_foe[i].used && s_foe[i].gripping && s_foe[i].grip.size != 4096 && s_foe[i].actor == a) {
+        } else if (s_foe[i].used && s_foe[i].kind == 0x27 && s_foe[i].dying == 2 && s_foe[i].actor == a) {
+            draw_sized(d, &s_foe[i], a);
+            break;
+        } else if (s_foe[i].used && (s_foe[i].gripping || (s_foe[i].kind == 0x27 && s_foe[i].newborn)) && s_foe[i].grip.size != 4096 && s_foe[i].actor == a) {
             draw_sized(d, &s_foe[i], a);
             break;
         }
@@ -1745,14 +1749,15 @@ static int ride(Foe *f) {
     return 1;
 }
 
-/* The adult G gives birth once a battle, on its first full charge: move 5, its young born halfway through
- * beside it */
+/* EM28.C Em28_mv06: the adult G calls its young on its first full charge. */
 static int summon_starts(Foe *f) {
     if (s_battle.born || f->slot < 0 || f->slot != s_battle.summon_slot || !s_v->ready) return 0;
     const int clip = pack_anim(f->pack, "summon");
     if (clip < 0) return 0;
     f->state = ST_SUMMON;
-    restart(f, clip, 0);
+    s_battle.born = 1;
+    f->tally = 0;
+    restart(f, clip, 1);
     s_ctl->spend_turn(s_cur);
     return 1;
 }
@@ -1809,20 +1814,13 @@ static void spawn_death_young(Foe *f) {
 void pe_enemy_adult_g_births(Foe *f) { spawn_death_young(f); }
 
 static void step_summon(Foe *f) {
-    if (!s_battle.born && s_v->frame >= (s_v->frames - 1) / 2.0) {
-        s_battle.born = 1;
-        const PeEnemyBattleApi *b = battle_api();
+    const int age = f->tally;
+    if (age == 0 || age == 20 || age == 30) {
+        const PeEnemyBattleApi *battle = battle_api();
         char pack[64];
-        const int born = b && !pe_re_director_pack(0x27, pack) ? b->join(pack, -1, s_v->x, s_v->z) : -1;
-        if (born >= 0 && born < FOES) {
-            /* out beside it, as far as their bodies need, once it's in */
-            enqueue_birth(born, s_v->facing + 768, f->pack->radius, 0);
-            pe_mod_log(MOD_ID, "battle: %s gave birth", f->pack->name);
-        } else {
-            pe_mod_log(MOD_ID, "battle: %s's young couldn't join", f->pack->name);
-        }
+        if (battle && !pe_re_director_pack(0x27, pack)) pe_enemy_young_call(f, age, battle, pack);
     }
-    if (s_v->clip_done) idle(f);
+    if (age >= 120) idle(f);
 }
 
 /* Its first frame: the newborn steps out from its parent; a room enemy RE2 placed lying, eating or
@@ -2538,7 +2536,7 @@ static int on_enemy_damage(void *ctx, void *user) {
         pe_enemy_climb_lives(f, *hit->damage, core->hpAlive) || pe_enemy_crow_lives(f, *hit->damage, core->hpAlive) ||
         pe_enemy_moth_lives(f, *hit->damage, core->hpAlive) || pe_enemy_ivy_lives(f, *hit->damage, core->hpAlive)) {
         /* EM2B.C: it stays alive until the launcher's shot (the game's instant death too); death_of: some of G's
-         * forms until their deaths are over; a dog in the air until it is down */
+         * forms until their deaths are over; a dog until its final pose */
         core->coreFlags &= ~0x400u;
         if (*hit->damage >= core->hpAlive) *hit->damage = core->hpAlive - 1;
     }
@@ -3077,6 +3075,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (start_clip(f)) return PE_CONTROL_DONE;
     }
     if (f->partner_shot) f->partner_shot--;
+    if (pe_enemy_young_step(f)) { step_dying(f); return PE_CONTROL_DONE; }
     if (f->newborn) f->newborn--;
     if (f->frames > 1 && v->aya_hp > 0) {
         int column = 0;
@@ -3246,6 +3245,10 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
     }
+    if (!riding && f->kind == 0x27 && pe_enemy_find_anim(f->pack, "young_walk") >= 0) {
+        if (pe_enemy_young_walk(f, way, may)) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
+    }
     if (!riding && f->kind == 0x2A) {
         if (may && choose_attack(f)) {
             pe_attack_started(&s_pace, now);
@@ -3254,7 +3257,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (pe_enemy_mr_x_walk(f, way)) return PE_CONTROL_DONE;
     }
     if (!riding && !adult && !past && !f->habit->crawls) turn_by(f, f->facing + way, TURN_STEP);   /* a rider turns as its seat does */
-    if (summon_starts(f)) return PE_CONTROL_DONE;
+    if (summon_starts(f)) { step_summon(f); return PE_CONTROL_DONE; }
     if (may && choose_attack(f)) {
         pe_attack_started(&s_pace, now);
         return PE_CONTROL_DONE;
@@ -3333,6 +3336,7 @@ static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 
 static void push_aya(Foe *f, const PeBody *b) {
     f->touched = 0;
     if (f->habit == pe_enemy_habit_of(0x37) && (!f->limb.size[0] || f->limb.no_body)) return;   /* in, or dying: it isn't there */
+    if (f->kind == 0x27) return;
     if (f->habit == pe_enemy_habit_of(0x26)) return;            /* EM26.C: Aya walks over it to crush it */
     if (f->frames < 2 || !bodies_meet(f)) return;
     double aya[3], push[2];

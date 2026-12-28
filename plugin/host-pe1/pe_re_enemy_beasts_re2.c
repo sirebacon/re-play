@@ -14,6 +14,7 @@
 #include "pe_imp_enemy.h"
 #include "re2_events.h"
 #include "pe_re_enemy_internal.h"
+#include "pe_enemy_dog_death_re2.h"
 
 #define s_ctl pe_enemy_ctl()
 #define s_cur pe_enemy_cur_index()
@@ -187,10 +188,6 @@ static int step_dog(Foe *f, int may) {
         f->move = PE_RE2_DOG_KILL;
         if (!pe_enemy_land(f, PE_BLOW_KILLS, 0, 1)) d->bitten = 0;   /* the game didn't take it */
     }
-    if (f->dog_doomed && !d->rise) {   /* killed in the air: it is dead once it is down */
-        s_ctl->set_lift(s_cur, 0);
-        s_ctl->defeat(s_cur);
-    }
     if (!s.leaps) return 0;
     f->dog_leapt = 1;
     s_ctl->spend_turn(s_cur);
@@ -198,10 +195,28 @@ static int step_dog(Foe *f, int may) {
     return 1;
 }
 
-/* A hit in the air that would kill it (the game's death can't start off the floor): 1 to leave it a life */
+/* Em20_Die_nml: leave the dog alive until its last pose has been drawn. */
 int pe_enemy_beast_lives(Foe *f, int damage, int hp) {
-    if (f->kind != 0x20 || damage < hp || (!f->dog.airborne && !f->dog.rise)) return 0;
-    f->dog_doomed = 1;
+    if (f->kind != 0x20 || damage < hp || pe_enemy_find_anim(f->pack, "dog_18") < 0 || dog_clip(f, PE_RE2_DOG_HURT) < 0) return 0;
+    return f->dying = 1;
+}
+
+int pe_enemy_dog_death(Foe *f) {
+    if (f->dying == 1) {
+        const int player = g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing;
+        pe_re2_dog_death_begin(&f->dog, player - f->facing, rnd_byte());
+        pe_enemy_restart(f, dog_clip(f, PE_RE2_DOG_HURT), 0);
+        cry(f, 7);
+        pe_enemy_foe_blood(f, 0x11000, 0, 0);
+        f->dying = 2;
+        return 1;
+    }
+    PeRe2DogStep step;
+    const int frame = (int)(f->frame * 30.0 / f->pack->fps);
+    if (pe_re2_dog_death_step(&f->dog, frame, s_v->clip_done, &step)) {
+        s_ctl->set_death_pose(s_cur, 1);
+        s_ctl->defeat(s_cur);
+    } else dog_body(f, &step);
     return 1;
 }
 
