@@ -26,11 +26,12 @@ static void pe_g4_upright_ended(Foe *f, int move);
  * at 148 and falls 2 a frame, 5 more when Gacha_ch sees a key; it bites on frame 16 for 20. Its blood is
  * Esp_call(0x17D0) at the part hit. */
 static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x200, .hold = 148, .hold_fall = 2, .hold_press = 5,
-                                 .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10, .blood = 0x17D0};
+                                 .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10,
+                                 .blood = 0x17D0, .hold_at = 620};
 /* kinds 0x11 and 0x17: the same, for 30 (Em10_mv03_atck) */
 static const PeHabit k_strong_zombie = {"stronger zombie", .reach = 1200, .cone = 0x200, .hold = 148, .hold_fall = 2,
                                         .hold_press = 5, .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 30,
-                                        .bleed = 10, .blood = 0x17D0};
+                                        .bleed = 10, .blood = 0x17D0, .hold_at = 620};
 /* An odd type is on the floor (Em10_Move_type01): with her within 1300 and 0x200 of its facing it takes her leg
  * (Em10_mv04_br; its moves 14 and 15) and bites on frame 1 of each round for 5, or 10. A bite that would be her last
  * leaves her and ends the hold. As she gets away she kicks or stamps on it, and it dies. Its move 15 keeps it 889

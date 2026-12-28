@@ -37,6 +37,33 @@ void pe_re_stage_source_rotation(const int16_t angle[3], PeM3 out) {
     memcpy(out, rotation, sizeof rotation);
 }
 
+static int wrap_angle12(int d) {
+    d &= 0xFFF;
+    return d >= 0x800 ? d - 0x1000 : d;
+}
+
+/* Scale vertical root translation by Aya's live hip height vs the RE2 source rig's standing height
+ * so crouching, stumbling, and floor-grabbed animations keep Aya's feet planted on the floor. */
+static double retarget_height_ratio(double idle_y, int src_up, double scale) {
+    if (scale <= 0.0 || !src_up || fabs(idle_y) < 1e-3) return 1.0;
+    const double src_y = fabs((double)src_up / scale);
+    if (src_y < 1e-3) return 1.0;
+    double r = fabs(idle_y) / src_y;
+    if (r < 0.75) r = 0.75;
+    if (r > 1.35) r = 1.35;
+    return r;
+}
+
+/* When Aya's arm chain has a clavicle bone (skip > 0), blend 25% of the upper arm's angular delta
+ * from idle onto the clavicle so shoulders follow arm raises, push-offs, and paired bite poses. */
+static void blend_clavicle(int clav_out[3], const int clav_idle[3],
+                           const int upper_out[3], const int upper_idle[3]) {
+    for (int a = 0; a < 3; a++) {
+        const int delta = wrap_angle12(upper_out[a] - upper_idle[a]);
+        clav_out[a] = (clav_idle[a] + delta / 4) & 0xFFF;
+    }
+}
+
 static void climb_source_angles(const int16_t *sample, unsigned bones, int angles[][3]) {
     /* Convert imported XYZ Euler order and align source +X with PE -Z. */
     const PeM3 basis = {{0, 0, 1}, {0, 1, 0}, {-1, 0, 0}};
@@ -151,10 +178,13 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     map.map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
     static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
     static const int first[] = {12, 9, 5, 2};   /* her chains start on her left, the source's limbs on its right */
+    int clav_bone[2] = {-1, -1}, upper_bone[2] = {-1, -1};
     for (unsigned i = 0; i < 4; i++) {
         const PeImpChain *chain = &chains[limbs[i]];
         const int skip = limb_starts(&to, chain, i < 2);
         const int expected_root = i < 2 ? 0 : 1;
+        if (i < 2 && skip > 0 && skip < chain->n)
+            clav_bone[i] = chain->p[skip - 1], upper_bone[i] = chain->p[skip];
         for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
             const int src = first[i] + bone;
             if (bone == 0 && model.parent[src] != expected_root) {
@@ -197,14 +227,20 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         correction.has[i] = 1;
     }
     arms_along(&correction, &model, aya, &to, chains);
+    const double height_ratio = retarget_height_ratio(idle.tr[1], up, scale);
     for (unsigned f = 0; f < nframes; f++) {
         const int16_t *sample = move->data + f * (3 + 3 * model.bones);
         climb_source_angles(sample, model.bones, input);
         pe_imp_retarget_world(&from, input, model.bones, &to, &map, idle.ang, idle.n,
                               &correction, NULL, packed + f * parts);
+        for (int side = 0; side < 2; side++) {
+            const int cb = clav_bone[side], ub = upper_bone[side];
+            if (cb >= 0 && ub >= 0 && cb < idle.n && ub < idle.n)
+                blend_clavicle(packed[f * parts + cb], idle.ang[cb], packed[f * parts + ub], idle.ang[ub]);
+        }
         for (int k = 0; k < 3; k++) root[f][k] = idle.tr[k];
         root[f][0] += (sample[2] - move->data[2]) / scale;
-        root[f][1] += (sample[1] - up) / scale;
+        root[f][1] += ((sample[1] - up) / scale) * height_ratio;
         root[f][2] -= (sample[0] - move->data[0]) / scale;
     }
     const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};
