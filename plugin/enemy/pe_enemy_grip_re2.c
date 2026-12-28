@@ -110,7 +110,8 @@ static void young_start(PeGripState *s, const PeGripIn *in, const PeGripHost *h)
 }
 
 static int young_shaken(PeGripState *s, const PeGripIn *in) {
-    if (in->press) s->shake -= in->shot ? 64 : 16;
+    /* EM27.C Em27_gacha_ch: a shot adds three even without a new key press. */
+    s->shake -= 16 * (in->press + 3 * in->shot);
     if (s->shake >= 0) return 0;
     s->phase = YOUNG_DROPS, s->spin = 0x800;
     return 1;

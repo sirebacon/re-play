@@ -105,6 +105,7 @@ static void test_crow(void) {
     CHECK(st.held && st.up == 2700);
 }
 
+/* Em27_mv04, Em27_pl_on and Em27_gacha_ch */
 static void test_young(void) {
     const PeGripState none = {0};
     Run r = run(&pe_re2_embryo_grip, none, 200, 0, 0, 600, 0, 0, 10);
@@ -117,6 +118,9 @@ static void test_young(void) {
     CHECK(p.over && !p.bites && p.let_go == 1 && p.st.life == 1);
     Run s = run(&pe_re2_embryo_grip, none, 200, 1, 1, 600, 0, 0, 10);     /* sooner as she fires */
     CHECK(s.over && !s.bites && s.frames < p.frames);
+    Run shot = run(&pe_re2_embryo_grip, none, 200, 0, 1, 600, 0, 0, 10);
+    CHECK(shot.over && !shot.bites && shot.frames > s.frames && shot.frames < p.frames);
+    CHECK(shot.st.out == 300);
     Run k = run(&pe_re2_embryo_grip, none, 5, 0, 0, 600, 0, 0, 10);       /* its bite kills her: down her throat */
     CHECK(!k.over && !k.dies && !k.let_go && k.st.frame == pe_re2_embryo_grip.devour_frames);
     CHECK(k.st.size == 0 && k.st.out < 250 && k.seen.bloods > 90);

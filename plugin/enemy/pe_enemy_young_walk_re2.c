@@ -115,13 +115,15 @@ static void pause_step(PeYoungWalk *w, PeYoungStep *s, int distance, int bearing
     }
 }
 
+/* EM27.C Em27_Move, Em27_Move_type00: check the branch before dispatching the current move. */
 PeYoungStep pe_re2_young_walk_step(PeYoungWalk *w, int distance, int bearing, int route, int facing,
                                    int may, int ended, int (*rnd)(void)) {
     PeYoungStep s = {.direction = facing};
     if (w->routine == 1 && distance < 3000 && !turn_to(bearing, 0x80)) w->routine = 2, w->phase = 0;
     if (w->routine == 1) walk_step(w, &s, route, bearing, rnd);
     else if (w->routine == 2) jump_step(w, &s, distance, bearing, may, rnd);
-    else pause_step(w, &s, distance, bearing, ended, rnd);
+    else if (w->routine == 5 || w->routine == 7) pause_step(w, &s, distance, bearing, ended, rnd);
+    else return s;   /* move 0 is idle. Scene, grip and birth have their own controllers. */
     memmove(w->headings, w->headings + 1, 5 * sizeof(int));
     w->headings[5] = (facing + s.turn) & 0xFFF;
     return s;

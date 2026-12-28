@@ -5,7 +5,10 @@ static int roll(void) { return 0; }
 
 int main(void) {
     /* Em27_mv01, Em27_mv01_br, Em27_mv02 */
-    PeYoungWalk w;
+    /* Em27_Move, Em27_Move_type00, Em27_mv00: an idle young stays still. */
+    PeYoungWalk w = {0};
+    PeYoungStep idle = pe_re2_young_walk_step(&w, 100, 0, 0, 0, 1, 0, roll);
+    assert(!idle.speed && !idle.grip && !idle.turn && !w.phase && !w.routine);
     pe_re2_young_walk_begin(&w);
     PeYoungStep s = pe_re2_young_walk_step(&w, 3000, 0, 0, 0x100, 1, 0, roll);
     assert(s.move == 0 && s.speed == 100 && w.timer == 19);

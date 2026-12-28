@@ -49,10 +49,22 @@ static void crush(Foe *f) {
         api->battle_shake(0, 1, 255, 255, 0);
         api->battle_shake(1, 5, 80, 80, 0);
     }
-    pe_enemy_restart(f, pe_enemy_find_anim(f->pack, "young_down"), 0);
+    pe_enemy_young_fatal(f, 0);
+}
+
+/* EM27.C Em27_mv04 and the crush checks enter Em27_Die without a weapon hit. */
+static void begin_death(Foe *f, int speed, int weapon) {
+    PeYoungDeath *d = &young[pe_enemy_cur_index()].death;
+    pe_re2_young_death_begin(d, speed, weapon, roll());
+    f->dying = 2;
+    pe_enemy_restart(f, pe_enemy_find_anim(f->pack, "young_down"), 1);
     pe_enemy_set_frame(roll() & 7);
-    pe_enemy_ctl()->set_death_pose(pe_enemy_cur_index(), 1);
-    pe_enemy_ctl()->defeat(pe_enemy_cur_index());
+    pe_enemy_foe_sound(f, 3);
+    pe_enemy_foe_blood(f, 0x817D0, 0, 0);
+}
+
+void pe_enemy_young_fatal(Foe *f, int speed) {
+    begin_death(f, speed, 1);
 }
 
 /* EM27.C Em27_mv06: follow part 4 in its own axes, fall, then grow on the floor. */
@@ -135,19 +147,15 @@ int pe_enemy_young_death(Foe *f) {
     PeYoungDeath *d = &y->death;
     if (f->dying == 1) {
         const int weapon = pe_enemy_weapon_on(f);
-        pe_re2_young_death_begin(d, f->state == ST_ABOUT ? y->walk.speed : 80, weapon, roll());
-        f->dying = 2;
+        begin_death(f, f->state == ST_ABOUT ? y->walk.speed : 80, weapon);
         f->gripping = 0;
-        pe_enemy_restart(f, pe_enemy_find_anim(f->pack, "young_down"), 1);
-        pe_enemy_set_frame(roll() & 7);
-        pe_enemy_foe_sound(f, 3);
-        pe_enemy_foe_blood(f, 0x817D0, 0, 0);
         if (d->effect) pe_enemy_foe_blood(f, d->effect, 0, 0);
     }
     int travel, splash;
     const int done = pe_re2_young_death_step(d, !d->shrinking ? roll() : 0, &travel, &splash);
     if (travel) pe_enemy_step_along(f, travel / f->per);
     if (f->lift > 0) pe_enemy_ctl()->set_lift(pe_enemy_cur_index(), (int)fmax(0, f->lift - 100 / f->per));
+    if (d->dead_frames == 1) pe_enemy_restart(f, pe_enemy_find_anim(f->pack, "young_down"), 1);
     if (d->move != 9) pe_enemy_play(f, pe_enemy_find_anim(f->pack, d->move == 10 ? "young_flat" : "young_birth"), 1);
     if (splash) {
         const int16_t offset[] = {(int16_t)(64 + (roll() >> 1)), 200, (int16_t)(64 - (roll() >> 1))};
@@ -158,6 +166,11 @@ int pe_enemy_young_death(Foe *f) {
         pe_enemy_ctl()->defeat(pe_enemy_cur_index());
     }
     return 1;
+}
+
+void pe_enemy_young_tint(const Foe *f) {
+    const PeYoungDeath *d = &young[f - pe_enemy_foes()].death;
+    pe_enemy_body_tint(d->rgb);
 }
 
 int pe_enemy_young_scale(const Foe *f, int axis) {

@@ -145,7 +145,10 @@ static void tint_from_here(const Foe *plant) {
 }
 void pe_enemy_g5_arm_tint_begin(const Foe *f) {
     if (f->limb.size[0] <= 0 || (f->limb.rgb[0] == 0x80 && f->limb.rgb[1] == 0x80 && f->limb.rgb[2] == 0x80)) return;
-    memcpy(s_tint.rgb, f->limb.rgb, sizeof s_tint.rgb);
+    pe_enemy_body_tint(f->limb.rgb);
+}
+void pe_enemy_body_tint(const uint8_t rgb[3]) {
+    memcpy(s_tint.rgb, rgb, sizeof s_tint.rgb);
     tint_from_here(NULL);
 }
 void pe_enemy_tint_finds(const Foe *f) { tint_from_here(f); }

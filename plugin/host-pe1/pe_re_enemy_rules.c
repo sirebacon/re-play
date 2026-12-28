@@ -448,6 +448,7 @@ static int on_actor_render(void *ctx, void *user) {
             break;
         } else if (s_foe[i].used && s_foe[i].kind == 0x27 && s_foe[i].dying == 2 && s_foe[i].actor == a) {
             draw_sized(d, &s_foe[i], a);
+            pe_enemy_young_tint(&s_foe[i]);
             break;
         } else if (s_foe[i].used && (s_foe[i].gripping || (s_foe[i].kind == 0x27 && s_foe[i].newborn)) && s_foe[i].grip.size != 4096 && s_foe[i].actor == a) {
             draw_sized(d, &s_foe[i], a);
@@ -864,7 +865,8 @@ static void grip_does(Foe *f, int did) {
     if (!(did & (PE_GRIP_OVER | PE_GRIP_DIES))) return;
     pe_mod_log(MOD_ID, "battle: %s is off Aya", f->pack->name);
     f->gripping = f->holding = 0, f->settling = 1;
-    if (did & PE_GRIP_DIES) s_ctl->defeat(s_cur);
+    if ((did & PE_GRIP_DIES) && f->kind == 0x27) pe_enemy_young_fatal(f, g->speed);
+    else if (did & PE_GRIP_DIES) s_ctl->defeat(s_cur);
     else idle(f);
 }
 

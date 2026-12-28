@@ -294,6 +294,18 @@ def rule_clips(text: str) -> Dict[int, Set[Move]]:
     return out
 
 
+def scene_moves(text: str) -> Set[Move]:
+    """Room scenes select their own moves, independently of the battle pack."""
+    code = blank(text)
+    tables = {m.group(1): nested(code[m.end() - 1:]) for m in re.finditer(r"\b(\w+)\[\]\s*=\s*\{", code)}
+    got = set()
+    for m in re.finditer(r"\bout\.move\s*=\s*([^;]+);", code):
+        choices = Expression(m.group(1), tables).value()
+        if choices is not ANY:
+            got.update(("own", n) for n in choices)
+    return got
+
+
 class Role(NamedTuple):
     kind: int
     role: str
@@ -352,6 +364,9 @@ def groups(bio2: Path) -> List[str]:
 
 def reports(bio2: Path) -> List[Report]:
     roles, clips = our_roles(), rule_clips(read(RULES))
+    young = PLUGIN / "enemy" / "pe_enemy_young_scene_re2.c"
+    if young.exists():
+        clips.setdefault(0x27, set()).update(scene_moves(read(young)))
     fought = {group_of(r.kind) for r in roles}
     return [report(bio2, g, roles, clips) for g in groups(bio2) if g in fought]
 

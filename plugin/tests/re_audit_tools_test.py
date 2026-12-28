@@ -114,6 +114,13 @@ def move_tools():
     does = hook.steps(["Em98_mv02"], w, {"Em98_mv02": sorted(plays["Em98_mv02"].moves)})
     assert does[0].plays == [("sub0", 10)] and does[0].does == ["sound 4", "waits 30"], does
 
+    scene = """
+        static const int picks[] = {4, 5, 4, 5};
+        out.move = current;
+        out.move = picks[rnd(ctx) & 3];
+        out.move = 14;
+    """
+    assert moves.scene_moves(scene) == {("own", 4), ("own", 5), ("own", 14)}
     assert moves.rule_clips(CLIPS)[0x12] == {("sub0", 5), ("sub0", 1), ("sub0", 2), ("sub0", 3)}
     for group, move in (("EM10", ("sub0", 10)), ("EM10", ("own", 6)), ("EM20", ("own", 8)), ("EM29", ("own", 3))):
         text, _ = hook.add_clip(CLIPS, group, move, "rush")
