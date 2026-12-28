@@ -1458,8 +1458,82 @@ static void test_room_kinds(void) {
 }
 
 
+static int s_vm_enter_n, s_vm_tick_n, s_vm_exec_n, s_vm_msg_closed_n, s_vm_msg_ans_n;
+static unsigned s_vm_last_ans;
+static void mock_vm_enter(const PeImpRoomLogic *l, PeReFlags *f, const PeReScdHost *h, PeReScdRun *r) {
+    (void)l, (void)f, (void)h, (void)r;
+    s_vm_enter_n++;
+}
+static void mock_vm_tick(const PeImpRoomLogic *l, PeReFlags *f, const PeReScdHost *h, PeReScdRun *r) {
+    (void)l, (void)f, (void)h, (void)r;
+    s_vm_tick_n++;
+}
+static void mock_vm_exec(const PeImpRoomLogic *l, PeReScdRun *r, unsigned level, unsigned proc) {
+    (void)l, (void)r, (void)level, (void)proc;
+    s_vm_exec_n++;
+}
+static void mock_vm_msg_closed(PeReFlags *f, PeReScdRun *r) {
+    (void)f;
+    r->stop_held = 0;
+    s_vm_msg_closed_n++;
+}
+static void mock_vm_msg_ans(PeReFlags *f, PeReScdRun *r, unsigned answer) {
+    (void)f;
+    r->asking = 0;
+    s_vm_last_ans = answer;
+    s_vm_msg_ans_n++;
+}
+
+static void test_custom_script_vm(void) {
+    static const PeReScriptVm k_vm = {
+        .enter = mock_vm_enter,
+        .tick = mock_vm_tick,
+        .exec = mock_vm_exec,
+        .message_closed = mock_vm_msg_closed,
+        .message_answer = mock_vm_msg_ans,
+    };
+    static PeReGamePack pack;
+    memset(&pack, 0, sizeof pack);
+    pack.game = "mock_vm";
+    pack.script_vm = &k_vm;
+    CHECK(pe_re_game_pack_register(&pack) == 0);
+
+    s_vm_enter_n = s_vm_tick_n = s_vm_exec_n = s_vm_msg_closed_n = s_vm_msg_ans_n = 0;
+    s_vm_last_ans = 99;
+
+    PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    PeImpRoomLogic *logic = pe_imp_logic_finish(b);
+    CHECK(logic != NULL);
+
+    static const PeReGame game = {"mock_vm", "Mock VM", 0, 0, 1, .players = 0};
+    static PeReSession s;
+    memset(&s, 0, sizeof s);
+    s.game = &game;
+    s.logic = logic;
+    s.run.message = -1;
+    s.run.stop_held = 1;
+
+    /* Tick closes the held message and runs the custom VM tick instead of Capcom's pe_re_scd_tick. */
+    (void)pe_re_session_tick(&s);
+    CHECK(s_vm_msg_closed_n == 1 && s_vm_tick_n == 1 && !s.run.stop_held);
+
+    /* Answering a question dispatches through the custom VM's message_answer callback. */
+    s.run.asking = 1;
+    s.question.asks = 1;
+    s.question.count = 2;
+    CHECK(pe_re_session_answer(&s, 1) == 0);
+    CHECK(s_vm_msg_ans_n == 1 && s_vm_last_ans == 1 && !s.run.asking);
+
+    /* RE2's pack still uses Capcom's built-in SCD VM (script_vm == NULL). */
+    CHECK(pe_re_game_pack("re2")->script_vm == NULL);
+
+    free(logic);
+    pe_re_game_pack_unregister("mock_vm");
+}
+
 int main(void) {
     test_game_packs();
+    test_custom_script_vm();
     test_room_kinds();
     test_re2_rig_mapping();
     test_player_reaction();

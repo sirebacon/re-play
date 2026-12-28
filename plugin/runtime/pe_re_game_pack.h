@@ -41,6 +41,18 @@ struct PeReRunScore;
 struct PeReResultsRules;
 struct PeReDeathRules;
 
+/* Optional room/event script VM owned by a PeReGamePack. When NULL (or any callback is NULL),
+ * pe_re_session falls back to Capcom's built-in SCD VM (pe_re_scd_*). A non-Capcom game (e.g. PE2)
+ * supplies its own VM here to enter rooms, tick scripts, dispatch events, and handle messages
+ * without modifying shared session code. */
+typedef struct PeReScriptVm {
+    void (*enter)(const PeImpRoomLogic *logic, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run);
+    void (*tick)(const PeImpRoomLogic *logic, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run);
+    void (*exec)(const PeImpRoomLogic *logic, PeReScdRun *run, unsigned level, unsigned proc);
+    void (*message_closed)(PeReFlags *flags, PeReScdRun *run);
+    void (*message_answer)(PeReFlags *flags, PeReScdRun *run, unsigned answer);
+} PeReScriptVm;
+
 enum { PE_RE_OPT_TOGGLE = 0, PE_RE_OPT_CHOICE = 1 };
 
 /* A game-specific menu option owned by a PeReGamePack (e.g. a game's own toggle or choice).
@@ -204,6 +216,8 @@ typedef struct PeReGamePack {
     const char *menu_title;
     const PeReGameOption *options;
     unsigned option_count;
+    /* optional room/event script VM (NULL: Capcom's built-in pe_re_scd_* runner) */
+    const PeReScriptVm *script_vm;
 } PeReGamePack;
 
 /* A player's name in what RE-Play says: the pack's, or "Player 1" and "Player 2". */

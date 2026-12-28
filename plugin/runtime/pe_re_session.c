@@ -555,6 +555,41 @@ int pe_re_session_format_map(const PeReSession *s, uint32_t stage, char *out, si
     return (int)w;
 }
 
+static void vm_enter(PeReSession *s, const PeImpRoomLogic *l, const PeReScdHost *host) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->script_vm && pack->script_vm->enter)
+        pack->script_vm->enter(l, &s->progress.flags, host, &s->run);
+    else pe_re_scd_run(l, &s->progress.flags, host, &s->run);
+}
+
+static void vm_tick(PeReSession *s, const PeReScdHost *host) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->script_vm && pack->script_vm->tick)
+        pack->script_vm->tick(s->logic, &s->progress.flags, host, &s->run);
+    else pe_re_scd_tick(s->logic, &s->progress.flags, host, &s->run);
+}
+
+static void vm_exec(PeReSession *s, unsigned level, unsigned proc) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->script_vm && pack->script_vm->exec)
+        pack->script_vm->exec(s->logic, &s->run, level, proc);
+    else pe_re_scd_exec(s->logic, &s->run, level, proc);
+}
+
+static void vm_message_closed(PeReSession *s) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->script_vm && pack->script_vm->message_closed)
+        pack->script_vm->message_closed(&s->progress.flags, &s->run);
+    else pe_re_scd_message_closed(&s->progress.flags, &s->run);
+}
+
+static void vm_message_answer(PeReSession *s, unsigned answer) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (pack && pack->script_vm && pack->script_vm->message_answer)
+        pack->script_vm->message_answer(&s->progress.flags, &s->run, answer);
+    else pe_re_scd_message_answer(&s->progress.flags, &s->run, answer);
+}
+
 static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room, char *why, size_t n) {
     char id[PE_IMP_ID_MAX];
     PeImpRoomLogic *l = NULL;
@@ -575,7 +610,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     /* The room she leaves takes its message, its question and every stop with it: Stop_flg is cleared on a
      * room swap (GAME.C ROOM_SWAP), after the message, whose closing puts back the stops from before it. A
      * resumed save starts its room afresh too, so stops saved mid-message can't hold its enemies for good. */
-    pe_re_scd_message_closed(&s->progress.flags, &s->run);
+    vm_message_closed(s);
     memset(s->progress.flags.bits[PE_RE_FG_STOP], 0, 4);
     memset(&s->question, 0, sizeof s->question);
     s->raised = s->put = 0;                        /* on the new room's own floor */
@@ -587,7 +622,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     if (pack && pack->music && pack->music->on_room_enter)
         pack->music->on_room_enter(&s->progress.flags, set_room_bgm, s);
     memset(s->progress.flags.bits[PE_RE_FG_USE], 0, sizeof s->progress.flags.bits[PE_RE_FG_USE]);   /* Sce_work_clr */
-    pe_re_scd_run(l, &s->progress.flags, &host, &s->run);   /* what its scripts set up */
+    vm_enter(s, l, &host);   /* what its scripts set up */
     if (map_bit >= 0) pe_re_flag_set(&s->progress.flags, PE_RE_FG_MAP, (unsigned)map_bit, 1);
     s->first_visit = 0;
     s->auto_message = -1;
@@ -903,7 +938,7 @@ static void start_event(PeReSession *s, const uint8_t data[6], int again) {
     if (!again && (level < PE_RE_TASKS ? s->run.task[level].status && s->run.task[level].proc == (int)proc
                                        : pe_re_scd_running(&s->run, proc)))
         return;
-    pe_re_scd_exec(s->logic, &s->run, level, proc);
+    vm_exec(s, level, proc);
     s->events++;
 }
 
@@ -1565,8 +1600,8 @@ PeReChange pe_re_session_tick(PeReSession *s) {
     partner_follow(s);
     /* a message Message_on put up has been handed on (run.message back to -1) and is no longer showing */
     if (s->run.stop_held && s->run.message < 0 && !s->run.asking && !(s->talking && s->talking()))
-        pe_re_scd_message_closed(&s->progress.flags, &s->run);
-    pe_re_scd_tick(s->logic, &s->progress.flags, &host, &s->run);
+        vm_message_closed(s);
+    vm_tick(s, &host);
     pe_re_session_sub_player(s, (uint16_t)s->run.works[0][PE_RE_MEMBER_ID]);
     const PeReChange fixture = fixtures_frame(s);
     if (s->run.player_set) {                               /* a script put her somewhere */
@@ -1643,7 +1678,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
 
 int pe_re_session_answer(PeReSession *s, int answer) {
     if (!s->run.asking || !s->question.asks || answer < 0 || answer >= s->question.count) return -1;
-    pe_re_scd_message_answer(&s->progress.flags, &s->run, (unsigned)answer);
+    vm_message_answer(s, (unsigned)answer);
     memset(&s->question, 0, sizeof s->question);
     return 0;
 }
@@ -2093,7 +2128,7 @@ int pe_re_session_canister_ready(const PeReSession *s) {
 
 void pe_re_session_release_canister(PeReSession *s) {
     if (pe_re_session_alligator(s, 0) && !pe_re_session_canister_ready(s) && !pe_re_scd_running(&s->run, 10))
-        pe_re_scd_exec(s->logic, &s->run, PE_RE_TASKS, 10);
+        vm_exec(s, PE_RE_TASKS, 10);
 }
 
 int pe_re_session_canister_win(PeReSession *s, unsigned slot, uint8_t killed_flag) {

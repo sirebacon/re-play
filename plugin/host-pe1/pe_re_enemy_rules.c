@@ -1580,7 +1580,64 @@ enum { LAUNCHER_NONE, LAUNCHER_DROPPED, LAUNCHER_HELD, LAUNCHER_FIRED };
 #define BATTLE_SQUARE 0x2000u       /* Square after Boot_BuildRenderFlagTable maps the pad */
 #define CHARGE_FULL 0x2328          /* the battle's full time bar */
 
+/* ---- per-game enemy rules dispatch (non-RE2 games register their own PeReEnemyRulesOps) ---- */
+enum { PE_RE_ENEMY_OPS_MAX = 8 };
+static struct {
+    const char *game;
+    const PeReEnemyRulesOps *ops;
+} s_game_ops[PE_RE_ENEMY_OPS_MAX];
+static const PeReEnemyRulesOps *s_active_ops = NULL;
+
+static const PeReEnemyRulesOps *find_ops(const char *game) {
+    if (!game || !*game) return NULL;
+    for (int i = 0; i < PE_RE_ENEMY_OPS_MAX; i++)
+        if (s_game_ops[i].game && !strcmp(s_game_ops[i].game, game)) return s_game_ops[i].ops;
+    return NULL;
+}
+
+static const PeReEnemyRulesOps *room_ops(void) {
+    if (s_active_ops) return s_active_ops;
+    const PeRePlayApi *api = re_api();
+    PeReRoomEvent ev;
+    if (api && api->room && !api->room(&ev)) return find_ops(ev.game);
+    return NULL;
+}
+
+int pe_re_enemy_rules_register(const char *game, const PeReEnemyRulesOps *ops) {
+    if (!game || !*game || !ops) return -1;
+    for (int i = 0; i < PE_RE_ENEMY_OPS_MAX; i++) {
+        if (s_game_ops[i].game && !strcmp(s_game_ops[i].game, game)) {
+            s_game_ops[i].ops = ops;
+            return 0;
+        }
+    }
+    for (int i = 0; i < PE_RE_ENEMY_OPS_MAX; i++) {
+        if (!s_game_ops[i].game) {
+            s_game_ops[i].game = game;
+            s_game_ops[i].ops = ops;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+void pe_re_enemy_rules_unregister(const char *game) {
+    if (!game || !*game) return;
+    for (int i = 0; i < PE_RE_ENEMY_OPS_MAX; i++) {
+        if (s_game_ops[i].game && !strcmp(s_game_ops[i].game, game)) {
+            if (s_active_ops == s_game_ops[i].ops) s_active_ops = NULL;
+            s_game_ops[i].game = NULL;
+            s_game_ops[i].ops = NULL;
+        }
+    }
+}
+
 void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect) {
+    s_active_ops = find_ops(room ? room->game : NULL);
+    if (s_active_ops) {
+        if (s_active_ops->battle) s_active_ops->battle(room, boss_effect);
+        return;
+    }
     memset(&s_battle, 0, sizeof s_battle);
     s_taker = 0;
     s_battle.effect = boss_effect;
@@ -1599,6 +1656,10 @@ void pe_re_enemy_rules_battle(const PeReRoomEvent *room, int boss_effect) {
 }
 
 void pe_re_enemy_rules_taken(int slot, const PeReFieldBlow *blow) {
+    if (s_active_ops) {
+        if (s_active_ops->taken) s_active_ops->taken(slot, blow);
+        return;
+    }
     s_taker = slot + 1;
     s_taker_blow = blow ? *blow : (PeReFieldBlow){.move = -1};
 }
@@ -1617,6 +1678,10 @@ int pe_enemy_placed_type(int slot) {
     return e ? (int)e->behaviour : -1;
 }
 void pe_re_enemy_rules_joins(const PeReEnemyPlacement *e) {
+    if (s_active_ops) {
+        if (s_active_ops->joins) s_active_ops->joins(e);
+        return;
+    }
     if (e->slot < PE_RE_ENEMIES_MAX) s_battle.joined[e->slot].used = 1, s_battle.joined[e->slot].type = e->behaviour, s_battle.joined[e->slot].at = *e;
 }
 
@@ -1665,11 +1730,15 @@ static void place_riders(Foe *f) {
 static int out_of_reach(const Foe *f) { return f->gripping && f->grip.safe; }   /* RE2's Damage_cnt 0x80: nothing hits it now */
 static int unhurt(const Foe *f) { return (f->mount && f->mount->unhurt && f->parent >= 0) || pe_enemy_climb_unhurt(f) || pe_enemy_crow_unhurt(f) || pe_enemy_flinch_safe(f) || f->falls.on || f->newborn > 0; }
 int pe_re_enemy_rules_unhurt(int foe) {
+    if (s_active_ops) return s_active_ops->unhurt ? s_active_ops->unhurt(foe) : 0;
     return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES || pe_enemy_dying(&s_foe[foe]) ||
                                                            pe_enemy_g23_aloft(&s_foe[foe]));
 }
 
-int pe_re_enemy_rules_walled(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && s_foe[foe].walled; }
+int pe_re_enemy_rules_walled(int foe) {
+    if (s_active_ops) return s_active_ops->walled ? s_active_ops->walled(foe) : 0;
+    return foe >= 0 && foe < FOES && s_foe[foe].used && s_foe[foe].walled;
+}
 
 /* PL_WEP.C: behind a wall it is no target. The game leaves one marked so out of its lists (Battle_BuildTargetList).
  * One that holds her is on her side of it; one that can't be hurt, plays its death or is
@@ -1686,16 +1755,33 @@ static void step_walled(Foe *f) {
 }
 
 int pe_re_enemy_rules_reach(unsigned kind, int behaviour, int *cone) {
+    const PeReEnemyRulesOps *ops = room_ops();
+    if (ops) {
+        if (ops->reach) return ops->reach(kind, behaviour, cone);
+        if (cone) *cone = 0x200;
+        return 0;
+    }
     const PeHabit *h = kind >= 0x10 && kind <= 0x1F && (behaviour & 1) ? pe_enemy_habit_on_floor((int)kind) : pe_habit_of((int)kind);
     *cone = h && h->cone ? h->cone : 0x200;      /* as an attack starts */
     return h ? h->reach : 0;
 }
 int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone) {
+    const PeReEnemyRulesOps *ops = room_ops();
+    if (ops) {
+        if (ops->grab) return ops->grab(kind, behaviour, cone);
+        return pe_re_enemy_rules_reach(kind, behaviour, cone);
+    }
     const int reach = pe_re2_zombie_grab(kind, behaviour, cone);
     return reach ? reach : pe_re_enemy_rules_reach(kind, behaviour, cone);
 }
-int pe_re_enemy_rules_beaten(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_crow_beaten(&s_foe[foe]); }
-int pe_re_enemy_rules_dying(int foe) { return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]); }
+int pe_re_enemy_rules_beaten(int foe) {
+    if (s_active_ops) return s_active_ops->beaten ? s_active_ops->beaten(foe) : 0;
+    return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_crow_beaten(&s_foe[foe]);
+}
+int pe_re_enemy_rules_dying(int foe) {
+    if (s_active_ops) return s_active_ops->dying ? s_active_ops->dying(foe) : 0;
+    return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]);
+}
 
 /* How far off her aim the foe stands: the game turns Aya to the aim point of each round's target as she fires it
  * (Battle_CalcAngleToTarget, half a turn on) */
@@ -1949,7 +2035,10 @@ static int start_clip(Foe *f) {
     return 1;
 }
 
-int pe_re_enemy_rules_canister_detonated(void) { return s_battle.detonated; }
+int pe_re_enemy_rules_canister_detonated(void) {
+    if (s_active_ops) return s_active_ops->canister_detonated ? s_active_ops->canister_detonated() : 0;
+    return s_battle.detonated;
+}
 
 /* RE-Play's combat preset (per-stage life and EXP) and Easy's share of life, once, as it comes in */
 static void tune_life(Foe *f) {

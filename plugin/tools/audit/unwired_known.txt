@@ -20,6 +20,8 @@ pe_re_config_draw	for tests and tools
 pe_re_director_boss_effect	left over: nobody calls it
 pe_re_director_busy	left over: nobody calls it
 pe_re_door_scene_playing	left over: nobody calls it
+pe_re_enemy_rules_register	for external game modules and tests
+pe_re_enemy_rules_unregister	for external game modules and tests
 pe_re_esp_ctrl2	not looked into: effect controls no part of the plugin asks for
 pe_re_esp_ctrl3	not looked into: with pe_re_esp_ctrl2
 pe_re_esp_ctrl4	not looked into: with pe_re_esp_ctrl2

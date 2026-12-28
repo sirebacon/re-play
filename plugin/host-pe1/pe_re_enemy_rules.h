@@ -4,6 +4,27 @@
 #include "pe_re_mount.h"
 #include "re_play_api.h"
 
+/* Optional per-game battle enemy rules vtable. Games other than RE2 register their own ops via
+ * pe_re_enemy_rules_register() (and their own PeEnemyController via PE_ENEMY_CONTROL). Any NULL
+ * callback safely defaults to a no-op / 0. RE2's built-in implementation runs when no custom ops
+ * are registered for the active room's game id. */
+typedef struct PeReEnemyRulesOps {
+    void (*battle)(const PeReRoomEvent *room, int boss_effect);
+    void (*taken)(int slot, const PeReFieldBlow *blow);
+    void (*joins)(const PeReEnemyPlacement *e);
+    int (*unhurt)(int foe);
+    int (*walled)(int foe);
+    int (*dying)(int foe);
+    int (*beaten)(int foe);
+    int (*reach)(unsigned kind, int behaviour, int *cone);
+    int (*grab)(unsigned kind, int behaviour, int *cone);
+    int (*canister_detonated)(void);
+} PeReEnemyRulesOps;
+
+/* Register or unregister battle enemy rules for a game id (e.g. "pe2"). 0 on ok, -1 if invalid/full. */
+int pe_re_enemy_rules_register(const char *game, const PeReEnemyRulesOps *ops);
+void pe_re_enemy_rules_unregister(const char *game);
+
 /* In init: 0, or -1 (the game has no enemy_control, or no room for another controller). */
 int pe_re_enemy_rules_install(void);
 /* The room battle about to start (the director): the placements it stands in for, and the scripted
