@@ -67,8 +67,10 @@ try {
     [IO.File]::Delete($record)
     foreach ($f in $files) {
         $target = Join-Path $mods $f
-        if ([IO.File]::Exists($target)) { [IO.File]::Replace("$target.new", $target, $null) }
-        else { [IO.File]::Move("$target.new", $target) }
+        if ([IO.File]::Exists($target)) {
+            # Windows PowerShell converts $null to an empty string for string parameters.
+            [IO.File]::Replace("$target.new", $target, [System.Management.Automation.Language.NullString]::Value)
+        } else { [IO.File]::Move("$target.new", $target) }
     }
     [IO.File]::Move("$record.new", $record)
     Write-Host "Installed in $mods"

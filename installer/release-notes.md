@@ -2,7 +2,7 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
-**New in v0.6.3**
+**New in v0.6.4**
 
 - **Install and update from the terminal.** The one-line installers in the README download the release for your system, verify its SHA-256 checksum and run the bundled installer.
 - **Version tracking.** The standalone installers record the installed version for Parasite Eve PC builds with the mod updater. Run the new installer to update an existing copy.
