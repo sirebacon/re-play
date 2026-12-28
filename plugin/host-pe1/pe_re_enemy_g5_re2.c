@@ -389,7 +389,7 @@ void pe_enemy_g5_lane_bite(Foe *f) {
             f->blow = NULL;
         }
     } else if (f->bite == PE_RE2_G5_DRAWS_BACK) f->reach_out = f->reach_out - 15 < 2200 ? 2200 : f->reach_out - 15;
-    else if (f->bite == PE_RE2_G5_SHAKES && !f->cried) f->cried = 1, s_ctl->sound(s_cur, f->pack->attack_sound);
+    else if (f->bite == PE_RE2_G5_SHAKES && !f->cried) f->cried = 1, pe_enemy_g5_cry(f, 10);
 }
 
 /* ---- G's last form: its scenes (pe_enemy_scene_re2.h) ---- */

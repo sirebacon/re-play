@@ -43,6 +43,8 @@ static struct {
 /* The fallback's two sounds, and the scene's cues as they wait to be ready. */
 static PeAssetHandle s_wave[2];
 static int s_played[2];
+static float s_wave_gain[2];
+static int8_t s_wave_semis[2];
 static struct { PeAssetHandle h; int tries; float gain; int8_t semis; } s_cue[CUES];
 
 void pe_re_door_scene_id(const char *game, const PeImpDoor *d, char *out, size_t n) {
@@ -172,10 +174,21 @@ void pe_re_door_begin(const char *game, const char *store, const PeImpDoor *door
     }
     s.mode = scene_begin(store) ? MODE_SCENE : MODE_FADE;
     if (s.mode == MODE_FADE) {
+        PeImpRoomLogic *tbl = NULL;
+        if (store) {
+            pe_re_door_scene_id(s.game, door, id, sizeof id);
+            if (pe_imp_catalog_doorscene(store, id, &tbl, NULL, 0)) tbl = NULL;
+        }
         for (int i = 0; a && i < 2; i++) {               /* prepared on a worker while the room dims */
-            pe_re_door_sound_id(s.game, door, (unsigned)i + 1, id, sizeof id);
+            PeReSeTone tones[8];
+            const unsigned n = pe_re_door_se_tones(tbl, (unsigned)i, tones);
+            const unsigned wave = n ? tones[0].wave : (unsigned)i + 1;
+            s_wave_gain[i] = n ? (float)tones[0].vol / 127.0f : 1.0f;
+            s_wave_semis[i] = n ? tones[0].semis : 0;
+            pe_re_door_sound_id(s.game, door, wave, id, sizeof id);
             s_wave[i] = a->acquire_sound(id);
         }
+        free(tbl);
         re_host()->room_fade(128, 0, 1);
     } else {
         re_host()->room_fade(0, 1, 1);                    /* Set_door: Bg_set_mode(2): black at once */
@@ -185,7 +198,12 @@ void pe_re_door_begin(const char *game, const char *store, const PeImpDoor *door
 static void play(int i) {
     const PeFieldAudioApi *audio = field_audio();
     if (s_played[i] || !s_wave[i] || !audio) return;
-    const int played = audio->play_clip(s_wave[i], pe_re_music_se_gain(1.0f));
+    const float g = pe_re_music_se_gain(s_wave_gain[i] > 0.0f ? s_wave_gain[i] : 1.0f);
+    const int voice = audio->struct_size >= offsetof(PeFieldAudioApi, play_clip_voice) +
+                      sizeof audio->play_clip_voice && audio->play_clip_voice;
+    const int played = voice && s_wave_semis[i]
+                     ? audio->play_clip_voice(s_wave[i], g, g, powf(2.0f, s_wave_semis[i] / 12.0f))
+                     : audio->play_clip(s_wave[i], g);
     if (played != 0) s_played[i] = 1;
     if (played > 0) pe_mod_log("pe_re_play", "door: wave %d playing", i + 1);
 }

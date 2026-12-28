@@ -1241,11 +1241,16 @@ static int step_still(Foe *f) {
     const PeStill *st = &f->habit->still;
     const PeEnemyAnim *an = &f->pack->anim[f->anim];
     const int mouth = f->habit->mouth && f->shape.on, reaches = mouth && f->bite == PE_RE2_G5_REACHES;
-    if (mouth && f->bite == PE_RE2_G5_SHAKES && !f->cried) f->cried = 1, s_ctl->sound(s_cur, f->pack->attack_sound);
+    if (mouth && f->bite == PE_RE2_G5_SHAKES && !f->cried) f->cried = 1, pe_enemy_foe_sound(f, 10);
     const int flower = pe_enemy_flower_has(f);
     if (!f->blow_done && (flower ? pe_enemy_flower_spits(f, an->event && f->frame < an->frames && an->event[(int)f->frame] & PE_ENEMY_EVENT_HIT) :
                           mouth ? reaches : f->frame >= (an->frames - 1) / 2.0)) {
-        if (!mouth) f->blow_done = 1, s_ctl->sound(s_cur, f->pack->attack_sound);   /* no clip to carry its cue */
+        if (!mouth) {
+            const PeRePlayApi *api = re_api();
+            f->blow_done = 1;
+            if (!RE_API_HAS(api, battle_sound) || api->battle_sound((unsigned)f->kind, 0))
+                s_ctl->sound(s_cur, f->pack->attack_sound);   /* no clip to carry its cue */
+        }
         if (s_v->aya_hp > 0 && s_v->aya_dist * f->per <= st->land && abs(s_v->aya_bearing) <= st->cone) {
             f->blow_done = 1;
             f->own_blow = (PeBlow){0, st->damage, st->poison, 0, 0};
@@ -2986,8 +2991,10 @@ static int young_falls(Foe *f) {
  * page, which RE2 hasn't, waves about and sweeps when Aya is as near as its tip goes. */
 /* Rate-limited enemy battle cries: pain on hurt, warning on approach/entry, and walk cues. */
 static void step_enemy_cries(Foe *f, const PeEnemyFoeView *v) {
+    const PeRePlayApi *api = re_api();
     const PeEnemyPack *pack = f->pack;
-    if (!pack || !pack->sounds) return;
+    /* Enemies with pitched ENEMSE banks cry through api->battle_sound; pack->sound is unpitched 44.1 kHz PCM. */
+    if (!pack || !pack->sounds || (RE_API_HAS(api, battle_sound) && f->kind >= 0x10 && f->kind <= 0x3B)) return;
     if (f->cry_cd > 0) f->cry_cd--;
     if (f->step_sound_cd > 0) f->step_sound_cd--;
     if (v->hurt && !f->cry_cd) {
@@ -3132,8 +3139,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             return PE_CONTROL_DONE;
         }
     }
-    const int zombie = f->kind >= 0x10 && f->kind <= 0x1F;
-    if (!dying && !zombie && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
+    if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
         if (!pe_enemy_ivy_is(f) && f->kind != 0x22 && f->kind != 0x24 && !blood(f)) bleed(f, f->habit->bleed);   /* (theirs by the weapon) */
