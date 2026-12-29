@@ -6,14 +6,14 @@
 #include "pe1/item_ids.h"
 
 static const PeAmmoType k_re2_types[] = {
-    {"re2.handgun", "Handgun Bullets", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_HANDGUN},
+    {"re2.handgun", "Hand Gun Bullets", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_HANDGUN},
     {"re2.shotgun", "Shotgun Shells", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_SHOTGUN},
-    {"re2.smg", "Sub-machine Gun Ammo", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_MACHINE_GUN},
-    {"re2.magnum", "Magnum Rounds", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_RIFLE},
+    {"re2.smg", "Machine Gun Bullets", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_MACHINE_GUN},
+    {"re2.magnum", "Magnum Bullets", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_RIFLE},
     {"re2.grenade", "Grenade Rounds", PE_AMMO_POOL_BULLETS, PE_AMMO_KIND_GRENADE},
     {"re2.rocket", "Rockets", PE_AMMO_POOL_ROCKETS, PE_AMMO_KIND_ROCKET},
-    {"re2.bolts", "Bowgun Bolts", PE_AMMO_POOL_BULLETS, 0},
-    {"re2.spark", "Sparkshot Charges", PE_AMMO_POOL_BULLETS, 0},
+    {"re2.bolts", "Bow Gun Bolts", PE_AMMO_POOL_BULLETS, 0},
+    {"re2.spark", "Spark Shot Bullets", PE_AMMO_POOL_BULLETS, 0},
     /* Appended (never reorder: the saved split follows this order).
      * Flame and acid rounds load in the launcher (pe_re_weapon_next_round). */
     {"re2.fuel", "Fuel", PE_AMMO_POOL_BULLETS, 0},

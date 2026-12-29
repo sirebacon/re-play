@@ -859,10 +859,12 @@ static void test_disc(const char *disc, const char *pre_store) {
     for (int box = 0; box < 2; box++)
         for (int small = 0; small < 2; small++) {
             const float sc_ = small ? 0.62f : 1.5f;
-            const int w = (int)((box ? 660 : 480) * sc_), h = (int)((box ? 430 : 380) * sc_);
             char name[40];
             if (box) pe_re_menu_open_item_box(&m); else pe_re_menu_open_status(&m, 0);
             pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+            float wide, high;
+            pe_re_ui_canvas(&f, &wide, &high);
+            const int w = (int)(wide * sc_), h = (int)(high * sc_);
             CHECK(pe_ui_surface_begin(&pic, w, h));
             pe_re_ui_draw(&pic, &f, w, h, sc_, &d);
             snprintf(name, sizeof name, "%s-%s", box ? "box" : "status", small ? "small" : "large");
@@ -949,6 +951,47 @@ static void test_item_note(void) {
     int nh, up;
     CHECK(!pe_re_ui_draw_item_note(&s, &none, NULL, "Herb G", 1280, 960, &nh, &up));
     CHECK(!pe_re_ui_draw_item_note(&s, &pic, NULL, "Herb G", 20, 20, &nh, &up));
+    pe_ui_surface_free(&s);
+}
+
+/* The item box is as wide as its longest name, the same on both sides, and a translation's longer ones stay inside. */
+static void test_box_width(void) {
+    static PeReUiFrame f;
+    static PeSurface s;
+    PeRePics icons = {0};
+    static const char *const names[][3] = {{"Green Herb", "Ink Ribbon x3", "Hand Gun Bullets x18"},
+        {"Herbe verte", "Ruban encreur x3", "Munitions de pistolet mitrailleur x18"},
+        {"Green Herb", "Ink Ribbon x3", "Ein ganz und gar unwahrscheinlich langer Name x250"}};
+    float w[3], h, swapped;
+    for (int n = 0; n < 3; n++) {
+        memset(&f, 0, sizeof f);
+        f.screen = PE_RE_SCREEN_ITEM_BOX, f.slots_used = 7, f.slots_max = 8, f.box_used = 7, f.box_max = 64, f.row_count = 6;
+        for (int i = 0; i < 6; i++) {
+            f.rows[i] = (PeReUiRow){.item = (uint16_t)(1 + i), .pane = (uint8_t)(i / 3), .icon = {-1, -1}, .enabled = 1, .width = 1};
+            snprintf(f.rows[i].label, sizeof f.rows[i].label, "%s", names[i < 3 ? n : 0][i % 3]);
+        }
+        snprintf(f.description, sizeof f.description, "Restores full HP and cures poison (field & battle).");
+        pe_re_ui_canvas(&f, &w[n], &h);
+        for (int i = 0; i < 6; i++) f.rows[i].pane ^= 1;                /* everything changes sides */
+        pe_re_ui_canvas(&f, &swapped, &h);
+        CHECK(swapped == w[n] && h == 430 && w[n] <= 660);
+        for (int i = 0; i < 6; i++) f.rows[i].pane ^= 1;
+        for (int small = 0; small < 2; small++) {
+            const float sc = small ? 0.62f : 1.75f;
+            const int pw = (int)(w[n] * sc), ph = (int)(h * sc);
+            char name[40];
+            CHECK(pe_ui_surface_begin(&s, pw, ph));
+            pe_re_ui_draw(&s, &f, pw, ph, sc, &(PeReUiDraw){.icons = &icons});
+            /* no letters between the columns */
+            int bright = 0;
+            for (int y = (int)(70 * sc); y < ph - (int)(70 * sc); y++)
+                for (int x = pw / 2 - (int)(5 * sc); x < pw / 2 + (int)(5 * sc); x++) bright += s.pixels[4 * (y * s.w + x) + 1] > 120;
+            CHECK(!bright);
+            snprintf(name, sizeof name, "box-width-%d-%s", n, small ? "small" : "large");
+            keep(&s, name);
+        }
+    }
+    CHECK(w[0] < 520 && w[1] > w[0] && w[2] >= w[1]);
     pe_ui_surface_free(&s);
 }
 
@@ -1180,6 +1223,7 @@ int main(void) {
     test_rules();
     test_image();
     test_draw();
+    test_box_width();
     test_every_screen();
     test_skin();
     test_choice();

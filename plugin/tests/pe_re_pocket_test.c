@@ -58,10 +58,10 @@ static int raise(int id, void *ctx) {
     return r;
 }
 const void *pe_re_named_record(void) { return NULL; }
-static int s_long;
+static const char *s_long;
 int pe_re_play_item_name(const char *game, uint16_t item, char *out, size_t n) {
     (void)game;
-    if (s_long) snprintf(out, n, "Handgun Ammo");
+    if (s_long) snprintf(out, n, "%s", s_long);
     else snprintf(out, n, "I%02X", item);
     return 0;
 }
@@ -237,11 +237,22 @@ static void names(void) {
     raise(PE_HOOK_TEXT_LOOKUP, &line);
     assert(!strcmp(text, "PE's"));
     /* a long name with a count stays in its column */
-    s_long = 1, s_rounds[0] = 15;
+    s_long = "Hand Gun Bullets", s_rounds[0] = 15;
     start(), s_rounds[0] = 15;
     field();
-    assert(says(row_name(0, ITEM_JUNK - 1), "Handgun x15"));
-    s_long = 0;
+    assert(says(row_name(0, ITEM_JUNK - 1), "HG Bullets x15"));
+    /* names longer than the column, or in letters PE's font lacks: what tells them apart stays */
+    static const char *const k_short[][2] = {{"First Aid Spray", "First Aid Spray"}, {"Mixed Herb (G+R)", "Mixed Herb G+R"},
+        {"Mixed Herb (G+G+B)", "Mixed G+G+B"}, {"Blue Stone (left piece)", "Blue Stone L"},
+        {"Blue Stone (right piece)", "Blue Stone R"}, {"Green Stone (right piece)", "Green right"}, {"Bomb & Det.", "Bomb + Det."}, {"Sherry's Picture", "Sherry Picture"}, {"Photo de Sherry B", "Photo de Sherr."}};
+    for (unsigned i = 0; i < sizeof k_short / sizeof *k_short; i++) {
+        s_long = k_short[i][0], s_rounds[0] = 0;
+        start(), s_rounds[0] = 0;
+        pe_re_give(&p, RED, 1);
+        field();
+        assert(says(row_name(0, ITEM_JUNK - 1), k_short[i][1]));
+    }
+    s_long = NULL;
 }
 
 static void undone(void) {

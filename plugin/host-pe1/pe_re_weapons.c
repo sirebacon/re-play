@@ -649,6 +649,15 @@ static int starter_hit_end(void *ctx, void *user) {
 /* The game RE-Play is playing, or NULL: the shop's prices apply only then */
 const char *pe_re_weapon_game(void) { return progress ? game_id : NULL; }
 
+/* The game's name for a weapon in Aya's equipment list: its short form where it has one */
+static int weapon_namer(const char *game, unsigned item, char *out, unsigned n) {
+    const PeReItemRules *rules = pe_re_item_rules(game);
+    if (pe_re_play_item_name(game, item, out, n)) return -1;
+    const char *brief = rules && rules->short_name ? rules->short_name(out) : NULL;
+    if (brief) snprintf(out, n, "%s", brief);
+    return 0;
+}
+
 /* PE_HOOK_TEXT_LOOKUP: the record of one of the game's weapons, in Aya's equipment list or the compare
  * panel, takes the game's name for it (pe_re_weapon_names.h); her own guns, and every other text, stay
  * the game's. Late, so a translation of PE's names never covers it. */
@@ -658,7 +667,7 @@ static int name_weapon(void *ctx, void *user) {
     if (!lookup || lookup->table != 8 || !lookup->text || !progress) return 0;
     const int i = mounted_index(pe_re_record_named(lookup));
     if (i < 0) return 0;
-    const unsigned char *text = pe_re_weapon_name_text((unsigned)i, game_id, progress->weapons[i].item, pe_re_play_item_name);
+    const unsigned char *text = pe_re_weapon_name_text((unsigned)i, game_id, progress->weapons[i].item, weapon_namer);
     if (text) *lookup->text = (void *)text;
     return 0;
 }

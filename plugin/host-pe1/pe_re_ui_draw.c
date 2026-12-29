@@ -56,6 +56,27 @@ static int draw_icon(PeSurface *s, const PeReUiFrame *f, const PeReUiRow *r, con
     return 1;
 }
 
+/* `text` in at most `room`: smaller when it is longer than that (a translation may be), and past that cut short. */
+static void draw_fitted(PeSurface *s, float x, float base, float em, const char *text, PeColor c, float room) {
+    const float wide = pe_ui_text_width(text, em), least = em * 0.75f;
+    char cut[PE_RE_MENU_LABEL_MAX + 160];
+    if (room <= 0) return;
+    if (wide <= room) { pe_ui_draw_text(s, x, base, em, text, c, PE_ALIGN_LEFT); return; }
+    em *= room / wide;
+    if (em < least) {
+        em = least;
+        snprintf(cut, sizeof cut - 3, "%s", text);
+        for (size_t n = strlen(cut); n; ) {
+            do n--; while (n && ((unsigned char)cut[n] & 0xC0) == 0x80);     /* whole letters */
+            while (n && cut[n - 1] == ' ') n--;
+            memcpy(cut + n, "...", 4);
+            if (pe_ui_text_width(cut, em) <= room) break;
+        }
+        text = cut;
+    }
+    pe_ui_draw_text(s, x, base, em, text, c, PE_ALIGN_LEFT);
+}
+
 static void draw_row(PeSurface *s, const Look *k, const PeReUiFrame *f, const PeReUiRow *r, const PeReUiDraw *d, int cells,
                      float x, float y, float w, float h, float em, int selected, int pane_active, int show_cat) {
     if (selected) {
@@ -79,7 +100,8 @@ static void draw_row(PeSurface *s, const Look *k, const PeReUiFrame *f, const Pe
         tx += (cells ? fmaxf(bw, cell_w * (float)cells) : bw) + 8.0f;
     }
     PeColor tc = !r->enabled ? C(muted) : (selected ? C(select_text) : C(text));
-    pe_ui_draw_text(s, tx, base, em, r->label, tc, PE_ALIGN_LEFT);
+    const char *badge = r->badge == 1 ? k->words->equipped : r->badge == 2 ? k->words->mixes : NULL;
+    draw_fitted(s, tx, base, em, r->label, tc, x + w - 6.0f - tx - (badge ? pe_ui_text_width(badge, em * 0.78f) + 12.0f : 0.0f));
 
     if (r->badge == 1) {
         pe_ui_draw_text(s, x + w - 10.0f, base, em * 0.78f, k->words->equipped, C(equipped), PE_ALIGN_RIGHT);
@@ -88,12 +110,38 @@ static void draw_row(PeSurface *s, const Look *k, const PeReUiFrame *f, const Pe
     }
 }
 
+enum { BOX_PAD = 16, BOX_GAP = 14, BOX_ROW_LEFT = 6, BOX_ROW_ENDS = 16, BOX_LEAST = 400 };
+
+/* The item box as wide as what is in it, in units of a 540-line window: both columns take the longest row of either, so
+ * nothing moves as things go from one to the other. The skin's width is the most; a longer name is drawn smaller. */
+static float item_box_width(const Look *k, const PeReUiFrame *f) {
+    const PeReSkinScreen *screen = k->screen;
+    const float cell = floorf(screen->row_icons - 4.0f) * 4.0f / 3.0f, small = 11.5f;
+    float longest = 0, icons = 0;
+    char head[48];
+    for (int i = 0; i < f->row_count; i++) {
+        const PeReUiRow *r = &f->rows[i];
+        const char *badge = r->badge == 1 ? k->words->equipped : r->badge == 2 ? k->words->mixes : NULL;
+        const float w = pe_ui_text_width(r->label, screen->text) + (badge ? pe_ui_text_width(badge, screen->text * 0.78f) + 12.0f : 0.0f);
+        const float lead = r->icon[1] >= 0 ? 2.0f * cell : r->icon[0] >= 0 ? cell : screen->text * 2.45f;
+        longest = fmaxf(longest, w), icons = fmaxf(icons, lead);
+    }
+    float column = (float)(BOX_ROW_LEFT + BOX_ROW_ENDS) + 10.0f + icons + 8.0f + longest + 12.0f;
+    snprintf(head, sizeof head, k->words->carried, f->slots_used, f->slots_max);
+    column = fmaxf(column, pe_ui_text_width(head, small) + 24.0f);
+    snprintf(head, sizeof head, k->words->stored, f->box_used, f->box_max);
+    column = fmaxf(column, pe_ui_text_width(head, small) + 24.0f);
+    float w = 2.0f * column + (float)(2 * BOX_PAD + BOX_GAP);
+    w = fmaxf(w, pe_ui_text_width(f->hint[0] ? f->hint : k->words->hint_box, small * 0.92f) + (float)(2 * BOX_PAD) + 4.0f);
+    return fminf(ceilf(fmaxf(w, BOX_LEAST)), screen->w);
+}
+
 static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, int pw, int ph, float sc, const PeReUiDraw *d) {
     const PeColor bg = C(panel), bdr = C(border);
     const PeColor sub_bg = C(column);
     pe_re_ui_panel_frame(s, pw, ph, 10.0f * sc, bg, bdr);
 
-    const float pad = 16.0f * sc;
+    const float pad = (float)BOX_PAD * sc;
     const float hdr_h = 38.0f * sc;
     const float ftr_h = 46.0f * sc;
     const float em_title = 17.0f * sc;
@@ -105,7 +153,7 @@ static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, i
     pe_ui_fill_rect(s, (int)pad, (int)(pad + hdr_h - 4.0f * sc), (int)(pw - 2.0f * pad), 1, pe_ui_alpha(bdr, 0.6f));
 
     /* Two columns: Left = Carried (pane 0), Right = Item Box (pane 1) */
-    const float gap = 14.0f * sc;
+    const float gap = (float)BOX_GAP * sc;
     const float col_w = ((float)pw - 2.0f * pad - gap) * 0.5f;
     const float col_y = pad + hdr_h + 6.0f * sc;
     const float col_h = (float)ph - col_y - ftr_h - pad;
@@ -152,8 +200,8 @@ static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, i
         }
         for (int v = 0; v < visible && scroll + v < count; v++) {
             const int idx = rows[scroll + v];
-            draw_row(s, k, f, &f->rows[idx], d, cells, cx + 6.0f * sc, list_y + (float)v * row_h,
-                     col_w - 16.0f * sc, row_h - 2.0f * sc, em_body,
+            draw_row(s, k, f, &f->rows[idx], d, cells, cx + (float)BOX_ROW_LEFT * sc, list_y + (float)v * row_h,
+                     col_w - (float)BOX_ROW_ENDS * sc, row_h - 2.0f * sc, em_body,
                      idx == f->cursor, active, 1);
         }
         /* Scrollbar thumb when list overflows */
@@ -170,10 +218,9 @@ static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, i
     /* Footer: description + control hint */
     const float fy = (float)ph - ftr_h - pad * 0.5f;
     if (f->description[0])
-        pe_ui_draw_text(s, pad, fy + 16.0f * sc, em_small, f->description, C(text), PE_ALIGN_LEFT);
-    pe_ui_draw_text(s, pad, fy + 36.0f * sc, em_small * 0.92f,
-                    f->hint[0] ? f->hint : k->words->hint_box,
-                    C(muted), PE_ALIGN_LEFT);
+        draw_fitted(s, pad, fy + 16.0f * sc, em_small, f->description, C(text), (float)pw - 2.0f * pad);
+    draw_fitted(s, pad, fy + 36.0f * sc, em_small * 0.92f, f->hint[0] ? f->hint : k->words->hint_box, C(muted),
+                (float)pw - 2.0f * pad);
 }
 
 /* The map as large as fits, in the middle, on black as the game has it, and under it where another floor is. */
@@ -440,6 +487,10 @@ static void render_choice(PeSurface *s, const Look *k, const PeReUiFrame *f, int
 void pe_re_ui_canvas(const PeReUiFrame *f, float *w, float *h) {
     const PeReSkinScreen *screen = pe_re_skin_screen(f->skin, f->screen);
     *w = screen->w, *h = screen->h;
+    if (f->screen == PE_RE_SCREEN_ITEM_BOX && pe_ui_font_ready()) {
+        const Look look = look_of(f);
+        *w = item_box_width(&look, f);
+    }
     if (f->screen != PE_RE_SCREEN_CHOICE) return;
     const int asked = question_lines(f->question, ASK_TEXT, screen->w - 2 * ASK_PAD - 4);   /* a little less room: rounding */
     const float tall = (float)(ASK_PAD + asked * ASK_LINE + (asked ? ASK_GAP : 0) + ASK_HINT) + (float)answer_lines(f) * screen->row;
