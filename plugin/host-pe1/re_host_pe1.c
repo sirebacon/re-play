@@ -8,6 +8,7 @@
 #include "pe_re_pocket_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
+#include "pe_re_words_pe1.h"
 #include "pe_hd_host.h"
 
 #include "pe_game.h"
@@ -135,6 +136,7 @@ static void init(const char *mod_id, const char *store) {
     pe_re_stage_init(mod_id, store);
     pe_re_box_init(mod_id);
     pe_re_ui_pe1_init(mod_id);
+    pe_re_words_init(mod_id);
     pe_re_weapon_hooks();
     pe_re_pocket_hooks();
     pe_re_shop_hooks();
@@ -505,6 +507,7 @@ static void gear_unload(int inventory_replaced) {
 
 static void shutdown_host(void) {
     pe_re_key_pocket_leave();
+    pe_re_words_shutdown();
     pe_re_ui_pe1_shutdown();
     pe_re_stage_shutdown();
 }

@@ -10,6 +10,7 @@
 #include "pe_re_item_rules.h"
 #include "pe_re_menu.h"
 #include "pe_re_pics.h"
+#include "pe_re_told.h"
 
 enum { PE_RE_SKIN_CATEGORIES = PE_RE_CAT_MISC + 1, PE_RE_SKIN_SCREENS = PE_RE_SCREEN_CHOICE + 1, PE_RE_SKIN_TABS = 4 };
 
@@ -77,6 +78,14 @@ typedef struct {
     /* The strip that says what a button does here, in the game's letters: RGBA to free(), its size in *w and *h. NULL
      * when it can't be written: the plain one. The host keeps `art`'s sheets for it alone. NULL: always the plain one. */
     uint8_t *(*note)(const char *text, const PeReSkinArt *art, int *w, int *h);
+    /* A message's text (pe_re_told.h) broken into the lines and pages it is told in, into out. 0 when there aren't
+     * letters or pictures for it: the host's own box. NULL: always that. */
+    int (*pages)(const char *text, const PeReSkinArt *art, char *out, size_t size);
+    /* The page up of one, on a strip across the window: w x h RGBA, premultiplied, of which only lines *top to *end are
+     * drawn (the strip's; the others are left as they fall). 0 when it couldn't. */
+    int (*tell)(const PeReTold *told, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end);
+    /* A line for a few seconds, along the window's top edge: the same. */
+    int (*notice)(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end);
 } PeReSkinWindow;
 
 typedef struct PeReSkin {

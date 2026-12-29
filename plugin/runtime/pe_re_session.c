@@ -16,6 +16,7 @@
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_computer.h"
+#include "pe_re_told.h"
 #include "pe_re_sce.h"
 #include "pe_re_zone.h"
 #include "pe_imp_rdt.h"
@@ -916,11 +917,18 @@ static PeReChange take_door(PeReSession *s, const char *store, const PeImpDoor *
     return s->said[0] ? PE_RE_SAID : PE_RE_STAY;
 }
 
+const char *pe_re_session_told(const PeReSession *s) {
+    char plain[sizeof s->said];
+    pe_re_told_plain(s->told, plain, sizeof plain);
+    return s->told[0] && !strcmp(plain, s->said) ? s->told : s->said;
+}
+
 /* Message `m` of the room into said, in a story pack's words when one tells it anew: 0, or -1 for a blank
  * one. A message the game left blank stays so: it is a voice line's place for a subtitle, and a box
  * there would wait for a button in the middle of the scene. */
 static int tell_message(PeReSession *s, uint32_t m) {
     if (pe_re_message(s->logic, m, s->said, sizeof s->said)) return -1;
+    if (pe_re_message_told(s->logic, m, s->told, sizeof s->told)) s->told[0] = 0;
     char again[sizeof s->said];
     if (s->retell && !s->retell(s, m, again, sizeof again)) memcpy(s->said, again, sizeof again);
     return 0;

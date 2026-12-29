@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "pe_re_box.h"
+#include "pe_re_told.h"
+#include "pe_re_words_pe1.h"
 #include "re_host.h"
 
 #include "pe_game.h"
@@ -37,6 +39,7 @@
 
 static unsigned char s_page[PAGES][PAGE_BYTES];
 static int s_pages, s_at = -1, s_locked, s_taken, s_fresh;
+static int s_words;                          /* told in the game's own letters instead of the box (pe_re_words_pe1.h) */
 static TextboxEntry *s_box;
 static u32 s_pressed, s_bits;
 static int s_choosing, s_count, s_cur, s_result = -1;
@@ -46,6 +49,8 @@ static u16 s_raw, s_raw_new;                 /* the pad as PS1 reads it (active 
 #define RAW_LEFT 0x0080u
 #define RAW_TRIANGLE 0x1000u
 #define RAW_CIRCLE 0x2000u
+#define RAW_CROSS 0x4000u
+#define RAW_BACK (RAW_TRIANGLE | RAW_CIRCLE)
 
 static int font_ready(void) { return g_TextboxGlyphWidths && g_TextboxGlyphCount; }
 static int advance(unsigned char g) {
@@ -112,14 +117,31 @@ static void field_event(int value) {
 
 static void close_box(void) {
     if (box_open()) s_box->state = 0;
-    s_box = NULL, s_at = -1, s_choosing = 0;
+    if (s_words) pe_re_words_end();
+    s_words = 0, s_box = NULL, s_at = -1, s_choosing = 0;
     if (s_locked) field_event(FIELD_UNLOCK), s_locked = 0;
 }
 
 int pe_re_box_busy(void) { return s_at >= 0; }
 
+static void take(void) {
+    if (!s_locked) field_event(FIELD_LOCK), s_locked = 1;
+    s_fresh = 1;                                            /* the Cross that opened it isn't a page turn */
+}
+
 int pe_re_box_say(const char *text) {
-    if (!font_ready() || !text || !*text) {
+    char plain[PE_RE_TOLD_MAX];
+    if (text && *text && pe_re_words_tell(text)) {
+        const int locked = s_locked;
+        s_words = 0, s_locked = 0;                          /* the last one's box goes, not the words just up nor the lock */
+        close_box();
+        s_locked = locked, s_words = 1, s_at = 0;
+        take();
+        return 1;
+    }
+    pe_re_told_plain(text ? text : "", plain, sizeof plain);
+    text = plain;
+    if (!font_ready() || !*text) {
         pe_mod_log(NULL, "re play: no box: %s", !font_ready() ? "the font isn't loaded" : "nothing to say");
         return 0;
     }
@@ -132,8 +154,7 @@ int pe_re_box_say(const char *text) {
         s_at = -1;
         return 0;
     }
-    if (!s_locked) field_event(FIELD_LOCK), s_locked = 1;
-    s_fresh = 1;                                            /* the Cross that opened it isn't a page turn */
+    take();
     return 1;
 }
 
@@ -175,7 +196,7 @@ int pe_re_box_choice(void) {
 }
 
 void pe_re_box_forget(void) {
-    if (box_open()) close_box();
+    if (box_open() || s_words) close_box();
     s_result = -1;
     s_box = NULL, s_at = -1, s_locked = 0, s_taken = 0, s_choosing = 0;    /* a room load starts the field afresh */
 }
@@ -200,7 +221,10 @@ static int on_textboxes(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s_at < 0) return 0;
     const u32 pressed = s_taken ? s_pressed : 0;
-    if (!box_open()) close_box();                           /* someone else took the box */
+    if (s_words) {                                          /* RE2's: confirm goes on, either ends it, held it hurries */
+        const u16 raw = s_taken ? s_raw_new : 0;
+        if (!pe_re_words_step(raw & RAW_CROSS, raw & RAW_BACK, s_raw & (RAW_CROSS | RAW_BACK))) close_box();
+    } else if (!box_open()) close_box();                           /* someone else took the box */
     else if (s_choosing) {
         const u16 raw = s_taken ? s_raw_new : 0;
         if (pressed & PAD_CROSS) s_result = s_cur, close_box();

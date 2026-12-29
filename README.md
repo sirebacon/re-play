@@ -111,7 +111,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 
 ### Controls & UI
 - **Tank controls:** Switch between RE2 tank movement and screen-relative movement.
-- **Menu style:** *Game's own* (RE2 art/layout) or *Plain* (clean high-readability panels).
+- **Menu style:** *Game's own* (RE2 art/layout, room messages and pop-ups in its letters) or *Plain* (clean high-readability panels, PE's text box and pop-ups).
 - **Skip doors:** Jump straight to the next room without door-opening animations.
 - **Button prompts / Ask before taking:** Toggle context prompts for `Cross` and item pickup confirmations.
 - **Items left / Keys on the map:** Highlight rooms with remaining items in orange and label locked doors with their required key once inspected.

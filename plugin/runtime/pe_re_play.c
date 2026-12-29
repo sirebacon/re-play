@@ -151,7 +151,7 @@ static const char *game_name(unsigned i) {
 
 /* In the game's dialogue band; a toast if no box can be had (the font not loaded yet). */
 static void say(const char *text) {
-    if (!re_host()->say(text)) pe_toast(text);
+    if (!re_host()->say(text == s_session.said ? pe_re_session_told(&s_session) : text)) pe_toast(text);
 }
 
 /* ---- enemies: reported, not fought here ("re_play", re_play_api.h) ----

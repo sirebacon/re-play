@@ -11,6 +11,7 @@
 #include "ui/pe_ui.h"
 #include "pe_ui_extra.h"
 #include "re_plugin.h"
+#include "pe_re_words_pe1.h"
 
 /* pe_mod_api.h */
 int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod_id) {
@@ -32,7 +33,10 @@ void pe_mod_log(const char *mod_id, const char *fmt, ...) {
     re_pe_host->mod_log(mod_id, "%s", text);
 }
 void pe_mod_crash_note(const char *mod_id, const char *text) { re_pe_host->mod_crash_note(mod_id, text); }
-void pe_toast(const char *text) { re_pe_host->toast(text); }
+/* In the game's own letters while one of its rooms is up, else as the host's */
+void pe_toast(const char *text) {
+    if (!pe_re_words_notice(text)) re_pe_host->toast(text);
+}
 
 /* pe_mod_menu.h */
 void pe_menu_begin(const char *page) { re_pe_host->menu_begin(page); }

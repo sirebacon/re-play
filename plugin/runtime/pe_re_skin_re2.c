@@ -24,7 +24,10 @@ typedef struct {
     PeReTexture frame, wall;         /* ST<n>.TIM's 8-bit picture in CLUT rows 0x1E4 and 0x1E5 */
     PeReTexture words, marks;        /* its 4-bit picture in rows 0x1EA (EXIT) and 0x1EC (the arrows) */
     PeReTexture letters;             /* TEX.TIM: the 8-dot letters above the 14-dot ones, in white */
+    PeReTexture second;              /* and in a message's second colour (F9 01: CLUT row 0x1E2), green */
 } Art;
+
+enum { GREEN = 2 * 32 / 16 };         /* TEX.TIM's palettes are 32 colours a row, two of the letters' */
 
 static int art_open(Art *a, const PeReSkinArt *from) {
     static const char *const sheets[] = {"re2:status/st0", "re2:status/st1"};   /* one a disc; these parts are the same in both */
@@ -41,7 +44,8 @@ static int art_open(Art *a, const PeReSkinArt *from) {
     const uint8_t *tex = pe_re_pics_tim(&from->sheets[1], from->store, "re2:effects/core-palette", 0, &letters);
     return pe_re_texture(&a->frame, tim, size, 0) && pe_re_texture(&a->wall, tim, size, 1) && a->frame.w == 256 && a->frame.h == 256 &&
            pe_re_texture(&a->words, second, small, 0) && pe_re_texture(&a->marks, second, small, 2) && a->marks.w == 256 &&
-           pe_re_texture(&a->letters, tex, letters, 0) && a->letters.w >= 256 && a->letters.h >= 256;
+           pe_re_texture(&a->letters, tex, letters, 0) && a->letters.w >= 256 && a->letters.h >= 256 &&
+           (pe_re_texture(&a->second, tex, letters, GREEN) || pe_re_texture(&a->second, tex, letters, 0));
 }
 
 /* ---- letters ---- */
@@ -189,6 +193,7 @@ static size_t next_line(const char **text, char *out, size_t size, int zoom, int
     const char *t = *text;
     size_t n = 0, space = 0;
     for (int w = 0; t[n] && t[n] != '\n' && n + 1 < size; n++) {
+        if (t[n] == '{' || t[n] == '}') continue;                     /* a message's colour (pe_re_told.h) */
         w += zoom > 1 ? big_glyph(NULL, NULL, t[n], 0, 0, zoom, 0) : SMALL * 2;
         if (w > room && n) break;
         if (t[n] == ' ') space = n;
@@ -630,6 +635,13 @@ static int over_room(const PeReUiFrame *f, int *lines, int *across) {
     return 0;
 }
 
+/* The strip words are written on, lines `top` to `end`: nothing in it darker than the veil, so its letters have no holes. */
+static void veil(PeReCanvas *c, int top, int end) {
+    uint8_t *p = c->rgb + (size_t)top * (size_t)c->w * 3;
+    for (const uint8_t *to = c->rgb + (size_t)end * (size_t)c->w * 3; p < to; p += 3)
+        if (p[0] < VEIL && p[1] < VEIL && p[2] < VEIL) p[0] = p[1] = p[2] = VEIL;
+}
+
 static void draw_question(PeReCanvas *c, const Art *a, const PeReUiFrame *f, int zoom, int lines, int across, unsigned arrow) {
     const int step = ASK_LINE * zoom, tall = (lines + (across ? 0 : f->row_count - 1)) * step;
     int y = ASK_Y * Z, x = (ASK_X + ASK_ARROW) * Z;
@@ -646,10 +658,7 @@ static void draw_question(PeReCanvas *c, const Art *a, const PeReUiFrame *f, int
         if (across) x += w + 2 * ASK_ARROW * zoom;
         else y += step;
     }
-    /* the strip it is written on: nothing in it darker than the veil, so its letters have no holes */
-    uint8_t *p = c->rgb + (size_t)top * (size_t)c->w * 3;
-    for (const uint8_t *end = c->rgb + (size_t)c->h * (size_t)c->w * 3; p < end; p += 3)
-        if (p[0] < VEIL && p[1] < VEIL && p[2] < VEIL) p[0] = p[1] = p[2] = VEIL;
+    veil(c, top, c->h);
 }
 
 /* Black lets the whole room through, the veil some of it, what is brighter none. */
@@ -725,6 +734,91 @@ static int question_there(const PeReUiFrame *f) {
     if (f->row_count <= 0 || !written(f->question)) return 0;
     for (int i = 0; i < f->row_count; i++) if (!written(f->rows[i].label)) return 0;
     return over_room(f, &a, &b) || page_fit(f, &a, &b, &c);
+}
+
+/* ---- a message (MOJIDISP.C Mess_disp, mess_trans), where a question is ----
+ * The game's own lines and pages; words of RE-Play's break into two lines a page, clear of the next page's mark. */
+
+enum { MARK = 11, MARK_X = 0x99, MARK_Y = ASK_Y + 0x1C };             /* Print14's "/", the arrow down */
+
+static int told_letters(const char *s) {
+    for (; *s; s++) if (*s != '\n' && *s != PE_RE_TOLD_PAGE && *s != '{' && *s != '}' && (*s < ' ' || *s > 'z' || *s == CROSS)) return 0;
+    return 1;
+}
+
+static int pages(const char *text, const PeReSkinArt *art, char *out, size_t size) {
+    Art a;
+    size_t n = 0;
+    if (!told_letters(text) || !art_open(&a, art)) return 0;
+    while (*text) {
+        char page[PE_RE_TOLD_MAX], line[PE_RE_TOLD_MAX];
+        const size_t whole = strcspn(text, "\f");
+        snprintf(page, sizeof page, "%.*s", (int)whole, text);
+        text += whole + (text[whole] != 0);
+        const char *t = page;
+        int lines = 0, words = 0;                                     /* how many, and the last with anything on it */
+        while (*t) lines++, words = next_line(&t, line, sizeof line, Z, ASK_ROOM) ? lines : words;
+        const int most = words > 3 || (words == 3 && *text) ? 2 : 3;
+        t = page;
+        for (int i = 0; i < words; i++) {
+            const size_t is = next_line(&t, line, sizeof line, Z, ASK_ROOM);
+            if (n + is + 2 >= size) return 0;
+            if (i) out[n++] = i % most ? '\n' : (char)PE_RE_TOLD_PAGE;
+            memcpy(out + n, line, is), n += is;
+        }
+        if (*text && n + 2 < size) out[n++] = PE_RE_TOLD_PAGE;
+    }
+    out[n] = 0;
+    return n > 0;
+}
+
+/* Canvas lines `from` to `to` as a strip of the window, the others left alone: a letter a step has to be quick. */
+static int show_strip(PeReCanvas *c, int from, int to, uint8_t *rgba, int w, int h, int *top, int *end) {
+    veil(c, from, to);
+    const int up = pe_re_canvas_show(c, rgba, w, h);
+    *top = (int)((long)from * h / c->h), *end = (int)(((long)to * h + c->h - 1) / c->h);
+    if (up) see_through(rgba + (size_t)*top * (size_t)w * 4, (size_t)w * (size_t)(*end - *top));
+    pe_re_canvas_close(c);
+    return up;
+}
+
+static int tell(const PeReTold *told, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end) {
+    Art a;
+    PeReCanvas c;
+    if (!art_open(&a, art) || !pe_re_canvas_open(&c, w, h)) return 0;
+    Art other = a;
+    other.letters = a.second;
+    int x = ASK_X * Z, y = ASK_Y * Z, left = told->letters, second = 0;
+    for (int i = 0; i < told->page; i++) second = told->text[i] == '{' || (second && told->text[i] != '}');   /* it lasts over a page */
+    for (const char *s = told->text + told->page; *s && *s != PE_RE_TOLD_PAGE && left > 0; s++) {
+        if (*s == '{' || *s == '}') { second = *s == '{'; continue; }
+        if (*s == '\n') { x = ASK_X * Z, y += ASK_LINE * Z; continue; }
+        x += big_glyph(&c, second ? &other : &a, *s, x, y, Z, TINT);
+        left -= *s != ' ';
+    }
+    if (pe_re_told_mark(told))
+        pe_re_canvas_sprite(&c, &a.letters, MARK * BIG, BIG_TOP, BIG, BIG, MARK_X * Z, MARK_Y * Z, Z, TINT, 0);
+    return show_strip(&c, c.y0 + (ASK_Y - 6) * Z, c.h, rgba, w, h, top, end);
+}
+
+/* ---- a line along the top ----
+ * Above everything on the host's screens (their own top edge is empty for this much), in the size of the prompts'. */
+
+enum { NOTICE_PAD = 4, NOTICE_LINE = 28, NOTICE_ROOM = WIDE - 40, NOTICE_LINES = 3 };
+
+static int notice(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end) {
+    Art a;
+    PeReCanvas c;
+    char line[PE_RE_TOLD_MAX];
+    if (!written(text) || strlen(text) >= sizeof line || !art_open(&a, art)) return 0;
+    const int lines = wrapped(text, 2, NOTICE_ROOM);
+    if (!lines || lines > NOTICE_LINES || !pe_re_canvas_open(&c, w, h)) return 0;
+    int y = NOTICE_PAD - c.y0;
+    for (const char *t = text; *t; y += NOTICE_LINE) {
+        next_line(&t, line, sizeof line, 2, NOTICE_ROOM);
+        big_text(&c, &a, line, (WIDE - big_width(line, 2)) / 2, y, 2, TINT);
+    }
+    return show_strip(&c, 0, 2 * NOTICE_PAD + lines * NOTICE_LINE, rgba, w, h, top, end);
 }
 
 /* ---- the strip that says what a button does ---- */
@@ -811,6 +905,7 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
     return ok;
 }
 
-static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there, .note = note};
+static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there, .note = note,
+                                         .pages = pages, .tell = tell, .notice = notice};
 
 const PeReSkin pe_re_skin_re2 = {.page = &k_page, .window = &k_window};

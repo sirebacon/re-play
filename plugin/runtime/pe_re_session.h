@@ -158,6 +158,7 @@ typedef struct PeReSession {
     } partner;
     int chase_pace;                   /* percent added to a chasing enemy's step (0: the game's own) */
     char said[200];                   /* the last thing to tell the player ("" if nothing) */
+    char told[256];                   /* `said` in the room's own lines and pages (pe_re_session_told) */
     int type_max;                     /* with PE_RE_COMPUTER_TYPE: the longest word the computer takes */
     PeReQuestion question;            /* with PE_RE_SAID: `said` asks this, and the scripts wait for the answer */
     uint8_t confirm_pickups;          /* the player's choice: ask before an examined pickup is taken (PE_RE_OFFER) */
@@ -264,6 +265,8 @@ int pe_re_session_start_hunk(PeReSession *s, const char *store, const PeReGame *
 /* Mode 0 is a Normal new game: no flags, only what the pack's kit gives every new game. */
 #define PE_RE_MODE_EASY 1
 #define PE_RE_MODE_ARRANGE 2
+/* `said` as the room has it, with its lines, pages and colour (pe_re_told.h), when it is one of the room's messages. */
+const char *pe_re_session_told(const PeReSession *s);
 /* Put items in the box, as a new game's kit does (nothing when it's full). */
 void pe_re_box_add(PeReProgress *p, uint16_t item, uint16_t count);
 void pe_re_session_new_game_mode(PeReSession *s, unsigned mode);

@@ -4,6 +4,7 @@
 
 #include "pe_re_rules.h"
 #include "pe_re_session.h"
+#include "pe_re_told.h"
 
 int pe_re_has(const PeReProgress *p, uint16_t item) {
     for (int i = 0; i < p->held; i++) if (p->pocket[i].item == item && p->pocket[i].count) return 1;
@@ -184,6 +185,7 @@ int pe_re_message(const PeImpRoomLogic *room, uint32_t index, char *out, size_t 
     for (uint32_t at = 0; at < left && t[at] && w + 1 < n; at++) {
         if (choice_marker(t + at, left - at) >= 0) { at += 2; continue; }   /* the question's choices aren't text */
         const char c = (char)t[at];
+        if (c == '{' || c == '}') continue;                                 /* a colour, not text */
         if (c == '\n' || c == '#' || c == ' ') {
             if (!space) out[w++] = ' ', space = 1;
         } else {
@@ -191,6 +193,19 @@ int pe_re_message(const PeImpRoomLogic *room, uint32_t index, char *out, size_t 
         }
     }
     while (w && out[w - 1] == ' ') w--;
+    out[w] = 0;
+    return w ? 0 : -1;
+}
+
+int pe_re_message_told(const PeImpRoomLogic *room, uint32_t index, char *out, size_t n) {
+    uint32_t left = 0;
+    const uint8_t *t = message_text(room, index, &left);
+    if (!t || !n) return -1;
+    size_t w = 0;
+    for (uint32_t at = 0; at < left && t[at] && w + 1 < n; at++) {
+        if (choice_marker(t + at, left - at) >= 0) { at += 2; continue; }
+        out[w++] = t[at] == '#' ? PE_RE_TOLD_PAGE : (char)t[at];
+    }
     out[w] = 0;
     return w ? 0 : -1;
 }

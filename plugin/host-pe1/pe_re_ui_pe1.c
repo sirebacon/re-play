@@ -18,6 +18,8 @@
 #include "pe_re_recovery_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_draw.h"
+#include "pe_re_layer.h"
+#include "pe_re_words_pe1.h"
 #include "pe_re_choice.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_item_rules.h"
@@ -218,8 +220,8 @@ void pe_re_ui_pe1_hide(void) {
     s_rep_timer = 0;
 }
 
-/* The game's look: the one whose room is up, else the one the title opens; the plain one under Menu style Plain. */
-static const PeReSkin *game_skin(void) {
+static const PeReSkin *game_skin(void) { return pe_re_ui_pe1_skin(); }
+const PeReSkin *pe_re_ui_pe1_skin(void) {
     const PeReGamePack *pack = pe_re_game_pack(pe_re_stage_game());
     if (!pack) pack = pe_re_game_pack_first();
     return pe_re_skin_chosen(pack ? pack->skin : NULL);
@@ -242,6 +244,8 @@ int pe_re_ui_pe1_ask(const char *question, const char *const labels[], int count
     s_ask.count = 0;
     return 0;
 }
+
+int pe_re_ui_pe1_covers(void) { return s_open && s_ask.count <= 0 && !s_linger && !pe_re_recovery_up(); }
 
 int pe_re_ui_pe1_asking(void) { return s_ask.count > 0; }
 
@@ -315,7 +319,7 @@ void pe_re_ui_pe1_prompt_show(const PeReFieldPrompt *prompt) {
 
 static void item_preview_hide(void) {
     if (!s_preview_visible) return;
-    if (!s_caption[0]) pe_ui_gpu_hide_caption();
+    if (!s_caption[0] && !pe_re_words_telling()) pe_re_layer_low(NULL, 0, 0, 0);
     s_preview_visible = 0;
     s_preview_game = NULL;
     s_preview_item = 0;
@@ -329,7 +333,7 @@ void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *labe
     const PeReItemRules *rules = game && *game && item ? pe_re_item_rules(game) : NULL;
     const int icon0 = rules && rules->icon ? rules->icon(item, 0) : -1, icon1 = icon0 >= 0 ? rules->icon(item, 1) : -1;
     int w = 0, h = 0, note_h = 0, up = 0;
-    if (icon0 < 0 || s_open || s_caption[0] || !pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&w, &h)) {
+    if (icon0 < 0 || s_open || s_caption[0] || pe_re_words_telling() || !pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&w, &h)) {
         item_preview_hide();
         return;
     }
@@ -343,7 +347,7 @@ void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *labe
     left.rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon0, &left.w, &left.h);
     if (icon1 >= 0) right.rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon1, &right.w, &right.h);
     if (!pe_re_ui_draw_item_note(&s_preview_surf, &left, &right, text, w, h, &note_h, &up) ||
-        !pe_ui_gpu_show_caption(s_preview_surf.pixels, s_preview_surf.w, note_h, up)) {
+        !pe_re_layer_low(s_preview_surf.pixels, s_preview_surf.w, note_h, up)) {
         item_preview_hide();
         return;
     }
@@ -356,8 +360,9 @@ void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *labe
 
 void pe_re_ui_pe1_caption_show(const char *text) {
     int w = 0, h = 0;
+    if (pe_re_words_telling()) return;                                /* a message has its place: again once that is read */
     if (!text || !*text || !pe_ui_gpu_window_size(&w, &h)) {
-        if (s_caption[0]) pe_ui_gpu_hide_caption();
+        if (s_caption[0]) pe_re_layer_low(NULL, 0, 0, 0);
         s_caption[0] = 0;
         return;
     }
@@ -368,8 +373,8 @@ void pe_re_ui_pe1_caption_show(const char *text) {
     snprintf(s_caption, sizeof s_caption, "%s", text);
     s_caption_win_w = w, s_caption_win_h = h;
     if (!pe_re_ui_draw_caption(&s_caption_surf, text, w, sc) ||
-        !pe_ui_gpu_show_caption(s_caption_surf.pixels, s_caption_surf.w, s_caption_surf.h, (int)(30.0f * sc)))
-        pe_ui_gpu_hide_caption();
+        !pe_re_layer_low(s_caption_surf.pixels, s_caption_surf.w, s_caption_surf.h, (int)(30.0f * sc)))
+        pe_re_layer_low(NULL, 0, 0, 0);
 }
 
 static PeSurface s_pick_surf;
@@ -379,7 +384,7 @@ static int s_pick_up, s_pick_w, s_pick_h;
 int pe_re_ui_pe1_pick_show(const PeRePickView *view) {
     int w = 0, h = 0;
     if (!view || s_open || !pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&w, &h)) {
-        if (s_pick_up) pe_ui_gpu_hide_caption();
+        if (s_pick_up) pe_re_layer_low(NULL, 0, 0, 0);
         s_pick_up = 0;
         return 0;
     }
@@ -388,8 +393,8 @@ int pe_re_ui_pe1_pick_show(const PeRePickView *view) {
     s_caption[0] = 0;                            /* the layer is this one's now */
     s_pick_view = *view, s_pick_w = w, s_pick_h = h;
     s_pick_up = pe_re_ui_draw_pick(&s_pick_surf, view, game_skin(), w, h) &&
-                pe_ui_gpu_show_caption(s_pick_surf.pixels, s_pick_surf.w, s_pick_surf.h, h / 36);
-    if (!s_pick_up) pe_ui_gpu_hide_caption();
+                pe_re_layer_low(s_pick_surf.pixels, s_pick_surf.w, s_pick_surf.h, h / 36);
+    if (!s_pick_up) pe_re_layer_low(NULL, 0, 0, 0);
     return s_pick_up;
 }
 

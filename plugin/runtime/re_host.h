@@ -121,7 +121,8 @@ typedef struct ReHost {
     void (*set_placement_meshes)(int on);
     void (*set_placement_idle)(int on);
     void (*set_placements)(const struct PeReEnemyPlacement *placements, int count);
-    /* Return 1 when the dialogue opened, or 0 when it is unavailable. */
+    /* Return 1 when the dialogue opened, or 0 when it is unavailable. `text` may have lines, pages and a colour
+     * (pe_re_told.h); a host that shows none of them says pe_re_told_plain's. */
     int (*say)(const char *text);
     int (*choose)(const char *title, const char *const labels[], int count, int at);
     /* Read the result once. -1 means no result yet and -2 means canceled. */

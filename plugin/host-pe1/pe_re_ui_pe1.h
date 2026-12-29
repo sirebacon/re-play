@@ -19,6 +19,10 @@ int pe_re_ui_pe1_ask(const char *question, const char *const labels[], int count
 int pe_re_ui_pe1_asking(void);
 int pe_re_ui_pe1_answer(void);
 void pe_re_ui_pe1_ask_forget(void);
+/* 1 while a menu hides what is under it (a question leaves the room in sight). */
+int pe_re_ui_pe1_covers(void);
+/* The game's look: the one whose room is up, else the one the title opens; the plain one under Menu style Plain. */
+const struct PeReSkin *pe_re_ui_pe1_skin(void);
 void pe_re_ui_pe1_prompt_show(const struct PeReFieldPrompt *prompt);
 void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label);
 void pe_re_ui_pe1_caption_show(const char *text);

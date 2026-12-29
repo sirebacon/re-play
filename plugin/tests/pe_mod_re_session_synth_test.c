@@ -335,6 +335,7 @@ int main(void) {
         CHECK(pe_re_message_at(l, NULL, 1200, 100) == 1 && pe_re_message_at(l, NULL, 600, 100) < 0);
         CHECK(!pe_re_message(l, 1, say, sizeof say) && !strcmp(say, "A paper, nothing useful."));
         CHECK(!pe_re_message(l, 0, say, sizeof say) && !strcmp(say, "First.") && pe_re_message(l, 2, say, sizeof say));
+        CHECK(!pe_re_message_told(l, 1, say, sizeof say) && !strcmp(say, "A paper,\f\nnothing useful.") && pe_re_message_told(l, 9, say, sizeof say));
         free(l);
     }
 

@@ -653,6 +653,67 @@ static void whole(PeSurface *pic, const PeReUiFrame *f, const PeReUiDraw *d, int
     if (name) keep(pic, name);
 }
 
+/* The strip lines `top` to `end` of a picture: letters on a veil the room shows through, nothing over its edges. */
+static void strip(PeSurface *pic, int w, int top, int end, const char *name) {
+    int veil = 0, bright = 0, wrong = 0;
+    for (int p = top * w; p < end * w; p++) {
+        const uint8_t *q = pic->pixels + 4 * p;
+        veil += q[3] > 0 && q[3] < 200, bright += q[3] == 255 && q[0] > 120;
+        wrong += q[0] > q[3] || q[1] > q[3] || q[2] > q[3];
+    }
+    CHECK(end > top && !wrong && bright > 0 && veil > w * (end - top) / 2);
+    if (name) keep(pic, name);
+}
+
+/* A room's messages and the lines along the top, in the game's letters. */
+static void test_words(const PeReSkinWindow *own, const PeReSkinArt *with) {
+    static const int k_window[][2] = {{1280, 960}, {1920, 1080}, {320, 240}, {600, 900}, {3840, 2160}};
+    char out[PE_RE_TOLD_MAX];
+    PeReTold t;
+    PeSurface pic = {0};
+    CHECK(own->pages("\nAn old typewriter.\fI could save my progress\nif I had an {ink ribbon}.", with, out, sizeof out) &&
+          !strcmp(out, "\nAn old typewriter.\fI could save my progress\nif I had an {ink ribbon}."));    /* the room's own stay */
+    CHECK(own->pages("One line.\nAnother.\n", with, out, sizeof out) && !strcmp(out, "One line.\nAnother."));
+    CHECK(own->pages("It's locked from the other side.", with, out, sizeof out) && !strchr(out, '\f'));
+    CHECK(own->pages("These words are RE-Play's own and there are so many of them that they take a second page, "
+                     "which is where the last of them are to be read.", with, out, sizeof out) && strchr(out, '\f'));
+    int lines = 0, most = 0;
+    for (const char *s = out; *s; s++) lines = *s == '\f' ? 0 : lines + (*s == '\n'), most = lines > most ? lines : most;
+    CHECK(most == 1);                                                    /* two lines, clear of the mark */
+    CHECK(!own->pages("C'est ferm\xC3\xA9.", with, out, sizeof out) && !own->pages("", with, out, sizeof out));
+    own->pages("I could save my progress\nif I had an {ink ribbon}.\fNo.", with, out, sizeof out);
+    for (size_t i = 0; i < sizeof k_window / sizeof *k_window; i++) {
+        const int w = k_window[i][0], h = k_window[i][1];
+        int top = -1, end = -1;
+        char name[32];
+        CHECK(pe_re_told_open(&t, out) && pe_ui_surface_begin(&pic, w, h));
+        const Uint64 from = SDL_GetTicksNS();
+        int steps = 0;
+        for (; t.letters < t.all; steps++) {
+            pe_re_told_step(&t, 0, 0, 0);
+            CHECK(own->tell(&t, with, pic.pixels, w, h, &top, &end) && top > h / 2 && end == h);
+        }
+        printf("a message at %d x %d: %.1f ms a letter\n", w, h, (double)(SDL_GetTicksNS() - from) / 1e6 / steps);
+        while (!pe_re_told_mark(&t)) pe_re_told_step(&t, 0, 0, 0);
+        CHECK(own->tell(&t, with, pic.pixels, w, h, &top, &end));
+        snprintf(name, sizeof name, "told-%d", w);
+        strip(&pic, w, top, end, name);
+        if (w == 1280) CHECK(count_near(&pic, 0, 165, 33) > 0);            /* the ribbon's colour */
+        CHECK(pe_ui_surface_begin(&pic, w, h) && own->notice("Made the Remington M1100.", with, pic.pixels, w, h, &top, &end) && !top);
+        if (w == 1280) CHECK(end * 100 <= h * 6);                           /* PE's screens leave this much of the top empty */
+        snprintf(name, sizeof name, "notice-%d", w);
+        strip(&pic, w, top, end, name);
+        int longer = 0;
+        CHECK(own->notice("Progress in this game won't be saved: the save's companion has no room.", with, pic.pixels, w, h, &top, &longer) && longer > end);
+    }
+    int top, end;
+    CHECK(!own->notice("Ferm\xC3\xA9", with, pic.pixels, 600, 900, &top, &end));
+    char lots[256];
+    memset(lots, 'w', sizeof lots), lots[255] = 0;
+    CHECK(!own->notice(lots, with, pic.pixels, 600, 900, &top, &end));            /* the host's own pop-up then */
+    pe_ui_surface_free(&pic);
+}
+
 static void test_canvas(void) {
     static const int sizes[][2] = {{320, 240}, {640, 480}, {1280, 720}, {1440, 1080}, {1920, 1080}, {3440, 1440}, {600, 900}, {241, 181}, {1366, 768}};
     for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
@@ -990,6 +1051,7 @@ static void test_disc_box(const char *store, const PeReItemRules *rules) {
         }
         int w = 0, h = 0;
         CHECK(!skin->window->note("Ouvrir \xC3\xA9", &with, &w, &h));
+        test_words(skin->window, &with);
     }
     PeRePics none[PE_RE_SKIN_SHEETS] = {0};                              /* art missing: the panel */
     const PeReUiDraw bare = {.store = "no-such-store", .icons = &icons, .sheets = none};
