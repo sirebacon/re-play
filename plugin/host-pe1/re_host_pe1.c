@@ -5,6 +5,7 @@
 #include "pe_re_director.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_key_pocket.h"
+#include "pe_re_menu_rows.h"
 #include "pe_re_pocket_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
@@ -493,20 +494,24 @@ static void pe1_player_lose_life(void) {
 }
 
 /* re_host weapon_loadout / weapon_unload, each frame a game is played and once it isn't: Aya's gear for the
- * game, and PE's key pocket set aside while a game that keeps its keys in the bag is played. */
+ * game, PE's key pocket set aside while a game that keeps its keys in the bag is played, and the rows of
+ * Aya's menu it has no use for left out. */
 static void gear_loadout(const char *game, struct PeReProgress *progress) {
     pe_re_weapon_loadout(game, progress);
     pe_re_pocket_loadout(game, progress);
     pe_re_key_pocket_play(pe_re_game_pack(game));
+    pe_re_menu_rows_play();
 }
 static void gear_unload(int inventory_replaced) {
     pe_re_pocket_unload(inventory_replaced);
     pe_re_weapon_unload(inventory_replaced);
     pe_re_key_pocket_leave();
+    pe_re_menu_rows_leave();
 }
 
 static void shutdown_host(void) {
     pe_re_key_pocket_leave();
+    pe_re_menu_rows_leave();
     pe_re_words_shutdown();
     pe_re_ui_pe1_shutdown();
     pe_re_stage_shutdown();

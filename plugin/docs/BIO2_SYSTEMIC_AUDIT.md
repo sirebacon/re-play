@@ -109,17 +109,17 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **Stages & Room Setpieces** (`stages`) | 11 | 0/0 (100%) | **0** | 69 | 15/84 | `pe_imp_logic.h`, `pe_re2_decomp.h`, `pe_re_drops_re2.c`, `pe_re_game_re2.h` |
-| **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `pe_frame_cost.h`, `pe_vram_api.h`, `pe_enemy_arm_re2.h` |
+| **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_vram_api.h` |
 | **Death Demos & Kill Cutscenes** (`diedemo`) | 2 | 24/24 (100%) | **0** | 1 | 16/26 | `pe_re_diedemo.c`, `pe_re_diedemo.h`, `pe_re_diedemo_card_re2.c`, `pe_re_diedemo_re2.c` |
 | **Weapons & Ballistics** (`weapons`) | 2 | 67/67 (100%) | **0** | 27 | 26/94 | `pe_enemy_crow_re2.c`, `pe_enemy_limbs_re2.c`, `pe_enemy_limbs_re2.h`, `pe_enemy_partner_re2.c` |
 | **Doors & Transitions** (`doors`) | 2 | 6/6 (100%) | **0** | 17 | 8/25 | `pe_re_stage.c`, `pe_re2_decomp.h`, `pe_re_door.c`, `pe_re_door.h` |
 | **ESP Visual Effects & Projectiles** (`esp`) | 2 | 116/116 (100%) | **0** | 0 | 116/116 | `pe_enemy_arm_re2.h`, `pe_enemy_blow.h`, `pe_enemy_larva_re2.h`, `pe_enemy_room_re2.h` |
 | **Player, Status & Water** (`player`) | 3 | 64/64 (100%) | **0** | 13 | 33/78 | `pe_enemy_blow.h`, `pe_enemy_g3_re2.h`, `pe_re_enemy_ivy_re2.c`, `pe_re_enemy_rules.c` |
-| **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `pe_extension_section.h` |
+| **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `main_menu_rows_api.h` |
 | **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 181/181 (100%) | **0** | 0 | 53/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
 | **Collision, Floors & Pathfinding** (`collision`) | 2 | 45/45 (100%) | **0** | 0 | 28/45 | `pe_enemy_climb_re2.h`, `pe_enemy_crow_re2.c`, `pe_enemy_dog_re2.h`, `pe_enemy_partner_re2.h` |
 | **Sound, BGM & Voice** (`audio`) | 1 | 18/18 (100%) | **0** | 14 | 9/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
-| **Game Flow, Endings & Events** (`flow`) | 9 | 62/62 (100%) | **0** | 69 | 39/132 | `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c`, `pe_re_box.c` |
+| **Game Flow, Endings & Events** (`flow`) | 9 | 62/62 (100%) | **0** | 69 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
 
 ### Subsystem: Stages & Room Setpieces (`stages`)
 
