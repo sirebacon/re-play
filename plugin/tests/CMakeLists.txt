@@ -340,6 +340,13 @@ add_executable(test-re-host-sprites pe_re_host_sprites_test.c ../host-pe1/pe_re_
 target_link_libraries(test-re-host-sprites PRIVATE re-play-core)
 target_include_directories(test-re-host-sprites PRIVATE ../host-pe1)
 add_test(NAME re-host-sprites COMMAND test-re-host-sprites)
+# The imported game's item pictures in the host's item lists
+add_executable(test-re-row-icon pe_re_row_icon_test.c ../host-pe1/pe_re_row_icon.c)
+target_link_libraries(test-re-row-icon PRIVATE re-play-core)
+target_include_directories(test-re-row-icon PRIVATE ../host-pe1)
+target_compile_definitions(test-re-row-icon PRIVATE pe_re_pics_get=test_pics_get pe_re_pics_keep=test_pics_keep
+    pe_re_pics_clear=test_pics_clear)   # its own pictures
+add_test(NAME re-row-icon COMMAND test-re-row-icon)
 # The Super Tyrant blown apart
 add_executable(test-re-blast pe_re_blast_test.c)
 target_link_libraries(test-re-blast PRIVATE re-play-core)

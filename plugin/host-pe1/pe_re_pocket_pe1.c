@@ -10,6 +10,7 @@
 #include "pe_re_item_rules.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_rules.h"
+#include "pe_re_row_icon.h"
 #include "pe_re_ui_pe1.h"
 #include "pe_re_weapon_names.h"
 #include "re_host.h"
@@ -742,6 +743,25 @@ static int on_item_action_row(void *ctx, void *user) {
     return 0;
 }
 
+/* The played game's item that a record of PE's stands for, 0 for one of PE's own */
+static uint16_t item_of_record(const ItemDataRecord *r) {
+    for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++)
+        if (s_mounted[i] && s_item[i] && pocket_record(i) == r) return s_item[i];
+    for (unsigned k = 0; k < POCKET_AMMO_MAX; k++)
+        if (s_ammo_mounted[k] && record_of(s_ammo_mounted[k], KIND_OTHER) == r) return s_ammo_item[k];
+    const int weapon = pe_re_weapon_item(r);
+    return weapon > 0 ? (uint16_t)weapon : 0;
+}
+
+/* PE has just drawn a row's icon, wherever it lists items */
+static int on_equip_row(void *ctx, void *user) {
+    const PeHookEquipRow *row = ctx;
+    (void)user;
+    const uint16_t item = row && row->entry && s_progress && s_game ? item_of_record(row->entry) : 0;
+    if (item) pe_re_row_icon_draw(s_game, item);
+    return 0;
+}
+
 static int on_inventory_row(void *ctx, void *user) {
     PeHookInventoryRow *row = ctx;
     (void)user;
@@ -922,6 +942,7 @@ int pe_re_pocket_free_bag_slots(void) {
 }
 
 void pe_re_pocket_unload(int inventory_replaced) {
+    pe_re_row_icon_forget();
     pe_re_ui_pe1_item_preview(NULL, 0, NULL);
     s_hover_item = 0;
     s_hover_seen = 0;
@@ -956,6 +977,7 @@ void pe_re_pocket_hooks(void) {
     pe_hook_add(PE_HOOK_ITEM_USE, on_item_use, NULL, PE_PRIORITY_EARLY, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTION_ROW, on_item_action_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_ROW, on_inventory_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_EQUIP_ROW, on_equip_row, NULL, PE_PRIORITY_EARLY, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTIONS, on_item_actions, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_SORTED, on_inventory_sorted, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_LATE, "pe_re_play");

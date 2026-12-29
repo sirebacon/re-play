@@ -66,7 +66,11 @@ int pe_re_play_item_name(const char *game, uint16_t item, char *out, size_t n) {
     return 0;
 }
 void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) { (void)game, (void)item, (void)label; }
-int pe_re_weapon_item(const void *weapon) { (void)weapon; return 0; }
+static int s_icon;
+int pe_re_row_icon_draw(const char *game, uint16_t item) { assert(!strcmp(game, "re2")); s_icon = item; return 1; }
+void pe_re_row_icon_forget(void) {}
+static const void *s_gun;
+int pe_re_weapon_item(const void *weapon) { return weapon == s_gun && weapon ? 0x07 : 0; }
 int pe_re_weapon_load_round(const char *game, uint16_t item, char *say, size_t n) { (void)game, (void)item, (void)say, (void)n; return 0; }
 const char *pe_re_weapon_ammo_type(const struct ItemDataRecord *weapon) { (void)weapon; return NULL; }
 
@@ -358,6 +362,35 @@ static void ammo(void) {
     assert(!pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 30, say, sizeof say) && say[0]);
 }
 
+/* The row PE has just drawn the icon of: the game's picture for what is the game's, nothing for PE's own */
+static int icon_of(const ItemDataRecord *r) {
+    PeHookEquipRow row = {r, NULL};
+    s_icon = 0;
+    raise(PE_HOOK_EQUIP_ROW, &row);
+    return s_icon;
+}
+static void icons(void) {
+    start();
+    p.pocket[0].item = GREEN, p.pocket[0].count = 1, p.held = 1;
+    s_rounds[0] = 12;
+    field();
+    int green = 0, ammo_rows = 0;
+    for (int i = 0; i < SLOTS; i++) {
+        const int v = g_AyaInventoryItems[i];
+        if (v < 0x100 || v >= 0x180) continue;
+        const int item = icon_of(&g_InventoryRuntime.equipment[v - 0x100]);
+        green += item == GREEN, ammo_rows += item == HANDGUN_AMMO;
+    }
+    assert(green && ammo_rows == 1);
+    ItemDataRecord *own = &g_InventoryRuntime.equipment[100];
+    *own = (ItemDataRecord){.iconId = 3, .itemId = 0x44, .kind = 11};
+    assert(!icon_of(own) && !icon_of(NULL));
+    s_gun = own;
+    assert(icon_of(own) == 0x07);
+    s_gun = NULL;
+    memset(own, 0, sizeof *own);
+}
+
 int main(void) {
     pe_re_pocket_hooks();
     used_in_a_fight();
@@ -370,6 +403,7 @@ int main(void) {
     moved_to_storage();
     mixing();
     ammo();
+    icons();
     puts("pe_re_pocket_test: passed");
     return 0;
 }
