@@ -1257,6 +1257,7 @@ static void read_saved_room_ahead(const PeReSaved *saved) {
 /* The session is in the next room: the door plays, and its transition puts that room up at black. */
 static void through_door(void) {
     s_room_reported = 0;
+    pe_re_play_battle_room_left();
     re_host()->set_placements(NULL, 0);
     pe_re_door_skip(s_door_skip);
     show_caption(0);

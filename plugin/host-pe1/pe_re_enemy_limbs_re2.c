@@ -313,6 +313,20 @@ void pe_enemy_limbs_shot(Foe *f, int damage, int bearing) {
     pe_mod_log("pe_re_play", "battle: a shot takes %s's %s arm off", f->pack->name, arm_name(arm));
 }
 
+/* A wound kept while she was away (EM10.C keeps D_life_c's lost arm, flags 0x20/0x40, in the work for the visit) */
+unsigned pe_enemy_limbs_kept(const Foe *f) {
+    const Limbs *l = limbs_of(f);
+    const int arm_hurt = PE_RE2_ZOMBIE_ARM_LIFE - l->arm_life;   /* 0 for arms as they came in */
+    return (unsigned)(l->lost & 0xff) | (l->stumps & 0xffu) << 8 | (unsigned)(arm_hurt > 0 ? arm_hurt & 0xff : 0) << 16;
+}
+void pe_enemy_limbs_keep(Foe *f, unsigned kept) {
+    Limbs *l = limbs_of(f);
+    const int arm = (int)(kept & 0xff);
+    if (arm == PE_RE2_ZOMBIE_ARM_R || arm == PE_RE2_ZOMBIE_ARM_L) l->lost = arm;
+    l->stumps = kept >> 8 & 0xff;
+    l->arm_life = PE_RE2_ZOMBIE_ARM_LIFE - (int)(kept >> 16 & 0xff);
+}
+
 /* EM10.C Em10_mv03: she tears one off as she breaks free */
 void pe_enemy_limbs_break_free(Foe *f) {
     const int arm = pe_re2_arm_torn(limbs_of(f)->lost, rnd256, NULL);

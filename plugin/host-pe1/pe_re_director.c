@@ -762,6 +762,10 @@ static void fight_over(void) {
             else survivors |= slot;
         }
         if (!won) pe_mod_log(MOD_ID, "battle: escape survivor slots 0x%04x", survivors);
+        for (int i = 0; !won && i < nf; i++)   /* those she ran from keep their wounds while she stays */
+            if (foes[i].alive > 0 && (unsigned)foes[i].slot < 32 && !(s.dead & (1u << foes[i].slot)) &&
+                !pe_re_enemy_rules_beaten(foes[i].foe))
+                pe_re_enemy_rules_fled(foes[i].foe);
         pe_trip_defeated(&s_trip, mask);
         if (api && api->battle_end) api->battle_end(!won);
         pe_mod_log(MOD_ID, "battle: end %s, %d of %d in it beaten", won ? "won" : "escaped", beaten, s_trip.count);

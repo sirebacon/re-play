@@ -103,6 +103,8 @@ void pe_enemy_halves_cut(Foe *f, int front) {
 }
 /* Damage_cnt 0x80: nothing hurts it while it comes apart, nor as it dies */
 int pe_enemy_halves_safe(const Foe *f) { return f->halves == CUTTING || f->halves == DIES; }
+/* The parts a cut one has left behind (its legs), 0 for one whole: what it lacks when it comes back on the floor */
+uint32_t pe_enemy_halves_lost(const Foe *f) { return f->halves == WHOLE ? 0 : pe_re2_zombie_cut(1, 0); }
 /* The crawling half's last hit: it plays its death itself, so that its legs can stay where they lie. 1 to leave it a life */
 int pe_enemy_halves_lives(Foe *f, int damage, int hp) {
     if (f->halves != CRAWLS || damage < hp) return f->halves == DIES;

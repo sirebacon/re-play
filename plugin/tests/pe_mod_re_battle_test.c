@@ -13,6 +13,7 @@
 #include "pe_re_melee.h"
 #include "pe_re_shop.h"
 #include "pe_re_owed.h"
+#include "pe_re_wounds.h"
 #include "pe_re_drops.h"
 #include "pe_imp_enemy.h"
 #include "pe_crowd.h"
@@ -1101,6 +1102,36 @@ static void test_owed_defeats(void) {
     CHECK(pe_re_owed_take(&o, 6, 0x02) == (1u | 1u << 31));
 }
 
+/* A foe she runs from keeps its wounds while she stays in the room (RE2 keeps the enemy's work for the visit) */
+static void test_fled_wounds(void) {
+    PeReWounds list = {0};
+    PeReWound got;
+    const PeReWound legs = {40, 100, 4, 0x1F00, 0x0C01};    /* crawls now, legs gone */
+    pe_re_wounds_keep(&list, 3, 1, 0x0A, &legs);
+    CHECK(pe_re_wounds_get(&list, 3, 1, 0x0A, &got) && got.life == 40 && got.most == 100 && got.limbs == 4 &&
+          got.parts == 0x1F00 && got.ways == 0x0C01);
+    CHECK(!pe_re_wounds_get(&list, 4, 1, 0x0A, &got));        /* nobody else */
+    CHECK(!pe_re_wounds_get(&list, 3, 1, 0x0B, &got));        /* nor that slot in another room */
+    const PeReWound whole = {100, 100};
+    pe_re_wounds_keep(&list, 5, 1, 0x0A, &whole);             /* unhurt: nothing kept */
+    CHECK(!pe_re_wounds_hurt(&whole) && !pe_re_wounds_get(&list, 5, 1, 0x0A, NULL));
+    const PeReWound arm = {100, 100, 2};
+    pe_re_wounds_keep(&list, 5, 1, 0x0A, &arm);               /* full life but an arm gone: kept */
+    CHECK(pe_re_wounds_get(&list, 5, 1, 0x0A, NULL) && pe_re_wounds_get(&list, 3, 1, 0x0A, NULL));
+    pe_re_wounds_keep(&list, 40, 1, 0x0A, &legs);             /* no such slot */
+    pe_re_wounds_drop(&list, 5);                              /* it died later */
+    CHECK(!pe_re_wounds_get(&list, 5, 1, 0x0A, NULL) && pe_re_wounds_get(&list, 3, 1, 0x0A, NULL));
+    const PeReWound graze = {90, 100};
+    pe_re_wounds_keep(&list, 3, 1, 0x0A, &graze);             /* ran again: the newest wounds */
+    CHECK(pe_re_wounds_get(&list, 3, 1, 0x0A, &got) && got.life == 90 && !got.limbs);
+    pe_re_wounds_keep(&list, 2, 2, 0x01, &graze);             /* another room starts the list again */
+    CHECK(!pe_re_wounds_get(&list, 3, 1, 0x0A, NULL) && pe_re_wounds_get(&list, 2, 2, 0x01, NULL));
+    pe_re_wounds_forget(&list);                               /* she went through a door */
+    CHECK(!pe_re_wounds_get(&list, 2, 2, 0x01, NULL));
+    pe_re_wounds_keep(&list, 1, 2, 0x01, &(PeReWound){0, 100}); /* dead is not a wound */
+    CHECK(!pe_re_wounds_get(&list, 1, 2, 0x01, NULL));
+}
+
 static void test_boss_rules(void) {
     const PeReBattleRules *rules = pe_re_battle_rules("re2");
     PeReSession s;
@@ -1485,6 +1516,7 @@ int main(void) {
     test_boss_rules();
     test_boss_keeps();
     test_owed_defeats();
+    test_fled_wounds();
     test_boss_riders();
     test_combat_tuning();
     test_assist();

@@ -329,6 +329,13 @@ typedef struct PeRePlayApi {
     /* Optional. A line for the player, shown once by the game's own message: why something the story waits
      * on (a boss fight) hasn't happened. */
     void (*notice)(const char *text);
+    /* Optional. The player ran from the foe of room slot `slot`, and it lives: its wounds stay until she leaves the room,
+     * as RE2 keeps an enemy's life and lost limbs for the visit. `life` of `most` (the host's own scale); `limbs`, `parts`
+     * and `ways` are the host's own marks, kept as they are. Nothing hurt forgets it. */
+    void (*battle_foe_wounded)(uint8_t slot, int life, int most, uint32_t limbs, uint32_t parts, uint32_t ways);
+    /* Optional. 1 with the wounds kept for that foe in this visit to the room (as battle_foe_wounded gave them), 0 with
+     * none: its next fight starts with them. */
+    int (*battle_foe_wounds)(uint8_t slot, int *life, int *most, uint32_t *limbs, uint32_t *parts, uint32_t *ways);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

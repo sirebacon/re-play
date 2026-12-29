@@ -49,6 +49,7 @@ int pe_re_play_partner_died(void);             /* the partner lies dead: the run
 void pe_re_play_battle_note_game_started(void);
 void pe_re_play_battle_show_clock(int on);
 void pe_re_play_battle_session_begins(void);
+void pe_re_play_battle_room_left(void);           /* she went through a door: the wounds of those she ran from heal */
 /* A battle's dead not yet taken by the room: one taken (owed_paid), and on the player's Stop the rest taken now */
 void pe_re_play_battle_owed_paid(uint8_t slot);
 void pe_re_play_battle_owed_settle(void);

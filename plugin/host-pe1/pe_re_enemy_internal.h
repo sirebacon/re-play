@@ -168,6 +168,11 @@ struct Foe {
     int killed_by, killed_from;      /* PE_RE2_KILL_* and the column of the hit that takes the last of its life */
     int dying;                       /* a zombie or a swimming spider playing its own death (pe_re_enemy_death_re2.c) */
     int halves;                      /* a zombie cut in half: 0 whole (pe_re_enemy_halves_re2.c) */
+    struct {                         /* the wounds she left it when she last ran from it in this visit to the room */
+        int on, floor;               /* kept; it lies on the floor by them, not as placed */
+        int life, most;
+        uint32_t limbs, parts, ways;
+    } kept;
     PeRe2Larva larva;                /* the moth's larvae */
     PeRe2Dog dog;                    /* the dog: and where it stood, how far it meant to go, where it flees to */
     double dog_x, dog_z, dog_goal[2];
@@ -196,6 +201,8 @@ void pe_enemy_foe_sound(const Foe *f, int se);                          /* one o
 void pe_enemy_limbs_begin(const Foe *f);
 void pe_enemy_limbs_ready(const Foe *f);   /* its kind is known: its torn parts, for when it needs them */
 void pe_enemy_limbs_shot(Foe *f, int damage, int bearing);
+unsigned pe_enemy_limbs_kept(const Foe *f);           /* the arm it lost and the torn parts it wears, as one word to keep */
+void pe_enemy_limbs_keep(Foe *f, unsigned kept);      /* those again, as pe_enemy_limbs_kept gave them, at once */
 void pe_enemy_limbs_break_free(Foe *f);
 void pe_enemy_limbs_melt(Foe *f, int arm);
 void pe_enemy_limbs_spider(Foe *f, int leg, int acid);
@@ -206,6 +213,7 @@ void pe_enemy_limbs_drawn(void);
 int pe_enemy_halves_can(const Foe *f);
 void pe_enemy_halves_cut(Foe *f, int front);
 int pe_enemy_halves_safe(const Foe *f);
+uint32_t pe_enemy_halves_lost(const Foe *f);
 int pe_enemy_halves_lives(Foe *f, int damage, int hp);
 int pe_enemy_halves_step(Foe *f);
 void pe_enemy_halves_place(Foe *f);
