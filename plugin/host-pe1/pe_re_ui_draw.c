@@ -490,3 +490,40 @@ int pe_re_ui_draw_caption(PeSurface *s, const char *text, int win_w, float sc) {
     pe_ui_surface_finish(s);
     return 1;
 }
+
+/* PE's bag screen in 320ths of its width and 240ths of its height, always 4:3 in the middle of the window: the list
+ * and its totals end at 194, the row of pages at 26, and her health starts at 221. */
+#define NOTE_LEFT   29.0f
+#define NOTE_RIGHT  217.0f
+#define NOTE_TOP    197.0f
+#define NOTE_HEIGHT 34.0f
+
+int pe_re_ui_draw_item_note(PeSurface *s, const PeRePic *left, const PeRePic *right, const char *text, int win_w, int win_h,
+                            int *out_h, int *up) {
+    const Look plain = {.c = pe_re_skin_colours(NULL)}, *k = &plain;
+    const float view_w = (float)win_w * 3.0f < (float)win_h * 4.0f ? (float)win_w : (float)win_h * 4.0f / 3.0f;
+    const float u = view_w / 320.0f, view_x = ((float)win_w - view_w) * 0.5f, view_y = ((float)win_h - 240.0f * u) * 0.5f;
+    if (!left || !left->rgba || !text || win_w < 160 || win_h < 120 || !pe_ui_font_ready()) return 0;
+    const float pad = 4.0f * u, cell_h = (NOTE_HEIGHT - 8.0f) * u, cell_w = cell_h * 4.0f / 3.0f;
+    const float icons = right && right->rgba ? 2.0f * cell_w : cell_w, most = (NOTE_RIGHT - NOTE_LEFT) * u;
+    const float gap = text[0] ? 6.0f * u : 0.0f, room = most - 2.0f * pad - icons - gap;
+    float em = 10.0f * u, wide = text[0] ? pe_ui_text_width(text, em) : 0.0f;
+    if (wide > room) em *= room / wide, wide = room;
+    const float x0 = view_x + NOTE_LEFT * u, pw = 2.0f * pad + icons + gap + wide, ph = NOTE_HEIGHT * u;
+    /* centred, the picture reaches as far on each side as the panel's farther edge */
+    const float mid = (float)win_w * 0.5f, reach = mid - x0 > x0 + pw - mid ? mid - x0 : x0 + pw - mid;
+    int w = 2 * (int)ceilf(reach);
+    if (w > win_w) w = win_w;
+    const int h = (int)ph;
+    if (!pe_ui_surface_begin(s, w, h)) return 0;
+    const float x = x0 - ((float)win_w - (float)w) * 0.5f, line = u * 0.6f, rad = 3.0f * u;
+    pe_ui_fill_round_rect(s, x, 0, pw, (float)h, rad, pe_ui_alpha(C(accent), 0.85f));
+    pe_ui_fill_round_rect(s, x + line, line, pw - 2.0f * line, (float)h - 2.0f * line, rad - line, C(prompt));
+    pe_ui_draw_image(s, x + pad, pad, cell_w, cell_h, left->rgba, (int)left->w, (int)left->h);
+    if (right && right->rgba) pe_ui_draw_image(s, x + pad + cell_w, pad, cell_w, cell_h, right->rgba, (int)right->w, (int)right->h);
+    if (text[0]) pe_ui_draw_text(s, x + pad + icons + gap, (float)h * 0.5f + em * 0.35f, em, text, C(text), PE_ALIGN_LEFT);
+    pe_ui_surface_finish(s);
+    *out_h = h;
+    *up = win_h - (int)(view_y + NOTE_TOP * u) - h;
+    return 1;
+}

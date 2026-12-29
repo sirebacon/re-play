@@ -114,7 +114,7 @@ int pe_re_ammo_entries(const char *game, ReRoundEntry *out, int max) {
     for (unsigned k = 0; k < gear->npickups && count < max; k++) {
         const int rounds = api->rounds(gear->pickups[k].type);
         if (rounds <= 0) continue;
-        out[count++] = (ReRoundEntry){gear->pickups[k].item, (uint32_t)rounds, 0};
+        out[count++] = (ReRoundEntry){.item = gear->pickups[k].item, .count = (unsigned)rounds};
     }
     return count;
 }

@@ -34,4 +34,13 @@ int pe_re_ui_draw_window(PeSurface *s, const PeReUiFrame *f, int w, int h, unsig
  * then say the size). 0 when there is no font or memory. */
 int pe_re_ui_draw_caption(PeSurface *s, const char *text, int win_w, float sc);
 
+typedef struct { const uint8_t *rgba; unsigned w, h; } PeRePic;
+
+/* The item picked in Aya's own bag: its picture (`right` too when it is two slots wide) and its whole name, for a
+ * win_w x win_h window, where the host's menu has nothing: under the list, left of her health. `s` is as wide as it
+ * has to be for the panel to be there when the picture is centred, clear elsewhere, *up pixels above the window's
+ * bottom and *h high. 0 when there is no font, memory or room. */
+int pe_re_ui_draw_item_note(PeSurface *s, const PeRePic *left, const PeRePic *right, const char *text, int win_w, int win_h,
+                            int *h, int *up);
+
 #endif

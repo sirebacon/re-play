@@ -915,6 +915,43 @@ static void test_caption(void) {
     pe_ui_surface_free(&s);
 }
 
+/* The picked item beside PE's own bag: clear of the list above it and of her health to its right, at any window size,
+ * however long the name. */
+static void test_item_note(void) {
+    static PeSurface s;
+    static uint8_t red[40 * 30 * 4];
+    for (int i = 0; i < 40 * 30; i++) red[4 * i] = 255, red[4 * i + 3] = 255;
+    const PeRePic pic = {red, 40, 30}, none = {0};
+    static const int win[][2] = {{320, 240}, {640, 480}, {1280, 960}, {1920, 1080}, {3440, 1440}, {900, 1200}};
+    static const char *const name[] = {"Herb G", "[MIX] Handgun Ammo with a long name x255", ""};
+    for (int i = 0; i < 6; i++)
+        for (int n = 0; n < 6; n++) {
+            const int w = win[i][0], h = win[i][1];
+            int nh = 0, up = 0, x0 = w, x1 = -1, reds = 0;
+            CHECK(pe_re_ui_draw_item_note(&s, &pic, n > 2 ? &pic : NULL, name[n % 3], w, h, &nh, &up));
+            CHECK(s.w <= w && nh > 0 && nh < s.h && up >= 0 && up + nh <= h);
+            for (int y = 0; y < nh; y++)
+                for (int x = 0; x < s.w; x++) {
+                    const uint8_t *p = s.pixels + 4 * (y * s.w + x);
+                    if (!p[3]) continue;
+                    const int at = (w - s.w) / 2 + x;
+                    if (at < x0) x0 = at;
+                    if (at > x1) x1 = at;
+                    reds += p[0] > 240 && p[1] < 10;
+                }
+            const double view = w * 3.0 < h * 4.0 ? w : h * 4.0 / 3.0, u = view / 320.0;
+            const double left = (w - view) / 2, top = (h - 240 * u) / 2;
+            CHECK(x0 >= left + 28 * u - 1 && x1 <= left + 219 * u + 1);
+            CHECK(h - up - nh >= top + 196 * u - 1 && h - up <= top + 233 * u + 1);
+            CHECK(reds > 0);
+            if (!i || i == 2) { char f[40]; snprintf(f, sizeof f, "item_note_%d_%d", w, n); keep(&s, f); }
+        }
+    int nh, up;
+    CHECK(!pe_re_ui_draw_item_note(&s, &none, NULL, "Herb G", 1280, 960, &nh, &up));
+    CHECK(!pe_re_ui_draw_item_note(&s, &pic, NULL, "Herb G", 20, 20, &nh, &up));
+    pe_ui_surface_free(&s);
+}
+
 /* Every kind of screen, large and small, with nothing imported. */
 static void test_every_screen(void) {
     static PeReSession s;
@@ -1152,6 +1189,7 @@ int main(void) {
     test_map_menu();
     test_items_left();
     test_caption();
+    test_item_note();
     if ((pre_store && *pre_store) || (disc && *disc)) test_disc(disc, pre_store);
     printf(s_fail ? "%d checks failed\n" : "re ui draw passed\n", s_fail);
     return s_fail != 0;

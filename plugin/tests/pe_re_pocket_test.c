@@ -337,6 +337,11 @@ static void ammo(void) {
     assert(cap > 20);
     s_rounds[0] = cap - 10;
     field();
+    /* the Item Box lists what she carries, with how much of it */
+    ReRoundEntry carried[16];
+    memset(carried, 0xFF, sizeof carried);
+    assert(pe_re_ammo_entries("re2", carried, 16) == 1);
+    assert(carried[0].item == HANDGUN_AMMO && carried[0].count == (unsigned)cap - 10 && !carried[0].loaded);
     /* the box holds more than she can carry: what fits comes out, no more */
     assert(pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 50, say, sizeof say) == 10 && s_rounds[0] == cap);
     assert(!pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 50, say, sizeof say) && say[0] && s_rounds[0] == cap);

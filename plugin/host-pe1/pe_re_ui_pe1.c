@@ -78,6 +78,10 @@ static int s_preview_visible;
 static const char *s_preview_game;
 static uint16_t s_preview_item;
 static char s_preview_label[64];
+static int s_preview_win_w, s_preview_win_h;
+static PeSurface s_caption_surf;
+static char s_caption[200];                      /* the one drawn, for a window this size */
+static int s_caption_win_w, s_caption_win_h;
 
 static void field_event(int value) {
     BattleEntity *aya = pe_player();
@@ -290,91 +294,49 @@ void pe_re_ui_pe1_prompt_show(const PeReFieldPrompt *prompt) {
     if (pe_ui_gpu_show_hud(s_prompt_surf.pixels, pw, ph, (float)pw / (float)ph)) {
         s_last_prompt = *prompt;
         s_prompt_visible = 1;
-        s_preview_visible = 0;
     }
 }
 
+static void item_preview_hide(void) {
+    if (!s_preview_visible) return;
+    if (!s_caption[0]) pe_ui_gpu_hide_caption();
+    s_preview_visible = 0;
+    s_preview_game = NULL;
+    s_preview_item = 0;
+    s_preview_label[0] = 0;
+    pe_re_pics_clear(&s_preview_pics);
+}
+
+/* It shares the subtitles' layer, the one that goes where it is told; a subtitle comes first. */
 void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) {
     const char *text = label ? label : "";
-    if (!game || !*game || !item || s_open || !pe_ui_gpu_ready() || !pe_ui_font_ready()) {
-        if (s_preview_visible) {
-            if (!s_prompt_visible) pe_ui_gpu_hide_hud();
-            s_preview_visible = 0;
-            s_preview_game = NULL;
-            s_preview_item = 0;
-            s_preview_label[0] = 0;
-            pe_re_pics_clear(&s_preview_pics);
-        }
+    const PeReItemRules *rules = game && *game && item ? pe_re_item_rules(game) : NULL;
+    const int icon0 = rules && rules->icon ? rules->icon(item, 0) : -1, icon1 = icon0 >= 0 ? rules->icon(item, 1) : -1;
+    int w = 0, h = 0, note_h = 0, up = 0;
+    if (icon0 < 0 || s_open || s_caption[0] || !pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&w, &h)) {
+        item_preview_hide();
         return;
     }
-    if (s_preview_visible && s_preview_item == item && s_preview_game && !strcmp(s_preview_game, game) &&
-        !strcmp(s_preview_label, text))
+    if (s_preview_visible && s_preview_item == item && !strcmp(s_preview_game, game) && !strcmp(s_preview_label, text) &&
+        w == s_preview_win_w && h == s_preview_win_h)
         return;
-
-    const PeReItemRules *rules = pe_re_item_rules(game);
-    const int icon0 = rules && rules->icon ? rules->icon(item, 0) : -1;
-    const int icon1 = rules && rules->icon ? rules->icon(item, 1) : -1;
-    if (icon0 < 0) {
-        if (s_preview_visible) {
-            if (!s_prompt_visible) pe_ui_gpu_hide_hud();
-            s_preview_visible = 0;
-            s_preview_item = 0;
-            s_preview_label[0] = 0;
-        }
-        return;
-    }
 
     char asset[64];
     snprintf(asset, sizeof asset, "%s:items/icons", game);
-    unsigned lw = 0, lh = 0, rw = 0, rh = 0;
-    const uint8_t *left = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon0, &lw, &lh);
-    if (!left) {
-        if (s_preview_visible) {
-            if (!s_prompt_visible) pe_ui_gpu_hide_hud();
-            s_preview_visible = 0;
-            s_preview_item = 0;
-            s_preview_label[0] = 0;
-        }
+    PeRePic left = {0}, right = {0};
+    left.rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon0, &left.w, &left.h);
+    if (icon1 >= 0) right.rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon1, &right.w, &right.h);
+    if (!pe_re_ui_draw_item_note(&s_preview_surf, &left, &right, text, w, h, &note_h, &up) ||
+        !pe_ui_gpu_show_caption(s_preview_surf.pixels, s_preview_surf.w, note_h, up)) {
+        item_preview_hide();
         return;
     }
-    const uint8_t *right = icon1 >= 0 ? pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon1, &rw, &rh) : NULL;
-
-    const float cell_w = 60.0f;
-    const float cell_h = 45.0f;
-    const float icon_w = right ? cell_w * 2.0f : cell_w;
-    const float pad_x = 12.0f;
-    const float pad_y = 8.0f;
-    const float gap = text[0] ? 12.0f : 0.0f;
-    const float em = 16.0f;
-    const float text_w = text[0] ? pe_ui_text_width(text, em) : 0.0f;
-    int pw = (int)ceilf(pad_x * 2.0f + icon_w + gap + text_w + 4.0f);
-    int ph = (int)ceilf(pad_y * 2.0f + cell_h);
-    if (pw < 100) pw = 100;
-    if (pw > 480) pw = 480;
-
-    if (!pe_ui_surface_begin(&s_preview_surf, pw, ph)) return;
-    const PeReSkinColours *look = pe_re_skin_colours(NULL);
-    pe_re_ui_panel_frame(&s_preview_surf, pw, ph, 8.0f, pe_re_ui_colour(look->prompt),
-                         pe_ui_alpha(pe_re_ui_colour(look->accent), 0.85f));
-    pe_ui_draw_image(&s_preview_surf, pad_x, pad_y, cell_w, cell_h, left, (int)lw, (int)lh);
-    if (right) pe_ui_draw_image(&s_preview_surf, pad_x + cell_w, pad_y, cell_w, cell_h, right, (int)rw, (int)rh);
-    if (text[0])
-        pe_ui_draw_text(&s_preview_surf, pad_x + icon_w + gap, (float)ph * 0.62f, em, text,
-                        pe_re_ui_colour(look->text), PE_ALIGN_LEFT);
-    pe_ui_surface_finish(&s_preview_surf);
-
-    if (pe_ui_gpu_show_hud(s_preview_surf.pixels, pw, ph, (float)pw / (float)ph)) {
-        s_preview_visible = 1;
-        s_preview_game = game;
-        s_preview_item = item;
-        snprintf(s_preview_label, sizeof s_preview_label, "%s", text);
-        s_prompt_visible = 0;
-    }
+    s_preview_visible = 1;
+    s_preview_game = game;
+    s_preview_item = item;
+    s_preview_win_w = w, s_preview_win_h = h;
+    snprintf(s_preview_label, sizeof s_preview_label, "%s", text);
 }
-
-static PeSurface s_caption_surf;
-static char s_caption[200];                      /* the one drawn, for a window this size */
-static int s_caption_win_w, s_caption_win_h;
 
 void pe_re_ui_pe1_caption_show(const char *text) {
     int w = 0, h = 0;
@@ -384,6 +346,7 @@ void pe_re_ui_pe1_caption_show(const char *text) {
         return;
     }
     if (!strcmp(s_caption, text) && w == s_caption_win_w && h == s_caption_win_h) return;
+    item_preview_hide();
     const float sc = (float)h / 540.0f;
     /* drawn once for these words and this window, also where it can't be shown: not again every frame */
     snprintf(s_caption, sizeof s_caption, "%s", text);

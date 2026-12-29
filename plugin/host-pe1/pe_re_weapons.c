@@ -529,7 +529,7 @@ int pe_re_weapon_round_entries(const char *game, ReRoundEntry *out, int max) {
         const ReRound *r = &rule->rounds[k];
         const int count = api ? api->rounds(r->type) : (int)g_KeyItemRecords[0].ammo;
         if (r != now && count <= 0) continue;
-        out[n++] = (ReRoundEntry){r->item, (uint16_t)(r == now), (unsigned)(count > 0 ? count : 0)};
+        out[n++] = (ReRoundEntry){.item = r->item, .loaded = r == now, .count = (unsigned)(count > 0 ? count : 0)};
     }
     return n;
 }
