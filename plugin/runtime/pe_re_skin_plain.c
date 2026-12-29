@@ -21,13 +21,13 @@ static const PeReSkinColours k_colours = {
 static const PeReSkinWords k_words = {
     .tab = {"Inventory", "Map", "Files", "System"},
     .title = "RE-PLAY", .box_title = "ITEM BOX",
-    .slots = "Pocket %d/%d", .slots_box = "Pocket %d/%d   |   Box %d/%d", .slots_life = "HP %u/%u   |   Pocket %d/%d",
+    .slots = "Pocket %d/%d", .slots_life = "HP %u/%u   |   Pocket %d/%d",
     .carried = "CARRIED (%d/%d)", .stored = "ITEM BOX (%d/%d)",
-    .carried_none = "(Pocket empty)", .stored_none = "(Item Box empty)",
+    .carried_none = "(Pocket empty)", .stored_none = "(Item box empty)",
     .equipped = "[EQUIP]", .mixes = "[MIX]",
     .floor_up = "Up: the floor above", .floor_down = "Down: the floor below",
     .hint = "[Up/Down] Move   [X] Confirm   [O] Back",
-    .hint_box = "[L/R] Switch Pane   [Up/Down] Move   [X] Store/Take   [O] Close",
+    .hint_box = "[L/R] Switch side   [Up/Down] Move   [X] Put in/Take out   [O] Close",
     .hint_choice = "[D-pad] Move   [X] Choose   [O] Back",
     .category = {
         [PE_RE_CAT_KEY] = "KEY", [PE_RE_CAT_WEAPON] = "WEP", [PE_RE_CAT_AMMO] = "AMO", [PE_RE_CAT_RECOVERY] = "MED",

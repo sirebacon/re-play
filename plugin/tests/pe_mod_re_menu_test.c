@@ -134,6 +134,51 @@ static void test_status_flow(void) {
 }
 
 /* 2. 64-item Item Box pagination: reach and withdraw the 64th box item with max_choices = 8 */
+/* What the item box says: names alone in its two lists, which way Cross goes, why a thing can't be moved; a list of words
+ * has no sides, and says it on each row */
+static void test_item_box_words(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    static PeReUiFrame f;
+    static PeReMenuPage page;
+    init_env(&s, &inv, &m);
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    s.progress.pocket[0] = (PeReHeld){0x26, 1}, s.progress.held = 1;
+    s.progress.box[0] = (PeReHeld){0x59, 1}, s.progress.boxed = 1;
+    pe_re_menu_open_item_box(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(f.row_count == 2 && !strcmp(f.title, "Item box"), "the title has no counts: each list has its own");
+    CHECK(!strstr(f.rows[0].label, "Put in") && !strstr(f.rows[1].label, "Take out"), "a row is its thing's name");
+    CHECK(strstr(f.hint, "Cross: Put in") && strstr(f.hint, "Left/Right"), "the keys on her side");
+    CHECK(pe_re_menu_page_build(&m, &f, 8, &page) == 2 && !strcmp(page.title, "Item box (1/8 | Box 1/64)"), "in words the title counts");
+    CHECK(!strncmp(page.labels[0], "Put in: ", 8) && !strncmp(page.labels[1], "Take out: ", 10), "and each row says which way");
+    pe_re_menu_pane_in_frame(&m, &f, 1);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(f.cursor == 1 && strstr(f.hint, "Cross: Take out") && !strstr(f.description, "full"), "the keys on the box's side");
+
+    for (int i = 0; i < 8; i++) s.progress.pocket[i] = (PeReHeld){(uint16_t)(0x5A + i), 1};
+    s.progress.held = 8;
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    f.cursor = 0;
+    pe_re_menu_pane_in_frame(&m, &f, 1);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(!f.rows[f.cursor].enabled && strstr(f.description, "pockets are full") && !strstr(f.hint, "Cross"), "full pockets are told");
+
+    s.progress.boxed = 64;
+    for (int i = 0; i < 64; i++) s.progress.box[i] = (PeReHeld){0x59, 0xFFFF};
+    pe_re_menu_pane_in_frame(&m, &f, 0);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(!f.rows[f.cursor].enabled && strstr(f.description, "box is full"), "so is a full box");
+
+    s.progress.boxed = 0;
+    pe_re_menu_pane_in_frame(&m, &f, 1);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    pe_re_menu_pane_in_frame(&m, &f, 1);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(f.active_pane == 1 && !strstr(f.hint, "Cross"), "nothing to press in an empty box");
+}
+
 static void test_item_box_64_pagination(void) {
     PeReSession s;
     PeReInvState inv;
@@ -733,6 +778,7 @@ static void test_menus_hold_room(void) {
 
 int main(void) {
     test_status_flow();
+    test_item_box_words();
     test_item_box_64_pagination();
     test_key_picker_ordering();
     test_pause_and_lifecycle();

@@ -230,6 +230,7 @@ typedef struct {
     int row_map[32];               /* >= 0: index into frame->rows; -1: prev page; -2: next page */
     int count;
     int initial_at;
+    char title[80];
     char labels[32][PE_RE_MENU_LABEL_MAX];
     const char *label_ptrs[32];
 } PeReMenuPage;

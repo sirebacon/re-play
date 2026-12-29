@@ -867,6 +867,14 @@ static void test_disc(const char *disc, const char *pre_store) {
             pe_re_ui_draw(&pic, &f, w, h, sc_, &d);
             snprintf(name, sizeof name, "%s-%s", box ? "box" : "status", small ? "small" : "large");
             keep(&pic, name);
+            if (!box) continue;                              /* and with the box's side chosen, her pockets full */
+            pe_re_menu_pane_in_frame(&m, &f, 1);
+            pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+            CHECK(f.active_pane == 1 && !f.rows[f.cursor].enabled && f.description[0]);
+            CHECK(pe_ui_surface_begin(&pic, w, h));
+            pe_re_ui_draw(&pic, &f, w, h, sc_, &d);
+            snprintf(name, sizeof name, "box-full-%s", small ? "small" : "large");
+            keep(&pic, name);
         }
     unsigned w = 0, h = 0;
     for (int i = 1; i < 0x64; i++) CHECK(pe_re_pics_get(&icons, store, "re2:items/icons", i, &w, &h) && w == 40 && h == 30);
