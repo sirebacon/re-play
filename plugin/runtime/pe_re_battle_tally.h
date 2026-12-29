@@ -8,4 +8,7 @@ typedef struct {
     int fled;                  /* she is running, or ran */
 } PeReBattleTally;
 void pe_re_battle_tally(PeReBattleTally *, int live, int running);
+/* won: the enemies were up, none is left standing, and she didn't run. A battle that closed before its
+ * enemies were ever up beat nobody. */
+int pe_re_battle_tally_won(const PeReBattleTally *);
 #endif

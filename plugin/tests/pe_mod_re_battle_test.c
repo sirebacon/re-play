@@ -515,6 +515,16 @@ static void test_tally(void) {
     t = (PeReBattleTally){0};
     pe_re_battle_tally(&t, 1, 0), pe_re_battle_tally(&t, 0, 0);
     CHECK(!t.fled && t.saw && !t.live);                                  /* the last one fell: won */
+    CHECK(pe_re_battle_tally_won(&t));
+    t = (PeReBattleTally){0};
+    pe_re_battle_tally(&t, 0, 0), pe_re_battle_tally(&t, 0, 0);
+    CHECK(!t.live && !pe_re_battle_tally_won(&t));                       /* closed before anyone was up: nobody beaten */
+    t = (PeReBattleTally){0};
+    pe_re_battle_tally(&t, 2, 0), pe_re_battle_tally(&t, 0, 1);
+    CHECK(!pe_re_battle_tally_won(&t));                                  /* she ran from two: not won */
+    t = (PeReBattleTally){0};
+    pe_re_battle_tally(&t, 0, 1);
+    CHECK(!t.live && !pe_re_battle_tally_won(&t));                       /* she ran before they were up: not won */
 }
 
 static void test_called_fight(void) {
@@ -705,6 +715,12 @@ static void test_actor_transfer(void) {
     CHECK(pe_re_battle_handoff(&b, event.slot, 0));
     pe_re_battle_end(&b, &s, 1);
     CHECK(!b.pending_actors && !pe_re_battle_handoff(&b, event.slot, 1));
+    /* a fight starts with no hand-off owed: one marked out of turn before it (a state no end cleared) isn't its */
+    b.phase = PE_RE_BATTLE_IDLE, b.grace_frames = 0, b.pending_actors = 1u << 0;
+    memset(b.grace, 0, sizeof b.grace);
+    CHECK(!pe_re_battle_begin(&b, &s, &rules, &lead, view) && !b.pending_actors);
+    CHECK(pe_re_battle_handoff(&b, 0, 0) && pe_re_battle_handoff(&b, 0, 1));
+    pe_re_battle_end(&b, &s, 0);
     free(s.logic);
 }
 

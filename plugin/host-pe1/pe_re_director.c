@@ -716,10 +716,13 @@ static void direct(const PeRePlayApi *api) {
 }
 
 static void fight_over(void) {
-    pe_mod_log(MOD_ID, "battle: %s", s.tally.live ? "ran away" : "won");
-    if (s.tally.live) s_ap.latched = 0;   /* a directed battle's survivors get their own grace (D18) */
-    if (!s.directed && s.tally.live) s_ap.retry = 180;
-    if (s.kind == PROXIMITY) s_ap.won = !s.tally.live;
+    /* won only once its enemies were up and fell: one that closed before they were ever up beat nobody, and
+     * those in it get away as from an escape (pe_re_battle_tally_won) */
+    const int won = pe_re_battle_tally_won(&s.tally);
+    pe_mod_log(MOD_ID, "battle: %s", won ? "won" : s.tally.saw || s.tally.fled ? "ran away" : "closed before anyone was up");
+    if (!won) s_ap.latched = 0;   /* a directed battle's survivors get their own grace (D18) */
+    if (!s.directed && !won) s_ap.retry = 180;
+    if (s.kind == PROXIMITY) s_ap.won = won;
     const PeRePlayApi *api = api_of();
     if (s.directed) {
         PeEnemyBattleFoe foes[PE_ENEMY_BATTLE_FOES];
@@ -727,7 +730,7 @@ static void fight_over(void) {
         for (int i = 0; i < nf && !s.tally.fled; i++) {
             const unsigned slot = (unsigned)foes[i].slot;
             if (slot >= 32) continue;
-            if (!s.tally.live || pe_re_enemy_rules_beaten(foes[i].foe) || foes[i].alive == 0 || foes[i].alive == -2) s.dead |= 1u << slot;
+            if (won || pe_re_enemy_rules_beaten(foes[i].foe) || foes[i].alive == 0 || foes[i].alive == -2) s.dead |= 1u << slot;
             if (api && api->battle_foe_died && (s.dead & (1u << slot)) && !(s.reported & (1u << slot))) {
                 s.reported |= 1u << slot;
                 api->battle_foe_died((uint8_t)slot);
@@ -740,10 +743,10 @@ static void fight_over(void) {
             if (s.dead & slot) mask |= 1u << t, beaten++;
             else survivors |= slot;
         }
-        if (s.tally.live) pe_mod_log(MOD_ID, "battle: escape survivor slots 0x%04x", survivors);
+        if (!won) pe_mod_log(MOD_ID, "battle: escape survivor slots 0x%04x", survivors);
         pe_trip_defeated(&s_trip, mask);
-        if (api && api->battle_end) api->battle_end(s.tally.live > 0);
-        pe_mod_log(MOD_ID, "battle: end %s, %d of %d in it beaten", s.tally.live ? "escaped" : "won", beaten, s_trip.count);
+        if (api && api->battle_end) api->battle_end(!won);
+        pe_mod_log(MOD_ID, "battle: end %s, %d of %d in it beaten", won ? "won" : "escaped", beaten, s_trip.count);
     } else {
         pe_trip_defeated(&s_trip, s_eb->defeated());
     }

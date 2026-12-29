@@ -6,3 +6,7 @@ void pe_re_battle_tally(PeReBattleTally *t, int live, int running) {
     if (live) t->saw = 1;
     if (t->saw) t->live = live;
 }
+
+int pe_re_battle_tally_won(const PeReBattleTally *t) {
+    return t->saw && !t->live && !t->fled;
+}

@@ -1367,6 +1367,14 @@ static const PeReCombineRecipe *fixture_recipe(uint16_t a, uint16_t b) {
 static const PeReItemRules k_fixture_items = {.game = "fixture", .box_slots = 8, .category = fixture_category,
                                               .combine_recipe = fixture_recipe};
 static int fixture_life(unsigned kind) { return kind == 0x10 ? 50 : 100; }
+/* boss shares as a pack might get them wrong: slot 0 lists no life, 2 has no fights' total, 3 a negative share */
+static int fixture_part(const PeReSession *s, unsigned slot, PeReBossPart *out) {
+    (void)s;
+    static const PeReBossPart parts[] = {{100, 0, 300, 0}, {100, 300, 300, 1}, {100, 300, 0, 0}, {-1, 300, 300, 0}};
+    if (slot >= sizeof parts / sizeof parts[0]) return 0;
+    *out = parts[slot];
+    return 1;
+}
 
 static void test_game_packs(void) {
     const PeReGamePack *re2 = pe_re_game_pack("re2");
@@ -1392,6 +1400,19 @@ static void test_game_packs(void) {
     CHECK(pe_re_game_pack_register(NULL) == -1 && pe_re_game_pack_register(&pe_re_game_pack_re2) == -1);
     CHECK(pe_re_game_pack_register(&fixture) == 0 && pe_re_game_pack_register(&fixture) == -1);
     CHECK(pe_re_game_pack("fixture") == &fixture && pe_re_item_rules("fixture") == &k_fixture_items);
+    {   /* a share of nothing never reaches the fight's tuning, which divides by both totals */
+        static const PeReGame fixture_game = {.game = "fixture"};
+        PeReSession fs;
+        PeReBossPart part;
+        memset(&fs, 0, sizeof fs);
+        fs.game = &fixture_game;
+        fixture.boss_part = fixture_part;
+        CHECK(!pe_re_session_boss_part(&fs, 0, &part) && !part.listed && !part.life);
+        CHECK(pe_re_session_boss_part(&fs, 1, &part) && part.life == 100 && part.listed == 300 && part.last);
+        CHECK(!pe_re_session_boss_part(&fs, 2, &part) && !pe_re_session_boss_part(&fs, 3, &part));
+        CHECK(!pe_re_session_boss_part(&fs, 9, &part) && !pe_re_session_boss_part(&fs, 1, NULL));
+        fixture.boss_part = NULL;
+    }
     /* what it leaves out, it doesn't have: no RE2 tables stand in */
     CHECK(!pe_re_battle_rules("fixture") && !pe_re_tank_rule("fixture") && !pe_re_reach_rules("fixture"));
     CHECK(!pe_re_skip_rules("fixture") && !pe_re_react_rules("fixture") && !pe_re_computer_rules("fixture"));

@@ -2152,7 +2152,11 @@ int pe_re_session_ready_boss(const PeReSession *s) {
 
 int pe_re_session_boss_part(const PeReSession *s, unsigned slot, PeReBossPart *out) {
     const PeReGamePack *pack = pe_re_session_pack(s);
-    return pack && pack->boss_part ? pack->boss_part(s, slot, out) : 0;
+    if (!out || !pack || !pack->boss_part || !pack->boss_part(s, slot, out)) return 0;
+    /* a share of nothing can't scale the boss's life or experience (the fight's tuning divides by both) */
+    if (out->listed > 0 && out->all > 0 && out->life >= 0) return 1;
+    memset(out, 0, sizeof *out);
+    return 0;
 }
 
 /* The room's record of moves for actor `bit` (Rbj_set): its number, or -1; the section at *rbj, *length long */

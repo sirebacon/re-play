@@ -553,12 +553,22 @@ static void show_without_beaten(const PeReBattle *b, uint32_t beaten) {
 /* (after the battle's end, so that those who got away stand where it left them: pe_re_battle_end) */
 static void api_battle_end(int escaped) {
     battle_cues_off();
-    if (!battle_current()) return;
+    /* once only: a second end has no fight left, and would show the beaten back in the held room */
+    if (!battle_current() || pe_re_battle_encounter_allowed(battle())) return;
     const uint32_t beaten = beaten_in(battle());
     pe_re_battle_end(battle(), &s_session, escaped);
     if (s_battle_paused) show_without_beaten(battle(), beaten);
     memset(&s_session.partner, 0, sizeof s_session.partner);
 }
+/* The host came back from a battle it never closed (it failed to open, or it was cut off): the fight ends
+ * here, as nobody's escape, so the next one can start. Left open, the director refuses every fight after it
+ * (pe_re_battle_field and pe_re_battle_begin wait for IDLE or GRACE). Those it reported beaten stay beaten. */
+void pe_re_play_battle_close_open(void) {
+    if (!battle_current() || pe_re_battle_encounter_allowed(battle())) return;
+    pe_mod_log(MOD_ID, "battle: the host came back without closing the fight; it ends here");
+    api_battle_end(0);
+}
+
 static int api_battle_target_order(uint8_t *slots, int max) {
     return battle_current() ? pe_re_battle_target_order(battle(), slots, max) : 0;
 }

@@ -577,6 +577,7 @@ static void resume_after_battle(void) {
     s_trip_out = 0;                    /* the trip is over, whichever session it began in */
     if (!battle_current()) return;     /* one from before a Stop: nothing of this session's to resume */
     const int paused = s_battle_paused;
+    pe_re_play_battle_close_open();    /* one the host never closed doesn't hold back every fight after it */
     battle_leave();
     if (!paused) return;
     /* it may have ended in another camera than it began in: the room goes on from the one that is up */
