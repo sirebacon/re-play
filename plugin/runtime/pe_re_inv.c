@@ -64,11 +64,15 @@ static void count_recovery(PeReProgress *p, const PeReHealSpec *heal) {
     if (heal->ranked && p->run.recoveries < 0xFFFF) p->run.recoveries++;
 }
 
+static int stacks_in_pocket(const PeReProgress *p, uint16_t item, uint16_t count) {
+    for (int i = 0; i < p->held; i++)
+        if (p->pocket[i].item == item && stacks_pair(p->pocket[i].count, count)) return 1;
+    return 0;
+}
+
 static int pocket_can_fit(const PeReProgress *p, unsigned player, const PeReItemRules *rules,
                           uint16_t item, uint16_t count) {
-    for (int i = 0; i < p->held; i++)
-        if (p->pocket[i].item == item && stacks_pair(p->pocket[i].count, count))
-            return 1;
+    if (stacks_in_pocket(p, item, count)) return 1;
     if (p->held >= PE_RE_POCKET_MAX) return 0;
     return pe_re_inv_slots_used(p, rules) + rule_width(rules, item) <= pe_re_inv_slots_max(p, player, rules);
 }
@@ -161,7 +165,8 @@ int pe_re_inv_list_box(const PeReInvState *st, const PeReSession *s, const PeReI
             e->width = (uint8_t)rule_width(rules, h->item);
             e->category = rules && rules->category ? (uint8_t)rules->category(h->item) : (uint8_t)PE_RE_CAT_MISC;
             e->can_withdraw = (uint8_t)(pocket_can_fit(p, s->player, rules, h->item, h->count) ||
-                                        (e->category == PE_RE_CAT_WEAPON && s->pickup_weapon != NULL));
+                                        (e->category == PE_RE_CAT_WEAPON && s->pickup_weapon != NULL) ||
+                                        (e->category == PE_RE_CAT_AMMO && s->ammo_withdraw != NULL));
             pe_re_item_name(s->items, h->item, e->name, sizeof e->name);
         }
         total++;
@@ -350,17 +355,20 @@ PeReInvResult pe_re_inv_take_box(PeReInvState *st, PeReSession *s, const PeReIte
      * scaling), route directly into the reserve pool so storing & withdrawing never duplicates or
      * shrinks rounds, and refuse cleanly if the host's bag or carry cap is full. */
     if (s->ammo_withdraw && rules && rules->category && rules->category(h.item) == PE_RE_CAT_AMMO) {
-        if (!s->ammo_withdraw(game, h.item, h.count ? h.count : 1, say, n)) {
+        const int held = h.count ? h.count : 1;
+        const int took = s->ammo_withdraw(game, h.item, (unsigned)held, say, n);
+        if (took <= 0) {
             if (say && n && !say[0]) say_msg(say, n, "You can't carry any more.");
             return PE_RE_INV_FULL;
         }
-        drop_held(p->box, &p->boxed, idx);
+        if (took < held) p->box[idx].count = (uint16_t)(held - took);   /* the rest wait here */
+        else drop_held(p->box, &p->boxed, idx);
         pe_re_inv_touch(st);
         return PE_RE_INV_OK;
     }
     /* If the host has a separate native bag (e.g. Aya's PE1 bag), ensure at least 1 free slot
      * exists before withdrawing a pocket item so it cannot become invisible in PeReProgress.pocket. */
-    if (s->bag_free_slots) {
+    if (s->bag_free_slots && !stacks_in_pocket(p, h.item, h.count)) {
         const int free_slots = s->bag_free_slots();
         if (free_slots >= 0 && free_slots == 0) {
             say_msg(say, n, "Your bag is full.");

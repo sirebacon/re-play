@@ -1,0 +1,370 @@
+/* RE2's items in Aya's PE bag (host-pe1/pe_re_pocket_pe1.c, pe_re_ammo.c) on a made-up bag: a herb used in a fight is
+ * used up once, given back when the turn is undone, and its record may go to something else before the field is back;
+ * discarding, combining and saving; and ammo out of the item box, as much as fits. */
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "ammo_types_api.h"
+#include "pe_game.h"
+#include "pe_gametext.h"
+#include "pe_hooks.h"
+#include "pe_mod_api.h"
+#include "pe_mod_host.h"
+#include "pe1/aya.h"
+#include "pe1/inventory.h"
+#include "pe1/inventory_queries.h"
+#include "pe1/inventory_slots.h"
+#include "pe1/item_ids.h"
+#include "pe1/menu_widget.h"
+#include "pe1/save_blob.h"
+#include "pe_re_pocket_pe1.h"
+#include "pe_re_rules.h"
+#include "pe_re_stage.h"
+#include "pe_re_tuning.h"
+#include "re_host.h"
+#include "pe_re_weapon_names.h"
+
+enum { GREEN = 0x26, RED = 0x27, BLUE = 0x28, SPRAY = 0x23, MIXED_GR = 0x2A, HANDGUN_AMMO = 0x14, FLAME = 0x19, SLOTS = 10 };
+
+/* ---- PE, as far as this needs it ---- */
+SaveRuntimeState g_SaveRuntimeState;
+InventoryItemWorkspace g_InventoryItemWorkspace;
+s16 *g_InvItemPtr;
+s32 g_InvSlotLimit = 10;
+static int s_fight, s_types = 1, s_cap_calls;
+static int s_rounds[16];
+static struct { int id; PeHookFn fn; } s_hook[16];
+static int s_hooks;
+
+int Inv_GetAyaSlotLimit(void) { return SLOTS; }
+ItemDataRecord *Inv_EquippedWeaponRecord(void) { return NULL; }
+void Menu_PlayCancelSound(void) {}
+void Menu_PlayConfirmSound(void) {}
+static char s_toast[128];
+void pe_toast(const char *text) { snprintf(s_toast, sizeof s_toast, "%s", text); }
+void pe_mod_log(const char *mod, const char *fmt, ...) { (void)mod, (void)fmt; }
+int pe_in_battle(void) { return s_fight; }
+int pe_save_loaded(void) { return 1; }
+int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod) {
+    (void)user, (void)priority, (void)mod;
+    s_hook[s_hooks].id = id, s_hook[s_hooks++].fn = fn;
+    return 0;
+}
+static int raise(int id, void *ctx) {
+    int r = 0;
+    for (int i = 0; i < s_hooks; i++) if (s_hook[i].id == id) r |= s_hook[i].fn(ctx, NULL);
+    return r;
+}
+const void *pe_re_named_record(void) { return NULL; }
+static int s_long;
+int pe_re_play_item_name(const char *game, uint16_t item, char *out, size_t n) {
+    (void)game;
+    if (s_long) snprintf(out, n, "Handgun Ammo");
+    else snprintf(out, n, "I%02X", item);
+    return 0;
+}
+void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) { (void)game, (void)item, (void)label; }
+int pe_re_weapon_item(const void *weapon) { (void)weapon; return 0; }
+int pe_re_weapon_load_round(const char *game, uint16_t item, char *say, size_t n) { (void)game, (void)item, (void)say, (void)n; return 0; }
+const char *pe_re_weapon_ammo_type(const struct ItemDataRecord *weapon) { (void)weapon; return NULL; }
+
+static int type_at(const char *id) {
+    static const char *const k_ids[] = {"re2.handgun", "re2.flame"};
+    for (int i = 0; i < 2; i++) if (!strcmp(id, k_ids[i])) return i;
+    return 15;
+}
+static int rounds(const char *id) { return s_types ? s_rounds[type_at(id)] : -1; }
+static int add(const char *id, int n) { s_cap_calls++; return s_types ? s_rounds[type_at(id)] += n, n : -1; }
+static int take(const char *id, int n) { s_rounds[type_at(id)] -= n; return n; }
+static const PeAmmoTypesApi s_api = {.struct_size = sizeof s_api, .rounds = rounds, .add = add, .take = take};
+const void *pe_service_get(const char *name, int version) { (void)version; return strcmp(name, PE_AMMO_TYPES_SERVICE) ? NULL : &s_api; }
+
+/* Aya's health, of 200 */
+static int s_hp, s_poison;
+static int recover(int pct, int cure, int in_battle, char *say, size_t n) {
+    assert(in_battle == s_fight);
+    snprintf(say, n, "recover %d %d", pct, cure);
+    if (!(pct && s_hp < 200) && !(cure && s_poison)) return 0;
+    s_hp += 2 * pct;
+    if (s_hp > 200) s_hp = 200;
+    if (cure) s_poison = 0;
+    return 1;
+}
+
+static const ReHost s_host = {.struct_size = sizeof s_host, .player_recover = recover};
+const ReHost *re_host(void) { return &s_host; }
+
+static PeReProgress p;
+
+static int slot_of(int kind, int id) {
+    for (int i = 0; i < SLOTS; i++) {
+        const int v = g_AyaInventoryItems[i];
+        if (v < 0x100 || v >= 0x180) continue;
+        const ItemDataRecord *r = &g_InventoryRuntime.equipment[v - 0x100];
+        if (r->kind == kind && (id < 0 || r->itemId == id)) return i;
+    }
+    return -1;
+}
+static int in_bag(void) {
+    int n = 0;
+    for (int i = 0; i < SLOTS; i++) n += g_AyaInventoryItems[i] != 0;
+    return n;
+}
+/* Inv_RemoveActiveListItem, with the guard first as PE asks it */
+static int pe_removes(int slot) {
+    PeHookEquipmentGuard guard = {.kind = 0, .value = g_AyaInventoryItems[slot]};
+    if (raise(PE_HOOK_EQUIPMENT_GUARD, &guard)) return 0;
+    const int v = g_AyaInventoryItems[slot];
+    g_AyaInventoryItems[slot] = 0;
+    g_InventoryRuntime.equipment[v - 0x100].iconId = 0;
+    return v;
+}
+static void start(void) {
+    pe_re_pocket_unload(1);
+    memset(&g_InventoryRuntime, 0, sizeof g_InventoryRuntime);
+    memset(g_AyaInventoryItems, 0, sizeof g_AyaInventoryItems);
+    memset(s_rounds, 0, sizeof s_rounds);
+    memset(&p, 0, sizeof p);
+    s_fight = 0, s_types = 1;
+    g_InvItemPtr = g_AyaInventoryItems;
+}
+static void field(void) { s_fight = 0; pe_re_pocket_loadout("re2", &p); }
+
+/* The turn comes: Battle_ApplyDamage with what the menu took out. What PE is left to do for it. */
+static int turn(int value) { raise(PE_HOOK_ITEM_USE, &value); return value; }
+
+static void used_in_a_fight(void) {
+    start();
+    pe_re_give(&p, GREEN, 1), pe_re_give(&p, SPRAY, 1), pe_re_give(&p, 0x38, 1), pe_re_give(&p, BLUE, 1);
+    field();
+    assert(in_bag() == 4);
+    /* in a room PE may not take it: RE-Play's own Use and Discard do */
+    assert(!pe_removes(slot_of(10, -1)) && in_bag() == 4);
+    /* PE offers Use by the record's flags: a room, a fight */
+    const ItemDataRecord *key = &g_InventoryRuntime.equipment[g_AyaInventoryItems[slot_of(11, -1)] - 0x100];
+    const ItemDataRecord *herb = &g_InventoryRuntime.equipment[g_AyaInventoryItems[slot_of(10, ITEM_MEDICINE_1)] - 0x100];
+    assert(key->flags == 1 && herb->flags == 3);
+    s_fight = 1, s_hp = 60;
+    assert(!pe_removes(slot_of(11, -1)));                    /* a key: never */
+    int v = pe_removes(slot_of(10, ITEM_MEDICINE_1));
+    assert(v && s_hp == 60 && p.held == 4);                  /* not until her turn */
+    pe_re_pocket_sync_now();
+    assert(p.held == 4);
+    assert(turn(v) == 0 && s_hp == 110 && p.held == 3 && !pe_re_carries(&p, GREEN) && s_toast[0]);
+    turn(v);
+    assert(s_hp == 110);                                     /* once */
+    v = pe_removes(slot_of(10, ITEM_FULL_RECOVER));          /* the spray */
+    turn(v);
+    assert(s_hp == 200 && p.held == 2 && p.run.recoveries == 1);
+    v = pe_removes(slot_of(10, ITEM_CURE_P));                /* a Blue Herb and no poison: kept */
+    turn(v);
+    assert(p.held == 2 && in_bag() == 1);
+    assert(turn(7) == 7);                                    /* PE's own medicine is PE's */
+    field();
+    assert(p.held == 2 && in_bag() == 2 && p.run.recoveries == 1);
+    s_fight = 1, s_poison = 1;
+    turn(pe_removes(slot_of(10, ITEM_CURE_P)));
+    assert(!s_poison && p.held == 1);
+    /* one used from the Battle Recovery box while the turn waited: nothing left to give */
+    start();
+    pe_re_give(&p, GREEN, 1);
+    field();
+    s_fight = 1, s_hp = 60;
+    v = pe_removes(slot_of(10, -1));
+    pe_re_lose(&p, GREEN, 1);
+    turn(v);
+    assert(s_hp == 60);
+}
+
+/* thrown away in a fight: gone, and no recovery for the ranking */
+static void dropped_in_a_fight(void) {
+    start();
+    pe_re_give(&p, SPRAY, 1), pe_re_give(&p, GREEN, 1);
+    field();
+    s_fight = 1;
+    assert(pe_removes(slot_of(10, ITEM_FULL_RECOVER)));
+    field();
+    assert(p.held == 1 && p.pocket[0].item == GREEN && !p.run.recoveries && in_bag() == 1);
+}
+
+/* PE looks a row's name up right after it says which row it draws; two rows of one PE item have two names */
+static const char *row_name(int slot, unsigned index) {
+    int dimmed = 1;
+    void *text = "PE's";
+    PeHookInventoryRow row = {NULL, slot, &dimmed};
+    PeHookTextLookup lookup = {8, index, &text};
+    raise(PE_HOOK_INVENTORY_ROW, &row);
+    raise(PE_HOOK_TEXT_LOOKUP, &lookup);
+    return text;
+}
+static int says(const char *text, const char *want) {
+    unsigned char code[64];
+    pe_text_from_ascii(code, sizeof code, want);
+    for (unsigned i = 0; i < strlen(want); i++) if ((unsigned char)text[i] != code[i]) return 0;
+    return (unsigned char)text[strlen(want)] == code[strlen(want)];
+}
+static void names(void) {
+    start();
+    g_AyaInventoryItems[0] = 7;                              /* PE's own Medicine */
+    pe_re_give(&p, 0x38, 1), pe_re_give(&p, 0x39, 1);
+    field();
+    assert(!strcmp(row_name(0, 6), "PE's"));
+    assert(says(row_name(1, ITEM_JUNK - 1), "I38") && says(row_name(2, ITEM_JUNK - 1), "I39"));
+    /* the next Junk PE names isn't in a row: the count under the list */
+    void *text = "PE's";
+    PeHookTextLookup foot = {8, ITEM_JUNK - 1, &text};
+    raise(PE_HOOK_TEXT_LOOKUP, &foot);
+    assert(!strcmp(text, "PE's"));
+    /* the line above the list tells what the one under the cursor does; PE's own keep PE's */
+    pe_re_give(&p, GREEN, 1);
+    field();
+    static MenuWidgetNode list;
+    list.grid_width = 2, list.cursor_y = 1, list.cursor_x = 1;
+    int dimmed = 1;
+    PeHookInventoryRow row = {&list, 3, &dimmed};
+    raise(PE_HOOK_INVENTORY_ROW, &row);
+    PeHookTextLookup line = {12, ITEM_MEDICINE_1 - 1, &text};
+    raise(PE_HOOK_TEXT_LOOKUP, &line);
+    assert(says(text, "Restores 25% HP"));
+    list.cursor_y = list.cursor_x = 0, row.slot = 0, text = "PE's";
+    raise(PE_HOOK_INVENTORY_ROW, &row);
+    raise(PE_HOOK_TEXT_LOOKUP, &line);
+    assert(!strcmp(text, "PE's"));
+    /* a long name with a count stays in its column */
+    s_long = 1, s_rounds[0] = 15;
+    start(), s_rounds[0] = 15;
+    field();
+    assert(says(row_name(0, ITEM_JUNK - 1), "Handgun x15"));
+    s_long = 0;
+}
+
+static void undone(void) {
+    start();
+    pe_re_give(&p, GREEN, 1);
+    field();
+    s_fight = 1;
+    const int at = slot_of(10, -1), v = pe_removes(at);
+    assert(v);
+    g_AyaInventoryItems[at] = (s16)v;                        /* BattleCmd: the turn taken back */
+    raise(PE_HOOK_FRAME, NULL);
+    assert(g_InventoryRuntime.equipment[v - 0x100].iconId);  /* or PE would give the record away */
+    field();
+    assert(p.held == 1 && in_bag() == 1 && g_AyaInventoryItems[at] == v);
+}
+
+static void record_given_away(void) {
+    start();
+    pe_re_give(&p, GREEN, 1);
+    field();
+    s_fight = 1;
+    const int v = pe_removes(slot_of(10, -1));
+    assert(v);
+    ItemDataRecord *gun = &g_InventoryRuntime.equipment[v - 0x100];   /* a gun found after the fight */
+    *gun = (ItemDataRecord){.iconId = 1, .itemId = 0x44, .kind = 1, .ammo = 9};
+    g_AyaInventoryItems[4] = (s16)v;
+    field();
+    assert(!p.held && gun->kind == 1 && gun->ammo == 9 && g_AyaInventoryItems[4] == v);
+    s_fight = 1;
+    assert(pe_removes(4) == v);                              /* and it is PE's to drop */
+}
+
+static void saved_and_left(void) {
+    for (int leave = 0; leave < 2; leave++) {
+        start();
+        pe_re_give(&p, GREEN, 1), pe_re_give(&p, 0x38, 1);
+        field();
+        s_fight = 1;
+        assert(pe_removes(slot_of(10, -1)));
+        s_fight = 0;
+        int phase = 0;
+        if (leave) pe_re_pocket_unload(0);
+        else raise(PE_HOOK_SAVE_INVENTORY, &phase);
+        assert(p.held == 1 && p.pocket[0].item == 0x38 && !in_bag());   /* the save has it used, and none of ours */
+        phase = 1;
+        if (!leave) { raise(PE_HOOK_SAVE_INVENTORY, &phase); assert(in_bag() == 1); }
+    }
+}
+
+/* PE marks a record free by its icon alone: what the last item left in it doesn't matter */
+static void records_reused(void) {
+    start();
+    for (int i = 0; i < 128; i++) g_InventoryRuntime.equipment[i].itemId = 0x44, g_InventoryRuntime.equipment[i].kind = 1;
+    pe_re_give(&p, GREEN, 1);
+    field();
+    assert(in_bag() == 1);
+}
+
+static void moved_to_storage(void) {
+    start();
+    pe_re_give(&p, GREEN, 1);
+    field();
+    const int at = slot_of(10, -1);
+    g_InventoryRuntime.storage[3] = g_AyaInventoryItems[at], g_AyaInventoryItems[at] = 0;
+    field();
+    assert(p.held == 1 && in_bag() == 1 && !g_InventoryRuntime.storage[3]);   /* not used: it comes back */
+}
+
+static void popup(int slot, MenuWidgetNode *panel, MenuWidgetNode *list) {
+    memset(panel, 0, sizeof *panel), memset(list, 0, sizeof *list);
+    PeHookItemActions a = {panel, list, 0, 0, slot};
+    raise(PE_HOOK_ITEM_ACTIONS, &a);
+}
+static void mixing(void) {
+    static MenuWidgetNode panel, list;
+    start();
+    pe_re_give(&p, GREEN, 1), pe_re_give(&p, 0x38, 1), pe_re_give(&p, RED, 1);
+    field();
+    popup(0, &panel, &list);
+    assert(panel.update && list.y_limit == 4);
+    list.cursor_y = 3;
+    panel.update(&panel, 0x10000u);
+    popup(1, &panel, &list);                                 /* not a partner */
+    panel.update(&panel, 0);
+    assert(p.held == 3);
+    popup(0, &panel, &list), list.cursor_y = 3, panel.update(&panel, 0x10000u);
+    popup(2, &panel, &list), panel.update(&panel, 0);
+    assert(p.held == 2 && pe_re_carries(&p, MIXED_GR) && !pe_re_carries(&p, GREEN) && in_bag() == 2);
+}
+
+static void ammo(void) {
+    char say[120];
+    unsigned stored = 0;
+    start();
+    field();
+    const int cap = pe_re_ammo_carry_cap("re2", HANDGUN_AMMO);
+    assert(cap > 20);
+    s_rounds[0] = cap - 10;
+    field();
+    /* the box holds more than she can carry: what fits comes out, no more */
+    assert(pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 50, say, sizeof say) == 10 && s_rounds[0] == cap);
+    assert(!pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 50, say, sizeof say) && say[0] && s_rounds[0] == cap);
+    assert(pe_re_ammo_store("re2", HANDGUN_AMMO, &stored, say, sizeof say) && (int)stored == cap && !s_rounds[0] && !in_bag());
+    assert(pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 5, say, sizeof say) == 5 && in_bag() == 1);
+    /* a full bag: no new box of ammo, but more of one she has */
+    for (int i = 0; i < SLOTS; i++) if (!g_AyaInventoryItems[i]) g_AyaInventoryItems[i] = 1;
+    assert(!pe_re_ammo_withdraw("re2", FLAME, 5, say, sizeof say) && !s_rounds[1]);
+    assert(pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 5, say, sizeof say) == 5);
+    /* separate ammo turned off: PE's Bullets take it, up to their own 999 */
+    s_types = 0;
+    g_KeyItemRecords[0].ammo = 990;
+    assert(pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 30, say, sizeof say) == 9 && g_KeyItemRecords[0].ammo == 999);
+    assert(!pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 30, say, sizeof say) && say[0]);
+}
+
+int main(void) {
+    pe_re_pocket_hooks();
+    used_in_a_fight();
+    dropped_in_a_fight();
+    names();
+    undone();
+    record_given_away();
+    saved_and_left();
+    records_reused();
+    moved_to_storage();
+    mixing();
+    ammo();
+    puts("pe_re_pocket_test: passed");
+    return 0;
+}

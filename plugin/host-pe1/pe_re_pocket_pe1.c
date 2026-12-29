@@ -75,6 +75,29 @@ static uint16_t s_hover_item;
 static char s_hover_label[64];
 static int s_hover_seen;
 
+/* What a record of ours is made with. PE frees a used item's record by its icon alone and may give it to the next gun
+ * found, so the number in s_mounted says nothing on its own: a record is ours while it is still the kind we made.
+ * PE's own bag never keeps kinds 10 and 11 in one (they are its numbered items). */
+#define KIND_HEAL 10
+#define KIND_OTHER 11
+#define ICON_HEAL 0x0A
+#define ICON_OTHER 0x0B
+#define ICON_AMMO 0x01
+#define USE_IN_ROOM 1        /* ItemDataRecord.flags, as Inv_RebuildSelectableMask reads them */
+#define USE_IN_FIGHT 2
+#define ROW_LETTERS 15       /* what fits in one of the bag's two columns */
+
+static ItemDataRecord *record_of(int value, int kind) {
+    if (value < 0x100 || value >= 0x180) return NULL;
+    ItemDataRecord *r = &g_InventoryRuntime.equipment[value - 0x100];
+    return r->kind == kind ? r : NULL;
+}
+static ItemDataRecord *pocket_record(unsigned i) { return record_of(s_mounted[i], s_battle_heal[i] ? KIND_HEAL : KIND_OTHER); }
+static int in_bag(int value) {
+    for (int j = 0; j < 50; j++) if (g_AyaInventoryItems[j] == value) return 1;
+    return 0;
+}
+
 static void cancel_combine(void) {
     s_combine_src_slot = -1;
     s_combine_src_item = 0;
@@ -82,14 +105,15 @@ static void cancel_combine(void) {
     s_combine_src_name[0] = 0;
 }
 
-static void remove_mounted(unsigned i) {
-    const int value = s_mounted[i];
-    if (!value) return;
+/* Take a record of ours out of every list and free it */
+static void drop_record(int value, ItemDataRecord *r) {
     for (int j = 0; j < 50; j++) if (g_AyaInventoryItems[j] == value) g_AyaInventoryItems[j] = 0;
     for (int j = 0; j < 100; j++) if (g_InventoryRuntime.storage[j] == value) g_InventoryRuntime.storage[j] = 0;
     for (int j = 0; j < 82; j++) if (g_InventoryRuntime.specialStorage[j] == value) g_InventoryRuntime.specialStorage[j] = 0;
-    if (value >= 0x100 && value < 0x180)
-        memset(&g_InventoryRuntime.equipment[value - 0x100], 0, sizeof(ItemDataRecord));
+    memset(r, 0, sizeof *r);
+}
+
+static void forget_mounted(unsigned i) {
     s_mounted[i] = 0;
     s_item[i] = 0;
     s_count[i] = 0;
@@ -98,14 +122,15 @@ static void remove_mounted(unsigned i) {
     s_name[i][0] = 0;
 }
 
+static void remove_mounted(unsigned i) {
+    ItemDataRecord *r = pocket_record(i);
+    if (r) drop_record(s_mounted[i], r);
+    forget_mounted(i);
+}
+
 static void remove_ammo_mounted(unsigned k) {
-    const int value = s_ammo_mounted[k];
-    if (!value) return;
-    for (int j = 0; j < 50; j++) if (g_AyaInventoryItems[j] == value) g_AyaInventoryItems[j] = 0;
-    for (int j = 0; j < 100; j++) if (g_InventoryRuntime.storage[j] == value) g_InventoryRuntime.storage[j] = 0;
-    for (int j = 0; j < 82; j++) if (g_InventoryRuntime.specialStorage[j] == value) g_InventoryRuntime.specialStorage[j] = 0;
-    if (value >= 0x100 && value < 0x180)
-        memset(&g_InventoryRuntime.equipment[value - 0x100], 0, sizeof(ItemDataRecord));
+    ItemDataRecord *r = record_of(s_ammo_mounted[k], KIND_OTHER);
+    if (r) drop_record(s_ammo_mounted[k], r);
     s_ammo_mounted[k] = 0;
     s_ammo_item[k] = 0;
     s_ammo_type[k] = NULL;
@@ -113,15 +138,37 @@ static void remove_ammo_mounted(unsigned k) {
     s_ammo_name[k][0] = 0;
 }
 
+/* PE's battle menu threw a herb or spray away: it left the bag and its record was freed (or is another item's by now).
+ * It leaves the pocket too, once. One only moved out of the bag keeps its record and stays hers. */
+static void take_used(void) {
+    if (!s_progress) return;
+    for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) {
+        if (!s_mounted[i] || !s_battle_heal[i]) continue;
+        const ItemDataRecord *r = pocket_record(i);
+        if (r && (r->iconId || in_bag(s_mounted[i]))) continue;
+        const uint16_t item = s_item[i];
+        forget_mounted(i);
+        pe_re_lose(s_progress, item, 1);
+    }
+}
+
+/* A battle turn taken back puts the item in the bag again but leaves its record free: PE would give it away */
+static void keep_restored(void) {
+    for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) {
+        ItemDataRecord *r = s_mounted[i] && s_battle_heal[i] ? pocket_record(i) : NULL;
+        if (r && !r->iconId && in_bag(s_mounted[i])) r->iconId = ICON_HEAL;
+    }
+}
+
 static void unmount_all(void) {
+    take_used();
     for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) remove_mounted(i);
     for (unsigned k = 0; k < POCKET_AMMO_MAX; k++) remove_ammo_mounted(k);
 }
 
 static int find_free_eq_slot(void) {
     for (int eq = 0; eq < 128; eq++) {
-        const ItemDataRecord *r = &g_InventoryRuntime.equipment[eq];
-        if (!r->iconId && !r->itemId && !r->kind) return eq;
+        if (!g_InventoryRuntime.equipment[eq].iconId && !in_bag(0x100 + eq)) return eq;   /* PE's own test for a free one */
     }
     return -1;
 }
@@ -134,16 +181,27 @@ static int find_free_bag_slot(void) {
     return -1;
 }
 
+/* A name that stays in its column: "Handgun Ammo x15" loses its last word, and what is still too long its end. The
+ * picture beside the list has the whole name. */
+static void row_label(unsigned char *out, unsigned size, char *raw, unsigned count) {
+    char tail[12] = "";
+    if (count) snprintf(tail, sizeof tail, " x%u", count);
+    const size_t room = ROW_LETTERS - strlen(tail);
+    if (count && strlen(raw) > room) {
+        char *last = strrchr(raw, ' ');
+        if (last) *last = 0;
+    }
+    if (strlen(raw) > room) raw[room] = 0;
+    char label[ROW_LETTERS + 1];
+    snprintf(label, sizeof label, "%s%s", raw, tail);
+    pe_text_from_ascii(out, size, label);
+}
+
 static void format_name(unsigned i, uint16_t item, uint16_t count) {
     char raw[48] = "";
-    char label[64] = "";
     if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
         snprintf(raw, sizeof raw, "Item %02X", (unsigned)item);
-    if (count > 1 && count < 255)
-        snprintf(label, sizeof label, "%.20s x%u", raw, (unsigned)count);
-    else
-        snprintf(label, sizeof label, "%.26s", raw);
-    pe_text_from_ascii(s_name[i], sizeof s_name[i], label);
+    row_label(s_name[i], sizeof s_name[i], raw, count > 1 && count < 255 ? count : 0);
 }
 
 static u8 battle_item_id_for_heal(const PeReHealSpec *spec) {
@@ -170,8 +228,9 @@ static int mount_slot(unsigned i, const PeReHeld *h) {
      * Battle Item menu can never list or consume them as medicine. Both still open Use/Move/Discard
      * in the field. */
     r->itemId = (u8)(battle_heal ? battle_item_id_for_heal(&spec) : ITEM_JUNK);
-    r->kind = (u8)(battle_heal ? 10 : 11);
-    r->iconId = (u8)(cat == PE_RE_CAT_RECOVERY ? 0x0A : 0x0B);
+    r->kind = (u8)(battle_heal ? KIND_HEAL : KIND_OTHER);
+    r->iconId = (u8)(cat == PE_RE_CAT_RECOVERY ? ICON_HEAL : ICON_OTHER);
+    r->flags = (u8)(battle_heal ? USE_IN_ROOM | USE_IN_FIGHT : USE_IN_ROOM);   /* or PE greys Use out */
     g_AyaInventoryItems[bag] = (s16)(0x100 + eq);
     s_mounted[i] = 0x100 + eq;
     s_item[i] = h->item;
@@ -184,23 +243,8 @@ static int mount_slot(unsigned i, const PeReHeld *h) {
 
 static void sync_pocket(void) {
     if (!s_progress || !s_game) return;
-    /* Pass 0: if PE1's native battle item menu consumed a mounted battle-usable RE2 herb/spray
-     * (its slot vanished from g_AyaInventoryItems while s_mounted[i] was still live), consume it
-     * from PeReProgress.pocket[] too so it does not respawn infinitely after battle. */
-    for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) {
-        if (!s_mounted[i] || !s_battle_heal[i]) continue;
-        int in_bag = 0;
-        for (int j = 0; j < 50; j++)
-            if (g_AyaInventoryItems[j] == s_mounted[i]) { in_bag = 1; break; }
-        if (!in_bag) {
-            const uint16_t used_item = s_item[i];
-            const int ranked = s_battle_ranked[i];
-            remove_mounted(i);
-            if (used_item && !pe_re_lose(s_progress, used_item, 1) && ranked &&
-                s_progress->run.recoveries < 0xFFFF)
-                s_progress->run.recoveries++;
-        }
-    }
+    if (!pe_in_battle()) take_used();                       /* in a fight a turn may still be waiting: on_item_use */
+    keep_restored();
     const unsigned held = s_progress->held < PE_RE_POCKET_MAX ? s_progress->held : PE_RE_POCKET_MAX;
     /* Pass 1: unmount removed or shifted slots first so freed bag slots are immediately
      * available to Pass 2 even when Aya's bag is 100% full. */
@@ -210,10 +254,9 @@ static void sync_pocket(void) {
             remove_mounted(i);
             continue;
         }
-        int in_bag = 0;
-        for (int j = 0; j < 50; j++)
-            if (g_AyaInventoryItems[j] == s_mounted[i]) { in_bag = 1; break; }
-        if (!in_bag) remove_mounted(i);
+        const ItemDataRecord *r = pocket_record(i);
+        if (r && !r->iconId && s_battle_heal[i] && pe_in_battle()) continue;   /* waiting for Aya's turn */
+        if (!r || !in_bag(s_mounted[i])) remove_mounted(i);
     }
     /* Pass 2: mount missing entries and refresh changed stack counts. */
     for (unsigned i = 0; i < held; i++) {
@@ -240,11 +283,9 @@ static const PeAmmoTypesApi *ammo_api(void) {
 
 static void format_ammo_name(unsigned k, uint16_t item, int rounds) {
     char raw[48] = "";
-    char label[64] = "";
     if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
         snprintf(raw, sizeof raw, "Ammo %02X", (unsigned)item);
-    snprintf(label, sizeof label, "%.20s x%d", raw, rounds);
-    pe_text_from_ascii(s_ammo_name[k], sizeof s_ammo_name[k], label);
+    row_label(s_ammo_name[k], sizeof s_ammo_name[k], raw, (unsigned)rounds);
 }
 
 static int mount_ammo_slot(unsigned k, uint16_t item, const char *type, int rounds) {
@@ -256,8 +297,9 @@ static int mount_ammo_slot(unsigned k, uint16_t item, const char *type, int roun
     /* kind=11 / ITEM_JUNK keeps ammo boxes out of PE1's Battle Item menu while keeping
      * Use / Move / Discard available in the field inventory. */
     r->itemId = ITEM_JUNK;
-    r->kind = 11;
-    r->iconId = 0x01;                               /* bullet / ammo icon */
+    r->kind = KIND_OTHER;
+    r->iconId = ICON_AMMO;
+    r->flags = USE_IN_ROOM;
     r->ammo = (u16)(rounds > 999 ? 999 : rounds);
     g_AyaInventoryItems[bag] = (s16)(0x100 + eq);
     s_ammo_mounted[k] = 0x100 + eq;
@@ -289,10 +331,7 @@ static void sync_ammo(void) {
         const int rounds = api->rounds(type);
         if (rounds <= 0) continue;
         if (s_ammo_mounted[k]) {
-            int in_bag = 0;
-            for (int j = 0; j < 50; j++)
-                if (g_AyaInventoryItems[j] == s_ammo_mounted[k]) { in_bag = 1; break; }
-            if (!in_bag || s_ammo_item[k] != item) {
+            if (!record_of(s_ammo_mounted[k], KIND_OTHER) || !in_bag(s_ammo_mounted[k]) || s_ammo_item[k] != item) {
                 remove_ammo_mounted(k);
             } else {
                 if (s_ammo_count[k] != rounds) {
@@ -312,14 +351,14 @@ static void sync_ammo(void) {
 static int mounted_ammo_index_of_value(int value) {
     if (value < 0x100 || value >= 0x180) return -1;
     for (unsigned k = 0; k < POCKET_AMMO_MAX; k++)
-        if (s_ammo_mounted[k] == value) return (int)k;
+        if (s_ammo_mounted[k] == value && record_of(value, KIND_OTHER)) return (int)k;
     return -1;
 }
 
 static int mounted_ammo_index_of_record(const void *rec) {
     if (!rec) return -1;
     for (unsigned k = 0; k < POCKET_AMMO_MAX; k++)
-        if (s_ammo_mounted[k] && rec == &g_InventoryRuntime.equipment[s_ammo_mounted[k] - 0x100]) return (int)k;
+        if (rec == record_of(s_ammo_mounted[k], KIND_OTHER)) return (int)k;
     return -1;
 }
 
@@ -429,14 +468,14 @@ static int ammo_menu_step(MenuWidgetNode *panel, unsigned int flags) {
 static int mounted_index_of_value(int value) {
     if (value < 0x100 || value >= 0x180) return -1;
     for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++)
-        if (s_mounted[i] == value) return (int)i;
+        if (s_mounted[i] == value && pocket_record(i)) return (int)i;
     return -1;
 }
 
 static int mounted_index_of_record(const void *rec) {
     if (!rec) return -1;
     for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++)
-        if (s_mounted[i] && rec == &g_InventoryRuntime.equipment[s_mounted[i] - 0x100]) return (int)i;
+        if (rec == pocket_record(i)) return (int)i;
     return -1;
 }
 
@@ -600,17 +639,83 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
     return s_orig_update ? s_orig_update(panel, flags) : 1;
 }
 
+/* PE_HOOK_ITEM_USE: Aya's turn to use the item has come. For one of ours PE has only our record's number, which means
+ * nothing to it: give what the item gives, a share of her health as the Battle Recovery box does, and count it as used.
+ * One that would do nothing (a Blue Herb with no poison) is kept; the next sync puts it back in the bag. */
+static int on_item_use(void *ctx, void *user) {
+    int *item = ctx;
+    (void)user;
+    const int i = item && s_progress && pe_in_battle() ? mounted_index_of_value(*item) : -1;
+    if (i < 0 || !s_battle_heal[i]) return 0;
+    const PeReItemRules *rules = pe_re_item_rules(s_game);
+    PeReHealSpec spec;
+    memset(&spec, 0, sizeof spec);
+    const uint16_t held = s_item[i];
+    const int ranked = s_battle_ranked[i];
+    const ReHost *host = re_host();
+    char msg[128] = "";
+    forget_mounted((unsigned)i);
+    if (!pe_re_carries(s_progress, held) || !rules || !rules->heal_spec || !rules->heal_spec(held, &spec) ||
+        !host || !host->player_recover)
+        return 0;
+    if (host->player_recover(spec.heal_pct, spec.cure_poison, 1, msg, sizeof msg) > 0) {
+        pe_re_lose(s_progress, held, 1);
+        if (ranked && s_progress->run.recoveries < 0xFFFF) s_progress->run.recoveries++;
+    }
+    if (spec.heal_pct > 0) *item = 0;                       /* PE's own glow for health; its amounts are for its own items */
+    if (msg[0]) pe_toast(msg);
+    return 0;
+}
+
+static int s_cursor_value;                      /* the bag value under the cursor, when its row was last drawn */
+static const ItemDataRecord *s_row_record;      /* what the bag row being drawn holds, until its name is looked up */
+
+/* The record a name lookup is for. A PE without the kit's named_record still says which bag row it is about to draw. */
+const void *pe_re_record_named(const PeHookTextLookup *lookup) {
+    const void *rec = pe_re_named_record();
+    if (rec || lookup->table != 8) return rec;
+    return s_row_record && s_row_record->itemId == lookup->index + 1 ? s_row_record : NULL;
+}
+static int on_row_named(void *ctx, void *user) {
+    (void)user;
+    if (((const PeHookTextLookup *)ctx)->table == 8) s_row_record = NULL;   /* one row, one name */
+    return 0;
+}
+
+/* The line above the list, for the row under the cursor: what one of ours does, not the PE item it stands on */
+static void describe(PeHookTextLookup *lookup) {
+    static unsigned char text[48];
+    const int v = s_cursor_value;
+    const int i = mounted_index_of_value(v), k = i < 0 ? mounted_ammo_index_of_value(v) : -1;
+    if (i < 0 && k < 0) return;
+    if (g_InventoryRuntime.equipment[v - 0x100].itemId != lookup->index + 1) return;
+    char say[40] = "";
+    const uint16_t item = i >= 0 ? s_item[i] : s_ammo_item[k];
+    const PeReItemRules *rules = pe_re_item_rules(s_game);
+    PeReHealSpec spec;
+    memset(&spec, 0, sizeof spec);
+    if (i >= 0 && s_battle_heal[i] && rules && rules->heal_spec && rules->heal_spec(item, &spec)) {
+        const char *cure = !spec.cure_poison ? "" : spec.heal_pct ? " & Cures Poison" : "Cures Poison";
+        if (spec.heal_pct >= 100) snprintf(say, sizeof say, "Restores All HP%s", cure);
+        else if (spec.heal_pct) snprintf(say, sizeof say, "Restores %d%% HP%s", spec.heal_pct, cure);
+        else snprintf(say, sizeof say, "%s", cure);
+    } else if (pe_re_play_item_name(s_game, item, say, sizeof say) || !say[0]) return;
+    pe_text_from_ascii(text, sizeof text, say);
+    *lookup->text = (void *)text;
+}
+
 static int on_text_lookup(void *ctx, void *user) {
     PeHookTextLookup *lookup = ctx;
     (void)user;
     if (!lookup || !lookup->text || !s_progress) return 0;
+    if (lookup->table == 12) { describe(lookup); return 0; }
     if (lookup->table == 4 && s_draw_combine_label) {
         s_draw_combine_label = 0;
         *lookup->text = (void *)s_combine_label;
         return 0;
     }
     if (lookup->table != 8) return 0;
-    const void *rec = pe_re_named_record();
+    const void *rec = pe_re_record_named(lookup);
     const int i = mounted_index_of_record(rec);
     if (i >= 0 && s_name[i][0]) {
         if (s_combine_src_slot >= 0 && s_combine_src_slot < 50 && s_combine_src_name[0] &&
@@ -640,6 +745,13 @@ static int on_item_action_row(void *ctx, void *user) {
 static int on_inventory_row(void *ctx, void *user) {
     PeHookInventoryRow *row = ctx;
     (void)user;
+    s_row_record = NULL;
+    if (row && s_progress && row->slot >= 0 && row->slot < g_InvSlotLimit && g_InvItemPtr) {
+        const int v = g_InvItemPtr[row->slot];
+        if (v >= 0x100 && v < 0x180) s_row_record = &g_InventoryRuntime.equipment[v - 0x100];
+        const MenuWidgetNode *n = row->node;
+        if (n && n->grid_width > 0 && row->slot == n->grid_width * (n->scroll_y + n->cursor_y) + n->cursor_x) s_cursor_value = v;
+    }
     if (!row || !row->dimmed || !s_progress || row->slot < 0 || row->slot >= 50) return 0;
     /* Only operate on Aya's own bag list (never Wayne's storage or secondary panes). */
     if (g_InvItemPtr != g_AyaInventoryItems) return 0;
@@ -690,7 +802,7 @@ static int on_inventory_row(void *ctx, void *user) {
         }
         return 0;
     }
-    if (idx >= 0 || aidx >= 0) *row->dimmed = 0;
+    if ((idx >= 0 || aidx >= 0) && !pe_in_battle()) *row->dimmed = 0;   /* in a fight PE knows what can be used */
     return 0;
 }
 
@@ -757,6 +869,10 @@ static int on_equipment_guard(void *ctx, void *user) {
     (void)user;
     const PeHookEquipmentGuard *guard = ctx;
     if (!guard || !s_progress) return 0;
+    if (guard->kind == 0 && pe_in_battle()) {                 /* PE's battle menu uses or drops one */
+        const int i = mounted_index_of_value(guard->value);
+        if (i >= 0 && s_battle_heal[i]) return 0;
+    }
     if (guard->kind == 0 || guard->kind == 3)
         return mounted_index_of_value(guard->value) >= 0 || mounted_ammo_index_of_value(guard->value) >= 0;
     if (guard->kind == 1)
@@ -769,8 +885,9 @@ static int on_equipment_guard(void *ctx, void *user) {
 static int on_frame(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (!s_progress || !s_game) return 0;
+    keep_restored();
     const ReHost *host = re_host();
-    const int menu_up = host && host->native_menu_active && host->native_menu_active();
+    const int menu_up = host && RE_HOST_HAS(host, native_menu_active) && host->native_menu_active();
     if (s_combine_src_slot >= 0 && !menu_up) cancel_combine();
     if (menu_up && !pe_in_battle() && s_hover_seen > 0 && s_hover_item) {
         s_hover_seen--;
@@ -835,6 +952,8 @@ void pe_re_pocket_unload(int inventory_replaced) {
 
 void pe_re_pocket_hooks(void) {
     pe_hook_add(PE_HOOK_TEXT_LOOKUP, on_text_lookup, NULL, PE_PRIORITY_LATE, "pe_re_play");
+    pe_hook_add(PE_HOOK_TEXT_LOOKUP, on_row_named, NULL, PE_PRIORITY_LATE + 1, "pe_re_play");
+    pe_hook_add(PE_HOOK_ITEM_USE, on_item_use, NULL, PE_PRIORITY_EARLY, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTION_ROW, on_item_action_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_ROW, on_inventory_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTIONS, on_item_actions, NULL, PE_PRIORITY_NORMAL, "pe_re_play");

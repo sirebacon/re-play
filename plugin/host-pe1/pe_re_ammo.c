@@ -153,23 +153,24 @@ int pe_re_ammo_withdraw(const char *game, uint16_t item, unsigned count, char *s
         return 0;
     }
     const int rounds = api->rounds(type);
-    if (rounds < 0) {
-        if (say && n) snprintf(say, n, "Ammo withdrawal isn't available right now.");
+    if (rounds < 0) {                                        /* per-type ammo is off: PE's Bullets take it, as a pickup */
+        const int left = pe_save_loaded() ? 999 - g_KeyItemRecords[0].ammo : 0;
+        if (left > 0 && count > (unsigned)left) count = (unsigned)left;
+        if (left > 0 && ammo_give(game, item, count) == 1) return (int)count;
+        if (say && n) snprintf(say, n, "Can't carry any more of that ammo.");
         return 0;
     }
     if (rounds == 0 && pe_re_pocket_free_bag_slots() == 0) {
         if (say && n) snprintf(say, n, "Aya's bag is full.");
         return 0;
     }
-    if (!pe_re_ammo_fits(game, item, rounds, count)) {
-        if (say && n) snprintf(say, n, "Can't carry any more of that ammo.");
-        return 0;
-    }
-    /* Exact 1:1 withdrawal (no difficulty preset scaling) so storing & withdrawing never duplicates or shrinks rounds. */
-    if (api->add(type, (int)count) != (int)count) {
+    /* As many as fit under the carry cap, one for one: no preset scales them, so the box makes and loses none. */
+    const int room = pe_re_ammo_carry_cap(game, item) - rounds;
+    const int took = room > 0 ? api->add(type, count < (unsigned)room ? (int)count : room) : 0;
+    if (took <= 0) {
         if (say && n) snprintf(say, n, "Can't carry any more of that ammo.");
         return 0;
     }
     pe_re_pocket_sync_now();
-    return 1;
+    return took;
 }

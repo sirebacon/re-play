@@ -511,18 +511,20 @@ static int play(unsigned scenario) {
     s.jump();
     frames(30, 0);
     s.give_ribbon();
-    /* Start: RE2's status screen, the pocket, then what to do with the item (Check says what it is) */
-    s.want = "Ink Ribbon";
+    /* Start: the map, now that what she carries is in PE's own bag */
     frames(1, RE_HOST_START);
-    /* titled by the room since the tabbed Status (7c67da69e); the plain "Status: Leon  1/8" is for rooms without a name */
-    EXPECT(s.busy && !strcmp(s.text, "Status - RPD Darkroom"));
+    EXPECT(s.busy && strstr(s.text, "Map"));
+    s.busy = 0, s.choice = -2;                                /* backed out */
+    frames(2, 0);
+    EXPECT(!s.busy);
+    /* Square: the pocket, to use something here; a ribbon does nothing away from a typewriter, and is kept */
+    s.want = "Ink Ribbon";
+    frames(1, RE_HOST_SQUARE);
+    EXPECT(s.busy && !strcmp(s.text, "Use which item?"));
     EXPECT(s.want_at >= 0);                                /* behind what he starts with */
     s.busy = 0, s.choice = s.want_at, s.want = NULL;
     frames(2, 0);
-    EXPECT(s.busy && strstr(s.text, "Ink Ribbon"));
-    s.busy = 0, s.choice = 2;                                 /* Check */
-    frames(2, 0);
-    EXPECT(s.busy && strstr(s.text, "Ink Ribbon") && s.text[strlen(s.text) - 1] == '.');
+    EXPECT(s.busy && s.text[0] && strcmp(s.text, "Use which item?"));
     s.busy = 0;
     frames(1, 0);                                             /* what is down as a box closes is still the box's */
     /* Select: the pause menu; Resume leaves her playing */

@@ -427,7 +427,8 @@ typedef struct ReHost {
     int (*ammo_entries)(const char *game, ReRoundEntry *out, int max);
     /* Optional. Atomically drain one ammo reserve pool for Item Box storage (sets *out_count). 1 on ok, 0 on fail. */
     int (*ammo_store)(const char *game, uint16_t item, unsigned *out_count, char *say, size_t n);
-    /* Optional. Withdraw exact `count` rounds from the Item Box into reserve (1:1, no difficulty scaling). 1 on ok, 0 on fail. */
+    /* Optional. Up to `count` rounds from the Item Box into reserve, one for one (no difficulty scaling): how many it took,
+     * 0 when none fit. The rest stay in the box. */
     int (*ammo_withdraw)(const char *game, uint16_t item, unsigned count, char *say, size_t n);
     /* Optional. Free slots in the host's native bag (>= 0), or -1 if the host has no separate bag limit. */
     int (*bag_free_slots)(void);

@@ -24,5 +24,8 @@ void pe_re_weapon_names_forget(void);
 /* The host's side: the carried record its menu is naming right now, NULL for none or a host that can't
  * say (re_plugin_entry.c, from the PE1 kit). */
 const void *pe_re_named_record(void);
+struct PeHookTextLookup;
+/* The same, or on a PE whose kit can't say, the record in the bag row being drawn (pe_re_pocket_pe1.c) */
+const void *pe_re_record_named(const struct PeHookTextLookup *lookup);
 
 #endif

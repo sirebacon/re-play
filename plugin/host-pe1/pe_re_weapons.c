@@ -656,7 +656,7 @@ static int name_weapon(void *ctx, void *user) {
     PeHookTextLookup *lookup = ctx;
     (void)user;
     if (!lookup || lookup->table != 8 || !lookup->text || !progress) return 0;
-    const int i = mounted_index(pe_re_named_record());
+    const int i = mounted_index(pe_re_record_named(lookup));
     if (i < 0) return 0;
     const unsigned char *text = pe_re_weapon_name_text((unsigned)i, game_id, progress->weapons[i].item, pe_re_play_item_name);
     if (text) *lookup->text = (void *)text;

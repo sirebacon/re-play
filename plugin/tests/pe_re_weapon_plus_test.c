@@ -45,6 +45,7 @@ int pe_event_id(const char *name) { (void)name; return -1; }
 int pe_event_emit(int id, void *ctx) { (void)id, (void)ctx; return 0; }
 int pe_service_publish(const char *name, int version, const void *api, const char *mod) { (void)name, (void)version, (void)api, (void)mod; return 0; }
 const void *pe_re_named_record(void) { return NULL; }
+const void *pe_re_record_named(const struct PeHookTextLookup *lookup) { (void)lookup; return NULL; }
 static ItemDataRecord s_base;
 ItemDataRecord *pe_base_item(unsigned id) {
     memset(&s_base, 0, sizeof s_base);

@@ -246,6 +246,8 @@ door sounds.
 
 | Done | Check | Run or do | Looks right when | From |
 | --- | --- | --- | --- | --- |
+| [x] | A herb in a fight | Carry two Green Herbs into a fight; Triangle, Items, pick one, Use; open the list again | The rows read Herb G (not Medicine 1) and "Restores 25% HP"; Aya's turn gives a quarter of her full health; that herb is gone, the other stays | seen 2026-12-28 (120 to 164 of 174), `on_item_use` in `pe_re_pocket_pe1.c` |
+| [ ] | Ammo out of the Item Box | Store handgun ammo twice, so the box holds more than she can carry; take it out, then again with her bag full | What fits comes out and the rest stays in the box; more of an ammo she has comes out even with a full bag | `pe_re_ammo_withdraw`, `pe_re_inv_take_box` |
 | [ ] | The Side Pack | On Leon's disc pick the Side Pack, fill the case, save, load, fill it again | The case takes a 9th and 10th item and still holds 10 after loading; the Machine Gun keeps 8 | old list, same row |
 | [ ] | Herbs and spray | Take a few hits, then use a First Aid Spray, a Green Herb and a Green+Red mix; try a Red Herb alone and Handgun Parts | Spray and Green+Red heal fully, Green a quarter of her life; Red alone and the parts can't be used | old list, same row |
 | [ ] | Ammo carry cap | Classic RE2: pick up handgun bullets to near 250, then one more; come back with fewer. RPG Balanced: cap 500 | Over the cap the bullets stay on the floor with "Can't carry any more"; with fewer, they are taken | old list, same row |

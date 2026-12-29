@@ -582,6 +582,64 @@ static void test_gun_parts(void) {
     CHECK(!s_up_calls && s.progress.held == 1 && s.progress.weapons[1].item == 0x05);
 }
 
+/* ---- the item box with a host that keeps ammo apart from the pocket ---- */
+static int s_room, s_free, s_out;
+static int mock_ammo_withdraw(const char *game, uint16_t item, unsigned count, char *say, size_t n) {
+    (void)game, (void)item;
+    const int took = (int)count < s_room ? (int)count : s_room;
+    if (!took && say && n) snprintf(say, n, "Can't carry any more of that ammo.");
+    s_room -= took, s_out += took;
+    return took;
+}
+static int mock_ammo_store(const char *game, uint16_t item, unsigned *out, char *say, size_t n) {
+    (void)game, (void)item, (void)say, (void)n;
+    *out = (unsigned)s_out, s_out = 0;
+    return *out > 0;
+}
+static int mock_free_slots(void) { return s_free; }
+
+static void test_box_ammo(void) {
+    const PeReItemRules *r = pe_re_item_rules("re2");
+    PeReInvState st = {0};
+    pe_re_inv_reset(&st);
+    PeReSession s = {.game = pe_re_game_named("re2")};
+    PeReInvEntry box[8], pocket[8];
+    char msg[128];
+    s.ammo_store = mock_ammo_store, s.ammo_withdraw = mock_ammo_withdraw, s.bag_free_slots = mock_free_slots;
+    s_free = 3;
+
+    /* two full loads put away pile up past what she can carry */
+    s_out = 60;
+    CHECK(pe_re_inv_put_box_ammo(&st, &s, r, 0x14, 60, msg, sizeof msg) == PE_RE_INV_OK);
+    s_out = 50;
+    CHECK(pe_re_inv_put_box_ammo(&st, &s, r, 0x14, 50, msg, sizeof msg) == PE_RE_INV_OK);
+    CHECK(s.progress.boxed == 1 && s.progress.box[0].count == 110);
+
+    /* a full pocket is no matter: ammo isn't kept in it */
+    for (int i = 0; i < 40; i++) pe_re_give(&s.progress, (uint16_t)(0x30 + i), 1);
+    const int held = s.progress.held;
+    s_room = 60;
+    CHECK(pe_re_inv_list_box(&st, &s, r, box, 8) == 1 && box[0].can_withdraw);
+    CHECK(pe_re_inv_take_box(&st, &s, r, box[0].ref, msg, sizeof msg) == PE_RE_INV_OK);
+    CHECK(s_out == 60 && s.progress.boxed == 1 && s.progress.box[0].count == 50 && s.progress.held == held);
+    CHECK(pe_re_inv_list_box(&st, &s, r, box, 8) == 1);
+    CHECK(pe_re_inv_take_box(&st, &s, r, box[0].ref, msg, sizeof msg) == PE_RE_INV_FULL && msg[0]);
+    CHECK(s.progress.box[0].count == 50);
+    s_room = 100;
+    CHECK(pe_re_inv_take_box(&st, &s, r, box[0].ref, msg, sizeof msg) == PE_RE_INV_OK);
+    CHECK(s_out == 110 && !s.progress.boxed);                    /* every round back, none made */
+
+    /* a full bag still takes what joins a stack, and nothing else */
+    s.progress.held = 0, s_free = 0;
+    pe_re_give(&s.progress, 0x1E, 2);
+    s.progress.box[0] = (PeReHeld){0x1E, 3}, s.progress.box[1] = (PeReHeld){0x26, 1}, s.progress.boxed = 2;
+    pe_re_inv_touch(&st);
+    CHECK(pe_re_inv_list_box(&st, &s, r, box, 8) == 2);
+    CHECK(pe_re_inv_take_box(&st, &s, r, box[1].ref, msg, sizeof msg) == PE_RE_INV_FULL && s.progress.boxed == 2);
+    CHECK(pe_re_inv_take_box(&st, &s, r, box[0].ref, msg, sizeof msg) == PE_RE_INV_OK);
+    CHECK(s.progress.boxed == 1 && pe_re_inv_list_pocket(&st, &s, r, pocket, 8) == 1 && pocket[0].count == 5);
+}
+
 int main(void) {
     test_re2_rules_and_registry();
     test_stale_handles_and_box_transactions();
@@ -592,6 +650,7 @@ int main(void) {
     test_title_resume_and_v5_card();
     test_battle_recovery_phase_e();
     test_gun_parts();
+    test_box_ammo();
     if (s_fail) {
         fprintf(stderr, "pe_mod_re_inv_test: FAILED\n");
         return 1;

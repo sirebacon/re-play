@@ -295,9 +295,9 @@ static int stub_ammo_store(const char *game, uint16_t item, unsigned *out_count,
     return 0;
 }
 static int stub_ammo_withdraw(const char *game, uint16_t item, unsigned count, char *say, size_t n) {
-    (void)game, (void)item, (void)count;
+    (void)game, (void)item;
     if (say && n) snprintf(say, n, "Taken out.");
-    return 1;
+    return (int)count;
 }
 static int stub_bag_free_slots(void) { return -1; }
 static int stub_player_recover(int heal_pct, int cure_poison, int in_battle, char *say, size_t n) {

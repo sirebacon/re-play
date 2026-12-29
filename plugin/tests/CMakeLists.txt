@@ -276,11 +276,16 @@ add_executable(test-re-weapon-plus pe_re_weapon_plus_test.c ../host-pe1/pe_re_we
     ../host-pe1/pe_re_gear_re2.c ../host-pe1/pe_re_weapon_names.c re_host_none.c)
 target_link_libraries(test-re-weapon-plus PRIVATE re-play-core)
 target_include_directories(test-re-weapon-plus PRIVATE ../host-pe1 ../compat)
+# RE2's items and ammo in Aya's PE bag, and out of the item box
+add_executable(test-re-pocket pe_re_pocket_test.c ../host-pe1/pe_re_pocket_pe1.c ../host-pe1/pe_re_ammo.c
+    ../host-pe1/pe_re_gear.c ../host-pe1/pe_re_gear_re2.c)
+target_link_libraries(test-re-pocket PRIVATE re-play-core)
+target_include_directories(test-re-pocket PRIVATE ../host-pe1 ../compat)
 # The message that asks for a new scan after an update
 add_executable(test-re-scan-notice pe_re_scan_notice_test.c ../host-pe1/pe_re_scan_notice.c re_host_none.c)
 target_link_libraries(test-re-scan-notice PRIVATE re-play-core SDL3::SDL3-static)
 target_include_directories(test-re-scan-notice PRIVATE ../host-pe1)
-foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery re-weapon-plus re-scan-notice)
+foreach(name hd-pack hd-host re-hd re-hd-models re-key-pocket re-recovery re-weapon-plus re-pocket re-scan-notice)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})
 endforeach()
