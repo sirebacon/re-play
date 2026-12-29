@@ -5,6 +5,7 @@
 #include "pe_re_director.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_key_pocket.h"
+#include "pe_re_pocket_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
 #include "pe_hd_host.h"
@@ -135,6 +136,7 @@ static void init(const char *mod_id, const char *store) {
     pe_re_box_init(mod_id);
     pe_re_ui_pe1_init(mod_id);
     pe_re_weapon_hooks();
+    pe_re_pocket_hooks();
     pe_re_shop_hooks();
     pe_re_rewards_hooks(mod_id);
 }
@@ -473,16 +475,6 @@ static int pe1_player_recover(int heal_pct, int cure_poison, int in_battle, char
 }
 
 
-static int pe1_open_native_menu(int kind) {
-    if (pe_in_battle() || native_menu_active()) return 0;
-    if (kind == 1) {
-        Menu_OpenSkillSelectionView();
-        return 1;
-    }
-    Menu_OpenEquipScreen(0);
-    return 1;
-}
-
 /* RE2's poison drain on Aya: a point of RE2's 200 is 1/200 of her max HP, carried over between calls so
  * the share comes out right at any max; never her last point, and not while a fight's on (PE's own
  * poison does the work there). */
@@ -502,9 +494,11 @@ static void pe1_player_lose_life(void) {
  * game, and PE's key pocket set aside while a game that keeps its keys in the bag is played. */
 static void gear_loadout(const char *game, struct PeReProgress *progress) {
     pe_re_weapon_loadout(game, progress);
+    pe_re_pocket_loadout(game, progress);
     pe_re_key_pocket_play(pe_re_game_pack(game));
 }
 static void gear_unload(int inventory_replaced) {
+    pe_re_pocket_unload(inventory_replaced);
     pe_re_weapon_unload(inventory_replaced);
     pe_re_key_pocket_leave();
 }
@@ -652,7 +646,7 @@ const ReHost *re_host(void) {
         .weapon_store = pe_re_weapon_store,
         .weapon_withdraw = pe_re_weapon_withdraw,
         .player_recover = pe1_player_recover,
-        .open_native_menu = pe1_open_native_menu,
+        .open_native_menu = NULL,
         .show_clock = pe_re_stage_show_clock,
         .vblanks = vblanks,
         .show_picture = pe_re_stage_show_picture,

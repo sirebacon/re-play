@@ -760,10 +760,9 @@ static void open_pocket(void) {
 }
 
 static void open_status(int at) {
-    (void)at;
     pe_re_inv_touch(&s_inv);
     look_for_map();
-    pe_re_menu_open_status(&s_menu, 0);
+    pe_re_menu_open_status(&s_menu, at);
     present_menu();
 }
 
@@ -2483,7 +2482,7 @@ static int room_frame(void) {
         const int pausable = !s_climbing && !re_host()->dialogue_busy() && s_pick == PICK_NONE && !s_movie_playing &&
                              !s_session.run.movie_request;
         if (square && !s_square_held && free) open_pocket();
-        else if (start && !s_start_held && free) open_status(0);
+        else if (start && !s_start_held && free) open_status(1);
         else if (select && !s_select_held && pausable) open_pause();
         s_square_held = square, s_start_held = start, s_select_held = select;
     }
