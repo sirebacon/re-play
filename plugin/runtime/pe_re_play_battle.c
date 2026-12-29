@@ -18,6 +18,7 @@
 #include "pe_re_door.h"
 #include "pe_re_feedback.h"
 #include "pe_re_game_pack.h"
+#include "pe_re_wounds.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_music.h"
 #include "pe_re_reaction.h"
@@ -25,6 +26,7 @@
 #include "pe_re_tuning.h"
 #include "pe_re_walls.h"
 #include "pe_re_drops.h"
+#include "pe_re_owed.h"
 #include "pe_re_shop.h"
 #include "pe_mod_api.h"
 #include "re_host.h"
@@ -68,11 +70,34 @@ static int s_react_state = -1, s_battle_rumbling;
 static unsigned s_react_frames;
 static double s_aya_x, s_aya_z;
 
+/* A battle's dead the room hasn't taken yet (slots, this session's): a player who stops the game before the
+ * encounter side reports them keeps them beaten (pe_re_play_battle_owed_settle) */
+static PeReOwed s_owed;
+void pe_re_play_battle_owed_paid(uint8_t slot) { pe_re_owed_paid(&s_owed, slot); }
+
+/* The foes she ran from in this room, with their wounds (this visit's): RE2 keeps an enemy's work until she leaves */
+static PeReWounds s_wounds;
+void pe_re_play_battle_room_left(void) { pe_re_wounds_forget(&s_wounds); }
+
+/* The player stops (to the title, or out): the dead still owed go into the room's record before it is kept
+ * for Continue. Not on a Game Over, where the room starts again as she came into it. */
+void pe_re_play_battle_owed_settle(void) {
+    const uint32_t owed = pe_re_owed_take(&s_owed, s_session.stage, s_session.room);
+    if (!s_playing || !s_session.game) return;
+    for (int i = 0; i < s_nenemies; i++)
+        if (s_enemies[i].slot < 32 && (owed & (1u << s_enemies[i].slot)) &&
+            !pe_re_session_beaten(&s_session, s_enemies[i].slot, s_enemies[i].killed_flag))
+            pe_mod_log(MOD_ID, "stop: slot %u's defeat kept before the battle reported it", (unsigned)s_enemies[i].slot);
+}
+
 static int api_canister_defeat(uint8_t slot) {
     if (!s_playing || !s_room_reported || s_battle_paused || !re_host()->room_active() || pe_re_door_busy()) return -1;
     for (int i = 0; i < s_nenemies; i++) {
-        if (s_enemies[i].slot == slot)
-            return pe_re_session_canister_win(&s_session, slot, s_enemies[i].killed_flag);
+        if (s_enemies[i].slot == slot) {
+            const int r = pe_re_session_canister_win(&s_session, slot, s_enemies[i].killed_flag);
+            if (!r) pe_re_play_battle_owed_paid(slot);
+            return r;
+        }
     }
     return -1;
 }
@@ -155,6 +180,8 @@ static PeReBattle *battle(void) {
 void pe_re_play_battle_session_begins(void) {
     if (!++s_session_serial) ++s_session_serial;
     s_battle_serial = 0;
+    s_owed = (PeReOwed){0};
+    pe_re_wounds_forget(&s_wounds);
     s_nenemies = 0;
     pe_re_run_restart(&s_run_timer);
     s_held_room = 0;
@@ -494,11 +521,13 @@ static void lay_body(uint8_t slot) {
 
 static void api_battle_foe_died(uint8_t slot) {
     if (!battle_current() || !pe_re_battle_foe_died(battle(), slot) || !s_session.game) return;
+    pe_re_wounds_drop(&s_wounds, slot);
     lay_body(slot);
     const ReHost *host = re_host();
     const char *game = s_session.game->game;
     PeReBossPart part;
     if (pe_re_session_boss_part(&s_session, slot, &part) && !part.last) return;   /* not dead: it changes */
+    pe_re_owed_add(&s_owed, slot, s_session.stage, s_session.room);
     const int points = pe_re_kill_points(game, api_battle_foe_kind(slot));
     if (points > 0 && RE_HOST_HAS(host, add_points)) host->add_points((unsigned)points);
     PeReDrop drop;
@@ -1207,6 +1236,27 @@ static int api_battle_water(double x, double z) {
     const int surface = pe_re_zone_water(s_session.logic, &s_session.run, rx, rz), floor = pe_re_session_height(&s_session);
     return surface && surface < floor ? floor - surface : 0;
 }
+static void api_notice(const char *text) { if (s_playing && text && text[0]) pe_re_play_say(text); }
+
+static void api_battle_foe_wounded(uint8_t slot, int life, int most, uint32_t limbs, uint32_t parts, uint32_t ways) {
+    if (!s_playing || !s_session.game) return;
+    const PeReWound w = {life, most, limbs, parts, ways};
+    pe_re_wounds_keep(&s_wounds, slot, s_session.stage, s_session.room, &w);
+    if (pe_re_wounds_get(&s_wounds, slot, s_session.stage, s_session.room, NULL))
+        pe_mod_log(MOD_ID, "battle: slot %u got away with %d of %d life, limbs 0x%x, kept until she leaves the room",
+                   (unsigned)slot, life, most, (unsigned)limbs);
+}
+static int api_battle_foe_wounds(uint8_t slot, int *life, int *most, uint32_t *limbs, uint32_t *parts, uint32_t *ways) {
+    PeReWound w;
+    if (!s_playing || !s_session.game || !pe_re_wounds_get(&s_wounds, slot, s_session.stage, s_session.room, &w)) return 0;
+    if (life) *life = w.life;
+    if (most) *most = w.most;
+    if (limbs) *limbs = w.limbs;
+    if (parts) *parts = w.parts;
+    if (ways) *ways = w.ways;
+    return 1;
+}
+
 static const PeRePlayApi s_api = {
     sizeof s_api, api_room, api_defeated, pause_for_battle, resume_after_battle, api_defeated_slot, api_enemy_archive,
     api_enemy_room_move, encounter_position, encounter_reachable, encounter_boss, prepare_boss, api_canister_defeat,
@@ -1223,7 +1273,8 @@ static const PeRePlayApi s_api = {
     api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
     api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat,
     api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost, api_battle_shot,
-    api_battle_effect_on, api_battle_adds
+    api_battle_effect_on, api_battle_adds, api_notice,
+    api_battle_foe_wounded, api_battle_foe_wounds
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

@@ -19,6 +19,7 @@ typedef struct PeReEnemyRulesOps {
     int (*reach)(unsigned kind, int behaviour, int *cone);
     int (*grab)(unsigned kind, int behaviour, int *cone);
     int (*canister_detonated)(void);
+    void (*fled)(int foe);
 } PeReEnemyRulesOps;
 
 /* Register or unregister battle enemy rules for a game id (e.g. "pe2"). 0 on ok, -1 if invalid/full. */
@@ -38,7 +39,9 @@ int pe_re_enemy_rules_unhurt(int foe);
 int pe_re_enemy_rules_walled(int foe);
 /* It is falling dead or in two, and can't be hurt or aimed at. */
 int pe_re_enemy_rules_dying(int foe);
-int pe_re_enemy_rules_beaten(int foe);     /* dead but for its twitching: beaten, if the fight ends now */
+int pe_re_enemy_rules_beaten(int foe);
+/* The fight ended with the player running, and foe number `foe` lives: its wounds stay with it until she leaves the room */
+void pe_re_enemy_rules_fled(int foe);     /* dead but for its twitching: beaten, if the fight ends now */
 /* How near one of `kind`, placed with `behaviour`, takes her (RE2 units; 0: its rules give no one distance), and the turn
  * either side of its facing she must be in for it */
 int pe_re_enemy_rules_reach(unsigned kind, int behaviour, int *cone);
@@ -49,4 +52,7 @@ int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone);
 void pe_re_enemy_rules_taken(int slot, const PeReFieldBlow *blow);
 /* The last battle's boss went up with the alligator's gas canister */
 int pe_re_enemy_rules_canister_detonated(void);
+/* Each battle frame of a fight she can't run from: its standing foes answer Run as PE's own bosses do
+ * ("can't escape") */
+void pe_re_enemy_rules_no_running(void);
 #endif

@@ -477,10 +477,35 @@ static void test_battle_stop_continue(const char *store) {
         CHECK(st->active && api->session_id() == now);
     }
 
+    /* a line for the player (a boss fight that can't start yet): the game's own message, only while playing */
+    CHECK(api->struct_size >= offsetof(PeRePlayApi, notice) + sizeof api->notice && api->notice);
+    st->dialogue_busy = 0, st->title[0] = 0;
+    api->notice("The boss fight can't start yet: the room is busy.");
+    CHECK(st->dialogue_busy && !strcmp(st->title, "The boss fight can't start yet: the room is busy."));
+    st->dialogue_busy = 0, st->title[0] = 0;
+    api->notice("");                   /* an empty line says nothing */
+    CHECK(!st->dialogue_busy);
+
+    /* a foe she ran from keeps its wounds while she stays: RE-Play keeps the host's marks as given */
+    CHECK(api->struct_size >= offsetof(PeRePlayApi, battle_foe_wounds) + sizeof api->battle_foe_wounds &&
+          api->battle_foe_wounded && api->battle_foe_wounds);
+    int life = 0, most = 0;
+    uint32_t limbs = 0, parts = 0, ways = 0;
+    api->battle_foe_wounded(2, 30, 60, 4, 0x100, 0x0C01);
+    CHECK(api->battle_foe_wounds(2, &life, &most, &limbs, &parts, &ways) == 1 && life == 30 && most == 60 && limbs == 4 &&
+          parts == 0x100 && ways == 0x0C01);
+    CHECK(api->battle_foe_wounds(3, &life, &most, &limbs, &parts, &ways) == 0);
+    api->battle_foe_wounded(3, 60, 60, 0, 0, 0);   /* unhurt: nothing kept */
+    CHECK(api->battle_foe_wounds(3, NULL, NULL, NULL, NULL, NULL) == 0);
+
     /* a Stop with no battle out: Continue at once, a new session */
     ctl->stop();
+    api->notice("Nobody is playing.");
+    CHECK(!st->dialogue_busy && !st->title[0]);
+    CHECK(api->battle_foe_wounds(2, NULL, NULL, NULL, NULL, NULL) == 0);   /* nobody is playing */
     ctl->resume();
     CHECK(st->active && api->session_id() != 0 && api->session_id() != last);
+    CHECK(api->battle_foe_wounds(2, NULL, NULL, NULL, NULL, NULL) == 0);   /* a new session: the room starts again */
     pe_re_play_shutdown();
     CHECK(st->shutdown_calls == 1);
 }

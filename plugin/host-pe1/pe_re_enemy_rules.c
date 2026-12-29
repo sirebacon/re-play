@@ -1783,6 +1783,54 @@ int pe_re_enemy_rules_dying(int foe) {
     return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]);
 }
 
+/* RE2 keeps an enemy's work while she stays in its room: one she runs from comes into its next fight with its wounds
+ * (its life, the limbs and parts it lost, lying on the floor), until she leaves the room. RE-Play keeps them for us
+ * (battle_foe_wounded), as the marks below. */
+enum { WOUND_FLOOR = 1, WOUND_CRAWLING = 2, WOUND_GROUNDED = 4, WOUND_NO_HOLD = 8 };
+static int placed_on_floor(const Foe *f, int slot) {   /* EM10.C: a zombie set down lying (Type bit 0) */
+    const PeReEnemyPlacement *e = f->kind >= 0x10 && f->kind <= 0x1F ? placed_at(slot) : NULL;
+    return e && (e->behaviour & 1) && pack_anim(f->pack, "crawl_hold") >= 0;
+}
+void pe_re_enemy_rules_fled(int foe) {
+    if (s_active_ops) {
+        if (s_active_ops->fled) s_active_ops->fled(foe);
+        return;
+    }
+    if (foe < 0 || foe >= FOES || !s_foe[foe].used) return;
+    const Foe *f = &s_foe[foe];
+    const PeRePlayApi *api = re_api();
+    const EnemyCombatant *core = f->actor ? (const EnemyCombatant *)f->actor->state : NULL;
+    if (f->slot < 0 || f->frames < 2 || !core || core->hpAlive <= 0 || pe_enemy_dying(f) || !RE_API_HAS(api, battle_foe_wounded))
+        return;   /* (one never in the fight keeps what it had) */
+    uint32_t ways = (f->dmg.crawling ? WOUND_CRAWLING : 0u) | (f->dmg.grounded ? WOUND_GROUNDED : 0u) | (f->dmg.no_hold ? WOUND_NO_HOLD : 0u);
+    if ((f->habit->crawls && !placed_on_floor(f, f->slot)) || f->halves) ways |= WOUND_FLOOR;
+    ways |= (uint32_t)pe_enemy_limbs_kept(f) << 8;
+    api->battle_foe_wounded((uint8_t)f->slot, core->hpAlive, core->hpAliveCap, f->dmg.limbs, f->dmg.hidden_parts | pe_enemy_halves_lost(f), ways);
+}
+/* Before its first frame: what she left it last time. One that went down to the floor comes back on it */
+static void wounds_back(Foe *f, int slot) {
+    const PeRePlayApi *api = re_api();
+    int life = 0, most = 0;
+    uint32_t limbs = 0, parts = 0, ways = 0;
+    if (slot < 0 || !RE_API_HAS(api, battle_foe_wounds) || !api->battle_foe_wounds((uint8_t)slot, &life, &most, &limbs, &parts, &ways)) return;
+    f->kept.on = 1, f->kept.life = life, f->kept.most = most, f->kept.limbs = limbs, f->kept.parts = parts, f->kept.ways = ways;
+    if ((ways & WOUND_FLOOR) && !f->habit->crawls && f->kind >= 0x10 && f->kind <= 0x1F && pack_anim(f->pack, "crawl_hold") >= 0) {
+        f->kept.floor = 1, f->habit = pe_enemy_habit_on_floor(f->kind), f->crawl_turn = 0;
+        s_ctl->set_death(s_cur, pack_anim(f->pack, "crawl_die"));
+    }
+}
+/* Its first frame, its life set: the limbs and parts it lost are gone again, at once */
+static void wounds_on(Foe *f) {
+    if (!f->kept.on) return;
+    f->dmg.limbs |= f->kept.limbs, f->dmg.hidden_parts |= f->kept.parts;
+    if (f->kept.ways & WOUND_CRAWLING) f->dmg.crawling = 1;
+    if (f->kept.ways & WOUND_GROUNDED) f->dmg.grounded = 1;
+    if (f->kept.ways & WOUND_NO_HOLD) f->dmg.no_hold = 1;
+    pe_enemy_limbs_keep(f, f->kept.ways >> 8);
+    pe_mod_log(MOD_ID, "battle: %s comes back with %d of %d life, limbs 0x%x%s", f->pack->name, f->kept.life, f->kept.most,
+               (unsigned)f->kept.limbs, f->kept.floor ? ", on the floor" : "");
+}
+
 /* How far off her aim the foe stands: the game turns Aya to the aim point of each round's target as she fires it
  * (Battle_CalcAngleToTarget, half a turn on) */
 static int off_aim(const Foe *f) {
@@ -2062,10 +2110,18 @@ static void tune_life(Foe *f) {
         if (hp < 1) hp = 1;
         easy = pct < 100;
     }
-    if (crawls && hp > 1) hp /= 2;   /* Em10_Init: one on the floor has half */
+    if (crawls && hp > 1 && !f->kept.floor) hp /= 2;   /* Em10_Init: one set down on the floor has half (one her shots put
+                                                          * there keeps what it had) */
+    const int most = hp;
+    if (f->kept.on && f->kept.most > 0 && f->kept.life < f->kept.most) {   /* she ran from it hurt: its share of that */
+        hp = (int)(((long long)most * f->kept.life + f->kept.most / 2) / f->kept.most);
+        if (hp < 1) hp = 1;
+    }
     pe_enemy_g23_begin(f, easy);
     if (hp != s_v->hp_max) pe_mod_log(MOD_ID, "battle: %s has %d life here, %d on the disc", f->pack->name, hp, s_v->hp_max);
     if (hp != s_v->hp_max || exp != f->pack->exp) b->set_stats(s_cur, hp, exp);
+    EnemyCombatant *core = f->actor ? (EnemyCombatant *)f->actor->state : NULL;
+    if (hp != most && core && core->hpAlive == hp) core->hpAliveCap = most;   /* its most stays its whole life */
 }
 
 /* RE-Play's weapon class for a headshot: its own bowgun, else by the gun's kind */
@@ -2122,6 +2178,16 @@ void pe_enemy_hit_centre(const Foe *f, double at[2]) { hit_centre(f, at); }
 static int tyrant_stands(const Foe *f) {
     return f->habit == pe_enemy_habit_of(0x2B) &&
            (s_battle.wears_down || (s_battle.launcher != LAUNCHER_NONE && s_battle.launcher < LAUNCHER_FIRED));
+}
+
+/* PE's own "can't escape" (Battle_RollEscapeChance): Run fails, with its message, while a standing foe has
+ * this bit of its second status */
+#define FOE_NO_ESCAPE 0x40000u
+void pe_re_enemy_rules_no_running(void) {
+    for (int i = 0; i < FOES; i++) {
+        EnemyCombatant *core = s_foe[i].used && s_foe[i].actor ? (EnemyCombatant *)s_foe[i].actor->state : NULL;
+        if (core && core->hpAlive > 0) core->statusFlags2 |= FOE_NO_ESCAPE;
+    }
 }
 
 static EnemyCombatant *standing(const Foe *f) {
@@ -3173,6 +3239,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             f->habit = pe_enemy_habit_on_floor(kind);
             s_ctl->set_death(foe, pack_anim(f->pack, "crawl_die"));
         }
+        wounds_back(f, v->slot);
     }
     f->frames++;
     f->prev_frame = f->frame;
@@ -3185,6 +3252,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (f->frames == 1) {
         pe_enemy_limbs_ready(f);
         tune_life(f);
+        wounds_on(f);
         begin_shape(f);
         pe_enemy_climb_begin(f);
         pe_enemy_crow_begin(f);
