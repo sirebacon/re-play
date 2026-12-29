@@ -68,6 +68,9 @@ typedef struct PeReItemRules {
     /* Optional. A shorter way to write one of the game's item names, for the host's narrow lists; NULL when it has none.
      * By the name, not the item, so a translated name never turns back into the untranslated one. */
     const char *(*short_name)(const char *name);
+    /* Optional. The flag (1 to PE_RE_CHECKED_MOST - 1) that looking at the item sets, for one that has another name until
+     * then (pe_re_check.h). 0: it has the one. */
+    int (*checked_flag)(uint16_t item);
 } PeReItemRules;
 
 /* Look up a compiled or dynamically registered provider by game ID, or NULL if unknown. */

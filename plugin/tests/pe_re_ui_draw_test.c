@@ -24,6 +24,8 @@
 #include "pe_re_ui_draw.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_choice.h"
+#include "pe_re_check.h"
+#include "pe_re_told.h"
 #include "pe_re_canvas.h"
 #include "pe_re_skin.h"
 #include "pe_ui_extra.h"
@@ -895,6 +897,77 @@ static void test_disc_window(const char *store, const PeReItemRules *rules) {
 }
 
 /* The item box over the whole window: with a lot carried and stored, on both sides, and with nothing at all */
+/* Looking at an item: the words, and the name it has until then */
+static void test_check(void) {
+    static PeReSession s;
+    static const PeReGame game = {.game = "re2"};
+    char text[4096], out[PE_RE_TOLD_MAX];
+    size_t n = 0;
+    for (int i = 0; i < 2 * PE_IMP_ITEM_WORDS; i++)
+        n += (size_t)snprintf(text + n, sizeof text - n, i == 5 ? "\n " : i == 0x59 ? "One\nline.#Two" : i < PE_IMP_ITEM_WORDS ? "W%d" : "N%d", i) + 1;
+    PeImpLogicBuilder *b = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 0);
+    pe_imp_logic_add(b, PE_IMP_LOGIC_TEXT, 2 * PE_IMP_ITEM_WORDS, text, (uint32_t)n);
+    s.game = &game;
+    CHECK(pe_re_check_words(&s, 0x59, out, sizeof out) && pe_re_check_name(&s, 0x59, out, sizeof out));   /* an older scan */
+    s.item_words = pe_imp_logic_finish(b);
+    CHECK(!pe_re_check_words(&s, 0x59, out, sizeof out) && !strcmp(out, "One\nline.\fTwo"));
+    CHECK(pe_re_check_words(&s, 5, out, sizeof out) && pe_re_check_words(&s, 0, out, sizeof out) && pe_re_check_words(&s, 100, out, sizeof out));
+    CHECK(!pe_re_check_name(&s, 0x59, out, sizeof out) && !strcmp(out, "N189"));
+    CHECK(pe_re_check_name(&s, 0x26, out, sizeof out));                /* a herb has the one name */
+    pe_re_check_done(&s, 0x26), pe_re_check_done(&s, 0x59);
+    CHECK(pe_re_check_name(&s, 0x59, out, sizeof out) && !pe_re_check_name(&s, 0x5A, out, sizeof out));
+    CHECK(!pe_re_flag(&s.progress.flags, PE_RE_FG_CHECKED, 1));       /* not in the bits scripts have there */
+    /* kept in the save */
+    static uint8_t bytes[PE_RE_SAVE_SIZE];
+    static PeReSaved back;
+    const PeReGame *real = pe_re_game_named("re2");
+    if (real) {
+        s.game = real, pe_re_save_encode(&s, 1, bytes);
+        CHECK(!pe_re_save_decode(bytes, &back) && pe_re_flag(&back.progress.flags, PE_RE_FG_CHECKED, PE_RE_CHECKED_AT + 1));
+    }
+    free(s.item_words);
+    memset(&s, 0, sizeof s);
+}
+
+/* The disc's: something is said of every item, in letters there are, and each has its picture */
+static void test_disc_look(const char *store, const PeReItemRules *rules) {
+    static PeReSession s;
+    static PeRePics sheets[PE_RE_SKIN_SHEETS];
+    static const PeReGame game = {.game = "re2"};
+    const PeReSkinWindow *own = pe_re_skin_re2.window;
+    const PeReSkinArt with = {.store = store, .sheets = sheets};
+    char told[PE_RE_TOLD_MAX], paged[PE_RE_TOLD_MAX], name[48];
+    int said = 0, renamed = 0;
+    s.game = &game;
+    CHECK(!pe_imp_catalog_roomlogic(store, "re2:" PE_IMP_ITEM_WORDS_ID, &s.item_words, NULL, 0) && s.item_words);
+    if (!s.item_words) return;
+    for (uint16_t i = 1; i < PE_IMP_ITEM_WORDS; i++) {
+        if (pe_re_check_words(&s, i, told, sizeof told)) { printf("nothing is said of item %02X\n", i); continue; }
+        said++;
+        CHECK(own->pages(told, &with, paged, sizeof paged));
+        if (rules->checked_flag(i)) { CHECK(!pe_re_check_name(&s, i, name, sizeof name) && strlen(name) > 3); renamed++; }
+        if (i != 0x01 && i != 0x31 && i != 0x59 && i != 0x26) continue;
+        for (int k = 0; k < 3; k++) {
+            static const int size[3][2] = {{1920, 1080}, {960, 720}, {600, 900}};
+            const int w = size[k][0], h = size[k][1], bottom = h * 3 / 4;
+            PeSurface pic = {0};
+            char out[40];
+            CHECK(pe_ui_surface_begin(&pic, w, h) && own->look_at(i, i == 0x59 ? "Name" : "Item", &with, pic.pixels, w, h, bottom));
+            CHECK(!pic.pixels[((size_t)bottom * (size_t)w + 5) * 4 + 3] && pic.pixels[(5 * (size_t)w + 5) * 4 + 3] > 180);
+            snprintf(out, sizeof out, "look-%02x-%d", i, k), keep(&pic, out);
+            pe_ui_surface_free(&pic);
+        }
+    }
+    CHECK(said >= 95 && renamed == 9);
+    printf("ok: something is said of %d items, %d are renamed by it\n", said, renamed);
+    PeSurface pic = {0};
+    CHECK(pe_ui_surface_begin(&pic, 600, 480) && !own->look_at(0x7000, "Item", &with, pic.pixels, 600, 480, 300));   /* no such picture */
+    pe_ui_surface_free(&pic);
+    for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&sheets[i]);
+    free(s.item_words);
+    memset(&s, 0, sizeof s);
+}
+
 static void test_disc_box(const char *store, const PeReItemRules *rules) {
     static PeReSession s;
     static PeReUiFrame f;
@@ -1129,6 +1202,7 @@ static void test_disc(const char *disc, const char *pre_store) {
     test_disc_docs(store, rules);
     test_disc_window(store, rules);
     test_disc_box(store, rules);
+    test_disc_look(store, rules);
 }
 
 /* A voice line's subtitle: one line when it fits, wrapped when it doesn't, never wider than the window. */
@@ -1499,6 +1573,7 @@ static void test_choice(void) {
 int main(void) {
     const char *disc = getenv("PE_TEST_RE2_DISC");
     const char *pre_store = getenv("PE_TEST_RE_STORE");
+    test_check();
     test_rules();
     test_image();
     test_draw();

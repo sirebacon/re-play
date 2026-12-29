@@ -10,6 +10,9 @@ void pe_re_words_shutdown(void);
 /* A message from here on (text as pe_re_told.h): 1 when it is up. The caller holds the field and the pad, steps it
  * 30 times a second and ends it. */
 int pe_re_words_tell(const char *text);
+/* The same over a host's menu, on nearly black, and from which line of the window down in *top. */
+int pe_re_words_tell_over(const char *text, int *top);
+int pe_re_words_top(void);
 int pe_re_words_telling(void);
 /* The pad's say, as pe_re_told_step's: 0 when it has been read to its end. */
 int pe_re_words_step(int confirm, int cancel, int held);

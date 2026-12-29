@@ -87,7 +87,7 @@ typedef enum {
 typedef struct {
     PeReMenuEventKind kind;
     uint32_t param;
-    char text[256];
+    char text[320];
 } PeReMenuEvent;
 
 typedef struct {

@@ -75,5 +75,8 @@ int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n)
 int pe_re_play_fit_part(const char *game, uint16_t part, uint16_t weapon, char *say, size_t n);
 /* `item` used where she stands: 1 when the room's script waits for it, and now has it; else 0 and nothing happens. */
 int pe_re_play_use_here(const char *game, uint16_t item, char *say, size_t n);
+/* What the game says of `item` when it is looked at (pe_re_told.h's text): 0, or -1 for nothing. And that it was. */
+int pe_re_play_check_words(const char *game, uint16_t item, char *out, size_t n);
+void pe_re_play_check_done(const char *game, uint16_t item);
 
 #endif

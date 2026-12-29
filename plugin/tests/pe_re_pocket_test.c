@@ -81,6 +81,26 @@ static int s_icon;
 int pe_re_row_icon_draw(const char *game, uint16_t item) { assert(!strcmp(game, "re2")); s_icon = item; return 1; }
 void pe_re_row_icon_forget(void) {}
 static const void *s_gun;
+/* what is said of an item, and the picture of it */
+static uint16_t s_said_item, s_checked, s_looked;
+static int s_look_up, s_look_held, s_look_can = 1;
+int pe_re_play_check_words(const char *game, uint16_t item, char *out, size_t n) {
+    (void)game;
+    if (item != s_said_item) return -1;
+    snprintf(out, n, "It says\nthis.");
+    return 0;
+}
+void pe_re_play_check_done(const char *game, uint16_t item) { (void)game, s_checked = item; }
+int pe_re_look_open(uint16_t item, const char *name, const char *text) {
+    assert(name[0] && !strcmp(text, "It says\nthis."));
+    if (s_look_can) s_looked = item, s_look_up = s_look_held = 1;
+    return s_look_can;
+}
+int pe_re_look_up(void) { return s_look_up; }
+int pe_re_look_held(void) { return s_look_held; }
+static int s_heard;
+void pe_re_look_heard(void) { s_heard++; }
+void pe_re_look_close(void) { s_look_up = 0; }
 static int s_gun_item = 0x07, s_fitted, s_waits, s_used, s_destroyed, s_dimmed;
 int pe_re_play_fit_part(const char *game, uint16_t part, uint16_t weapon, char *say, size_t n) {
     (void)game, s_fitted = part * 0x100 + weapon;
@@ -121,7 +141,9 @@ static int recover(int pct, int cure, int in_battle, char *say, size_t n) {
     return 1;
 }
 
-static const ReHost s_host = {.struct_size = sizeof s_host, .player_recover = recover};
+static int s_ui_menu;
+static int menu_active(void) { return s_ui_menu; }
+static const ReHost s_host = {.struct_size = sizeof s_host, .player_recover = recover, .native_menu_active = menu_active};
 const ReHost *re_host(void) { return &s_host; }
 
 static PeReProgress p;
@@ -487,6 +509,64 @@ static void used_here(void) {
     s_waits = 0;
 }
 
+/* Check: under the other actions of what the game says something of; the menu waits while it is up, and until the
+ * button that ended it is let go */
+static int s_moved;
+static int pe_cursor(MenuWidgetNode *list, unsigned int flags) { (void)list, (void)flags; return ++s_moved, 1; }
+static void checked(void) {
+    static MenuWidgetNode panel, list;
+    start();
+    pe_re_give(&p, 0x38, 1), pe_re_give(&p, GREEN, 1), pe_re_give(&p, RED, 1);
+    field();
+    s_said_item = 0x38, s_checked = s_looked = 0;
+    popup(1, &panel, &list);
+    assert(list.y_limit == 4 && says(action_name(&list, 3), "Combine"));     /* a herb: nothing is said of it */
+    memset(&list, 0, sizeof list), list.y_limit = 3;
+    memset(&panel, 0, sizeof panel), panel.update = pe_popup, panel.y = 215;
+    PeHookItemActions a = {&panel, &list, 0, 0, 0};
+    raise(PE_HOOK_ITEM_ACTIONS, &a), raise(PE_HOOK_ITEM_ACTIONS_READY, &a);
+    assert(list.y_limit == 4 && says(action_name(&list, 3), "Check") && says(action_name(&list, 0), "Use"));
+    assert(panel.y + panel.visible_rows <= 224);
+    s_destroyed = 0, s_ui_menu = 1, list.update = pe_cursor, list.cursor_y = 3;
+    panel.update(&panel, 0x10000u);
+    assert(s_looked == 0x38 && s_checked == 0x38 && !s_destroyed && p.held == 3);
+    raise(PE_HOOK_FRAME, NULL);
+    assert(list.update(&list, 0x10000u) == 1 && !s_moved && s_heard == 1);
+    s_look_up = 0;                                           /* read, the button still down */
+    raise(PE_HOOK_FRAME, NULL);
+    assert(list.update != pe_cursor && !s_destroyed);
+    s_look_held = 0;
+    raise(PE_HOOK_FRAME, NULL);
+    assert(list.update == pe_cursor && s_destroyed == 1);
+    /* the menu gone under it: nothing of it is touched */
+    panel.update = pe_popup, s_ui_menu = 1;
+    raise(PE_HOOK_ITEM_ACTIONS, &a), list.cursor_y = list.y_limit - 1, panel.update(&panel, 0x10000u);
+    s_ui_menu = 0;
+    raise(PE_HOOK_FRAME, NULL);
+    assert(!s_look_up && s_destroyed == 1);
+    /* the plain look has no picture: it is only said */
+    s_look_can = 0, s_look_held = 0;
+    panel.update = pe_popup, s_ui_menu = 1;
+    raise(PE_HOOK_ITEM_ACTIONS, &a), list.cursor_y = list.y_limit - 1, panel.update(&panel, 0x10000u);
+    assert(!strcmp(s_toast, "It says this.") && s_destroyed == 2);
+    s_ui_menu = 0;
+    s_look_can = 1;
+    /* a gun keeps PE's actions, with this under them */
+    ItemDataRecord *own = &g_InventoryRuntime.equipment[100];
+    own->itemId = 0x44, own->kind = 1, own->iconId = 1;
+    g_AyaInventoryItems[4] = 0x100 + 100;
+    s_gun = own, s_said_item = (uint16_t)s_gun_item;
+    memset(&list, 0, sizeof list), list.y_limit = 3, panel.update = pe_popup, a.slot = 4;
+    raise(PE_HOOK_ITEM_ACTIONS, &a), raise(PE_HOOK_ITEM_ACTIONS_READY, &a);
+    assert(list.y_limit == 4 && !strcmp(action_name(&list, 0), "PE's") && says(action_name(&list, 3), "Check"));
+    s_destroyed = 0;
+    panel.update(&panel, 0x40u);
+    assert(s_destroyed == 1);
+    s_gun = NULL, s_said_item = 0;
+    memset(own, 0, sizeof *own);
+    g_AyaInventoryItems[4] = 0;
+}
+
 /* Everything is in the bag, or one found no room there */
 static void all_in(void) {
     start();
@@ -574,6 +654,7 @@ int main(void) {
     mixing();
     parts();
     used_here();
+    checked();
     all_in();
     ammo();
     icons();

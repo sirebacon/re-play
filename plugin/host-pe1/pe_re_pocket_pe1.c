@@ -8,10 +8,12 @@
 #include "ammo_types_api.h"
 #include "pe_re_gear.h"
 #include "pe_re_item_rules.h"
+#include "pe_re_look_pe1.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_rules.h"
 #include "pe_re_row_fit.h"
 #include "pe_re_row_icon.h"
+#include "pe_re_told.h"
 #include "pe_re_ui_pe1.h"
 #include "pe_re_weapon_names.h"
 #include "re_host.h"
@@ -70,7 +72,15 @@ static uint16_t s_combine_src_item;
 static int s_combine_dst_slot = -1;
 static const unsigned char *s_row_label;                 /* the next action PE names is called this instead */
 static int s_action_use;                                 /* the first action is ours, where PE has a dimmed Reload */
-static unsigned char s_combine_label[16], s_use_label[8];
+static unsigned char s_combine_label[16], s_use_label[8], s_check_label[8];
+
+/* RE2's Check, the last action of anything the game says something of (pe_re_look_pe1.h). */
+static uint16_t s_check_item;
+static int s_check_row;
+static int (*s_check_update)(MenuWidgetNode *, unsigned int);   /* what the other actions do */
+static MenuWidgetNode *s_looked_panel, *s_looked_list;           /* the actions, kept still while it is up */
+static int (*s_looked_update)(MenuWidgetNode *, unsigned int);
+static int (*s_looked_close)(MenuWidgetNode *, unsigned int);
 
 /* Highlighted RE2 item/weapon/ammo in Aya's native PE1 bag (for full-color RE2 TIM preview). */
 static uint16_t s_hover_item;
@@ -387,10 +397,65 @@ static int mounted_ammo_index_of_record(const void *rec) {
 }
 
 static void clear_action_popup(void) {
+    s_check_item = 0;
     s_action_has_combine = s_action_use = 0;
     s_row_label = NULL;
     s_action_list = NULL;
     s_action_slot = -1;
+}
+
+/* ---- Check ---- */
+
+static int keep_still(MenuWidgetNode *node, unsigned int flags) { (void)node, (void)flags; pe_re_look_heard(); return 1; }
+
+static int check_menu_step(MenuWidgetNode *panel, unsigned int flags) {
+    if (!(flags & POCKET_ACCEPT) || !s_check_item || !s_action_list || s_action_list->cursor_y != s_check_row)
+        return s_check_update ? s_check_update(panel, flags) : 1;
+    char text[PE_RE_TOLD_MAX], name[48] = "";
+    const uint16_t item = s_check_item;
+    if (pe_re_play_check_words(s_game, item, text, sizeof text)) return 1;
+    if (pe_re_play_item_name(s_game, item, name, sizeof name)) name[0] = 0;
+    MenuWidgetNode *const list = s_action_list;
+    Menu_PlayConfirmSound();
+    if (pe_re_look_open(item, name, text)) {
+        s_looked_panel = panel, s_looked_list = list, s_looked_update = list->update, s_looked_close = s_orig_update;
+        list->update = keep_still;                  /* it has the input, and passes on what it doesn't take */
+        s_hover_seen = 0;
+    } else {                                        /* the plain look: said as everything else is */
+        char plain[PE_RE_TOLD_MAX];
+        pe_re_told_plain(text, plain, sizeof plain);
+        pe_toast(plain);
+        if (s_orig_update) s_orig_update(panel, POCKET_CANCEL);
+    }
+    pe_re_play_check_done(s_game, item);
+    clear_action_popup();
+    return 1;
+}
+
+/* Over, and the buttons let go: back to the bag, its actions gone. */
+static void look_over(int menu_up) {
+    if (!s_looked_list || (menu_up && (pe_re_look_up() || pe_re_look_held()))) return;
+    pe_re_look_close();
+    if (menu_up) {
+        s_looked_list->update = s_looked_update;
+        if (s_looked_close) s_looked_close(s_looked_panel, POCKET_CANCEL);
+        for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++)                      /* it may be called something else now */
+            if (s_mounted[i]) format_name(i, s_item[i], s_count[i]);
+    }
+    s_looked_list = s_looked_panel = NULL;
+}
+
+/* One more action under the ones there are, whatever they do */
+static void add_check(PeHookItemActions *a, uint16_t item) {
+    char text[PE_RE_TOLD_MAX];
+    if (!item || pe_re_play_check_words(s_game, item, text, sizeof text)) return;
+    pe_text_from_ascii(s_check_label, sizeof s_check_label, "Check");
+    s_check_item = item, s_check_row = a->list->y_limit;
+    a->list->y_limit++, a->list->visible_rows++, a->list->visible_rows_mirror++;
+    a->panel->visible_rows += POCKET_ROW_HEIGHT;
+    if (!s_action_list) s_orig_update = a->panel->update, s_action_list = a->list, s_action_slot = a->slot;
+    s_check_update = a->panel->update;
+    a->panel->update = check_menu_step;
 }
 
 /* Check whether loading `new_item` into the Grenade Launcher would return currently loaded
@@ -792,6 +857,7 @@ static int on_item_action_row(void *ctx, void *user) {
     (void)user;
     if (!a || !s_action_list || a->list != s_action_list) return 0;
     s_row_label = s_action_has_combine && a->row == POCKET_COMBINE_ROW ? s_combine_label
+                : s_check_item && a->row == s_check_row ? s_check_label
                 : s_action_use && a->row == 0 ? s_use_label : NULL;
     if (s_row_label) a->row = 1;    /* render via Menu_ContextPick(1), which is never dimmed */
     return 0;
@@ -914,6 +980,7 @@ static int on_item_actions(void *ctx, void *user) {
             a->panel->visible_rows += POCKET_ROW_HEIGHT;
         }
         a->panel->update = pocket_menu_step;
+        add_check(a, s_item[idx]);
         return 0;
     }
     if (mounted_ammo_index_of_value(g_AyaInventoryItems[a->slot]) >= 0) {
@@ -922,7 +989,10 @@ static int on_item_actions(void *ctx, void *user) {
         s_action_slot = a->slot;
         s_action_has_combine = 0;
         a->panel->update = ammo_menu_step;
+        add_check(a, s_ammo_item[mounted_ammo_index_of_value(g_AyaInventoryItems[a->slot])]);
+        return 0;
     }
+    add_check(a, weapon_in(g_AyaInventoryItems[a->slot]));   /* a gun: PE's own actions, and this */
     return 0;
 }
 
@@ -932,6 +1002,11 @@ static int on_item_actions_ready(void *ctx, void *user) {
     const PeHookItemActions *a = ctx;
     (void)user;
     if (a && a->list && a->list == s_action_list && s_action_use) a->list->cursor_y = 0;   /* PE stepped over its Reload */
+    if (a && a->panel && s_check_item && a->list == s_action_list) {     /* as Quick Send does: all of it on the screen */
+        int over = a->panel->visible_rows - 224;
+        for (const MenuWidgetNode *n = a->panel; n; n = n->parent) over += n->y;       /* PE's MenuWidget_ScreenPosition */
+        if (over > 0) a->panel->y -= over;
+    }
     if (!a || !a->panel || a->panel->update != combine_commit_step || !s_orig_update) return 0;
     int (*const pe_update)(MenuWidgetNode *, unsigned int) = s_orig_update;
     a->panel->update = pe_update;
@@ -979,6 +1054,7 @@ static int on_frame(void *ctx, void *user) {
     const ReHost *host = re_host();
     const int menu_up = host && RE_HOST_HAS(host, native_menu_active) && host->native_menu_active();
     if (s_combine_src_slot >= 0 && !menu_up) cancel_combine();
+    look_over(menu_up);
     if (menu_up && !pe_in_battle() && s_hover_seen > 0 && s_hover_item) {
         s_hover_seen--;
         pe_re_ui_pe1_item_preview(s_game, s_hover_item, s_hover_label);
@@ -1039,6 +1115,8 @@ void pe_re_pocket_unload(int inventory_replaced) {
         memset(s_ammo_name, 0, sizeof s_ammo_name);
     }
     cancel_combine();
+    look_over(0);
+    s_check_item = 0;
     s_orig_update = NULL;
     s_action_list = NULL;
     s_action_slot = -1;

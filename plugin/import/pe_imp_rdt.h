@@ -125,4 +125,7 @@ int pe_imp_emit_re_logic(PeImpSink *sink, unsigned game, const char *path, const
 /* RE3: the room archive (.ARD) as a whole; the RoomLogic also keeps its sound entries (ARDS). */
 int pe_imp_emit_re3_logic(PeImpSink *sink, const char *path, const uint8_t *ard, uint32_t size, char *why, size_t n);
 
+/* The letter that code `c` is in the games' messages; "" for the codes that aren't one. */
+const char *pe_imp_message_char(unsigned c);
+
 #endif

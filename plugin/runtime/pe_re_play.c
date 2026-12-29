@@ -61,6 +61,7 @@
 #include "pe_re_battle.h"
 #include "pe_re_walls.h"
 #include "pe_re_clock.h"
+#include "pe_re_check.h"
 #include "pe_re_plus.h"
 #include "pe_re_run.h"
 #include "pe_re_results.h"
@@ -710,6 +711,7 @@ static void look_for_map(void) {
 
 int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n) {
     if (!game || !out || !n || item > 0xFFFFu || !s_session.game || strcmp(s_session.game->game, game)) return -1;
+    if (!pe_re_check_name(&s_session, (uint16_t)item, out, n)) return 0;
     return pe_re_item_find_name(s_session.items, (uint16_t)item, out, n);
 }
 
@@ -737,8 +739,15 @@ int pe_re_play_use_here(const char *game, uint16_t item, char *say_out, size_t n
     return pe_re_inv_use(&s_inv, &s_session, active_item_rules(), carried_ref(item), say_out, n) == PE_RE_INV_OK;
 }
 
+int pe_re_play_check_words(const char *game, uint16_t item, char *out, size_t n) {
+    return plays(game) ? pe_re_check_words(&s_session, item, out, n) : -1;
+}
+
+void pe_re_play_check_done(const char *game, uint16_t item) { if (plays(game)) pe_re_check_done(&s_session, item); }
+
 static int renamed_item(uint16_t item, char *out, size_t n) {
-    return s_session.game ? pe_re_story_note_title(s_session.game->game, item, out, n) : -1;
+    if (!s_session.game) return -1;
+    return pe_re_story_note_title(s_session.game->game, item, out, n) ? pe_re_check_name(&s_session, item, out, n) : 0;
 }
 
 static int menu_ammo_boxes(PeReMenuRound *out, int max) {

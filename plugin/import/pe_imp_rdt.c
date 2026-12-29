@@ -467,6 +467,8 @@ static const char *const k_chars[96] = {
     "t", "u", "v", "w", "x", "y", "z", "", "", "", "", "", "", "", "", "",
 };
 
+const char *pe_imp_message_char(unsigned c) { return c < 96 ? k_chars[c] : ""; }
+
 static void put(char **o, size_t *len, size_t *cap, const char *s) {
     size_t k = strlen(s);
     if (!*o) return;

@@ -43,6 +43,14 @@ static const char *re2_short_name(const char *name) {
     return NULL;
 }
 
+/* ST_SUB04.C Item_data_tbl's Item_attribute: Virgin Heart, Square Crank, Locker Key, the station's keys, Down and Up Key */
+static int re2_checked_flag(uint16_t item) {
+    static const struct { uint8_t item, flag; } k_flags[] = {
+        {0x33, 6}, {0x43, 7}, {0x53, 10}, {0x59, 1}, {0x5A, 2}, {0x5B, 4}, {0x5C, 5}, {0x5D, 8}, {0x5E, 9}};
+    for (size_t i = 0; i < sizeof k_flags / sizeof *k_flags; i++) if (k_flags[i].item == item) return k_flags[i].flag;
+    return 0;
+}
+
 static int re2_stack_max(uint16_t item) { return item < PE_RE2_ITEM_COUNT ? k_item_max[item] : 0; }
 
 static int is_herb(uint16_t item) { return item >= PE_RE2_HERB_FIRST && item <= PE_RE2_HERB_LAST; }
@@ -184,4 +192,5 @@ const PeReItemRules pe_re_item_rules_re2 = {
     .doc_pages = re2_doc_pages,
     .stack_max = re2_stack_max,
     .short_name = re2_short_name,
+    .checked_flag = re2_checked_flag,
 };

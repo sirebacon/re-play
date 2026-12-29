@@ -648,6 +648,8 @@ static int start(PeReSession *s, const char *store, const PeReGame *g, uint32_t 
     char items[PE_IMP_ID_MAX];
     snprintf(items, sizeof items, "%s:items/all", g->game);
     if (pe_imp_catalog_itemtable(store, items, &s->items, NULL, 0)) s->items = NULL;   /* names fall back to numbers */
+    snprintf(items, sizeof items, "%s:%s", g->game, PE_IMP_ITEM_WORDS_ID);
+    if (pe_imp_catalog_roomlogic(store, items, &s->item_words, NULL, 0)) s->item_words = NULL;
     return 0;
 }
 
@@ -2252,6 +2254,7 @@ int pe_re_enemy_lists_equal(const PeReEnemyPlacement *a, const PeReEnemyPlacemen
 void pe_re_session_end(PeReSession *s) {
     free(s->logic);
     free(s->items);
+    free(s->item_words);
     free(s->core_effect_bank);
     free(s->core_effect_palettes);
     free(s->sound_table[0]);
@@ -2297,7 +2300,7 @@ static void fill_door_prompt(const PeReSession *s, const PeImpDoor *d, PeReField
     const int locked = (d->lock_id || d->lock_type) && !is_unlocked;
     if (locked && d->lock_type && d->lock_type != PE_RE_LOCK_BOLT && d->lock_type != PE_RE_LOCK_OTHER_SIDE) {
         char key_name[40] = "";
-        pe_re_item_name(s->items, d->lock_type, key_name, sizeof key_name);
+        pe_re_item_own_name(s->items, d->lock_type, key_name, sizeof key_name);
         snprintf(out->label, sizeof out->label, "Locked (%s)", key_name);
         snprintf(out->hint, sizeof out->hint, "[X] Check");
     } else if (locked) {

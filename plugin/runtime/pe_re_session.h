@@ -134,6 +134,7 @@ typedef struct PeReSession {
     uint8_t exe_tables_read;
     PeImpRoomLogic *logic;            /* the room's record (owned) */
     PeImpRoomLogic *items;            /* the game's ItemTable, for names (owned; may be NULL) */
+    PeImpRoomLogic *item_words;       /* what it says of them (PE_IMP_ITEM_WORDS_ID, owned; may be NULL) */
     PeReProgress progress;            /* locks opened, pickups taken, the pocket, the game's flags */
     /* progress as she came into this room, before its scripts ran (they set its visited bit, and
      * first-visit events test it): a checkpoint made on the way in keeps this (pe_re_save_encode_entry) */

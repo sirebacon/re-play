@@ -52,6 +52,7 @@ static int art_open(Art *a, const PeReSkinArt *from) {
 
 enum { Z = PE_RE_CANVAS_ZOOM, TINT = PE_RE_CANVAS_TINT, WIDE = PE_RE_CANVAS_WIDE * Z, TALL = PE_RE_CANVAS_TALL * Z };
 enum { SMALL = 8, BIG = 14, BIG_TOP = 0x1C, BIG_ROW = 18 };          /* moji_trans_8 and moji_trans_14's glyphs */
+enum { OPENING = 2, CLOSING = 3 };                                     /* RE2's curly quotes while a message is told */
 enum { CROSS = '`', CIRCLE = '}' };                                   /* what the 8-dot letters have there */
 
 static int written(const char *s) {                                   /* there's a letter for all of it */
@@ -72,7 +73,7 @@ static void small_text(PeReCanvas *c, const Art *a, const char *s, int x, int y,
 
 /* A letter of the 14-dot font, or of the small one drawn a size up where it has none. Its width. */
 static int big_glyph(PeReCanvas *c, const Art *a, char ch, int x, int y, int zoom, int tint) {
-    const uint8_t code = pe_re_card_code(ch);
+    const uint8_t code = ch == OPENING ? 9 : ch == CLOSING ? 10 : pe_re_card_code(ch);
     if (!code && ch != ' ') {
         if (c) small_glyph(c, a, ch, x, y + (BIG * zoom - SMALL * (zoom + 1)) / 2, zoom + 1, tint);
         return SMALL * (zoom + 1);
@@ -254,16 +255,19 @@ static int draw_file(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const Pe
 enum { FRAME_Z = Z + 1, FRAME_X = (WIDE - 211 * FRAME_Z) / 2, FRAME_Y = 72 };   /* the frame a size up: there is no more on the screen */
 enum { ROW = 40, ROWS_X = FRAME_X + 12 * FRAME_Z, ROWS_Y = FRAME_Y + 7 * FRAME_Z, ROWS_W = 188 * FRAME_Z, ROWS = 13 };
 
-static void draw_frame(PeReCanvas *c, const Art *a, int x, int y, int zoom) {
-    /* Frame_char_tbl and Frame_pos_tbl, the file screen's (type 1); its sheet is the picture's right half */
-    static const struct { uint8_t u, v, w, h; int16_t x, y; } part[] = {
-        {0, 147, 83, 4, 0, 0}, {0, 72, 128, 12, 83, -8}, {0, 151, 83, 4, 0, 0x91}, {0, 84, 128, 4, 83, 0x91},
+/* Frame_char_tbl and Frame_pos_tbl; its sheet is the picture's right half. TALL is the file screen's (type 1), LOW the one
+ * an item is looked at in (type 0). */
+enum { FRAME_LOW = 0x55, FRAME_TALL = 0x91 };
+static void frame_of(PeReCanvas *c, const Art *a, int foot, int x, int y, int zoom) {
+    const struct { uint8_t u, v, w, h; int16_t x, y; } part[] = {
+        {0, 147, 83, 4, 0, 0}, {0, 72, 128, 12, 83, -8}, {0, 151, 83, 4, 0, (int16_t)foot}, {0, 84, 128, 4, 83, (int16_t)foot},
         {123, 92, 5, 82, 0, 4}, {123, 174, 5, 82, 206, 4}, {123, 92, 5, 59, 0, 86}, {123, 174, 5, 59, 206, 86}};
-    pe_re_canvas_shade(c, x, y, 0xD2 * zoom, 0x93 * zoom, 0x10, 0x40, 0x10);
-    for (size_t i = 0; i < sizeof part / sizeof *part; i++)
+    pe_re_canvas_shade(c, x, y, 0xD2 * zoom, (foot + 2) * zoom, 0x10, 0x40, 0x10);
+    for (int i = 0; i < (foot == FRAME_TALL ? 8 : 6); i++)
         pe_re_canvas_sprite(c, &a->frame, 128 + part[i].u, part[i].v, part[i].w, part[i].h,
                             x + part[i].x * zoom, y + part[i].y * zoom, zoom, TINT, 0);
 }
+static void draw_frame(PeReCanvas *c, const Art *a, int x, int y, int zoom) { frame_of(c, a, FRAME_TALL, x, y, zoom); }
 
 static int draw_list(PeReCanvas *c, const Art *a, const PeReUiFrame *f) {
     const PeReSkinWords *words = pe_re_skin_words(f->skin);
@@ -742,13 +746,19 @@ static int question_there(const PeReUiFrame *f) {
 enum { MARK = 11, MARK_X = 0x99, MARK_Y = ASK_Y + 0x1C };             /* Print14's "/", the arrow down */
 
 static int told_letters(const char *s) {
-    for (; *s; s++) if (*s != '\n' && *s != PE_RE_TOLD_PAGE && *s != '{' && *s != '}' && (*s < ' ' || *s > 'z' || *s == CROSS)) return 0;
+    for (; *s; s++) if (*s != '\n' && *s != PE_RE_TOLD_PAGE && *s != '{' && *s != '}' && *s != OPENING && *s != CLOSING && (*s < ' ' || *s > 'z' || *s == CROSS)) return 0;
     return 1;
 }
 
 static int pages(const char *text, const PeReSkinArt *art, char *out, size_t size) {
     Art a;
+    char own[PE_RE_TOLD_MAX];
     size_t n = 0;
+    for (; *text && n + 1 < sizeof own; n++) {                       /* the only letters of RE2's text that take more than a byte */
+        const int quote = !strncmp(text, "\xE2\x80\x9C", 3) ? OPENING : !strncmp(text, "\xE2\x80\x9D", 3) ? CLOSING : 0;
+        own[n] = quote ? (char)quote : *text, text += quote ? 3 : 1;
+    }
+    own[n] = 0, text = own, n = 0;
     if (!told_letters(text) || !art_open(&a, art)) return 0;
     while (*text) {
         char page[PE_RE_TOLD_MAX], line[PE_RE_TOLD_MAX];
@@ -799,6 +809,34 @@ static int tell(const PeReTold *told, const PeReSkinArt *art, uint8_t *rgba, int
     if (pe_re_told_mark(told))
         pe_re_canvas_sprite(&c, &a.letters, MARK * BIG, BIG_TOP, BIG, BIG, MARK_X * Z, MARK_Y * Z, Z, TINT, 0);
     return show_strip(&c, c.y0 + (ASK_Y - 6) * Z, c.h, rgba, w, h, top, end);
+}
+
+/* ---- an item looked at (ST_SUB00.C St_com_inspect) ----
+ * ST_SUB04.C St_disp_itp's picture at (50, 10) in the low frame, a size up, over the host's bag. */
+
+enum { AT_Z = Z + 1, AT_X = (WIDE - 0xD2 * AT_Z) / 2, AT_Y = 128, AT_NAME = 72, AT_DIM = 0xD8 };
+
+static int look_at(uint16_t item, const char *name, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int bottom) {
+    Art a;
+    PeReCanvas c;
+    unsigned pw = 0, ph = 0;
+    PeRePics *pictures = &art->sheets[SHEET_PICTURE];
+    pe_re_pics_keep(pictures, item, -1);
+    const uint8_t *picture = pe_re_pics_get(pictures, art->store, k_pictures, item, &pw, &ph);
+    if (!picture || !written(name) || !art_open(&a, art) || !pe_re_canvas_open(&c, w, h)) return 0;
+    frame_of(&c, &a, FRAME_LOW, AT_X, AT_Y, AT_Z);
+    pe_re_canvas_image(&c, picture, (int)pw, (int)ph, AT_X + 50 * AT_Z, AT_Y + 10 * AT_Z, 112 * AT_Z, 72 * AT_Z, TINT);
+    big_text(&c, &a, name, (WIDE - big_width(name, 2)) / 2, AT_NAME, 2, TINT);
+    const int up = pe_re_canvas_show(&c, rgba, w, h);
+    pe_re_canvas_close(&c);
+    if (!up || bottom < 0 || bottom > h) return 0;
+    uint8_t *p = rgba, *const from = rgba + (size_t)bottom * (size_t)w * 4;
+    for (; p < from; p += 4) {
+        const int most = p[0] > p[1] ? (p[0] > p[2] ? p[0] : p[2]) : p[1] > p[2] ? p[1] : p[2];
+        p[3] = (uint8_t)(most > VEIL ? 255 : AT_DIM);
+    }
+    memset(from, 0, (size_t)(h - bottom) * (size_t)w * 4);
+    return 1;
 }
 
 /* ---- a line along the top ----
@@ -906,6 +944,6 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
 }
 
 static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there, .note = note,
-                                         .pages = pages, .tell = tell, .notice = notice};
+                                         .pages = pages, .tell = tell, .look_at = look_at, .notice = notice};
 
 const PeReSkin pe_re_skin_re2 = {.page = &k_page, .window = &k_window};

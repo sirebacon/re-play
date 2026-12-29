@@ -99,6 +99,9 @@
 #define PE_RE_FG_RBJ 30                        /* Rbj_set_flg: room moves an Rbj_reset drops (G, cleared per room) */
 #define PE_RE_FG_MAP_OPENED 35                 /* Map_o_flg: map pages been on (bit = page, pe_re_map.h) */
 #define PE_RE_FG_KEY 31                        /* Key_flg: door locks opened (bit = lock id & 0x3F) */
+#define PE_RE_FG_CHECKED 32                    /* items looked at. RE2's Item_c_flg is in none of its groups: kept past the */
+#define PE_RE_CHECKED_AT 64                    /* 32 bits group 32 has there (Map_c_flg[1]), from this one, PE_RE_CHECKED_MOST */
+#define PE_RE_CHECKED_MOST 64
 #define PE_RE_LEVELS 4                         /* gosub levels a task keeps */
 #define PE_RE_CUT_ZONES 160                    /* camera switch zones kept (PE_IMP_RDT_CUTS) */
 #define PE_RE_WORKS 64                         /* objects: 0 player, 1 partner, 2-17 enemies, 18-49 scene objects, 50-63 doors */

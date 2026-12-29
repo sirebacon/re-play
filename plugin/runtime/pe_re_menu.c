@@ -1,5 +1,6 @@
 #include "pe_re_menu.h"
 #include "pe_re_skin.h"
+#include "pe_re_check.h"
 #include "pe_re_game_pack.h"
 
 #include <stdio.h>
@@ -453,7 +454,7 @@ static void build_map_frame(const PeReMenuLayer *l, const PeReSession *s,
         for (int i = 0; host->map_keys && i < f->map.count && f->map_keys < PE_IMP_EXE_MAP_LOCKS; i++) {
             const PeReMapPiece *p = &f->map.piece[i];
             if (!p->key) continue;
-            pe_re_item_name(s->items, p->key, f->map_key[f->map_keys].name, sizeof f->map_key[0].name);
+            pe_re_item_own_name(s->items, p->key, f->map_key[f->map_keys].name, sizeof f->map_key[0].name);
             f->map_key[f->map_keys].x = p->x, f->map_key[f->map_keys++].y = p->y;
         }
         const int here = host->items_left ? pe_re_pickups_left(s->logic, &s->run, &s->progress) : 0;
@@ -956,13 +957,19 @@ void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
     case PE_RE_MENU_ACT_CHECK_ITEM: {
         PeReInvEntry pocket[PE_RE_POCKET_MAX];
         const int np = pe_re_inv_list_pocket(inv, s, rules, pocket, PE_RE_POCKET_MAX);
-        char label[64] = "", text[220] = "";
+        char label[64] = "", text[320] = "";
         int found = -1;
         for (int i = 0; i < np && i < PE_RE_POCKET_MAX; i++)
             if (pocket[i].ref.entry_key == row->ref.entry_key) { found = i; break; }
         if (found >= 0) {
             format_entry_label(&pocket[found], "", label, sizeof label);
             int n = snprintf(text, sizeof text, "%s.", label);
+            char told[PE_RE_TOLD_MAX], plain[160];
+            if (!pe_re_check_words(s, pocket[found].item, told, sizeof told)) {
+                pe_re_told_plain(told, plain, sizeof plain);
+                n += snprintf(text + n, sizeof text - (size_t)n, " %s", plain);
+                pe_re_check_done(s, pocket[found].item);
+            }
             for (int i = 0; i < np && i < PE_RE_POCKET_MAX && n < (int)sizeof text - 56; i++) {
                 if (i == found) continue;
                 const int mixes = (rules && rules->combine_recipe && rules->combine_recipe(pocket[found].item, pocket[i].item)) ||

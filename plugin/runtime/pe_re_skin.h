@@ -84,7 +84,10 @@ typedef struct {
     /* The page up of one, on a strip across the window: w x h RGBA, premultiplied, of which only lines *top to *end are
      * drawn (the strip's; the others are left as they fall). 0 when it couldn't. */
     int (*tell)(const PeReTold *told, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end);
-    /* A line for a few seconds, along the window's top edge: the same. */
+    /* Item `item` being looked at, called `name`: its picture, large, over the lines above `bottom`, what is behind them
+     * dimmed, and nothing from there down. w x h RGBA, premultiplied. 0 when it couldn't. NULL: only its words. */
+    int (*look_at)(uint16_t item, const char *name, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int bottom);
+    /* A line for a few seconds, along the window's top edge: the same as `tell`. */
     int (*notice)(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end);
 } PeReSkinWindow;
 

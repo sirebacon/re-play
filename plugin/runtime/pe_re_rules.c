@@ -259,6 +259,7 @@ PeReDoorAnswer pe_re_door_try(PeReProgress *p, const PeImpDoor *d, const PeImpRo
         snprintf(say, n, "Used the %s.", key);
         return PE_RE_DOOR_UNLOCKED;
     }
+    pe_re_item_own_name(items, d->lock_type, key, sizeof key);   /* what it really is, looked at or not: no clue otherwise */
     snprintf(say, n, "It's locked. It needs the %s.", key);
     return PE_RE_DOOR_LOCKED;
 }

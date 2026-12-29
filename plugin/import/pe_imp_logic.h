@@ -155,6 +155,11 @@ enum { PE_IMP_EXE_LRVT = PE_IMP_LOGIC_TAG('L', 'R', 'V', 'T'), PE_IMP_EXE_PANV =
 enum { PE_IMP_EXE_MAP_ROOMS = 137, PE_IMP_EXE_MAP_PAGES = 20, PE_IMP_EXE_MAP_LOCKS = 14,
        PE_IMP_EXE_MAP_SIZE = 16 * PE_IMP_EXE_MAP_ROOMS + 8 * PE_IMP_EXE_MAP_PAGES };
 
+/* What a game says of its items, from its executable: a RoomLogic record PE_IMP_ITEM_WORDS_ID with one section,
+ * TEXT as a room's messages are. Message i is what is said of item i when it is looked at, PE_IMP_ITEM_WORDS + i its
+ * name until it has been. */
+#define PE_IMP_ITEM_WORDS_ID "text/items"
+enum { PE_IMP_ITEM_WORDS = 100 };
 /* ItemTable: a game's items, in the same sectioned container, stored as itemtable.bin. `game` as
  * above, the rest 0. Sections:
  *   NAME  48-byte records: u16 item number (as pickups and scripts use it), u16 icon (index into

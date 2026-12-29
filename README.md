@@ -68,7 +68,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 | Pick targets (hold) | Hold `R1` | Freezes the room to choose who to fight, with a card for each enemy in the order they stand: `Left`/`Right` move, `Cross` toggle one, `Square` all/none, `Circle` cancel, release `R1` to fight (or fights all visible enemies up to 7 if *Hold R1 to choose* is off) |
 | Bring one more in (tap, in a fight) | `R1` | The enemy with the arrow over it, the nearest one you can see that isn't fighting yet, joins the battle |
 | Bring several in (hold, in a fight) | Hold `R1` | Freezes the battle and shows the same cards for the enemies outside it; release `R1` to add those picked |
-| Items | `Triangle` | Aya's own bag, with RE2's items in it: use, move, discard, and combine |
+| Items | `Triangle` | Aya's own bag, with RE2's items in it: use, move, discard, combine, and check: RE2's large picture and what it says of the item. Checking a key gives it its full name, as in RE2 |
 | Map / Files / System | `Start` | Opens on the room/stage map (with optional orange *Items left* and *Keys on the map* markers) |
 | Pause | `Select` | Opens the pause menu |
 | Menu page up / down | `L1` / `R1` | Jumps 6 rows at a time in lists |

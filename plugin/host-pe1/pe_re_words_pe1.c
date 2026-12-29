@@ -14,12 +14,13 @@
 #include "pe_mod_host.h"
 #include "ui/pe_ui.h"
 
+enum { OVER_DIM = 0xD8 };                             /* how much of a menu is hidden behind what is told over it */
 enum { NOTICE_MS = 4000, TICK_MOST_MS = 100 };       /* as long as PE's pop-ups; a paused game's time isn't counted */
 
 static PeRePics s_sheets[PE_RE_SKIN_SHEETS];         /* what they are written with, while a game is up */
 static PeSurface s_surf;                             /* the whole window; only a strip of it is drawn and shown */
 static PeReTold s_told;
-static int s_telling, s_told_w, s_told_h;
+static int s_telling, s_told_w, s_told_h, s_told_top, s_over;
 static char s_notice[256];
 static int s_notice_left, s_notice_up, s_notice_w, s_notice_h;
 static Uint64 s_notice_at;
@@ -39,11 +40,13 @@ static int draw_told(const PeReSkinWindow *own, int w, int h) {
     const PeReSkinArt with = art();
     int top = 0, end = 0;
     if (!pe_ui_surface_begin(&s_surf, w, h) || !own->tell(&s_told, &with, s_surf.pixels, w, h, &top, &end) || end <= top) return 0;
-    s_told_w = w, s_told_h = h;
+    s_told_w = w, s_told_h = h, s_told_top = top;
+    uint8_t *p = s_surf.pixels + (size_t)top * (size_t)w * 4, *const to = s_surf.pixels + (size_t)end * (size_t)w * 4;
+    for (; s_over && p < to; p += 4) p[3] = (uint8_t)(p[3] + (255 - p[3]) * OVER_DIM / 255);
     return pe_re_layer_low(s_surf.pixels + (size_t)top * (size_t)w * 4, w, end - top, h - end);
 }
 
-int pe_re_words_tell(const char *text) {
+static int begin(const char *text, int over) {
     char paged[PE_RE_TOLD_MAX];
     int w = 0, h = 0;
     const PeReSkinWindow *own = letters(&w, &h);
@@ -51,11 +54,21 @@ int pe_re_words_tell(const char *text) {
     if (!own || !own->pages || !own->tell || !own->pages(text, &with, paged, sizeof paged) || !pe_re_told_open(&s_told, paged)) return 0;
     pe_re_ui_pe1_caption_show(NULL);                 /* the place is a message's now */
     pe_re_ui_pe1_item_preview(NULL, 0, NULL);
+    s_over = over;
     s_telling = draw_told(own, w, h);
     if (!s_telling) pe_re_layer_low(NULL, 0, 0, 0);
     return s_telling;
 }
 
+int pe_re_words_tell(const char *text) { return begin(text, 0); }
+
+int pe_re_words_tell_over(const char *text, int *top) {
+    if (!begin(text, 1)) return 0;
+    *top = s_told_top;
+    return 1;
+}
+
+int pe_re_words_top(void) { return s_told_top; }
 int pe_re_words_telling(void) { return s_telling; }
 
 void pe_re_words_end(void) {
