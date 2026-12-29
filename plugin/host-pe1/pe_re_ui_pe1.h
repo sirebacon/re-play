@@ -20,6 +20,7 @@ int pe_re_ui_pe1_asking(void);
 int pe_re_ui_pe1_answer(void);
 void pe_re_ui_pe1_ask_forget(void);
 void pe_re_ui_pe1_prompt_show(const struct PeReFieldPrompt *prompt);
+void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label);
 void pe_re_ui_pe1_caption_show(const char *text);
 /* ReHost window_size and show_window: a picture over the whole window. A menu takes its place. */
 int pe_re_ui_pe1_window_size(unsigned *w, unsigned *h);

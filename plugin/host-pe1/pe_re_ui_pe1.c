@@ -72,6 +72,12 @@ static unsigned s_beat, s_look;
 static PeSurface s_prompt_surf;
 static PeReFieldPrompt s_last_prompt;
 static int s_prompt_visible;
+static PeSurface s_preview_surf;
+static PeRePics s_preview_pics;
+static int s_preview_visible;
+static const char *s_preview_game;
+static uint16_t s_preview_item;
+static char s_preview_label[64];
 
 static void field_event(int value) {
     BattleEntity *aya = pe_player();
@@ -283,6 +289,85 @@ void pe_re_ui_pe1_prompt_show(const PeReFieldPrompt *prompt) {
     if (pe_ui_gpu_show_hud(s_prompt_surf.pixels, pw, ph, (float)pw / (float)ph)) {
         s_last_prompt = *prompt;
         s_prompt_visible = 1;
+        s_preview_visible = 0;
+    }
+}
+
+void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) {
+    const char *text = label ? label : "";
+    if (!game || !*game || !item || s_open || !pe_ui_gpu_ready() || !pe_ui_font_ready()) {
+        if (s_preview_visible) {
+            if (!s_prompt_visible) pe_ui_gpu_hide_hud();
+            s_preview_visible = 0;
+            s_preview_game = NULL;
+            s_preview_item = 0;
+            s_preview_label[0] = 0;
+            pe_re_pics_clear(&s_preview_pics);
+        }
+        return;
+    }
+    if (s_preview_visible && s_preview_item == item && s_preview_game && !strcmp(s_preview_game, game) &&
+        !strcmp(s_preview_label, text))
+        return;
+
+    const PeReItemRules *rules = pe_re_item_rules(game);
+    const int icon0 = rules && rules->icon ? rules->icon(item, 0) : -1;
+    const int icon1 = rules && rules->icon ? rules->icon(item, 1) : -1;
+    if (icon0 < 0) {
+        if (s_preview_visible) {
+            if (!s_prompt_visible) pe_ui_gpu_hide_hud();
+            s_preview_visible = 0;
+            s_preview_item = 0;
+            s_preview_label[0] = 0;
+        }
+        return;
+    }
+
+    char asset[64];
+    snprintf(asset, sizeof asset, "%s:items/icons", game);
+    unsigned lw = 0, lh = 0, rw = 0, rh = 0;
+    const uint8_t *left = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon0, &lw, &lh);
+    if (!left) {
+        if (s_preview_visible) {
+            if (!s_prompt_visible) pe_ui_gpu_hide_hud();
+            s_preview_visible = 0;
+            s_preview_item = 0;
+            s_preview_label[0] = 0;
+        }
+        return;
+    }
+    const uint8_t *right = icon1 >= 0 ? pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon1, &rw, &rh) : NULL;
+
+    const float cell_w = 60.0f;
+    const float cell_h = 45.0f;
+    const float icon_w = right ? cell_w * 2.0f : cell_w;
+    const float pad_x = 12.0f;
+    const float pad_y = 8.0f;
+    const float gap = text[0] ? 12.0f : 0.0f;
+    const float em = 16.0f;
+    const float text_w = text[0] ? pe_ui_text_width(text, em) : 0.0f;
+    int pw = (int)ceilf(pad_x * 2.0f + icon_w + gap + text_w + 4.0f);
+    int ph = (int)ceilf(pad_y * 2.0f + cell_h);
+    if (pw < 100) pw = 100;
+    if (pw > 420) pw = 420;
+
+    if (!pe_ui_surface_begin(&s_preview_surf, pw, ph)) return;
+    const PeReSkinColours *look = pe_re_skin_colours(NULL);
+    pe_re_ui_panel_frame(&s_preview_surf, pw, ph, 8.0f, pe_re_ui_colour(look->prompt),
+                         pe_ui_alpha(pe_re_ui_colour(look->accent), 0.85f));
+    pe_ui_draw_image(&s_preview_surf, pad_x, pad_y, cell_w, cell_h, left, (int)lw, (int)lh);
+    if (right) pe_ui_draw_image(&s_preview_surf, pad_x + cell_w, pad_y, cell_w, cell_h, right, (int)rw, (int)rh);
+    if (text[0])
+        pe_ui_draw_text(&s_preview_surf, pad_x + icon_w + gap, (float)ph * 0.62f, em, text,
+                        pe_re_ui_colour(look->text), PE_ALIGN_LEFT);
+    pe_ui_surface_finish(&s_preview_surf);
+
+    if (pe_ui_gpu_show_hud(s_preview_surf.pixels, pw, ph, (float)pw / (float)ph)) {
+        s_preview_visible = 1;
+        s_preview_game = game;
+        s_preview_item = item;
+        snprintf(s_preview_label, sizeof s_preview_label, "%s", text);
+        s_prompt_visible = 0;
     }
 }
 
@@ -441,8 +526,11 @@ void pe_re_ui_pe1_init(const char *mod_id) {
 void pe_re_ui_pe1_shutdown(void) {
     pe_re_ui_pe1_hide();
     pe_re_ui_pe1_prompt_show(NULL);
+    pe_re_ui_pe1_item_preview(NULL, 0, NULL);
     pe_re_ui_pe1_caption_show(NULL);
     pe_re_ui_pe1_show_window(NULL, 0, 0);
+    pe_re_pics_clear(&s_preview_pics);
+    pe_ui_surface_free(&s_preview_surf);
     pe_ui_surface_free(&s_caption_surf);
     pe_ui_surface_free(&s_menu_surf);
     pe_ui_surface_free(&s_prompt_surf);

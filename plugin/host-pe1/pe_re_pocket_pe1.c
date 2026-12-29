@@ -10,6 +10,7 @@
 #include "pe_re_item_rules.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_rules.h"
+#include "pe_re_ui_pe1.h"
 #include "pe_re_weapon_names.h"
 #include "re_host.h"
 
@@ -28,6 +29,7 @@
 #include <string.h>
 
 int pe_re_weapon_load_round(const char *game, uint16_t item, char *say, size_t n);
+int pe_re_weapon_item(const void *weapon);
 
 #define POCKET_NAME_CHARS  28
 #define POCKET_AMMO_MAX    16
@@ -67,6 +69,11 @@ static int s_combine_dst_slot = -1;
 static int s_draw_combine_label;
 static unsigned char s_combine_label[16];
 static unsigned char s_combine_src_name[POCKET_NAME_CHARS + 1];
+
+/* Highlighted RE2 item/weapon/ammo in Aya's native PE1 bag (for full-color RE2 TIM preview). */
+static uint16_t s_hover_item;
+static char s_hover_label[64];
+static int s_hover_seen;
 
 static void cancel_combine(void) {
     s_combine_src_slot = -1;
@@ -634,8 +641,41 @@ static int on_inventory_row(void *ctx, void *user) {
     PeHookInventoryRow *row = ctx;
     (void)user;
     if (!row || !row->dimmed || !s_progress || row->slot < 0 || row->slot >= 50) return 0;
-    const int idx = mounted_index_of_value(g_AyaInventoryItems[row->slot]);
-    const int aidx = mounted_ammo_index_of_value(g_AyaInventoryItems[row->slot]);
+    const int val = g_AyaInventoryItems[row->slot];
+    const int idx = mounted_index_of_value(val);
+    const int aidx = mounted_ammo_index_of_value(val);
+    if (row->node && row->node->grid_width > 0) {
+        const int cur = row->node->grid_width * (row->node->scroll_y + row->node->cursor_y) + row->node->cursor_x;
+        if (row->slot == cur) {
+            uint16_t item = 0;
+            char raw[48] = "";
+            s_hover_label[0] = 0;
+            if (idx >= 0 && (unsigned)idx < s_progress->held) {
+                item = s_progress->pocket[idx].item;
+                if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
+                    snprintf(raw, sizeof raw, "Item %02X", (unsigned)item);
+                if (s_progress->pocket[idx].count > 1 && s_progress->pocket[idx].count < 255)
+                    snprintf(s_hover_label, sizeof s_hover_label, "%s x%u", raw, (unsigned)s_progress->pocket[idx].count);
+                else
+                    snprintf(s_hover_label, sizeof s_hover_label, "%s", raw);
+            } else if (aidx >= 0) {
+                item = s_ammo_item[aidx];
+                if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
+                    snprintf(raw, sizeof raw, "Ammo %02X", (unsigned)item);
+                snprintf(s_hover_label, sizeof s_hover_label, "%s x%d", raw, s_ammo_count[aidx]);
+            } else if (val >= 0x100 && val < 0x180) {
+                const int witem = pe_re_weapon_item(&g_InventoryRuntime.equipment[val - 0x100]);
+                if (witem > 0) {
+                    item = (uint16_t)witem;
+                    if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
+                        snprintf(raw, sizeof raw, "Weapon %02X", (unsigned)item);
+                    snprintf(s_hover_label, sizeof s_hover_label, "%s", raw);
+                }
+            }
+            s_hover_item = item;
+            s_hover_seen = 2;
+        }
+    }
     if (s_combine_src_slot >= 0) {
         /* While picking a Combine partner, highlight ONLY valid partners and dim everything else. */
         if (row->slot != s_combine_src_slot && idx >= 0 && (unsigned)idx < s_progress->held &&
@@ -723,15 +763,26 @@ static int on_equipment_guard(void *ctx, void *user) {
 void pe_re_pocket_loadout(const char *game, PeReProgress *progress) {
     s_game = game;
     s_progress = progress;
-    if (s_combine_src_slot >= 0) {
-        const ReHost *host = re_host();
-        if (!host || !host->native_menu_active || !host->native_menu_active()) cancel_combine();
-    }
+    const ReHost *host = re_host();
+    const int menu_up = host && host->native_menu_active && host->native_menu_active();
+    if (s_combine_src_slot >= 0 && !menu_up) cancel_combine();
     sync_pocket();
     sync_ammo();
+    if (menu_up && !pe_in_battle() && s_hover_seen > 0 && s_hover_item) {
+        s_hover_seen--;
+        pe_re_ui_pe1_item_preview(s_game, s_hover_item, s_hover_label);
+    } else {
+        s_hover_item = 0;
+        s_hover_seen = 0;
+        pe_re_ui_pe1_item_preview(NULL, 0, NULL);
+    }
 }
 
 void pe_re_pocket_unload(int inventory_replaced) {
+    pe_re_ui_pe1_item_preview(NULL, 0, NULL);
+    s_hover_item = 0;
+    s_hover_seen = 0;
+    s_hover_label[0] = 0;
     if (s_progress && !inventory_replaced) unmount_all();
     else {
         memset(s_mounted, 0, sizeof s_mounted);
