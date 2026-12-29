@@ -1041,6 +1041,14 @@ static void test_pick_cards(void) {
             }
             free(was);
         }
+    for (int n = 6; n <= 10; n++) {                                      /* crowds as the rooms have them */
+        memset(&v, 0, sizeof v);
+        v.count = n, v.most = 7, v.at = n - 2, v.full = n > 7, v.chosen = n > 7 ? 7 : n;
+        for (int k = 0; k < n; k++) snprintf(v.card[k].name, sizeof v.card[k].name, "Zombie"), v.card[k].on = k < v.chosen, v.card[k].nearest = k == 2;
+        CHECK(pe_re_ui_draw_pick(&s, &v, NULL, 1280, 960) && s.w <= 1280);
+        char f[40];
+        snprintf(f, sizeof f, "pick_crowd_%d", n), keep(&s, f);
+    }
     v.count = 0;
     CHECK(!pe_re_ui_draw_pick(&s, &v, NULL, 640, 480) && !pe_re_ui_draw_pick(&s, NULL, NULL, 640, 480));
     v.count = 1;
