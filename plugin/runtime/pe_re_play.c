@@ -2560,20 +2560,25 @@ static int room_frame(void) {
             advance_enemies(x, z, s_session.floor);
             static double foot_x, foot_z, foot_dist;
             static int foot_valid;
-            static unsigned foot_room_loads;
+            static unsigned foot_room_loads, foot_cd;
+            if (foot_cd > lasts) foot_cd -= lasts;
+            else foot_cd = 0;
             if (!foot_valid || foot_room_loads != s_session.room_loads) {
-                foot_x = x; foot_z = z; foot_dist = 0.0;
+                foot_x = x; foot_z = z; foot_dist = 0.0; foot_cd = 0;
                 foot_valid = 1; foot_room_loads = s_session.room_loads;
             } else {
                 const double moved = hypot(x - foot_x, z - foot_z);
                 foot_x = x; foot_z = z;
-                if (moved > 1.0 && moved < 2000.0 && !pe_re_session_pushing(&s_session)) {
+                if (moved <= 1.0) {
+                    foot_dist = 0.0;
+                } else if (moved < 2000.0 && !pe_re_session_pushing(&s_session)) {
+                    const int running = RE_HOST_HAS(re_host(), player_running) && re_host()->player_running();
+                    const double stride = running ? 1750.0 : 950.0;
                     foot_dist += moved;
-                    if (foot_dist >= 900.0) {
-                        foot_dist -= 900.0;
-                        if (foot_dist > 900.0) foot_dist = 0.0;
-                        pe_re_session_walk_sound(&s_session, x, z, RE_HOST_HAS(re_host(), player_running) &&
-                                                                   re_host()->player_running());
+                    if (foot_dist >= stride && !foot_cd) {
+                        foot_dist = 0.0;
+                        foot_cd = running ? 20u : 26u;   /* ~3.0 steps/s run, ~2.3 steps/s walk (60 Hz vblanks) */
+                        pe_re_session_walk_sound(&s_session, x, z, running);
                     }
                 }
             }
