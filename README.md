@@ -61,7 +61,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 
 | Action | Button | Notes |
 |---|---|---|
-| Move / Run | D-pad / Stick | Screen-relative by default; switch to **Tank controls** in F1 > Controls & UI |
+| Move / Run | D-pad / Stick | Screen-relative by default, steering round corners she clips and turning her smoothly; switch to **Tank controls** in F1 > Controls & UI |
 | Quick turn (tank controls) | Back + Run | Turns Aya round on the spot; *Quick turn* in F1 > Controls & UI |
 | Interact / Confirm | `Cross` (`X`) | Open doors, pick up items, examine objects, use keys, save at typewriters |
 | Start a fight (tap) | `R1` | Tap `R1` to start a battle with the nearest visible enemy |
@@ -112,6 +112,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 
 ### Controls & UI
 - **Tank controls:** Switch between RE2 tank movement and screen-relative movement.
+- **Steer round corners / Smooth turning:** With screen-relative movement, Aya slides round a corner or door frame she only clips instead of stopping, and turns toward the way you push over a few frames instead of snapping round at a camera cut (both on by default; off walks as the imported game does).
 - **Quick turn:** With tank controls, back and the run button together turn Aya round on the spot, as in RE3 and the remasters (on by default).
 - **Menu style:** *Game's own* (RE2 art/layout, room messages and pop-ups in its letters) or *Plain* (clean high-readability panels, PE's text box and pop-ups).
 - **Catalog and Key Items:** Bring Parasite Eve's Mod Catalog and Key Items icons back into Aya's menu during RE2 (off by default: RE2 uses neither; needs a Parasite Eve build with the `main_menu_rows` service).

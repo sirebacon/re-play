@@ -124,6 +124,7 @@ typedef struct ReHostStubState {
     int zone_hurt_calls, zone_hurt_frames;   /* player_zone_hurt: calls, and the frames it answers */
     int tank_calls, tank_on;                 /* set_tank_walk: calls, and whether the last one had a rule */
     int quick_turn_calls, quick_turn_on;     /* set_quick_turn: calls, and whether the last one had a rule */
+    int steer_calls, steer_on, steer_nudge, steer_turn;   /* set_steer: calls, a rule last, its tries and turn */
     int points_calls;                        /* add_points: kills paid */
     unsigned points;                         /* BP added in all */
     int level;                               /* player_level answers this */

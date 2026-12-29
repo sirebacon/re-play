@@ -20,6 +20,7 @@ struct PeReSurfacePiece;
 struct PeReUiFrame;
 struct PeReTankRule;
 struct PeReQuickTurnRule;
+struct PeReSteerRule;
 struct PeReFieldPrompt;
 typedef int (*ReHostCallback)(void *event, void *user);
 
@@ -444,6 +445,10 @@ typedef struct ReHost {
     /* Optional. Beside set_tank_walk: with tank walk on, back and the run button turn her round by `rule`
      * (pe_re_quick_turn.h), NULL for no quick turn. Sent every frame the room runs. */
     void (*set_quick_turn)(const struct PeReQuickTurnRule *rule);
+    /* Optional. With the host's own walk by the screen (tank walk off): steer her round edges she only
+     * clips and turn her toward the way she walks by `rule` (pe_re_steer.h; a zero part is left off),
+     * NULL for neither. Sent every frame the room runs. */
+    void (*set_steer)(const struct PeReSteerRule *rule);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

@@ -1,5 +1,6 @@
 /* Standalone stub ReHost adapter: proves the ReHost boundary without any PE1 engine code. */
 #include "re_host_stub.h"
+#include "pe_re_steer.h"
 #include "pe_re_scd.h"
 
 #include "pe_re_menu.h"
@@ -315,6 +316,10 @@ static int stub_player_zone_hurt(int amount, int kind, int heading) {
 }
 static void stub_set_tank_walk(const struct PeReTankRule *rule) { s.tank_calls++, s.tank_on = rule != NULL; }
 static void stub_set_quick_turn(const struct PeReQuickTurnRule *rule) { s.quick_turn_calls++, s.quick_turn_on = rule != NULL; }
+static void stub_set_steer(const struct PeReSteerRule *rule) {
+    s.steer_calls++, s.steer_on = rule != NULL;
+    s.steer_nudge = rule ? rule->nudge_tries : 0, s.steer_turn = rule ? rule->turn : 0;
+}
 static void stub_add_points(unsigned points) { s.points_calls++, s.points += points; }
 static int stub_player_level(void) { return s.level; }
 static int stub_ammo_carried(uint16_t item) { (void)item; return s.carried; }
@@ -521,6 +526,7 @@ const ReHost *re_host(void) {
         .bag_free_slots = stub_bag_free_slots,
         .items_in_bag = stub_items_in_bag,
         .set_quick_turn = stub_set_quick_turn,
+        .set_steer = stub_set_steer,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated
