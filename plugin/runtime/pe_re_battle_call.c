@@ -35,17 +35,19 @@ int pe_re_call_shot_clear(const PeRe2RoomCollision *room, unsigned att, double x
     return !room || !att || !pe_re_walls_between(room, from, to, att, 1);
 }
 
-int pe_re_battle_in_sight(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
-                          const PeReEnemyPlacement *enemies, int count, double x, double z, int floor,
-                          const PeReCallSight *sight, uint8_t *slots, int max) {
+/* `fight`: the one that is on, whose foes don't count; NULL when none is */
+static int sighted(const PeReBattle *fight, const PeReSession *s, const PeReBattleRules *rules,
+                   const PeReEnemyPlacement *enemies, int count, double x, double z, int floor,
+                   const PeReCallSight *sight, uint8_t *slots, int max) {
     double distance[PE_RE_ENEMIES_MAX];
     uint32_t taken = 0;
     int n = 0;
-    if (!rules || !rules->combatant || !sight || !sight->seen || !pe_re_battle_encounter_allowed(b)) return 0;
+    if (!rules || !rules->combatant || !sight || !sight->seen) return 0;
     if (max > PE_RE_ENEMIES_MAX) max = PE_RE_ENEMIES_MAX;
     for (int i = 0; i < count; i++) {
         const PeReEnemyPlacement *e = &enemies[i];
         if (e->slot >= PE_RE_ENEMIES_MAX || (taken & (1u << e->slot)) || e->floor != floor || !rules->combatant(s, e) ||
+            (fight && !pe_re_battle_outside(fight, e->slot)) ||
             sight->seen(e) != 1 || (sight->shot_clear && !sight->shot_clear(x, z, e))) continue;
         taken |= 1u << e->slot;
         const double dx = e->x - x, dz = e->z - z, d = dx * dx + dz * dz;
@@ -56,6 +58,18 @@ int pe_re_battle_in_sight(const PeReBattle *b, const PeReSession *s, const PeReB
         distance[at] = d, slots[at] = e->slot;
     }
     return n;
+}
+
+int pe_re_battle_in_sight(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,
+                          const PeReEnemyPlacement *enemies, int count, double x, double z, int floor,
+                          const PeReCallSight *sight, uint8_t *slots, int max) {
+    return pe_re_battle_encounter_allowed(b) ? sighted(NULL, s, rules, enemies, count, x, z, floor, sight, slots, max) : 0;
+}
+
+int pe_re_battle_addable(const PeReBattle *b, const PeReSession *s, const PeReEnemyPlacement *enemies, int count, double x, double z,
+                         const PeReCallSight *sight, uint8_t *slots, int max) {
+    if (b->phase != PE_RE_BATTLE_RUNNING || b->boss_fight) return 0;
+    return sighted(b, s, b->rules, enemies, count, x, z, b->floor, sight, slots, max);
 }
 
 int pe_re_battle_callable(const PeReBattle *b, const PeReSession *s, const PeReBattleRules *rules,

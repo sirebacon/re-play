@@ -573,6 +573,71 @@ static void test_called_fight(void) {
     free(s.logic);
 }
 
+static int in_picture(const PeReEnemyPlacement *e) { (void)e; return 1; }
+
+/* More of the room brought into a fight that is on, whoever it is closed to and wherever they stand */
+static void test_adding(void) {
+    const PeReCallSight all = {in_picture, NULL}, some = {call_seen, call_clear};
+    for (int only = 0; only < 2; ++only) {
+        PeReSession s;
+        battle_room(&s);
+        s.run.works[2 + 3][PE_RE_MEMBER_NFLOOR] = 0;
+        s.x = -20000;                                                    /* nobody is near enough to come by themselves */
+        PeReBattleRules rules = *pe_re_battle_rules("re2");
+        rules.pursues = NULL;
+        PeReEnemyPlacement room[PE_RE_ENEMIES_MAX];
+        PeReBattleEvent ev[8];
+        const int n = pe_re_session_enemies(&s, room, PE_RE_ENEMIES_MAX);
+        CHECK(n >= 4);
+        PeReBattle b = {.settings = {.called_only = only}};
+        uint8_t slots[8];
+        pe_re_battle_field(&b, &s, &rules, room, n, s.x, 0, 0);
+        const uint8_t first = room[0].slot;
+        pe_re_battle_call(&b, &first, 1);
+        CHECK(!pe_re_battle_begin(&b, &s, &rules, &room[0], view) && b.joined == 1 && b.closed == only);
+        CHECK(!pe_re_battle_spare(&b) && !pe_re_battle_addable(&b, &s, room, n, s.x, 0, &all, slots, 8));   /* not up yet */
+        CHECK(!pe_re_battle_step(&b, &s, s.x, 0, 1, view, ev, 8) && pe_re_battle_spare(&b) == rules.max_foes - 1);
+        CHECK(!pe_re_battle_in_sight(&b, &s, &rules, room, n, s.x, 0, 0, &all, slots, 8));
+        /* those outside it, nearest first; none out of sight or behind a wall */
+        CHECK(pe_re_battle_addable(&b, &s, room, n, s.x, 0, &all, slots, 8) == n - 1 && slots[0] == room[1].slot && slots[1] == room[2].slot);
+        CHECK(pe_re_battle_addable(&b, &s, room, n, s.x, 0, &some, slots, 8) < n - 1 && slots[0] == 1);
+
+        const uint8_t two[] = {room[2].slot, room[0].slot, room[2].slot, 200};
+        b.grace[room[2].slot] = (PeReBattleGrace){.frames = 100, .distance = 90000};
+        b.join_wait = 500;
+        pe_re_battle_add(&b, two, 4);
+        CHECK(b.adding == 1u << room[2].slot);                           /* once, and nobody who is in it */
+        CHECK(!pe_re_battle_step(&b, &s, s.x, 0, 0, view, ev, 8) && b.adding);   /* it waits for the fight's clock */
+        CHECK(!pe_re_battle_step(&b, &s, s.x, 0, 1, view, NULL, 0) && b.adding);
+        CHECK(pe_re_battle_step(&b, &s, s.x, 0, 1, view, ev, 8) == 1 && ev[0].kind == PE_RE_BATTLE_EV_JOIN && ev[0].slot == room[2].slot);
+        CHECK(!b.adding && b.joined == 2 && b.foe[room[2].slot].state == PE_RE_BATTLE_FOE_JOINED && b.closed == only);
+        CHECK(!pe_re_battle_step(&b, &s, s.x, 0, 1, view, ev, 8));
+        CHECK(pe_re_battle_addable(&b, &s, room, n, s.x, 0, &all, slots, 8) == n - 2);
+
+        /* no more than there is room for, and one that was coming by itself comes once */
+        rules.max_foes = 3;
+        const uint8_t rest[] = {room[1].slot, room[3].slot};
+        b.foe[room[1].slot].state = PE_RE_BATTLE_FOE_QUEUED, b.waiting[0] = room[1].slot, b.waiting_count = 1;
+        pe_re_battle_add(&b, rest, 2);
+        CHECK(pe_re_battle_step(&b, &s, s.x, 0, 1, view, ev, 8) == 1 && ev[0].slot == room[1].slot && !b.waiting_count && b.joined == 3);
+        CHECK(!pe_re_battle_spare(&b));
+        pe_re_battle_add(&b, rest + 1, 1);
+        CHECK(!b.adding);
+
+        /* beaten or turned away: not again. A boss's fight takes nobody */
+        pe_re_battle_foe_died(&b, room[1].slot), pe_re_battle_reject(&b, room[2].slot);
+        CHECK(!pe_re_battle_outside(&b, room[1].slot) && !pe_re_battle_outside(&b, room[2].slot) && pe_re_battle_spare(&b) == 2);
+        b.boss_fight = 1;
+        pe_re_battle_add(&b, rest + 1, 1);
+        CHECK(!b.adding && !pe_re_battle_spare(&b) && !pe_re_battle_addable(&b, &s, room, n, s.x, 0, &all, slots, 8));
+        b.boss_fight = 0;
+        pe_re_battle_add(&b, rest + 1, 1);
+        pe_re_battle_end(&b, &s, 1);
+        CHECK(!pe_re_battle_spare(&b));
+        free(s.logic);
+    }
+}
+
 static int investigation_steps;
 static void investigate(PeReSession *s, PeReEnemyPlacement *enemies, int count, double x, double z, int floor) {
     (void)s;
@@ -1360,6 +1425,7 @@ int main(void) {
     test_call_button();
     test_pick();
     test_called_only();
+    test_adding();
     test_caught();
     test_strikers();
     test_tally();

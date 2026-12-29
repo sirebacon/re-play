@@ -39,4 +39,7 @@ int pe_re_battle_in_sight(const PeReBattle *, const PeReSession *, const PeReBat
 int pe_re_battle_callable(const PeReBattle *, const PeReSession *, const PeReBattleRules *,
                           const PeReEnemyPlacement *, int count, double x, double z, int floor,
                           const PeReCallSight *, uint8_t *slots, int max);
+/* The same while a fight is on: those she could bring into it (pe_re_battle_add), also when it has no room for all */
+int pe_re_battle_addable(const PeReBattle *, const PeReSession *, const PeReEnemyPlacement *, int count, double x, double z,
+                         const PeReCallSight *, uint8_t *slots, int max);
 #endif

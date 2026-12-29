@@ -38,6 +38,7 @@ typedef struct {
     const char *hint_choice;
     const char *pick_title, *pick_full;          /* whom to fight: printf, chosen and of how many; the most a fight takes */
     const char *pick_go, *pick_back, *pick_nearest, *pick_hint;
+    const char *add_title, *add_full, *add_go;   /* the same three while a fight is on: whom to bring into it */
     const char *category[PE_RE_SKIN_CATEGORIES];
 } PeReSkinWords;
 

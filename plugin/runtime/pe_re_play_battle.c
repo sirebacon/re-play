@@ -956,6 +956,9 @@ static PeReCall s_call;
 static int s_call_on;
 static int s_call_choose;
 static PeRePick s_pick;
+static int s_pick_adds;                          /* it is over a fight, and for that one */
+static uint8_t s_pick_kind[PE_RE_ENEMIES_MAX];   /* by room slot */
+static int s_add_marked;
 static int api_battle_called(int on) {
     s_call_on = on != 0;
     return s_playing && on ? pe_re_battle_called(battle()) : 0;
@@ -982,6 +985,11 @@ static int call_seen(const PeReEnemyPlacement *e) {   /* drawn, and in the pictu
     return battle_in_view(e) == 1 &&
            pe_re_in_camera_area(s_session.logic, &s_session.run, pe_re_session_picture_camera(&s_session), e->x, e->z);
 }
+static int add_seen(const PeReEnemyPlacement *e) {    /* the same in a fight, whose picture is the host's */
+    if (e->slot < 16 && (s_session.run.em_hidden & (1u << e->slot))) return 0;
+    return battle_in_view(e) == 1 &&
+           pe_re_in_camera_area(s_session.logic, &s_session.run, s_shown_camera >= 0 ? s_shown_camera : pe_re_session_picture_camera(&s_session), e->x, e->z);
+}
 static void pick_over(void);
 static int call_shot_clear(double x, double z, const PeReEnemyPlacement *e) {
     unsigned att = 0;
@@ -992,6 +1000,8 @@ static int call_shot_clear(double x, double z, const PeReEnemyPlacement *e) {
 void pe_re_play_battle_call_drop(void) {
     s_call = (PeReCall){.spent = 1};
     if (s_pick.open) pick_over();
+    if (s_add_marked && RE_HOST_HAS(re_host(), pick_marks)) re_host()->pick_marks(0, 0, -1);
+    s_add_marked = 0;
 }
 int pe_re_play_battle_picking(void) { return s_pick.open; }
 static unsigned pick_buttons(uint16_t b) {
@@ -1001,22 +1011,22 @@ static unsigned pick_buttons(uint16_t b) {
 }
 static const char *pick_name(uint8_t slot) {
     const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
-    for (int k = 0; rules && rules->foe_name && k < s_nenemies; k++)
-        if (s_enemies[k].slot == slot) return rules->foe_name(s_enemies[k].kind);
-    return NULL;
+    return rules && rules->foe_name && slot < PE_RE_ENEMIES_MAX ? rules->foe_name(s_pick_kind[slot]) : NULL;
 }
 static void pick_show(void) {
     const ReHost *h = re_host();
     uint32_t on, off;
     const int at = pe_re_pick_marks(&s_pick, &on, &off);
     if (RE_HOST_HAS(h, pick_marks)) h->pick_marks(on, off, at);
-    if (RE_HOST_HAS(h, scene_controls)) h->scene_controls(1, 0);     /* she stands, and the buttons are the picker's */
+    if (!s_pick_adds && RE_HOST_HAS(h, scene_controls)) h->scene_controls(1, 0);     /* she stands, and the buttons are the picker's */
     PeRePickView view;
-    if (pe_re_pick_view(&s_pick, pick_name, &view) && RE_HOST_HAS(h, pick_show) && h->pick_show(&view)) return;
+    const int cards = pe_re_pick_view(&s_pick, pick_name, &view);
+    view.adding = s_pick_adds;
+    if (cards && RE_HOST_HAS(h, pick_show) && h->pick_show(&view)) return;
     if (!RE_HOST_HAS(h, caption_show)) return;
     char text[160];
-    snprintf(text, sizeof text, "Fighting %d of %d.  [Left/Right] Move  [X] On/off  [Square] All/none  [Circle] Back.  Let go of R1 to %s.",
-             __builtin_popcount(s_pick.on), s_pick.count, s_pick.on ? "fight" : "go back");
+    snprintf(text, sizeof text, "%s %d of %d.  [Left/Right] Move  [X] On/off  [Square] All/none  [Circle] Back.  Let go of R1 to %s.",
+             s_pick_adds ? "Adding" : "Fighting", __builtin_popcount(s_pick.on), s_pick.count, !s_pick.on ? "go back" : s_pick_adds ? "add" : "fight");
     h->caption_show(text);
 }
 static void pick_over(void) {
@@ -1026,22 +1036,45 @@ static void pick_over(void) {
     if (RE_HOST_HAS(h, pick_show)) h->pick_show(NULL);
     if (RE_HOST_HAS(h, caption_show)) h->caption_show(NULL);         /* the room's next frame gives her back her controls */
 }
+static int pick_open(uint16_t buttons, const PeReEnemyPlacement *enemies, int count, const uint8_t *slots, int n, int most, int adds) {
+    double across[PE_RE_ENEMIES_MAX] = {0}, eye[3], target[3];
+    const ReHost *h = re_host();
+    if (!n) return 0;
+    const int view = RE_HOST_HAS(h, camera_view) && h->camera_view(eye, target);
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < count; k++) {
+            if (enemies[k].slot != slots[i]) continue;
+            s_pick_kind[slots[i]] = enemies[k].kind;
+            if (view) across[i] = pe_re_pick_across(eye, target, enemies[k].x, enemies[k].z);
+        }
+    pe_re_pick_open(&s_pick, slots, across, n, most, pick_buttons(buttons));
+    if (!s_pick.open) return 0;
+    s_pick_adds = adds;
+    pe_mod_log(MOD_ID, adds ? "battle: choosing among %d to add, room for %d" : "battle: choosing among %d in view", n, most);
+    pick_show();
+    return 1;
+}
 static int pick_begin(uint16_t buttons, double x, double z, int floor, const PeReCallSight *sight) {
     const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
     uint8_t slots[PE_RE_ENEMIES_MAX];
-    double across[PE_RE_ENEMIES_MAX] = {0}, eye[3], target[3];
-    const ReHost *h = re_host();
     const int n = pe_re_battle_in_sight(battle(), &s_session, rules, s_enemies, s_nenemies, x, z, floor, sight, slots, PE_RE_ENEMIES_MAX);
-    if (!n) return 0;
-    if (RE_HOST_HAS(h, camera_view) && h->camera_view(eye, target))
-        for (int i = 0; i < n; i++)
-            for (int k = 0; k < s_nenemies; k++)
-                if (s_enemies[k].slot == slots[i]) across[i] = pe_re_pick_across(eye, target, s_enemies[k].x, s_enemies[k].z);
-    pe_re_pick_open(&s_pick, slots, across, n, rules->max_foes, pick_buttons(buttons));
-    if (!s_pick.open) return 0;
-    pe_mod_log(MOD_ID, "battle: choosing among %d in view", n);
-    pick_show();
-    return 1;
+    return n && pick_open(buttons, s_enemies, s_nenemies, slots, n, rules->max_foes, 0);
+}
+/* The frame's choice: PE_RE_PICK_ON with what it shows brought up to date, or how it ended with the picker gone and those chosen */
+static PeRePickStep pick_goes(uint16_t buttons, uint8_t *slots, int *n) {
+    const ReHost *h = re_host();
+    const PeRePickStep step = pe_re_pick_step(&s_pick, pick_buttons(buttons));
+    if (step == PE_RE_PICK_ON) {
+        if (s_pick.did && RE_HOST_HAS(h, title_sfx))
+            h->title_sfx(s_pick.did == PE_RE_PICK_MOVED ? RE_TITLE_SFX_MOVE : s_pick.did == PE_RE_PICK_SWITCHED ? RE_TITLE_SFX_CONFIRM
+                                                                                                             : RE_TITLE_SFX_CANCEL);
+        pick_show();
+        return step;
+    }
+    *n = step == PE_RE_PICK_FIGHT ? pe_re_pick_chosen(&s_pick, slots, PE_RE_ENEMIES_MAX) : 0;
+    if (!*n && RE_HOST_HAS(h, title_sfx)) h->title_sfx(RE_TITLE_SFX_CANCEL);
+    pick_over();
+    return step;
 }
 int pe_re_play_battle_pick_frame(uint16_t buttons, int ours) {
     if (!s_pick.open) return 0;
@@ -1050,21 +1083,58 @@ int pe_re_play_battle_pick_frame(uint16_t buttons, int ours) {
         pe_re_play_battle_call_drop();
         return 0;
     }
-    const PeRePickStep step = pe_re_pick_step(&s_pick, pick_buttons(buttons));
-    if (step == PE_RE_PICK_ON) {
-        if (s_pick.did && RE_HOST_HAS(h, title_sfx))
-            h->title_sfx(s_pick.did == PE_RE_PICK_MOVED ? RE_TITLE_SFX_MOVE : s_pick.did == PE_RE_PICK_SWITCHED ? RE_TITLE_SFX_CONFIRM
-                                                                                                             : RE_TITLE_SFX_CANCEL);
-        pick_show();
-        return 1;
-    }
     uint8_t slots[PE_RE_ENEMIES_MAX];
-    const int n = step == PE_RE_PICK_FIGHT ? pe_re_pick_chosen(&s_pick, slots, PE_RE_ENEMIES_MAX) : 0;
+    int n = 0;
+    if (pick_goes(buttons, slots, &n) == PE_RE_PICK_ON) return 1;
     if (n) pe_re_battle_call(battle(), slots, n);
-    else if (RE_HOST_HAS(h, title_sfx)) h->title_sfx(RE_TITLE_SFX_CANCEL);
     pe_mod_log(MOD_ID, n ? "battle: called by the player, %d chosen of %d" : "battle: backed out of choosing", n, s_pick.count);
-    pick_over();
     return 1;
+}
+/* The ready button while a fight is on: a tap brings in the one marked, the nearest she can see; held, she chooses whom.
+ * 1 while she does: the fight waits. */
+static int api_battle_adds(int on, int free) {
+    enum { SHOULDERS = RE_HOST_L1 | RE_HOST_L2 | RE_HOST_R1 | RE_HOST_R2, BLANKS = 2 };
+    static const PeReCallSight sight = {add_seen, call_shot_clear};
+    const ReHost *h = re_host();
+    PeReBattle *b = battle();
+    if (!on || !free || !battle_current() || !s_battle_paused || b->phase != PE_RE_BATTLE_RUNNING) {
+        pe_re_play_battle_call_drop();
+        return 0;
+    }
+    const uint16_t buttons = h->held_buttons();
+    uint8_t slots[PE_RE_ENEMIES_MAX];
+    int n = 0;
+    if (s_pick.open) {
+        if (pick_goes(buttons, slots, &n) == PE_RE_PICK_ON) return 1;
+        pe_re_battle_add(b, slots, n);
+        pe_mod_log(MOD_ID, n ? "battle: %d of %d brought in by the player" : "battle: backed out of adding", n, s_pick.count);
+        s_call = (PeReCall){.spent = 1};
+        return 0;
+    }
+    PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
+    const int count = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX), spare = pe_re_battle_spare(b);
+    n = pe_re_battle_addable(b, &s_session, enemies, count, s_aya_x, s_aya_z, &sight, slots, PE_RE_ENEMIES_MAX);
+    const PeReCallWish wish = pe_re_call_step(&s_call, (buttons & SHOULDERS) == RE_HOST_R1, 1, BLANKS);
+    if (n && spare && s_call_choose && pe_re_call_picks(&s_call) && pick_open(buttons, enemies, count, slots, n, spare, 1)) return 1;
+    if (wish != PE_RE_CALL_NONE && !spare) {
+        char text[80];
+        if (b->boss_fight) snprintf(text, sizeof text, "Nobody can be brought into a boss fight.");
+        else snprintf(text, sizeof text, "The fight is full: %d enemies at most.", b->rules->max_foes);
+        pe_toast(text);
+    }
+    if (n > spare) n = spare;
+    if (n && wish != PE_RE_CALL_NONE) {
+        if (wish == PE_RE_CALL_NEAREST) n = 1;
+        pe_re_battle_add(b, slots, n);
+        pe_mod_log(MOD_ID, "battle: %d brought in by the player%s", n, wish == PE_RE_CALL_NEAREST ? " (the nearest)" : "");
+        n = 0;
+    }
+    uint32_t marks = 0;
+    for (int i = 0; i < n && (!i || pe_re_call_shows(&s_call)); i++) marks |= 1u << slots[i];
+    const int all = n > 1 && pe_re_call_shows(&s_call);      /* a hold's are lit, the one of a tap has its arrow */
+    if ((marks || s_add_marked) && RE_HOST_HAS(h, pick_marks)) h->pick_marks(all ? marks : 0, all ? 0 : marks, n ? slots[0] : -1);
+    s_add_marked = marks != 0;
+    return 0;
 }
 uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks) {
     enum { SHOULDERS = RE_HOST_L1 | RE_HOST_L2 | RE_HOST_R1 | RE_HOST_R2 };
@@ -1123,7 +1193,7 @@ static const PeRePlayApi s_api = {
     api_room_camera, api_battle_called, api_battle_call_rules, api_battle_starts,
     api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat,
     api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost, api_battle_shot,
-    api_battle_effect_on
+    api_battle_effect_on, api_battle_adds
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

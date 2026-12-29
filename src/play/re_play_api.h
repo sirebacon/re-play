@@ -322,6 +322,10 @@ typedef struct PeRePlayApi {
     int (*battle_shot)(uint8_t slot, int weapon, int column, int damage);
     /* As battle_effect, on part `part` of the foe of room slot `slot`, which carries it along. */
     int (*battle_effect_on)(uint8_t slot, unsigned part, uint32_t bit, int dir);
+    /* Told each frame of a fight, before battle_step: whether the player may bring more of the room's enemies into it with
+     * the ready button (`on`), and whether she could now (`free`: the fight runs, and she aims at nobody). 1 while she
+     * chooses whom: the host holds the fight still, and it goes on from the frame this is 0 again. */
+    int (*battle_adds)(int on, int free);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

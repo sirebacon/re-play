@@ -1122,6 +1122,11 @@ static void test_pick_cards(void) {
         char f[40];
         snprintf(f, sizeof f, "pick_crowd_%d", n), keep(&s, f);
     }
+    v.adding = 1, v.most = 3, v.full = 0;                                 /* and over a fight that is on, in its own words */
+    CHECK(pe_re_ui_draw_pick(&s, &v, NULL, 1280, 960));
+    keep(&s, "pick_adding");
+    v.full = 1;
+    CHECK(pe_re_ui_draw_pick(&s, &v, NULL, 1280, 960));
     v.count = 0;
     CHECK(!pe_re_ui_draw_pick(&s, &v, NULL, 640, 480) && !pe_re_ui_draw_pick(&s, NULL, NULL, 640, 480));
     v.count = 1;

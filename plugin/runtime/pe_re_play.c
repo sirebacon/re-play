@@ -568,6 +568,7 @@ static void battle_leave(void) {
     }
     if (!s_battle_paused) return;
     s_battle_paused = 0;
+    pe_re_play_battle_call_drop();
     if (RE_HOST_HAS(re_host(), battle_bystanders)) re_host()->battle_bystanders(0, 0);
     if (re_host()->release_backdrop) re_host()->release_backdrop();
 }
@@ -2297,7 +2298,7 @@ static int room_frame(void) {
                    RE_HOST_HAS(music_host, player_recover)) {
             const uint16_t held = music_host->held_buttons();
             const int select = (held & RE_HOST_SELECT) != 0;
-            if (select && !s_select_held) {
+            if (select && !s_select_held && !pe_re_play_battle_picking()) {
                 pe_re_inv_touch(&s_inv);
                 pe_re_menu_open_battle_recovery(&s_menu);
                 present_menu();

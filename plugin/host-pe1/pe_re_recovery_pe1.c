@@ -228,12 +228,24 @@ static int on_background(void *ctx, void *user) {
     return 0;
 }
 
+int pe_re_fight_hold(void) {
+    if (!pe_in_battle() || g_BattleModeState != 0 || g_GameStateFlags & ACTORS_HELD) return 0;
+    g_BattleModeState = HELD_PHASE;
+    g_GameStateFlags |= ACTORS_HELD;
+    return 1;
+}
+
+void pe_re_fight_let_go(void) {
+    if (g_BattleModeState != HELD_PHASE) return;      /* the fight was ended meanwhile: its state is PE's again */
+    g_BattleModeState = 0;
+    g_GameStateFlags &= ~ACTORS_HELD;
+}
+
 int pe_re_recovery_show(const PeReUiFrame *frame) {
     if (!frame || frame->row_count <= 0) return 0;
     if (!s_up) {
         if (!pe_in_battle() || g_BattleModeState != 0 || g_GameStateFlags & ACTORS_HELD || !read_letters()) return 0;
-        g_BattleModeState = HELD_PHASE;
-        g_GameStateFlags |= ACTORS_HELD;
+        pe_re_fight_hold();
         s_up = 1;
     }
     s_frame = *frame;
@@ -243,9 +255,7 @@ int pe_re_recovery_show(const PeReUiFrame *frame) {
 void pe_re_recovery_hide(void) {
     if (!s_up) return;
     s_up = 0;
-    if (g_BattleModeState != HELD_PHASE) return;      /* the fight was ended meanwhile: its state is PE's again */
-    g_BattleModeState = 0;
-    g_GameStateFlags &= ~ACTORS_HELD;
+    pe_re_fight_let_go();
 }
 
 int pe_re_recovery_up(void) { return s_up; }
