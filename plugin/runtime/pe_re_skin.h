@@ -68,11 +68,14 @@ typedef struct {
     int (*takes)(const PeReUiFrame *f, const PeReSkinArt *art);
     /* What blinks, `beat` 30ths of a second after the screen came up: another number, another picture. */
     unsigned (*look)(const PeReUiFrame *f, unsigned beat);
-    /* The frame with that look as the window, w x h RGBA. 0 when it couldn't. */
+    /* The frame with that look as the window, w x h RGBA, premultiplied: a question may leave the room in sight. 0 when it couldn't. */
     int (*draw)(const PeReUiFrame *f, const PeReSkinArt *art, unsigned look, uint8_t *rgba, int w, int h);
     /* 1 when the item box is one of them, laid out as PeReUiFrame.box_grid: what it takes can be read from `store`, and
      * there are letters for every name in `f`. Asked once, as it opens, for its buttons go by it too. NULL: it isn't. */
     int (*box)(const char *store, const PeReUiFrame *f);
+    /* The strip that says what a button does here, in the game's letters: RGBA to free(), its size in *w and *h. NULL
+     * when it can't be written: the plain one. The host keeps `art`'s sheets for it alone. NULL: always the plain one. */
+    uint8_t *(*note)(const char *text, const PeReSkinArt *art, int *w, int *h);
 } PeReSkinWindow;
 
 typedef struct PeReSkin {

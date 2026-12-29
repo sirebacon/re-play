@@ -123,6 +123,7 @@ static unsigned box_look(const PeReUiFrame *f, unsigned beat);
 
 static unsigned look(const PeReUiFrame *f, unsigned beat) {
     if (f->box_grid) return box_look(f, beat);
+    if (f->screen == PE_RE_SCREEN_CHOICE) return beat % 32 < 24;        /* Branch_disp: Mess_time from 0 down, & 0x18 */
     if (f->doc.on) return blink(beat, FILE_MOST) & 0x100;
     if (!f->map.on) return 0;
     const unsigned now = blink(beat, MAP_MOST);
@@ -594,6 +595,174 @@ static int draw_use(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const PeR
     return 1;
 }
 
+/* ---- a question (MOJIDISP.C Mess_disp, Branch_disp) ----
+ * RE2 writes it over the room, the answers in a row under it with the arrow at the chosen one. What RE2 never asks:
+ * two or three answers too long for a row stand one under the other; more are a list in the file screen's frame,
+ * and a keyboard is a grid there. */
+
+enum { ASK_X = 0x22, ASK_Y = 0xB9, ASK_LAST = ASK_Y + 0x20, ASK_LINE = 16, ASK_ARROW = 14, ASK_ROOM = (PE_RE_CANVAS_WIDE - ASK_X - 8) * Z, ASK_STACK = 3 };
+enum { VEIL = 8, VEIL_ALPHA = 0xA8 };                                 /* what is this dark lets the room through */
+enum { PAGE_X = FRAME_X + 5 * FRAME_Z, PAGE_W = 200 * FRAME_Z, PAGE_H = 132 * FRAME_Z, KEY_ROW = 56 };
+
+static int wrapped(const char *text, int zoom, int room) {
+    char line[PE_RE_QUESTION_MAX];
+    int n = 0;
+    for (; *text; n++) next_line(&text, line, sizeof line, zoom, room);
+    return n;
+}
+
+/* The letters' size with the question and its answers over the room, 0 when they don't go there; *lines the question's, *across
+ * whether the answers are in a row. */
+static int over_room(const PeReUiFrame *f, int *lines, int *across) {
+    if (f->columns > 1) return 0;
+    for (int zoom = Z; zoom > 1; zoom--) {
+        int wide = 0, longest = 0;
+        for (int i = 0; i < f->row_count; i++) {
+            const int w = big_width(f->rows[i].label, zoom) + ASK_ARROW * zoom;
+            wide += w + ASK_ARROW * zoom;
+            if (w > longest) longest = w;
+        }
+        *lines = wrapped(f->question, zoom, ASK_ROOM);
+        *across = wide - ASK_ARROW * zoom <= ASK_ROOM;
+        if (!*across && (longest > ASK_ROOM || f->row_count > ASK_STACK)) continue;
+        if ((*lines + (*across ? 1 : f->row_count)) * zoom <= 5 * Z) return zoom;
+    }
+    return 0;
+}
+
+static void draw_question(PeReCanvas *c, const Art *a, const PeReUiFrame *f, int zoom, int lines, int across, unsigned arrow) {
+    const int step = ASK_LINE * zoom, tall = (lines + (across ? 0 : f->row_count - 1)) * step;
+    int y = ASK_Y * Z, x = (ASK_X + ASK_ARROW) * Z;
+    char line[PE_RE_QUESTION_MAX];
+    if (y + tall > ASK_LAST * Z) y = ASK_LAST * Z - tall;
+    const int top = c->y0 + y - 6 * Z;
+    for (const char *t = f->question; *t; y += step) {
+        next_line(&t, line, sizeof line, zoom, ASK_ROOM);
+        big_text(c, a, line, ASK_X * Z, y, zoom, TINT);
+    }
+    for (int i = 0; i < f->row_count; i++) {
+        if (i == f->cursor && arrow) pe_re_canvas_sprite(c, &a->letters, 2 * BIG, BIG_TOP, BIG, BIG, x - ASK_ARROW * zoom, y, zoom, TINT, 0);
+        const int w = big_text(c, a, f->rows[i].label, x, y, zoom, TINT);
+        if (across) x += w + 2 * ASK_ARROW * zoom;
+        else y += step;
+    }
+    /* the strip it is written on: nothing in it darker than the veil, so its letters have no holes */
+    uint8_t *p = c->rgb + (size_t)top * (size_t)c->w * 3;
+    for (const uint8_t *end = c->rgb + (size_t)c->h * (size_t)c->w * 3; p < end; p += 3)
+        if (p[0] < VEIL && p[1] < VEIL && p[2] < VEIL) p[0] = p[1] = p[2] = VEIL;
+}
+
+/* Black lets the whole room through, the veil some of it, what is brighter none. */
+static void see_through(uint8_t *rgba, size_t pixels) {
+    for (; pixels; pixels--, rgba += 4) {
+        const int most = rgba[0] > rgba[1] ? (rgba[0] > rgba[2] ? rgba[0] : rgba[2]) : rgba[1] > rgba[2] ? rgba[1] : rgba[2];
+        const int alpha = most <= VEIL ? most * VEIL_ALPHA / VEIL : VEIL_ALPHA + (most - VEIL) * 4;
+        rgba[3] = (uint8_t)(alpha > 255 ? 255 : alpha);
+    }
+}
+
+/* The question's place on the page: 0 lines when it is above the frame, else how many in it, in letters of *zoom (1: the
+ * small ones); *rows is how many lines of answers are left. 0 when there is no room for it. */
+static int page_fit(const PeReUiFrame *f, int *zoom, int *lines, int *rows) {
+    const int row = f->columns > 1 ? KEY_ROW : ROW, all = f->columns > 1 ? (f->row_count + f->columns - 1) / f->columns : f->row_count;
+    const int least = f->columns > 1 || all < 4 ? all : 4;             /* a keyboard whole; a list goes by */
+    if (f->columns > 1 && all * row > PAGE_H) return 0;
+    *zoom = 2, *lines = 0, *rows = PAGE_H / row;
+    if (wrapped(f->question, 2, WIDE - 80) <= 1) return 1;
+    for (; *zoom; --*zoom) {
+        *lines = wrapped(f->question, *zoom, ROWS_W);
+        *rows = (PAGE_H - *lines * (*zoom > 1 ? 34 : 20) - 16) / row;
+        if (*rows >= least) return 1;
+    }
+    return 0;
+}
+
+static int draw_page(PeReCanvas *c, const Art *a, const PeReUiFrame *f, unsigned arrow) {
+    int zoom, lines, rows, y = FRAME_Y + 7 * FRAME_Z, widest = 0;
+    char line[PE_RE_QUESTION_MAX];
+    if (!page_fit(f, &zoom, &lines, &rows)) return 0;
+    pe_re_canvas_tiles(c, &a->wall, 0x50, 0x96, 0x30, 0x30);
+    draw_frame(c, a, FRAME_X, FRAME_Y, FRAME_Z);
+    if (!lines) big_text(c, a, f->question, (WIDE - big_width(f->question, 2)) / 2, 8, 2, TINT);
+    for (const char *t = f->question; lines && *t; y += zoom > 1 ? 34 : 20) {
+        next_line(&t, line, sizeof line, zoom, ROWS_W);
+        if (zoom > 1) big_text(c, a, line, ROWS_X, y, 2, TINT);
+        else small_text(c, a, line, ROWS_X, y, 2, TINT);
+    }
+    if (lines) y += 16;
+    if (f->columns > 1) {
+        const int cell = PAGE_W / f->columns;
+        for (int i = 0; i < f->row_count; i++) {
+            const char *key = f->rows[i].label;
+            const int x = PAGE_X + i % f->columns * cell, top = y + i / f->columns * KEY_ROW, big = big_width(key, 2) <= cell - 12, small = small_width(key, 2) <= cell ? 2 : 1;
+            if (i == f->cursor) {                                     /* the box's cursor, as wide as the key */
+                pe_re_canvas_fill(c, x, top - 6, cell, KEY_ROW - 8, 0xA0, 0x30, 0x10);
+                pe_re_canvas_fill(c, x + 4, top - 2, cell - 8, KEY_ROW - 16, 0x10, 0x20, 0x10);
+            }
+            if (big) big_text(c, a, key, x + (cell - big_width(key, 2)) / 2, top + 4, 2, i == f->cursor ? TINT : 0x58);
+            else small_text(c, a, key, x + (cell - small_width(key, small)) / 2, top + 18 - 4 * small, small, i == f->cursor ? TINT : 0x58);
+        }
+        return 1;
+    }
+    for (int i = 0; i < f->row_count; i++) if (big_width(f->rows[i].label, 2) > widest) widest = big_width(f->rows[i].label, 2);
+    int first = f->cursor - rows / 2;
+    if (first > f->row_count - rows) first = f->row_count - rows;
+    if (first < 0) first = 0;
+    for (int i = 0; i < rows && first + i < f->row_count; i++) {
+        const int here = first + i == f->cursor, top = y + i * ROW, tint = here ? TINT : 0x58;
+        if (here && arrow) pe_re_canvas_sprite(c, &a->letters, 2 * BIG, BIG_TOP, BIG, BIG, ROWS_X - BIG * 2, top, 2, TINT, 0);
+        if (widest <= ROWS_W) big_text(c, a, f->rows[first + i].label, ROWS_X, top, 2, tint);
+        else small_text(c, a, f->rows[first + i].label, ROWS_X, top + 6, 2, tint);
+    }
+    const int side = FRAME_X + 191 * FRAME_Z;
+    if (first > 0) pe_re_canvas_sprite(c, &a->marks, 0, 12, 14, 12, side, y, Z, TINT, 1);
+    if (first + rows < f->row_count) pe_re_canvas_sprite(c, &a->marks, 14, 12, 14, 12, side, FRAME_Y + 130 * FRAME_Z, Z, TINT, 1);
+    return 1;
+}
+
+static int question_there(const PeReUiFrame *f) {
+    int a, b, c;   /* not used */
+    if (f->row_count <= 0 || !written(f->question)) return 0;
+    for (int i = 0; i < f->row_count; i++) if (!written(f->rows[i].label)) return 0;
+    return over_room(f, &a, &b) || page_fit(f, &a, &b, &c);
+}
+
+/* ---- the strip that says what a button does ---- */
+
+enum { NOTE_H = 36, NOTE_PAD = 14 };
+
+/* A cross and a circle in the small letters, a size up, among the big ones. */
+static int note_text(PeReCanvas *c, const Art *a, const char *s, int x) {
+    const int from = x;
+    for (; *s; s++) {
+        const int button = !strncmp(s, "[X]", 3) ? CROSS : !strncmp(s, "[O]", 3) ? CIRCLE : 0;
+        if (!button) { x += big_glyph(c, a, *s, x, (NOTE_H - BIG) / 2, 1, TINT); continue; }
+        if (c) small_glyph(c, a, (char)button, x, (NOTE_H - 2 * SMALL) / 2, 2, TINT);
+        x += 2 * SMALL, s += 2;
+    }
+    return x - from;
+}
+
+static uint8_t *note(const char *text, const PeReSkinArt *art, int *w, int *h) {
+    Art a;
+    if (!written(text) || !art_open(&a, art)) return NULL;
+    PeReCanvas c = {.w = note_text(NULL, NULL, text, 0) + 2 * NOTE_PAD, .h = NOTE_H};
+    const size_t pixels = (size_t)c.w * NOTE_H;
+    uint8_t *rgba = malloc(pixels * 4);
+    c.rgb = malloc(pixels * 3);
+    if (rgba && c.rgb) {
+        pe_re_canvas_fill(&c, 0, 0, c.w, c.h, 0x50, 0x50, 0x50);      /* the frame's grey and what is in it */
+        pe_re_canvas_fill(&c, 2, 2, c.w - 4, c.h - 4, 0x08, 0x20, 0x08);
+        note_text(&c, &a, text, NOTE_PAD);
+        for (size_t i = 0; i < pixels; i++) memcpy(rgba + 4 * i, c.rgb + 3 * i, 3), rgba[4 * i + 3] = 255;
+        *w = c.w, *h = c.h;
+    } else {
+        free(rgba), rgba = NULL;
+    }
+    free(c.rgb);
+    return rgba;
+}
+
 /* ---- which, and all of it ---- */
 
 static int is_list(const PeReUiFrame *f) {
@@ -609,6 +778,7 @@ static int takes(const PeReUiFrame *f, const PeReSkinArt *art) {
         BoxArt b;
         return art->icons && art_open(&a, art) && box_open(&b, art);
     }
+    if (f->screen == PE_RE_SCREEN_CHOICE) return question_there(f) && art_open(&a, art);
     if (!f->doc.on && !f->map.on && !is_list(f)) return 0;
     if (!written(f->title) || !written(f->description) || !written(f->hint)) return 0;
     for (int i = 0; i < f->map_keys; i++) if (!written(f->map_key[i].name)) return 0;
@@ -623,6 +793,17 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
     Art a;
     PeReCanvas c;
     if (!art_open(&a, art) || !pe_re_canvas_open(&c, w, h)) return 0;
+    if (f->screen == PE_RE_SCREEN_CHOICE) {
+        int lines = 0, across = 0;
+        const int zoom = over_room(f, &lines, &across);
+        int up = 1;
+        if (zoom) draw_question(&c, &a, f, zoom, lines, across, now);
+        else if ((up = draw_page(&c, &a, f, now))) hint(&c, &a, pe_re_skin_words(f->skin)->hint_choice);
+        up = up && pe_re_canvas_show(&c, rgba, w, h);
+        if (up && zoom) see_through(rgba, (size_t)w * (size_t)h);
+        pe_re_canvas_close(&c);
+        return up;
+    }
     int ok = f->screen == PE_RE_SCREEN_KEY_PICKER ? draw_use(&c, &a, f, art, now) : f->box_grid ? draw_box(&c, &a, f, art, now) : f->doc.on ? draw_file(&c, &a, f, art, now) : f->map.on ? draw_map(&c, &a, f, art, now) : draw_list(&c, &a, f);
     hint(&c, &a, f->hint[0] ? f->hint : pe_re_skin_words(f->skin)->hint);
     ok = ok && pe_re_canvas_show(&c, rgba, w, h);
@@ -630,6 +811,6 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
     return ok;
 }
 
-static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there};
+static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there, .note = note};
 
 const PeReSkin pe_re_skin_re2 = {.page = &k_page, .window = &k_window};

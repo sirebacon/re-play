@@ -933,6 +933,64 @@ static void test_disc_box(const char *store, const PeReItemRules *rules) {
     }
     snprintf(f.rows[f.cursor].label, sizeof f.rows[0].label, "Lance-grenades M79 a grenades incendiaires"), f.rows[f.cursor].item = 0xFE;
     whole(&pic, &f, &d, 1280, 960, 100, "use-translated");
+    /* questions: over the room, else on a page of their own */
+    static const char *const yes[] = {"Yes", "No"}, *const six[] = {"1", "2", "3", "4", "5", "6"}, *const gas[] = {"Fight directly", "Release the gas canister"};
+    static const char *const start[] = {"New Game: Leon A", "New Game: Claire A", "New Game: Leon B", "New Game: Claire B", "Continue current save",
+                                        "Continue from last room", "Load saved game", "Back", "New Game: Extreme Battle"};
+    static const char *board[38], *lots[80];
+    static char keycap[36][2], lot[80][24], longest[PE_RE_QUESTION_MAX];
+    for (int i = 0; i < 36; i++) keycap[i][0] = (char)(i < 26 ? 'A' + i : '0' + i - 26), board[i] = keycap[i];
+    board[36] = "Delete", board[37] = "Enter";
+    for (int i = 0; i < 80; i++) snprintf(lot[i], sizeof lot[i], "Answer number %d", i + 1), lots[i] = lot[i];
+    for (size_t i = 0; i + 1 < sizeof longest; i++) longest[i] = i % 7 == 6 ? ' ' : 'w';
+    static const char *const odd[] = {"Oui", "Non\xC3\xA9"};
+    const struct { const char *name, *text; const char *const *label; int count, at, over; } k_ask[] = {
+        {"ask-yes", "Will you take the Spade Key?", yes, 2, 0, 1}, {"ask-two-lines", "You no longer need the Spade Key.\nWill you discard it?", yes, 2, 1, 1},
+        {"ask-six", "Which one will you press?", six, 6, 3, 1}, {"ask-gas", "The Alligator is coming.", gas, 2, 1, 1},
+        {"ask-none", "", yes, 2, 0, 1}, {"ask-start", "Resident Evil 2", start, 9, 1, 0}, {"ask-board", "The computer asks for a password.\n> NED", board, 38, 13, 0},
+        {"ask-board-end", "Password\n> NED", board, 38, 36, 0}, {"ask-many", "Which one?", lots, 80, 40, 0}, {"ask-long", longest, yes, 2, 0, -1}};
+    static const int k_window[][2] = {{1280, 960}, {1920, 1080}, {640, 480}, {320, 240}, {600, 900}};
+    for (size_t i = 0; i < sizeof k_ask / sizeof *k_ask; i++)
+        for (size_t v = 0; v < sizeof k_window / sizeof *k_window; v++) {
+            const int w = k_window[v][0], h = k_window[v][1];
+            PeReChoice ask;
+            int clear = 0, veil = 0, bright = 0, wrong = 0;
+            CHECK(pe_re_choice_open(&ask, k_ask[i].text, k_ask[i].label, k_ask[i].count, k_ask[i].at));
+            pe_re_choice_frame(&ask, skin, &f);
+            CHECK(pe_re_ui_window(&f, &d) && pe_ui_surface_begin(&pic, w, h) && pe_re_ui_draw_window(&pic, &f, w, h, 1, &d));
+            for (int p = 0; p < w * h; p++) {
+                const uint8_t *q = pic.pixels + 4 * p;
+                clear += !q[3], veil += q[3] > 0 && q[3] < 200, bright += q[3] == 255 && q[0] > 120;
+                wrong += q[0] > q[3] || q[1] > q[3] || q[2] > q[3];                         /* premultiplied */
+            }
+            CHECK(!wrong && bright > 0);
+            if (k_ask[i].over > 0) CHECK(clear > w * h / 2 && veil > w * h / 10);
+            if (!k_ask[i].over) CHECK(!clear && !veil);
+            char name[48];
+            snprintf(name, sizeof name, "%s-%d", k_ask[i].name, w);
+            keep(&pic, name);
+        }
+    CHECK(pe_re_ui_look(&f, 0) == 1 && pe_re_ui_look(&f, 23) == 1 && !pe_re_ui_look(&f, 24) && !pe_re_ui_look(&f, 31) && pe_re_ui_look(&f, 32) == 1);
+    {
+        PeReChoice ask;
+        pe_re_choice_open(&ask, "Le prendre ?", odd, 2, 0), pe_re_choice_frame(&ask, skin, &f);
+        CHECK(!pe_re_ui_window(&f, &d));                                  /* no letter for it: the panel */
+        pe_re_choice_open(&ask, "Take it?", yes, 2, 0), pe_re_choice_frame(&ask, NULL, &f);
+        CHECK(!pe_re_ui_window(&f, &d));                                  /* Menu style Plain */
+        static const char *const notes[] = {"[X] Open  Item Box", "Items left in this room", "[X] Take  Shotgun Parts (stock & barrel)"};
+        const PeReSkinArt with = {.store = store, .sheets = sheets};
+        for (int i = 0; i < 3; i++) {
+            int w = 0, h = 0;
+            uint8_t *strip = skin->window->note(notes[i], &with, &w, &h);
+            CHECK(strip && w > 100 && w < 420 && h == 36 && pe_ui_surface_begin(&pic, w, h));
+            if (strip) memcpy(pic.pixels, strip, (size_t)w * (size_t)h * 4);
+            char name[16];
+            snprintf(name, sizeof name, "note-%d", i);
+            keep(&pic, name), free(strip);
+        }
+        int w = 0, h = 0;
+        CHECK(!skin->window->note("Ouvrir \xC3\xA9", &with, &w, &h));
+    }
     PeRePics none[PE_RE_SKIN_SHEETS] = {0};                              /* art missing: the panel */
     const PeReUiDraw bare = {.store = "no-such-store", .icons = &icons, .sheets = none};
     CHECK(!pe_re_ui_window(&f, &bare));

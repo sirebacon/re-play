@@ -72,6 +72,7 @@ static int s_is_whole, s_whole_w, s_whole_h;
 static unsigned s_beat, s_look;
 static PeSurface s_prompt_surf;
 static PeReFieldPrompt s_last_prompt;
+static PeRePics s_note_sheets[PE_RE_SKIN_SHEETS];                 /* what it is written with in the game's letters */
 static int s_prompt_visible;
 static PeSurface s_preview_surf;
 static PeRePics s_preview_pics;
@@ -109,8 +110,9 @@ static int show_whole(int w, int h) {
     return pe_ui_gpu_show(&s_menu_surf, 0, 0, 0.0f);
 }
 
+/* A question starts its arrow over at each move, so it is never the same page. */
 static int same_page(const PeReUiFrame *a, const PeReUiFrame *b) {
-    return a->screen == b->screen && a->map.on == b->map.on && a->map.page == b->map.page && a->doc.on == b->doc.on &&
+    return a->screen == b->screen && a->screen != PE_RE_SCREEN_CHOICE && a->map.on == b->map.on && a->map.page == b->map.page && a->doc.on == b->doc.on &&
            a->doc.item == b->doc.item && a->doc.page == b->doc.page;
 }
 
@@ -277,11 +279,22 @@ void pe_re_ui_pe1_prompt_show(const PeReFieldPrompt *prompt) {
     }
     if (s_prompt_visible && memcmp(&s_last_prompt, prompt, sizeof s_last_prompt) == 0) return;
 
+    const PeReSkin *skin = game_skin();
     const float em = 16.0f;
     const float pad_x = 14.0f;
     char full[112];
     if (prompt->kind == PE_RE_PROMPT_ITEMS_LEFT) snprintf(full, sizeof full, "%s", prompt->label);   /* nothing to press */
     else snprintf(full, sizeof full, "%s  %s", prompt->hint[0] ? prompt->hint : "[X]", prompt->label);
+    const PeReSkinWindow *own = skin && skin->window ? skin->window : NULL;
+    const PeReSkinArt art = {.store = pe_re_stage_store(), .sheets = s_note_sheets};
+    int own_w = 0, own_h = 0;
+    uint8_t *strip = own && own->note ? own->note(full, &art, &own_w, &own_h) : NULL;
+    if (strip) {
+        s_prompt_visible = pe_ui_gpu_show_hud(strip, own_w, own_h, (float)own_w / (float)own_h);
+        if (s_prompt_visible) s_last_prompt = *prompt;
+        free(strip);
+        return;
+    }
     int pw = (int)ceilf(pe_ui_text_width(full, em) + pad_x * 2.0f + 10.0f);
     int ph = 36;
     if (pw < 120) pw = 120;
@@ -518,6 +531,7 @@ void pe_re_ui_pe1_shutdown(void) {
     pe_re_ui_pe1_caption_show(NULL);
     pe_re_ui_pe1_pick_show(NULL);
     pe_re_ui_pe1_show_window(NULL, 0, 0);
+    for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&s_note_sheets[i]);
     pe_re_pics_clear(&s_preview_pics);
     pe_ui_surface_free(&s_preview_surf);
     pe_ui_surface_free(&s_caption_surf);
