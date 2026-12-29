@@ -43,6 +43,8 @@ static PeReProgress *s_progress;
 static int s_mounted[PE_RE_POCKET_MAX];
 static uint16_t s_item[PE_RE_POCKET_MAX];
 static uint16_t s_count[PE_RE_POCKET_MAX];
+static uint8_t s_battle_heal[PE_RE_POCKET_MAX];
+static uint8_t s_battle_ranked[PE_RE_POCKET_MAX];
 static unsigned char s_name[PE_RE_POCKET_MAX][POCKET_NAME_CHARS + 1];
 
 /* One mounted PE1 equipment record per non-empty RE2 per-type ammo reserve pool. */
@@ -84,6 +86,8 @@ static void remove_mounted(unsigned i) {
     s_mounted[i] = 0;
     s_item[i] = 0;
     s_count[i] = 0;
+    s_battle_heal[i] = 0;
+    s_battle_ranked[i] = 0;
     s_name[i][0] = 0;
 }
 
@@ -135,6 +139,14 @@ static void format_name(unsigned i, uint16_t item, uint16_t count) {
     pe_text_from_ascii(s_name[i], sizeof s_name[i], label);
 }
 
+static u8 battle_item_id_for_heal(const PeReHealSpec *spec) {
+    if (spec->heal_pct >= 100) return ITEM_FULL_RECOVER;
+    if (spec->cure_poison && spec->heal_pct > 0) return ITEM_FULL_CURE;
+    if (spec->cure_poison) return ITEM_CURE_P;
+    if (spec->heal_pct >= 50) return ITEM_MEDICINE_2;
+    return ITEM_MEDICINE_1;
+}
+
 static int mount_slot(unsigned i, const PeReHeld *h) {
     const int eq = find_free_eq_slot();
     const int bag = find_free_bag_slot();
@@ -146,22 +158,42 @@ static int mount_slot(unsigned i, const PeReHeld *h) {
     const int battle_heal = rules && rules->heal_spec && rules->heal_spec(h->item, &spec) && spec.usable_in_battle;
     ItemDataRecord *r = &g_InventoryRuntime.equipment[eq];
     memset(r, 0, sizeof *r);
-    /* Only battle-usable recovery items get kind=10 / ITEM_MEDICINE_1; keys, ink ribbons,
-     * upgrades, and standalone Red Herbs get kind=11 / ITEM_JUNK so PE1's Battle Item menu
-     * can never list or consume them as medicine. Both still open Use/Move/Discard in the field. */
-    r->itemId = (u8)(battle_heal ? ITEM_MEDICINE_1 : ITEM_JUNK);
+    /* Only battle-usable recovery items get kind=10 with a matching PE1 battle heal/cure itemId;
+     * keys, ink ribbons, upgrades, and standalone Red Herbs get kind=11 / ITEM_JUNK so PE1's
+     * Battle Item menu can never list or consume them as medicine. Both still open Use/Move/Discard
+     * in the field. */
+    r->itemId = (u8)(battle_heal ? battle_item_id_for_heal(&spec) : ITEM_JUNK);
     r->kind = (u8)(battle_heal ? 10 : 11);
     r->iconId = (u8)(cat == PE_RE_CAT_RECOVERY ? 0x0A : 0x0B);
     g_AyaInventoryItems[bag] = (s16)(0x100 + eq);
     s_mounted[i] = 0x100 + eq;
     s_item[i] = h->item;
     s_count[i] = h->count;
+    s_battle_heal[i] = (uint8_t)(battle_heal ? 1 : 0);
+    s_battle_ranked[i] = (uint8_t)(battle_heal && spec.ranked ? 1 : 0);
     format_name(i, h->item, h->count);
     return 1;
 }
 
 static void sync_pocket(void) {
     if (!s_progress || !s_game) return;
+    /* Pass 0: if PE1's native battle item menu consumed a mounted battle-usable RE2 herb/spray
+     * (its slot vanished from g_AyaInventoryItems while s_mounted[i] was still live), consume it
+     * from PeReProgress.pocket[] too so it does not respawn infinitely after battle. */
+    for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) {
+        if (!s_mounted[i] || !s_battle_heal[i]) continue;
+        int in_bag = 0;
+        for (int j = 0; j < 50; j++)
+            if (g_AyaInventoryItems[j] == s_mounted[i]) { in_bag = 1; break; }
+        if (!in_bag) {
+            const uint16_t used_item = s_item[i];
+            const int ranked = s_battle_ranked[i];
+            remove_mounted(i);
+            if (used_item && !pe_re_lose(s_progress, used_item, 1) && ranked &&
+                s_progress->run.recoveries < 0xFFFF)
+                s_progress->run.recoveries++;
+        }
+    }
     const unsigned held = s_progress->held < PE_RE_POCKET_MAX ? s_progress->held : PE_RE_POCKET_MAX;
     /* Pass 1: unmount removed or shifted slots first so freed bag slots are immediately
      * available to Pass 2 even when Aya's bag is 100% full. */
@@ -663,6 +695,12 @@ static int on_item_actions(void *ctx, void *user) {
     return 0;
 }
 
+static int on_inventory_sorted(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    if (s_combine_src_slot >= 0) cancel_combine();
+    return 0;
+}
+
 static int on_save_inventory(void *ctx, void *user) {
     (void)user;
     if (!s_progress) return 0;
@@ -699,6 +737,8 @@ void pe_re_pocket_unload(int inventory_replaced) {
         memset(s_mounted, 0, sizeof s_mounted);
         memset(s_item, 0, sizeof s_item);
         memset(s_count, 0, sizeof s_count);
+        memset(s_battle_heal, 0, sizeof s_battle_heal);
+        memset(s_battle_ranked, 0, sizeof s_battle_ranked);
         memset(s_name, 0, sizeof s_name);
         memset(s_ammo_mounted, 0, sizeof s_ammo_mounted);
         memset(s_ammo_item, 0, sizeof s_ammo_item);
@@ -721,6 +761,7 @@ void pe_re_pocket_hooks(void) {
     pe_hook_add(PE_HOOK_ITEM_ACTION_ROW, on_item_action_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_ROW, on_inventory_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTIONS, on_item_actions, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_INVENTORY_SORTED, on_inventory_sorted, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, on_save_inventory, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_EQUIPMENT_GUARD, on_equipment_guard, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
 }
