@@ -1,7 +1,8 @@
 /* Resident Evil 2 items: the item table (names, inventory icons) as an ItemTable record (pe_imp_items.c),
  * built when COMMON/DATA/ITEMALL.PIX (the icons) is scanned. Read only.
  * Names: IntelOrca's biohazard-utils, Bio2ConstantTable.cs g_itemNames, Copyright (c) 2022-2023 Ted
- * John, MIT License. Item number = index; icon k is item k (g_re2_item_icons_ps1). */
+ * John, MIT License; the names are the game's own once examined, written in full (MOJIDISP.C
+ * namelist_u_data shortens some, "F. Aid Spray"); what tells two of one name apart is in brackets. Item number = index; icon k is item k (g_re2_item_icons_ps1). */
 #include <stdio.h>
 #include <string.h>
 
@@ -10,31 +11,31 @@
 #include "../pe_src_re2.h"
 
 static const char *const k_names[] = {
-    "", "Knife", "Handgun Leon", "Handgun Claire",
-    "Custom Handgun", "Magnum", "Custom Magnum", "Shotgun",
-    "Custom Shotgun", "Grenade Launcher Explosive", "Grenade Launcher Flame", "Grenade Launcher Acid",
-    "Bowgun", "Colt SAA", "Sparkshot", "SMG",
+    "", "Knife", "H&K VP70", "Browning HP",
+    "H&K VP70 Burst", "Desert Eagle 50A.E", "Desert Eagle 50A.E Custom", "Remington M1100-P",
+    "Remington M1100", "M79 Grenade Launcher", "M79 Grenade Launcher (Flame)", "M79 Grenade Launcher (Acid)",
+    "Bow Gun", "Colt S.A.A.", "Spark Shot", "MAC11 Sub Machine Gun",
     "Flamethrower", "Rocket Launcher", "Gatling Gun", "Beretta",
-    "Handgun Ammo", "Shotgun Ammo", "Magnum Ammo", "Fuel Tank",
-    "Explosive Rounds", "Flame Rounds", "Acid Rounds", "SMG Ammo",
-    "Sparkshot Ammo", "Bowgun Ammo", "Ink Ribbon", "Small Key",
-    "Handgun Parts", "Magnum Parts", "Shotgun Parts", "F Aid Spray",
-    "Antivirus Bomb", "Chemical A Cw32", "Herb G", "Herb R",
-    "Herb B", "Herb GG", "Herb GR", "Herb GB",
-    "Herb GGG", "Herb GGB", "Herb GRB", "Lighter",
-    "Lockpick", "Photo Sherry", "Valve Handle", "Red Jewel",
-    "Red Card", "Blue Card", "Serpent Stone", "Jaguar Stone",
-    "Jaguar Stone L", "Jaguar Stone R", "Eagle Stone", "Bishop Plug",
+    "Hand Gun Bullets", "Shotgun Shells", "Magnum Bullets", "Fuel",
+    "Grenade Rounds", "Flame Rounds", "Acid Rounds", "Machine Gun Bullets",
+    "Spark Shot Bullets", "Bow Gun Bolts", "Ink Ribbon", "Small Key",
+    "Hand Gun Parts", "Magnum Parts", "Shotgun Parts", "First Aid Spray",
+    "Antivirus Bomb", "Chemical AC-W24", "Green Herb", "Red Herb",
+    "Blue Herb", "Mixed Herb (G+G)", "Mixed Herb (G+R)", "Mixed Herb (G+B)",
+    "Mixed Herb (G+G+G)", "Mixed Herb (G+G+B)", "Mixed Herb (G+R+B)", "Lighter",
+    "Lockpick", "Sherry's Picture", "Valve Handle", "Virgin Heart",
+    "Red Card Key", "Blue Card Key", "Serpent Stone", "Jaguar Stone",
+    "Blue Stone (left piece)", "Blue Stone (right piece)", "Eagle Stone", "Bishop Plug",
     "Rook Plug", "Knight Plug", "King Plug", "Weapon Box Key",
-    "Detonator", "C4 Explosive", "C4 Detonator", "Crank",
-    "Film A", "Film B", "Film C", "Unicorn Medal",
-    "Eagle Medal", "Wolf Medal", "Cog", "Manhole Opener",
+    "Detonator", "Plastic Bomb", "Bomb & Det.", "Square Crank",
+    "Film", "Film", "Film", "Unicorn Medal",
+    "Eagle Medal", "Wolf Medal", "Gold Cogwheel", "Manhole Opener",
     "Main Fuse", "Fuse Case", "Vaccine", "Vaccine Cart",
-    "Film D", "Vaccine Base", "G Virus", "Special Key",
-    "Joint Plug Blue", "Joint Plug Red", "Cord", "Photo Ada",
+    "Film", "Base Vaccine", "G-virus", "Locker Key",
+    "Joint S Plug", "Joint N Plug", "Cord", "Ada's Picture",
     "Cabin Key", "Spade Key", "Diamond Key", "Heart Key",
     "Club Key", "Down Key", "Up Key", "Power Room Key",
-    "MO Disk", "Umbrella Key Card", "Master Key", "Platform Key",
+    "MO Disk", "Lab Card Key", "Master Key", "Platform Key",
     "", "", "", "",
     "Chris Diary", "Federal Police Report", "Memoto Leon", "Police Memorandum",
     "Operation Report1", "Mail To The Chief1", "Mail To The Chief2", "Secretary Diary A",
@@ -53,7 +54,7 @@ static int read_items(const uint8_t *data, uint32_t size, const char *path, PeIm
 const PeImpReader g_re2_items_ps1 = {
     .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
     .game = "re2", .platform = "ps1", .format = "items",
-    .version = 1, .produces = PE_IMP_ITEMTABLE, .match = "COMMON/DATA/ITEMALL.PIX",
+    .version = 2, .produces = PE_IMP_ITEMTABLE, .match = "COMMON/DATA/ITEMALL.PIX",
     .tags = "items", .read = read_items
 };
 

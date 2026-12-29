@@ -402,7 +402,7 @@ static int find_pld(PeImpDisc *d, const char *path) {
  * the model's). A PLW's are the player's moves with that weapon (aim, fire, reload), and the weapon
  * Model "weapon/pl00w02" is the player PLxx.PLD holding it: part 11 swapped for the PLW's first part,
  * the PLW's picture in the texture (above). Its moves play on it as they are. */
-/* Weapon names: the item table's (pe_src_re2_items.c), whose numbers the PLW files use (PL00W00 to
+/* Weapon names in the library: by kind, not the item table's (pe_src_re2_items.c), whose numbers the PLW files use (PL00W00 to
  * W12 are items 0 to 0x12, as BioRand's per-weapon tables line up); 0 is the bare hand. */
 static const char *const k_weapon[] = {
     "No weapon", "Knife", "Handgun Leon", "Handgun Claire", "Custom Handgun", "Magnum", "Custom Magnum",

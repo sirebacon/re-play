@@ -20,6 +20,24 @@ static int re2_pocket_slots(const PeReProgress *p, unsigned player) {
 
 static const uint8_t k_item_max[PE_RE2_ITEM_COUNT] = PE_RE2_ITEM_MAX;   /* generated (pe_re2_decomp.h) */
 
+/* Names of pe_src_re2_items.c longer than 15 letters, or in letters the host's font lacks. What is carried in number
+ * has 10 at most, which leaves room for " x250". */
+static const char *re2_short_name(const char *name) {
+    static const char *const k_short[][2] = {
+        {"H&K VP70", "HK VP70"}, {"H&K VP70 Burst", "HK VP70 Burst"}, {"Remington M1100-P", "M1100-P"},
+        {"Desert Eagle 50A.E", "Desert Eagle"}, {"Desert Eagle 50A.E Custom", "D. Eagle Custom"},
+        {"M79 Grenade Launcher", "M79 Launcher"}, {"M79 Grenade Launcher (Flame)", "M79 Flame"},
+        {"M79 Grenade Launcher (Acid)", "M79 Acid"}, {"MAC11 Sub Machine Gun", "MAC11 SMG"},
+        {"Hand Gun Bullets", "HG Bullets"}, {"Shotgun Shells", "SG Shells"}, {"Magnum Bullets", "Mag Rounds"},
+        {"Machine Gun Bullets", "MG Bullets"}, {"Spark Shot Bullets", "Spark Ammo"}, {"Bow Gun Bolts", "Bow Bolts"},
+        {"Grenade Rounds", "GL Rounds"}, {"Flame Rounds", "Flame Rnds"}, {"Acid Rounds", "Acid Rnds"},
+        {"Sherry's Picture", "Sherry Picture"}, {"Blue Stone (left piece)", "Blue Stone L"},
+        {"Blue Stone (right piece)", "Blue Stone R"},
+    };
+    for (size_t i = 0; name && i < sizeof k_short / sizeof *k_short; i++) if (!strcmp(name, k_short[i][0])) return k_short[i][1];
+    return NULL;
+}
+
 static int re2_stack_max(uint16_t item) { return item < PE_RE2_ITEM_COUNT ? k_item_max[item] : 0; }
 
 static int is_herb(uint16_t item) { return item >= PE_RE2_HERB_FIRST && item <= PE_RE2_HERB_LAST; }
@@ -160,4 +178,5 @@ const PeReItemRules pe_re_item_rules_re2 = {
     .icon = re2_icon,
     .doc_pages = re2_doc_pages,
     .stack_max = re2_stack_max,
+    .short_name = re2_short_name,
 };

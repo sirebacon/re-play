@@ -182,17 +182,39 @@ static int find_free_bag_slot(void) {
     return -1;
 }
 
-/* A name that stays in its column: "Handgun Ammo x15" loses its last word, and what is still too long its end. The
+/* `raw` in `room` letters without its brackets or "&", which PE's font lacks: "Mixed Herb (G+R)" is "Mixed Herb G+R"
+ * where that fits, else "Mixed G+R"; "Green Stone (right piece)" is "Green right". What tells two of them apart stays. */
+static void plain_name(char *raw, size_t room) {
+    char inside[48] = "";
+    for (char *c = raw; *c; c++) if (*c == '&') *c = '+';
+    char *open = strstr(raw, " (");
+    if (!open) return;
+    snprintf(inside, sizeof inside, "%s", open + 2);
+    inside[strcspn(inside, ")")] = 0;
+    *open = 0;
+    if (strlen(raw) + 1 + strlen(inside) > room) inside[strcspn(inside, " ")] = 0;
+    char *last = strrchr(raw, ' ');
+    if (last && strlen(raw) + 1 + strlen(inside) > room) *last = 0;
+    const size_t at = strlen(raw);
+    raw[at] = ' ';
+    memmove(raw + at + 1, inside, strlen(inside) + 1);     /* never longer than it was */
+}
+
+/* A name that stays in its column: the game's short form of it (PeReItemRules.short_name), else it loses its last word, and what is still too long its end. The
  * picture beside the list has the whole name. */
-static void row_label(unsigned char *out, unsigned size, char *raw, unsigned count) {
+static void row_label(unsigned char *out, unsigned size, char raw[48], unsigned count) {
     char tail[12] = "";
     if (count) snprintf(tail, sizeof tail, " x%u", count);
     const size_t room = ROW_LETTERS - strlen(tail);
+    const PeReItemRules *rules = pe_re_item_rules(s_game);
+    const char *brief = rules && rules->short_name && (strlen(raw) > room || strpbrk(raw, "(&")) ? rules->short_name(raw) : NULL;
+    if (brief) snprintf(raw, 48, "%s", brief);
+    plain_name(raw, room);
     if (count && strlen(raw) > room) {
         char *last = strrchr(raw, ' ');
         if (last) *last = 0;
     }
-    if (strlen(raw) > room) raw[room] = 0;
+    if (strlen(raw) > room) raw[room - 1] = '.', raw[room] = 0;
     char label[ROW_LETTERS + 1];
     snprintf(label, sizeof label, "%s%s", raw, tail);
     pe_text_from_ascii(out, size, label);

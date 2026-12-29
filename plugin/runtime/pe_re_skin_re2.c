@@ -379,6 +379,24 @@ static void parts(PeReCanvas *c, const PeReTexture *t, int left, const Part *p, 
         pe_re_canvas_sprite(c, t, left + p[i].u, p[i].v, p[i].w, p[i].h, (x + p[i].x) * Z, (y + p[i].y) * Z, Z, TINT, 0);
 }
 
+/* A name in the reel, clear of its picture: large, else smaller, else its short form (box_info has all of it), else small
+ * in two lines (a translation) */
+static void reel_name(PeReCanvas *c, const Art *a, const char *name, int y, int tint) {
+    const int room = 136 * Z, x = (BOX_X + 7) * Z;
+    const char *brief = big_width(name, 2) > room ? pe_re_item_rules_re2.short_name(name) : NULL;
+    if (brief) name = brief;
+    const int zoom = big_width(name, Z) <= room ? Z : 2;
+    if (big_width(name, zoom) <= room) {
+        big_text(c, a, name, x, y * Z + (Z - zoom) * BIG / 2, zoom, tint);
+        return;
+    }
+    for (int i = 0; i < 2 && *name; i++) {
+        char line[64];
+        next_line(&name, line, sizeof line, 1, room);
+        small_text(c, a, line, x, y * Z + 8 + 22 * i, 2, tint);
+    }
+}
+
 static void box_reel(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
     /* Ibox_char_tbl and St_ibox_pos_tbl, 0 to 15 */
     static const Part k_frame[] = {
@@ -401,9 +419,8 @@ static void box_reel(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
         const int tint = !r || r->enabled ? TINT : DIM;
         box_icon(c, f, art, r, (BOX_X + 0x92) * Z, (y + 0x1B) * Z, 24 * Z, 19 * Z, tint);
         if (!r) continue;
-        const int shown = box_name(r, name, sizeof name), zoom = big_width(name, Z) <= 136 * Z ? Z : 2;
-        big_text(c, a, name, (BOX_X + 7) * Z, (y + 0x1D) * Z + (Z - zoom) * BIG / 2, zoom, tint);
-        box_count(c, a, shown, BOX_X + 0x92, y + 0x26, tint);
+        box_count(c, a, box_name(r, name, sizeof name), BOX_X + 0x92, y + 0x26, tint);
+        reel_name(c, a, name, y + 0x1D, tint);
     }
     for (int i = 0; i < 2; i++) {                                     /* the bars over and under the chosen one */
         const int m = (int)now, on = f->active_pane;
