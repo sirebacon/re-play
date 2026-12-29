@@ -46,7 +46,7 @@ int pe_re_pocket_capacity(const PeReProgress *p) {
 
 /* Two of an item share a slot when either comes in a count (ammo, ribbons); what comes one at a time
  * (keys, jewels, herbs) takes a slot each, so a script's item_lost takes one of them, not both. */
-static int stacks(uint16_t held, uint16_t count) { return held > 1 || count > 1; }
+static int stacks(uint16_t held, uint16_t count) { return (held > 1 || count > 1) && (unsigned)held + count < 0xFFFFu; }
 
 int pe_re_give(PeReProgress *p, uint16_t item, uint16_t count) {
     for (int i = 0; i < p->held; i++)

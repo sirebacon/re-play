@@ -180,6 +180,31 @@ static void test_item_box_words(void) {
 }
 
 /* The item box as a grid on the right of the box: who stands where, and what the four directions do there */
+/* The most there can be: a pocket and a box as large as a game may have, and rounds. Everything has its row. */
+static void test_item_box_most(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    static PeReUiFrame f;
+    int8_t line[PE_RE_MENU_ROWS_MAX], col[PE_RE_MENU_ROWS_MAX];
+    PeReMenuRound ammo[16];
+    init_env(&s, &inv, &m);
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    for (int i = 0; i < 16; i++) ammo[i] = (PeReMenuRound){.item = 0x14, .count = 10};
+    const PeReMenuHostInfo host = {.box_grid = 1, .ammo = ammo, .ammo_count = 16};
+    for (int i = 0; i < PE_RE_POCKET_MAX; i++) s.progress.pocket[i] = (PeReHeld){0x26, 1};
+    for (int i = 0; i < PE_RE_BOX_MAX; i++) s.progress.box[i] = (PeReHeld){0x27, 1};
+    s.progress.held = PE_RE_POCKET_MAX, s.progress.boxed = PE_RE_BOX_MAX;
+    pe_re_menu_open_item_box(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    int boxed = 0;
+    for (int i = 0; i < f.row_count; i++) boxed += f.rows[i].pane;
+    CHECK(boxed == PE_RE_BOX_MAX && f.row_count - boxed == PE_RE_POCKET_MAX + 16, "nothing left out");
+    CHECK(pe_re_menu_box_grid(&f, line, col) == (PE_RE_POCKET_MAX + 16) / 2, "two to a line");
+    for (int i = 0; i < 200; i++) pe_re_menu_move_in_frame(&m, &f, 1), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(f.cursor >= 0 && f.cursor < f.row_count - boxed, "the cursor stays with what is carried");
+}
+
 static void test_item_box_grid(void) {
     PeReSession s;
     PeReInvState inv;
@@ -234,7 +259,7 @@ static void test_item_box_grid(void) {
     CHECK(!s.progress.boxed, "the box is empty");
     const int held = s.progress.held;
     CHECK(pe_re_menu_confirm_in_frame(&m, &f) == 1 && s.progress.held == held, "Cross on the empty side does nothing");
-    GO_SIDE(1); CHECK(!f.active_pane && f.cursor == 0 && !pe_re_menu_confirm_in_frame(&m, &f), "back to what is carried");
+    GO_SIDE(1); CHECK(!f.active_pane && f.cursor == 2 && !pe_re_menu_confirm_in_frame(&m, &f), "back to where she was in what is carried");
     while (s.progress.held) {
         const int was = s.progress.held;
         pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
@@ -245,10 +270,153 @@ static void test_item_box_grid(void) {
     CHECK(pe_re_menu_box_grid(&f, line, col) == 0, "no lines");
     pe_re_menu_open_status(&m, 0), FRAME();
     CHECK(!f.box_grid, "only the item box");
+}
+
+/* ---- the item box, pressed at random: a host that takes and gives guns and rounds, and sometimes won't ---- */
+static PeReSession *s_bs;
+static unsigned s_seed, s_rounds[4];
+static const uint16_t k_kind[4] = {0x14, 0x15, 0x16, 0x1B};
+static unsigned dice(unsigned n) { return (s_seed = s_seed * 1103515245u + 12345u) / 65536u % n; }
+
+static int bs_gun(uint16_t item, int stored, char *say, size_t n) {
+    if (!dice(4)) { snprintf(say, n, "Not now."); return 0; }
+    for (int i = 0; i < PE_RE_OWNED_WEAPONS; i++) {
+        PeReOwnedWeapon *w = &s_bs->progress.weapons[i];
+        if (w->item == item && w->stored != stored) { w->stored = (uint8_t)stored; return 1; }
+    }
+    return 0;
+}
+static int bs_gun_in(const char *game, uint16_t item, char *say, size_t n) { (void)game; return bs_gun(item, 1, say, n); }
+static int bs_gun_out(const char *game, uint16_t item, char *say, size_t n) { (void)game; return bs_gun(item, 0, say, n); }
+static int bs_rounds_in(const char *game, uint16_t item, unsigned *out, char *say, size_t n) {
+    (void)game, (void)say, (void)n;
+    for (int i = 0; i < 4; i++) if (k_kind[i] == item && dice(5)) { *out = s_rounds[i], s_rounds[i] = 0; return 1; }
+    return 0;
+}
+static int bs_rounds_out(const char *game, uint16_t item, unsigned count, char *say, size_t n) {
+    (void)game, (void)say, (void)n;
+    for (int i = 0; i < 4; i++)
+        if (k_kind[i] == item) {
+            const unsigned room = s_rounds[i] < 250 ? 250 - s_rounds[i] : 0, took = count < room ? count : room;
+            s_rounds[i] += took;
+            return (int)took;
+        }
+    return 0;
+}
+static int bs_bag(void) { return (int)dice(6); }
+
+/* How many of everything there is, wherever it is */
+static void bs_count(unsigned long *of) {
+    const PeReProgress *p = &s_bs->progress;
+    memset(of, 0, 256 * sizeof *of);
+    for (int i = 0; i < p->held; i++) of[p->pocket[i].item & 255] += p->pocket[i].count;
+    for (int i = 0; i < p->boxed; i++) of[p->box[i].item & 255] += p->box[i].count;
+    for (int i = 0; i < PE_RE_OWNED_WEAPONS; i++) if (p->weapons[i].item) of[p->weapons[i].item & 255] += 1000 + p->weapons[i].loaded;
+    for (int i = 0; i < 4; i++) of[k_kind[i]] += s_rounds[i];
+}
+
+static void test_item_box_random(void) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    static unsigned long was[256], is[256];
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    PeReInvState inv;
+    PeReMenu m;
+    int moved = 0, refused = 0;
+    for (unsigned game = 0; game < 300; game++) {
+        init_env(&s, &inv, &m);
+        s_bs = &s, s_seed = game + 1;
+        s.weapon_store = bs_gun_in, s.weapon_withdraw = bs_gun_out, s.ammo_store = bs_rounds_in, s.ammo_withdraw = bs_rounds_out, s.bag_free_slots = bs_bag;
+        s.progress.held = (int)dice(9), s.progress.boxed = game % 3 ? (int)dice(20) : PE_RE_BOX_MAX - (int)dice(3);
+        for (int i = 0; i < s.progress.held; i++) s.progress.pocket[i] = (PeReHeld){(uint16_t)(dice(3) ? 0x23 + dice(12) : 0x1E), 1};
+        for (int i = 0; i < s.progress.boxed; i++) s.progress.box[i] = (PeReHeld){(uint16_t)(0x14 + dice(40)), (uint16_t)(dice(4) ? 1 : 1 + dice(200))};
+        const int guns = (int)dice(6);
+        for (int i = 0; i < guns; i++) s.progress.weapons[i] = (PeReOwnedWeapon){(uint16_t)(1 + i), (uint16_t)dice(15), 0x14, (uint8_t)dice(2)};
+        for (int i = 0; i < 4; i++) s_rounds[i] = dice(120);
+        bs_count(was);
+        pe_re_menu_open_item_box(&m);
+        for (int press = 0; press < 400; press++) {
+            PeReMenuRound ammo[4];
+            int kinds = 0, carried = 0, boxed = 0;
+            for (int i = 0; i < 4; i++) if (s_rounds[i]) ammo[kinds++] = (PeReMenuRound){.item = k_kind[i], .count = (uint16_t)s_rounds[i]};
+            const PeReMenuHostInfo host = {.box_grid = 1, .ammo = ammo, .ammo_count = kinds};
+            pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+            if (!press) pe_re_menu_start_side(&m, &f), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+            for (int i = 0; i < f.row_count; i++) f.rows[i].pane ? boxed++ : carried++;
+            int guns_in = 0, guns_out = 0;
+            for (int i = 0; i < PE_RE_OWNED_WEAPONS; i++) if (s.progress.weapons[i].item) s.progress.weapons[i].stored ? guns_in++ : guns_out++;
+            if (boxed != s.progress.boxed + guns_in || carried != s.progress.held + guns_out + kinds) { CHECK(0, "everything has its row"); return; }
+            if (f.row_count && (f.cursor < 0 || f.cursor >= f.row_count)) { CHECK(0, "the cursor is on a row"); return; }
+            if ((f.active_pane ? boxed : carried) && f.rows[f.cursor].pane != f.active_pane) { CHECK(0, "and on its own side"); return; }
+            const unsigned key = dice(8);
+            if (key < 3) pe_re_menu_move_in_frame(&m, &f, (int[]){-1, 1, 5}[key]);
+            else if (key < 5) pe_re_menu_pane_in_frame(&m, &f, (int)key - 3);
+            else if (!pe_re_menu_confirm_in_frame(&m, &f) && f.row_count) {
+                PeReMenuEvent ev;
+                const uint32_t before = inv.revision;
+                pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev);
+                if (inv.revision != before) moved++;
+                else {
+                    refused++;
+                    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+                    if (!m.note[0] || strcmp(f.description, m.note)) { CHECK(0, "it says why not"); return; }
+                }
+            }
+            if (!pe_re_menu_active(&m)) { CHECK(0, "it stays open"); return; }
+            bs_count(is);
+            if (memcmp(was, is, sizeof was)) { CHECK(0, "nothing is lost, nothing is made"); return; }
+        }
+    }
+    CHECK(moved > 5000 && refused > 1000, "things went both ways, and some didn't");
+}
+
+/* Guns stored on top of a full box, a pile past what a slot can count, a refusal, and which side it opens on */
+static void test_item_box_edges(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    PeReMenuEvent ev;
+    static PeReUiFrame f;
+    init_env(&s, &inv, &m);
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    PeReMenuHostInfo host = {.box_grid = 1};
+    for (int i = 0; i < PE_RE_BOX_MAX; i++) s.progress.box[i] = (PeReHeld){0x27, 1};
+    s.progress.boxed = PE_RE_BOX_MAX;
+    for (int i = 0; i < 3; i++) s.progress.weapons[i] = (PeReOwnedWeapon){(uint16_t)(5 + i), 1, 0x16, 1};
+    pe_re_menu_open_item_box(&m);
+    FRAME();
+    CHECK(f.row_count == PE_RE_BOX_MAX + 3, "the guns past the box's 64 are there");
+    CHECK(!f.active_pane, "it opens on what is carried");
+    pe_re_menu_start_side(&m, &f), FRAME();
+    CHECK(f.active_pane == 1 && !f.cursor, "or on the box, with nothing carried");
+    GO_SIDE(0); CHECK(f.active_pane == 1, "left of the box there is nothing");
+
+    s.progress.pocket[0] = (PeReHeld){0x26, 1}, s.progress.held = 1;
+    FRAME();
+    GO_SIDE(1);
+    CHECK(!f.active_pane && f.rows[f.cursor].item == 0x26 && !f.rows[f.cursor].enabled, "the full box won't have it");
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
+    CHECK(pe_re_menu_active(&m) && ev.kind == PE_RE_MENU_EV_NONE && strstr(f.description, "full"), "says so and stays open");
+    host.box_grid = 0, FRAME();
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev);
+    CHECK(!pe_re_menu_active(&m) && ev.kind == PE_RE_MENU_EV_SAY, "the panel closes and says it, as before");
+
+    host.box_grid = 1;
+    init_env(&s, &inv, &m);
+    s.progress.box[0] = (PeReHeld){0x1E, 65000}, s.progress.box[1] = (PeReHeld){0x27, 1}, s.progress.box[2] = (PeReHeld){0x28, 1}, s.progress.boxed = 3;
+    s.progress.pocket[0] = (PeReHeld){0x1E, 1000}, s.progress.pocket[1] = (PeReHeld){0x26, 1}, s.progress.held = 2;
+    pe_re_menu_open_item_box(&m);
+    FRAME();
+    pe_re_menu_select(&m, &inv, &s, rules, &host, 0, &ev), FRAME();
+    CHECK(s.progress.boxed == 4 && s.progress.box[0].count == 65000 && s.progress.box[3].count == 1000, "too many for one slot take two");
+    GO_SIDE(0); GO_MOVE(1); GO_MOVE(1);
+    CHECK(f.active_pane && f.rows[f.cursor].item == 0x28, "down the box");
+    GO_SIDE(1); GO_SIDE(0);
+    CHECK(f.active_pane && f.rows[f.cursor].item == 0x28, "it is still there when she comes back");
+}
 #undef FRAME
 #undef GO_MOVE
 #undef GO_SIDE
-}
 
 static void test_item_box_64_pagination(void) {
     PeReSession s;
@@ -851,6 +1019,9 @@ int main(void) {
     test_status_flow();
     test_item_box_words();
     test_item_box_grid();
+    test_item_box_most();
+    test_item_box_edges();
+    test_item_box_random();
     test_item_box_64_pagination();
     test_key_picker_ordering();
     test_pause_and_lifecycle();

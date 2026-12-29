@@ -68,8 +68,9 @@ typedef struct {
     unsigned (*look)(const PeReUiFrame *f, unsigned beat);
     /* The frame with that look as the window, w x h RGBA. 0 when it couldn't. */
     int (*draw)(const PeReUiFrame *f, const PeReSkinArt *art, unsigned look, uint8_t *rgba, int w, int h);
-    /* 1 when the item box is one of them, laid out as PeReUiFrame.box_grid, and `store` has what it takes. NULL: it isn't. */
-    int (*box)(const char *store);
+    /* 1 when the item box is one of them, laid out as PeReUiFrame.box_grid: what it takes can be read from `store`, and
+     * there are letters for every name in `f`. Asked once, as it opens, for its buttons go by it too. NULL: it isn't. */
+    int (*box)(const char *store, const PeReUiFrame *f);
 } PeReSkinWindow;
 
 typedef struct PeReSkin {

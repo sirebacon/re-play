@@ -66,7 +66,7 @@ int pe_re_menu_holds_room(const PeReMenu *m, int menus_hold_room) {
 
 static void open_root(PeReMenu *m, PeReMenuLayer layer) {
     if (!m) return;
-    m->depth = 0;
+    m->depth = 0, m->note[0] = 0;
     push_layer(m, layer);
 }
 
@@ -345,10 +345,10 @@ static void build_combine_frame(const PeReMenuLayer *l, const PeReInvState *inv,
 
 static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
                                  const PeReItemRules *rules, const PeReMenuHostInfo *host, PeReUiFrame *f) {
-    PeReInvEntry pocket[PE_RE_POCKET_MAX], weapons[PE_RE_OWNED_WEAPONS], boxed[PE_RE_BOX_MAX];
+    PeReInvEntry pocket[PE_RE_POCKET_MAX], weapons[PE_RE_OWNED_WEAPONS], boxed[PE_RE_BOX_MAX + PE_RE_OWNED_WEAPONS];
     const int np = list_items(inv, s, rules, pocket);
     const int nw = pe_re_inv_list_weapons(inv, s, rules, weapons, PE_RE_OWNED_WEAPONS);
-    const int nb = pe_re_inv_list_box(inv, s, rules, boxed, PE_RE_BOX_MAX);
+    const int nb = pe_re_inv_list_box(inv, s, rules, boxed, PE_RE_BOX_MAX + PE_RE_OWNED_WEAPONS);   /* stored guns come on top of what else it holds */
     snprintf(f->title, sizeof f->title, "Item box");
     for (int i = 0; i < np && i < PE_RE_POCKET_MAX; i++) {
         PeReUiRow row = {
@@ -397,7 +397,7 @@ static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
             add_row(f, row);
         }
     }
-    for (int i = 0; i < nb && i < PE_RE_BOX_MAX; i++) {
+    for (int i = 0; i < nb && i < PE_RE_BOX_MAX + PE_RE_OWNED_WEAPONS; i++) {
         PeReUiRow row = {
             .action = PE_RE_MENU_ACT_BOX_TAKE,
             .ref = boxed[i].ref,
@@ -600,6 +600,21 @@ static void describe_box(const PeReItemRules *rules, PeReUiFrame *f) {
              : r->pane ? "Your pockets are full. Put something in first." : "The item box is full. Take something out first.");
 }
 
+/* How many of its side's rows come before row `at` */
+static int place_of(const PeReUiFrame *f, int at) {
+    int place = 0;
+    for (int i = 0; i < at && i < f->row_count; i++) place += f->rows[i].pane == f->rows[at].pane;
+    return place;
+}
+
+/* The row that far down a side, or its last; -1: the side is empty */
+static int row_at(const PeReUiFrame *f, int pane, int place) {
+    int last = -1;
+    for (int i = 0; i < f->row_count && place >= 0; i++)
+        if (f->rows[i].pane == pane) last = i, place--;
+    return last;
+}
+
 void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const PeReSession *s,
                             const PeReItemRules *rules, const PeReMenuHostInfo *host, PeReUiFrame *out) {
     if (!out) return;
@@ -640,12 +655,14 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
             out->rows[i].icon[half] = (int16_t)(out->icons[0] && out->rows[i].item ? rules->icon(out->rows[i].item, half) : -1);
 
     int cursor = l->cursor;
+    if (l->moved && row_at(out, l->moved - 1, 0) >= 0) cursor = row_at(out, l->moved - 1, l->place[l->moved - 1]);
     if (cursor >= out->row_count) cursor = out->row_count > 0 ? out->row_count - 1 : 0;
     if (cursor < 0) cursor = 0;
     out->cursor = cursor;
     out->page = l->page;
 
     if (out->screen == PE_RE_SCREEN_ITEM_BOX) describe_box(rules, out);
+    if (out->box_grid && m->note[0]) snprintf(out->description, sizeof out->description, "%s", m->note);
     /* Populate contextual description for the focused row when not already set. */
     if (!out->description[0] && out->row_count > 0) {
         const PeReUiRow *r = &out->rows[out->cursor];
@@ -698,6 +715,12 @@ void pe_re_menu_switch_pane(PeReMenu *m, int pane) {
     l->active_pane = pane ? 1 : 0;
 }
 
+void pe_re_menu_start_side(PeReMenu *m, const PeReUiFrame *frame) {
+    if (!frame || frame->screen != PE_RE_SCREEN_ITEM_BOX || frame->row_count <= 0) return;
+    for (int i = 0; i < frame->row_count; i++) if (!frame->rows[i].pane) return;
+    pe_re_menu_switch_pane(m, 1);
+}
+
 int pe_re_menu_box_grid(const PeReUiFrame *frame, int8_t *line, int8_t *col) {
     int at = 0;                                                        /* the next free slot */
     for (int i = 0; i < frame->row_count; i++) {
@@ -744,6 +767,8 @@ static int grid_side(PeReMenuLayer *l, const PeReUiFrame *f, int right) {
 void pe_re_menu_move_in_frame(PeReMenu *m, const PeReUiFrame *frame, int delta) {
     PeReMenuLayer *l = top_layer(m);
     if (!l || !frame || frame->row_count <= 0) return;
+    m->note[0] = 0;
+    if (l->moved) l->cursor = frame->cursor, l->moved = 0;
     if (frame->map.on) {
         const unsigned to = delta < 0 ? frame->map.up : frame->map.down;
         if (to) l->map_page = (uint8_t)(to + 1);
@@ -801,10 +826,17 @@ void pe_re_menu_pane_in_frame(PeReMenu *m, const PeReUiFrame *frame, int pane) {
     }
     if (frame->row_count <= 0) return;
     uint8_t want = (uint8_t)(pane ? 1 : 0);
+    m->note[0] = 0;
+    if (l->moved) l->cursor = frame->cursor, l->moved = 0;
     if (frame->box_grid) {                                             /* the box is on the left there */
         if (grid_side(l, frame, pane)) return;
         want = !want;
         if (want == l->active_pane) return;
+        l->place[!want] = place_of(frame, frame->cursor);              /* and each side keeps its place */
+        l->active_pane = want;
+        const int row = row_at(frame, want, l->place[want]);
+        if (row >= 0) l->cursor = row;
+        return;
     }
     l->active_pane = want;
     for (int i = 0; i < frame->row_count; i++) {
@@ -842,17 +874,22 @@ void pe_re_menu_close(PeReMenu *m, PeReMenuEvent *ev) {
 }
 
 /* After a thing went to the other side: the cursor stays at its place on the side it was, on the thing that is there
- * now, or on the last one. (Both sides are one list of rows, so the same row would be another place.) */
-static void stay_in_pane(PeReMenuLayer *l, const PeReMenu *m, const PeReInvState *inv, const PeReSession *s, const PeReItemRules *rules,
-                         const PeReMenuHostInfo *host, const PeReUiFrame *was) {
-    static PeReUiFrame now;
-    const uint8_t pane = was->rows[l->cursor].pane;
-    int place = 0, last = -1;
-    for (int i = 0; i < l->cursor; i++) place += was->rows[i].pane == pane;
-    pe_re_menu_build_frame(m, inv, s, rules, host, &now);
-    for (int i = 0; i < now.row_count && place >= 0; i++)
-        if (now.rows[i].pane == pane) last = i, place--;
-    if (last >= 0) l->cursor = last;
+ * now, or on the last one. (Both sides are one list of rows, so the same row would be another place; and what the host
+ * keeps, as rounds, is only counted again for the next frame, so the row is found there.) */
+static void stay_in_pane(PeReMenuLayer *l, const PeReUiFrame *was) {
+    const int pane = was->rows[l->cursor].pane ? 1 : 0;
+    l->place[pane] = place_of(was, l->cursor);
+    l->moved = (uint8_t)(pane + 1);
+}
+
+/* It didn't go. A box with the whole window says so where it describes things, and stays; else it closes and it's said. */
+static void refused(PeReMenu *m, const PeReUiFrame *f, const PeReUiRow *row, const char *why, PeReMenuEvent *ev) {
+    if (f->box_grid) {
+        snprintf(m->note, sizeof m->note, "%s", why);
+        return;
+    }
+    m->depth = 0;
+    emit_event(ev, PE_RE_MENU_EV_SAY, row->item, why);
 }
 
 void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
@@ -861,10 +898,11 @@ void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
     clear_event(ev);
     PeReMenuLayer *l = top_layer(m);
     if (!l || !inv || !s) return;
+    m->note[0] = 0;
     PeReUiFrame f;
     pe_re_menu_build_frame(m, inv, s, rules, host, &f);
     if (row_index < 0 || row_index >= f.row_count) return;
-    l->cursor = row_index;
+    l->cursor = row_index, l->moved = 0;
     const PeReUiRow *row = &f.rows[row_index];
 
     switch (row->action) {
@@ -960,31 +998,22 @@ void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
     case PE_RE_MENU_ACT_BOX_PUT: {
         char msg[160] = "";
         const PeReInvResult res = pe_re_inv_put_box(inv, s, rules, row->ref, msg, sizeof msg);
-        if (res != PE_RE_INV_OK) {
-            m->depth = 0;
-            emit_event(ev, PE_RE_MENU_EV_SAY, row->item, msg[0] ? msg : "The item box is full.");
-        }
-        else stay_in_pane(l, m, inv, s, rules, host, &f);
+        if (res != PE_RE_INV_OK) refused(m, &f, row, msg[0] ? msg : "The item box is full.", ev);
+        else stay_in_pane(l, &f);
         return;
     }
     case PE_RE_MENU_ACT_BOX_PUT_AMMO: {
         char msg[160] = "";
         const PeReInvResult res = pe_re_inv_put_box_ammo(inv, s, rules, row->item, row->count, msg, sizeof msg);
-        if (res != PE_RE_INV_OK) {
-            m->depth = 0;
-            emit_event(ev, PE_RE_MENU_EV_SAY, row->item, msg[0] ? msg : "The item box is full.");
-        }
-        else stay_in_pane(l, m, inv, s, rules, host, &f);
+        if (res != PE_RE_INV_OK) refused(m, &f, row, msg[0] ? msg : "The item box is full.", ev);
+        else stay_in_pane(l, &f);
         return;
     }
     case PE_RE_MENU_ACT_BOX_TAKE: {
         char msg[160] = "";
         const PeReInvResult res = pe_re_inv_take_box(inv, s, rules, row->ref, msg, sizeof msg);
-        if (res != PE_RE_INV_OK) {
-            m->depth = 0;
-            emit_event(ev, PE_RE_MENU_EV_SAY, row->item, msg[0] ? msg : "You can't carry any more.");
-        }
-        else stay_in_pane(l, m, inv, s, rules, host, &f);
+        if (res != PE_RE_INV_OK) refused(m, &f, row, msg[0] ? msg : "You can't carry any more.", ev);
+        else stay_in_pane(l, &f);
         return;
     }
     case PE_RE_MENU_ACT_MAP_SUMMARY: {

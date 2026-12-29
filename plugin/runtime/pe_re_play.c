@@ -712,12 +712,6 @@ static int menu_ammo_boxes(PeReMenuRound *out, int max) {
     return n;
 }
 
-static void look_for_box(void) {
-    const PeReGamePack *pack = pe_re_session_pack(&s_session);
-    const PeReSkin *skin = pe_re_skin_chosen(pack ? pack->skin : NULL);
-    s_box_grid = RE_HOST_HAS(re_host(), ui_present) && skin && skin->window && skin->window->box && skin->window->box(s_session.store);
-}
-
 static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8], PeReMenuRound ammo[16]) {
     const ReHost *h = re_host();
     return (PeReMenuHostInfo){
@@ -798,11 +792,23 @@ static void open_pause(void) {
     present_menu();
 }
 
+/* The game's own item box, if all it takes is there; and the side it starts on. */
+static void look_for_box(void) {
+    PeReMenuRound rounds[8], ammo[16];
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    const PeReSkin *skin = pe_re_skin_chosen(pack ? pack->skin : NULL);
+    s_box_grid = 0;
+    const PeReMenuHostInfo hinfo = make_menu_host_info(rounds, ammo);
+    pe_re_menu_build_frame(&s_menu, &s_inv, &s_session, active_item_rules(), &hinfo, &s_ui_frame);
+    pe_re_menu_start_side(&s_menu, &s_ui_frame);
+    s_box_grid = RE_HOST_HAS(re_host(), ui_present) && skin && skin->window && skin->window->box && skin->window->box(s_session.store, &s_ui_frame);
+}
+
 static void open_item_box(int at) {
     (void)at;
     pe_re_inv_touch(&s_inv);
-    look_for_box();
     pe_re_menu_open_item_box(&s_menu);
+    look_for_box();
     present_menu();
 }
 

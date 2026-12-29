@@ -19,7 +19,7 @@
 #include "pe_re_session.h"
 
 #define PE_RE_MENU_STACK_MAX 6
-#define PE_RE_MENU_ROWS_MAX  80    /* pocket + weapons + rounds + box */
+#define PE_RE_MENU_ROWS_MAX  192   /* the largest pocket and box, with every weapon and kind of rounds between */
 #define PE_RE_MENU_LABEL_MAX 48
 #define PE_RE_QUESTION_MAX   256
 
@@ -170,11 +170,14 @@ typedef struct {
     uint8_t map_page;              /* the map page looked at, plus one; 0: the player's */
     uint16_t doc_page;             /* the open file's page */
     PeReInvRef focus_ref;          /* item ref focused when entering a submenu */
+    int place[2];                  /* box_grid: where the cursor was on each side, for when she comes back to it */
+    uint8_t moved;                 /* a thing went over from side moved - 1: until the next press the cursor is at place[] there */
 } PeReMenuLayer;
 
 typedef struct {
     PeReMenuLayer stack[PE_RE_MENU_STACK_MAX];
     int depth;
+    char note[160];                /* box_grid: why the last thing didn't go, until the cursor moves */
 } PeReMenu;
 
 /* Lifecycle */
@@ -211,6 +214,8 @@ typedef enum {
 
 void pe_re_menu_move(PeReMenu *m, int delta, int row_count);
 void pe_re_menu_switch_pane(PeReMenu *m, int pane);
+/* As the item box opens: on the box's side when nothing is carried. */
+void pe_re_menu_start_side(PeReMenu *m, const PeReUiFrame *frame);
 /* Pane-aware navigation for two-column rich renderers (Phase C). */
 void pe_re_menu_move_in_frame(PeReMenu *m, const PeReUiFrame *frame, int delta);
 void pe_re_menu_pane_in_frame(PeReMenu *m, const PeReUiFrame *frame, int pane);

@@ -50,7 +50,6 @@ pe_re_item_rules_unregister	for tests and tools
 pe_re_key_pocket_held	for tests and tools
 pe_re_light_sample	for tests and tools
 pe_re_menu_init	for tests and tools
-pe_re_menu_switch_pane	left over: nobody calls it
 pe_re_objects_model_rows_keep	for tests and tools
 pe_re_objects_picture_keep	for tests and tools
 pe_re_objects_surface_keep	for tests and tools

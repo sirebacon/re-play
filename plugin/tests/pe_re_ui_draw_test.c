@@ -846,7 +846,7 @@ static void test_disc_box(const char *store, const PeReItemRules *rules) {
     s.game = pe_re_game_named("re2"), s.store = store;
     CHECK(!pe_imp_catalog_itemtable(store, "re2:items/all", &s.items, NULL, 0));
     const PeReSkin *skin = pe_re_game_pack("re2")->skin;
-    CHECK(skin->window->box(store) && !skin->window->box("no-such-store") && !skin->window->box(NULL));
+    CHECK(skin->window->box(store, NULL) && !skin->window->box("no-such-store", NULL) && !skin->window->box(NULL, NULL));
     const PeReMenuRound ammo[] = {{.item = 0x14, .count = 118}, {.item = 0x15, .count = 7}};
     const PeReMenuHostInfo host = {.box_grid = 1, .ammo = ammo, .ammo_count = 2};
     static const uint16_t carried[] = {0x26, 0x12, 0x1E, 0x23, 0x59, 0x31}, stored[] = {0x07, 0x15, 0x0F, 0x5A, 0x28, 0x11, 0x17};
@@ -880,10 +880,23 @@ static void test_disc_box(const char *store, const PeReItemRules *rules) {
     whole(&pic, &f, &d, 1280, 960, 30, "box-long-names");
     snprintf(f.rows[f.cursor].label, sizeof f.rows[0].label, "Lance-grenades M79 a grenades incendiaires");
     whole(&pic, &f, &d, 1280, 960, 30, "box-translated");
+    for (int i = 0; i < 24; i++) s.progress.pocket[i] = (PeReHeld){(uint16_t)(i == 5 ? 0x11 : 0x26 + i % 9), 1};    /* a bag of 24: it scrolls */
+    s.progress.held = 24;
+    pe_re_menu_open_item_box(&m), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    for (int v = 0; v < 3; v++) {
+        static const char *const k_part[] = {"box-bag-top", "box-bag-middle", "box-bag-end"};
+        whole(&pic, &f, &d, 1280, 960, 120, k_part[v]);
+        for (int i = 0; i < 6 + v * 20; i++) pe_re_menu_move_in_frame(&m, &f, 1), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        CHECK(!f.active_pane && !f.rows[f.cursor].pane);
+    }
     f.active_pane = 0;
     CHECK(pe_re_ui_look(&f, 0) == 50 && pe_re_ui_look(&f, 25) == 125 && pe_re_ui_look(&f, 26) == 122);
     snprintf(f.rows[0].label, sizeof f.rows[0].label, "Caf\xC3\xA9 of a very long name that goes on x9");   /* letters RE2 hasn't */
     whole(&pic, &f, &d, 640, 480, 50, "box-odd-name");
+    CHECK(skin->window->box(store, &f));                                 /* an accent goes; Japanese has no letters there: the panel */
+    snprintf(f.rows[0].label, sizeof f.rows[0].label, "\xE3\x83\x8F\xE3\x83\xBC\xE3\x83\x96");
+    CHECK(!skin->window->box(store, &f));
+    whole(&pic, &f, &d, 640, 480, 50, "box-no-letters");
     for (int i = 0; i < 2; i++) {                                        /* it blinks: this has to be quick */
         const int w = i ? 3840 : 1920, h = i ? 2160 : 1080;
         const Uint64 from = SDL_GetTicksNS();
@@ -1233,11 +1246,11 @@ static void test_choice(void) {
     static const char *const yes_no[] = {"Yes", "No"};
     static const char *const start[] = {"New Game: Leon A", "New Game: Claire A", "New Game: Leon B", "New Game: Claire B",
                                         "Continue current save", "Continue from last room", "Load saved game", "Back"};
-    static const char *keys[38], *many[80];
-    static char key[36][2], line[80][24];
+    static const char *keys[38], *many[PE_RE_MENU_ROWS_MAX + 20];
+    static char key[36][2], line[PE_RE_MENU_ROWS_MAX + 20][24];
     for (int i = 0; i < 36; i++) key[i][0] = (char)(i < 26 ? 'A' + i : '0' + i - 26), keys[i] = key[i];
     keys[36] = "Delete", keys[37] = "Enter";
-    for (int i = 0; i < 80; i++) snprintf(line[i], sizeof line[i], "Answer number %d", i + 1), many[i] = line[i];
+    for (int i = 0; i < PE_RE_MENU_ROWS_MAX + 20; i++) snprintf(line[i], sizeof line[i], "Answer number %d", i + 1), many[i] = line[i];
 
     CHECK(!pe_re_choice_open(&c, "?", yes_no, 0, 0) && !pe_re_choice_open(&c, "?", NULL, 2, 0) && pe_re_choice_input(&c, PE_RE_UI_IN_CONFIRM, 0, 0) == -1);
     CHECK(pe_re_choice_open(&c, "Take it?", yes_no, 2, 7) && c.cursor == 0 && c.columns == 1);
@@ -1246,7 +1259,7 @@ static void test_choice(void) {
     CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 1) == -1 && c.cursor == 0);       /* Right, as in the text box */
     CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_PANE, 0, 0) == -1 && c.cursor == 1);
     CHECK(pe_re_choice_input(&c, PE_RE_UI_IN_CONFIRM, 0, 0) == 1 && pe_re_choice_input(&c, PE_RE_UI_IN_CANCEL, 0, 0) == -2);
-    CHECK(pe_re_choice_open(&c, "", many, 100, 3) && c.count == 80 && c.columns == 1);
+    CHECK(pe_re_choice_open(&c, "", many, PE_RE_MENU_ROWS_MAX + 20, 3) && c.count == PE_RE_MENU_ROWS_MAX && c.columns == 1);
     pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, 6, 0); CHECK(c.cursor == 9);
     pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -6, 0), pe_re_choice_input(&c, PE_RE_UI_IN_MOVE, -6, 0); CHECK(c.cursor == 0);
 

@@ -18,7 +18,7 @@ static int rule_box_max(const PeReItemRules *rules) {
 }
 
 static int stacks_pair(uint16_t a, uint16_t b) {
-    return a > 1 || b > 1;
+    return (a > 1 || b > 1) && (unsigned)a + b <= 0xFFFFu;             /* more than a slot can count takes another slot */
 }
 
 static void drop_held(PeReHeld *list, int *count, int idx) {

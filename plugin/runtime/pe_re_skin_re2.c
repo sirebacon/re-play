@@ -56,8 +56,8 @@ static int written(const char *s) {                                   /* there's
 }
 
 static void small_glyph(PeReCanvas *c, const Art *a, char ch, int x, int y, int zoom, int tint) {
-    const int i = ch - ' ';
-    if (i > 0) pe_re_canvas_sprite(c, &a->letters, (i & 31) * SMALL, (i >> 5) * SMALL, SMALL, SMALL, x, y, zoom, tint, 0);
+    const int i = (unsigned char)ch - ' ';
+    if (i > 0 && i < 0x60) pe_re_canvas_sprite(c, &a->letters, (i & 31) * SMALL, (i >> 5) * SMALL, SMALL, SMALL, x, y, zoom, tint, 0);
 }
 
 static int small_width(const char *s, int zoom) { return (int)strlen(s) * SMALL * zoom; }
@@ -313,10 +313,35 @@ static int box_open(BoxArt *b, const PeReSkinArt *from) {             /* once ar
     return 1;
 }
 
-static int box_there(const char *store) {
-    PeImpRoomLogic *l = NULL;
-    const int there = store && store[0] && !pe_imp_catalog_pictures(store, k_box_art, &l, NULL, 0) && l;
-    free(l);
+/* `text` in letters there are: accents go, and what is still not one of them is a "?". How many of those. */
+static int plain(const char *text, char *out, size_t size) {
+    static const char k_bare[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";   /* U+00C0 to U+00FF */
+    size_t to = 0;
+    int none = 0;
+    for (const unsigned char *s = (const unsigned char *)text; *s && to + 1 < size; s++) {
+        char ch = (char)*s;
+        if (*s == 0xC3 && s[1] >= 0x80 && s[1] <= 0xBF) ch = k_bare[*++s - 0x80];
+        else if (*s == 0xE2 && s[1] == 0x80 && (s[2] == 0x98 || s[2] == 0x99)) ch = '\'', s += 2;
+        else if (*s != '\n' && (*s < ' ' || *s > 'z' || *s == CROSS)) {
+            ch = '?', none++;
+            while ((s[1] & 0xC0) == 0x80) s++;                        /* the rest of that letter */
+        }
+        out[to++] = ch;
+    }
+    out[to] = 0;
+    return none;
+}
+
+static int box_there(const char *store, const PeReUiFrame *f) {
+    static PeRePics sheets[PE_RE_SKIN_SHEETS];
+    const PeReSkinArt from = {.store = store, .sheets = sheets};
+    char name[PE_RE_MENU_LABEL_MAX];
+    Art a;
+    BoxArt b;
+    if (!store || !store[0]) return 0;
+    const int there = art_open(&a, &from) && box_open(&b, &from);
+    for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&sheets[i]);
+    for (int i = 0; there && f && i < f->row_count; i++) if (plain(f->rows[i].label, name, sizeof name)) return 0;
     return there;
 }
 
@@ -333,20 +358,13 @@ static unsigned box_look(const PeReUiFrame *f, unsigned beat) {
 /* A row's name in letters there are, and its count: -1 none, 255 endless */
 static int box_name(const PeReUiRow *r, char *out, size_t size) {
     char count[16];
-    snprintf(out, size, "%s", r->label);
+    plain(r->label, out, size);
     size_t n = strlen(out);
     int shown = -1;
     snprintf(count, sizeof count, " x%u", (unsigned)r->count);
     const size_t c = strlen(count), e = strlen(" (endless)");
     if (n > c && !strcmp(out + n - c, count)) out[n - c] = 0, shown = r->count > 254 ? 254 : (int)r->count;
     else if (n > e && !strcmp(out + n - e, " (endless)")) out[n - e] = 0, shown = 255;
-    size_t to = 0;
-    for (const char *s = out; *s; s++) {
-        const unsigned char ch = (unsigned char)*s;
-        if ((ch & 0xC0) == 0x80) continue;                            /* the rest of a letter */
-        out[to++] = ch < ' ' || ch > 'z' || ch == CROSS ? '?' : (char)ch;
-    }
-    out[to] = 0;
     return shown;
 }
 
@@ -512,7 +530,8 @@ static void box_info(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const Pe
         snprintf(text, sizeof text, "x%d", count);
         small_text(c, a, text, x, y, 2, 0x60), y += 24;
     }
-    for (const char *t = f->description; *t && y + 20 <= 690; y += 20) {
+    plain(f->description, text, sizeof text);
+    for (const char *t = text; *t && y + 20 <= 690; y += 20) {
         char line[64];
         next_line(&t, line, sizeof line, 1, room);
         small_text(c, a, line, x, y, 2, 0x60);
