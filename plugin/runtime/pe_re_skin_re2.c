@@ -248,21 +248,21 @@ static int draw_file(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const Pe
 enum { FRAME_Z = Z + 1, FRAME_X = (WIDE - 211 * FRAME_Z) / 2, FRAME_Y = 72 };   /* the frame a size up: there is no more on the screen */
 enum { ROW = 40, ROWS_X = FRAME_X + 12 * FRAME_Z, ROWS_Y = FRAME_Y + 7 * FRAME_Z, ROWS_W = 188 * FRAME_Z, ROWS = 13 };
 
-static void draw_frame(PeReCanvas *c, const Art *a) {
+static void draw_frame(PeReCanvas *c, const Art *a, int x, int y, int zoom) {
     /* Frame_char_tbl and Frame_pos_tbl, the file screen's (type 1); its sheet is the picture's right half */
     static const struct { uint8_t u, v, w, h; int16_t x, y; } part[] = {
         {0, 147, 83, 4, 0, 0}, {0, 72, 128, 12, 83, -8}, {0, 151, 83, 4, 0, 0x91}, {0, 84, 128, 4, 83, 0x91},
         {123, 92, 5, 82, 0, 4}, {123, 174, 5, 82, 206, 4}, {123, 92, 5, 59, 0, 86}, {123, 174, 5, 59, 206, 86}};
-    pe_re_canvas_shade(c, FRAME_X, FRAME_Y, 0xD2 * FRAME_Z, 0x93 * FRAME_Z, 0x10, 0x40, 0x10);
+    pe_re_canvas_shade(c, x, y, 0xD2 * zoom, 0x93 * zoom, 0x10, 0x40, 0x10);
     for (size_t i = 0; i < sizeof part / sizeof *part; i++)
         pe_re_canvas_sprite(c, &a->frame, 128 + part[i].u, part[i].v, part[i].w, part[i].h,
-                            FRAME_X + part[i].x * FRAME_Z, FRAME_Y + part[i].y * FRAME_Z, FRAME_Z, TINT, 0);
+                            x + part[i].x * zoom, y + part[i].y * zoom, zoom, TINT, 0);
 }
 
 static int draw_list(PeReCanvas *c, const Art *a, const PeReUiFrame *f) {
     const PeReSkinWords *words = pe_re_skin_words(f->skin);
     pe_re_canvas_tiles(c, &a->wall, 0x50, 0x96, 0x30, 0x30);
-    draw_frame(c, a);
+    draw_frame(c, a, FRAME_X, FRAME_Y, FRAME_Z);
     if (f->screen == PE_RE_SCREEN_STATUS)
         for (int t = 0; t < PE_RE_SKIN_TABS; t++)
             big_text(c, a, words->tab[t], (2 * t + 1) * WIDE / (2 * PE_RE_SKIN_TABS) - big_width(words->tab[t], 2) / 2, 8, 2, t == f->active_tab ? TINT : 0x40);
@@ -470,7 +470,8 @@ static void box_held(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
     if (r) box_count(c, a, box_name(r, name, sizeof name), GRID_X + 8 + in, GRID_Y - 15, TINT);
 }
 
-static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
+/* `top`: where it starts, GRID_Y in the box */
+static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, int top) {
     /* Cursol0_char_tbl and Cursol0_pos_tbl: one slot; the two ends of a two-slot thing's */
     int8_t line[PE_RE_MENU_ROWS_MAX], col[PE_RE_MENU_ROWS_MAX];
     char name[PE_RE_MENU_LABEL_MAX];
@@ -483,9 +484,9 @@ static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
     if (first > lines - shown) first = lines - shown;
     if (first < 0) first = 0;
     for (int i = 0; i < 2 * shown; i++)
-        box_icon(c, f, art, NULL, (GRID_X + 5 + (i & 1) * CELL_W) * Z, (GRID_Y + 3 + i / 2 * CELL_H) * Z, CELL_W * Z, CELL_H * Z, TINT);
+        box_icon(c, f, art, NULL, (GRID_X + 5 + (i & 1) * CELL_W) * Z, (top + 3 + i / 2 * CELL_H) * Z, CELL_W * Z, CELL_H * Z, TINT);
     for (int i = 0; i < f->row_count; i++) {
-        const int at = line[i] - first, x = GRID_X + 5 + col[i] * CELL_W, y = GRID_Y + 3 + at * CELL_H;
+        const int at = line[i] - first, x = GRID_X + 5 + col[i] * CELL_W, y = top + 3 + at * CELL_H;
         if (line[i] < 0 || at < 0 || at >= shown) continue;
         const int tint = f->rows[i].enabled ? TINT : DIM;
         box_icon(c, f, art, &f->rows[i], x * Z, y * Z, CELL_W * Z, CELL_H * Z, tint);
@@ -493,23 +494,23 @@ static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
     }
     const int tall = shown * CELL_H;                                  /* Itemlist_char_tbl and _pos_tbl, 3 to 6 */
     const Part frame[] = {{0, 140, 90, 3, 0, 0}, {0, 143, 90, 4, 0, (int16_t)(tall + 3)}, {113, 92, 5, (uint8_t)tall, 0, 3}, {118, 92, 5, (uint8_t)tall, 85, 3}};
-    parts(c, &a->frame, 128, frame, 4, GRID_X, GRID_Y);
+    parts(c, &a->frame, 128, frame, 4, GRID_X, top);
     if (here >= 0) {
-        const int two = f->rows[here].width > 1, x = GRID_X + col[here] * CELL_W, y = GRID_Y + 1 + (line[here] - first) * CELL_H, t = (int)now;
+        const int two = f->rows[here].width > 1, x = GRID_X + col[here] * CELL_W, y = top + 1 + (line[here] - first) * CELL_H, t = (int)now;
         pe_re_canvas_sprite(c, &b->cursor, 208, 0, 22, 34, (x + 3) * Z, y * Z, Z, t, 0);
         if (two) pe_re_canvas_sprite(c, &b->cursor, 210, 0, 40, 34, (x + 25) * Z, y * Z, Z, t, 0);
         pe_re_canvas_sprite(c, &b->cursor, 230, 0, 22, 34, (x + (two ? 65 : 25)) * Z, y * Z, Z, t, 0);
     }
-    if (first > 0) pe_re_canvas_sprite(c, &a->marks, 0, 12, 14, 12, (GRID_X + 38) * Z, (GRID_Y - 1) * Z, Z, TINT, 1);
-    if (first + shown < lines) pe_re_canvas_sprite(c, &a->marks, 14, 12, 14, 12, (GRID_X + 38) * Z, (GRID_Y + tall - 5) * Z, Z, TINT, 1);
+    if (first > 0) pe_re_canvas_sprite(c, &a->marks, 0, 12, 14, 12, (GRID_X + 38) * Z, (top - 1) * Z, Z, TINT, 1);
+    if (first + shown < lines) pe_re_canvas_sprite(c, &a->marks, 14, 12, 14, 12, (GRID_X + 38) * Z, (top + tall - 5) * Z, Z, TINT, 1);
     if (shown < lines) {                                              /* as the reel's: which of the lines are seen */
-        const int x = (GRID_X + 92) * Z, y = (GRID_Y + 3) * Z, all = tall * Z, bar = all * shown / lines;
+        const int x = (GRID_X + 92) * Z, y = (top + 3) * Z, all = tall * Z, bar = all * shown / lines;
         pe_re_canvas_fill(c, x, y, 5 * Z, all, 0x58, 0x58, 0x58);
         pe_re_canvas_fill(c, x + 2, y + 2, 5 * Z - 4, all - 4, 0x10, 0x10, 0x10);
         pe_re_canvas_fill(c, x + 4, y + 4 + (all - bar) * first / (lines - shown), 5 * Z - 8, bar - 8, 0xF8, 0xF8, 0x48);
     }
     snprintf(name, sizeof name, "%d/%d", f->slots_used, f->slots_max);      /* right of the box's frame, where RE2 has EXIT */
-    small_text(c, a, name, (GRID_X + 88) * Z - small_width(name, 2), (HELD_Y - 11) * Z, 2, f->active_pane ? 0x58 : TINT);
+    small_text(c, a, name, (GRID_X + 88) * Z - small_width(name, 2), (top == GRID_Y ? HELD_Y - 11 : top - 12) * Z, 2, f->active_pane ? 0x58 : TINT);
 }
 
 /* Under the reel: the chosen thing's picture as the status screen shows it on Check, its name, and what is said of it */
@@ -550,8 +551,46 @@ static int draw_box(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const PeR
     if (!box_open(&b, art)) return 0;
     box_reel(c, a, &b, f, art, now);
     box_held(c, a, &b, f, art);
-    box_grid(c, a, &b, f, art, now);
+    box_grid(c, a, &b, f, art, now, GRID_Y);
     box_info(c, a, f, art);
+    return 1;
+}
+
+/* ---- which item to use: the box's grid, and in the file screen's frame the chosen thing ---- */
+
+enum { USE_Y = 50, USE_W = 211, USE_PICTURE_W = 112, USE_PICTURE_H = 72 };
+
+static int draw_use(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
+    const PeReUiRow *r = f->row_count > 0 ? &f->rows[f->cursor] : NULL;
+    const int left = (BOX_X + 10) * Z, room = (USE_W - 20) * Z, mid = left + room / 2;
+    char text[sizeof f->description], line[64];
+    unsigned w = 0, h = 0;
+    BoxArt b;
+    if (!box_open(&b, art)) return 0;
+    pe_re_canvas_tiles(c, &a->wall, 0x50, 0x96, 0x30, 0x30);
+    draw_frame(c, a, BOX_X * Z, (USE_Y + 4) * Z, Z);
+    big_text(c, a, f->title, BOX_X * Z, 22 * Z, 2, TINT);
+    box_grid(c, a, &b, f, art, now, USE_Y);
+    if (!r) return 1;
+    int y = (USE_Y + 12) * Z;
+    PeRePics *pictures = &art->sheets[SHEET_PICTURE];
+    pe_re_pics_keep(pictures, r->item, -1);
+    const uint8_t *rgba = pe_re_pics_get(pictures, art->store, k_pictures, r->item, &w, &h);
+    if (rgba) pe_re_canvas_image(c, rgba, (int)w, (int)h, mid - USE_PICTURE_W * Z / 2, y, USE_PICTURE_W * Z, USE_PICTURE_H * Z, TINT);
+    else box_icon(c, f, art, r, mid - (r->width > 1 ? 2 : 1) * CELL_W * Z, y + 6 * Z, 2 * CELL_W * Z, 2 * CELL_H * Z, TINT);   /* its icon, twice the size */
+    y += (USE_PICTURE_H + 6) * Z;
+    const int count = box_name(r, text, sizeof text);
+    if (count > 1 && count != 255) snprintf(text + strlen(text), sizeof text - strlen(text), " x%d", count);
+    if (big_width(text, 2) <= room) big_text(c, a, text, mid - big_width(text, 2) / 2, y, 2, TINT), y += 40;
+    else for (const char *t = text; *t; y += 22) {
+        next_line(&t, line, sizeof line, 1, room);
+        small_text(c, a, line, mid - small_width(line, 2) / 2, y, 2, TINT);
+    }
+    plain(f->description, text, sizeof text);
+    for (const char *t = text; *t && y + 20 <= (USE_Y + 4 + 0x91) * Z; y += 22) {
+        next_line(&t, line, sizeof line, 1, room);
+        small_text(c, a, line, mid - small_width(line, 2) / 2, y, 2, 0x60);
+    }
     return 1;
 }
 
@@ -584,7 +623,7 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
     Art a;
     PeReCanvas c;
     if (!art_open(&a, art) || !pe_re_canvas_open(&c, w, h)) return 0;
-    int ok = f->box_grid ? draw_box(&c, &a, f, art, now) : f->doc.on ? draw_file(&c, &a, f, art, now) : f->map.on ? draw_map(&c, &a, f, art, now) : draw_list(&c, &a, f);
+    int ok = f->screen == PE_RE_SCREEN_KEY_PICKER ? draw_use(&c, &a, f, art, now) : f->box_grid ? draw_box(&c, &a, f, art, now) : f->doc.on ? draw_file(&c, &a, f, art, now) : f->map.on ? draw_map(&c, &a, f, art, now) : draw_list(&c, &a, f);
     hint(&c, &a, f->hint[0] ? f->hint : pe_re_skin_words(f->skin)->hint);
     ok = ok && pe_re_canvas_show(&c, rgba, w, h);
     pe_re_canvas_close(&c);

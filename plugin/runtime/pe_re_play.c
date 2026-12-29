@@ -766,9 +766,11 @@ static void present_menu(void) {
     if (s_pick == PICK_NONE) pe_re_menu_close_all(&s_menu);
 }
 
+static void look_for_box(void);
 static void open_pocket(void) {
     pe_re_inv_touch(&s_inv);
     pe_re_menu_open_key_picker(&s_menu);
+    look_for_box();
     present_menu();
 }
 
@@ -792,7 +794,8 @@ static void open_pause(void) {
     present_menu();
 }
 
-/* The game's own item box, if all it takes is there; and the side it starts on. */
+/* What the game's own item box is drawn with, if all it takes is there (the key picker takes the same); and the
+ * side the box starts on. */
 static void look_for_box(void) {
     PeReMenuRound rounds[8], ammo[16];
     const PeReGamePack *pack = pe_re_session_pack(&s_session);

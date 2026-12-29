@@ -420,6 +420,7 @@ static void build_key_picker_frame(const PeReInvState *inv, const PeReSession *s
     PeReInvEntry pocket[PE_RE_POCKET_MAX];
     const int np = list_items(inv, s, rules, pocket);
     snprintf(f->title, sizeof f->title, "Use which item?");
+    if (f->box_grid) snprintf(f->hint, sizeof f->hint, "[D-pad] Move   [X] Use   [O] Back");
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < np && i < PE_RE_POCKET_MAX; i++) {
             const int is_key = (pocket[i].category == PE_RE_CAT_KEY || pocket[i].category == PE_RE_CAT_UPGRADE);
@@ -630,7 +631,7 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     out->slots_used = pe_re_inv_slots_used(&s->progress, rules);
     out->slots_max = pe_re_inv_slots_max(&s->progress, s->player, rules);
     out->box_used = pe_re_box_total_used(&s->progress);
-    out->box_grid = (uint8_t)(l->screen == PE_RE_SCREEN_ITEM_BOX && host && host->box_grid);
+    out->box_grid = (uint8_t)((l->screen == PE_RE_SCREEN_ITEM_BOX || l->screen == PE_RE_SCREEN_KEY_PICKER) && host && host->box_grid);
     out->box_max = rules && rules->box_slots > 0 ? rules->box_slots : PE_RE_BOX_MAX;
 
     switch (l->screen) {
@@ -779,7 +780,7 @@ void pe_re_menu_move_in_frame(PeReMenu *m, const PeReUiFrame *frame, int delta) 
         return;
     }
     if (frame->doc.on) return;
-    if (frame->screen != PE_RE_SCREEN_ITEM_BOX) {
+    if (frame->screen != PE_RE_SCREEN_ITEM_BOX && !frame->box_grid) {
         pe_re_menu_move(m, delta, frame->row_count);
         return;
     }
@@ -833,7 +834,7 @@ void pe_re_menu_pane_in_frame(PeReMenu *m, const PeReUiFrame *frame, int pane) {
     m->note[0] = 0;
     if (l->moved) l->cursor = frame->cursor, l->moved = 0;
     if (frame->box_grid) {                                             /* the box is on the left there */
-        if (grid_side(l, frame, pane)) return;
+        if (grid_side(l, frame, pane) || frame->screen != PE_RE_SCREEN_ITEM_BOX) return;
         want = !want;
         if (want == l->active_pane) return;
         l->place[!want] = place_of(frame, frame->cursor);              /* and each side keeps its place */

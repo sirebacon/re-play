@@ -552,6 +552,63 @@ static void test_key_picker_ordering(void) {
     CHECK(find_row_by_item(&f, 0x1E, PE_RE_MENU_ACT_USE_ITEM) > 0, "Ink Ribbon still present after key");
 }
 
+/* Asked for an item, in the item box's grid: the D-pad goes about it, there is no other side to go to, and what is
+ * under the cursor is what is used */
+static void test_key_picker_grid(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    PeReMenuEvent ev;
+    static PeReUiFrame f;
+    init_env(&s, &inv, &m);
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    const PeReMenuHostInfo host = {.box_grid = 1, .ammo = (const PeReMenuRound[]){{.item = 0x14, .count = 30}}, .ammo_count = 1};
+#define FRAME() pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f)
+#define GO_MOVE(d) (pe_re_menu_move_in_frame(&m, &f, d), FRAME())
+#define GO_SIDE(right) (pe_re_menu_pane_in_frame(&m, &f, right), FRAME())
+    static const uint16_t carried[] = {0x26, 0x59, 0x1E, 0x12, 0x5A};      /* shown: key, key | herb, ribbon | two slots */
+    for (int i = 0; i < 5; i++) s.progress.pocket[i] = (PeReHeld){carried[i], 1};
+    s.progress.held = 5;
+    pe_re_menu_open_key_picker(&m), FRAME();
+    CHECK(f.box_grid && f.row_count == 5 && f.rows[0].item == 0x59 && f.rows[1].item == 0x5A && f.rows[4].width == 2, "keys first, nothing but the pocket");
+    CHECK(strstr(f.hint, "[X] Use") && f.cursor == 0, "the keys there");
+    GO_SIDE(0); CHECK(f.cursor == 0 && !f.active_pane, "nothing left of the grid");
+    GO_SIDE(1); CHECK(f.cursor == 1, "right");
+    GO_SIDE(1); CHECK(f.cursor == 1 && !f.active_pane, "and no farther");
+    GO_MOVE(1); CHECK(f.cursor == 3, "down the same column");
+    GO_MOVE(1); CHECK(f.cursor == 4, "to the two-slot thing");
+    GO_SIDE(0); CHECK(f.cursor == 4 && !f.active_pane, "left of it is nothing");
+    GO_MOVE(1); CHECK(f.cursor == 0, "round to the top");
+    GO_MOVE(-1); CHECK(f.cursor == 4 && f.place[0] == 4, "and back");
+    CHECK(!pe_re_menu_confirm_in_frame(&m, &f), "Cross is for the row");
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev);
+    CHECK(ev.kind != PE_RE_MENU_EV_NONE && ev.param == f.rows[4].item && !pe_re_menu_active(&m), "that very thing is tried");
+    CHECK(s.progress.held == 5, "and kept when it does nothing here");
+
+    /* pressed at random with one to 24 things: always on one of them, on this side */
+    unsigned rnd = 1;
+    for (int n = 1; n <= PE_RE_POCKET_MAX; n++) {
+        for (int i = 0; i < n; i++) s.progress.pocket[i] = (PeReHeld){(uint16_t)(1 + (i * 7 + n) % 0x60), 1};
+        s.progress.held = n;
+        pe_re_menu_open_key_picker(&m), FRAME();
+        for (int i = 0; i < 200; i++) {
+            rnd = rnd * 1103515245u + 12345u;
+            const unsigned press = rnd >> 16 & 7;
+            if (press < 2) GO_SIDE((int)press);
+            else GO_MOVE(press < 4 ? 1 : press < 6 ? -1 : press == 6 ? 6 : -6);
+            if (f.row_count != n || f.active_pane || f.cursor < 0 || f.cursor >= n) { CHECK(0, "off the grid"); break; }
+        }
+        pe_re_menu_cancel(&m, &ev);
+        CHECK(!pe_re_menu_active(&m) && s.progress.held == n, "Circle leaves");
+    }
+    s.progress.held = 0;
+    pe_re_menu_open_key_picker(&m), FRAME();
+    CHECK(!f.row_count, "nothing carried");
+#undef FRAME
+#undef GO_MOVE
+#undef GO_SIDE
+}
+
 /* 4. Pause screen & close_all lifecycle */
 static void test_pause_and_lifecycle(void) {
     PeReSession s;
@@ -1040,6 +1097,7 @@ int main(void) {
     test_item_box_random();
     test_item_box_64_pagination();
     test_key_picker_ordering();
+    test_key_picker_grid();
     test_pause_and_lifecycle();
     test_stale_ref_and_synthetic_provider();
     test_two_column_nav_and_prompt();

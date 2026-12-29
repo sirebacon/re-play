@@ -918,6 +918,21 @@ static void test_disc_box(const char *store, const PeReItemRules *rules) {
     pe_re_menu_open_item_box(&m);
     pe_re_menu_build_frame(&m, &inv, &s, rules, &nothing, &f);
     whole(&pic, &f, &d, 1280, 960, 100, "box-nothing");
+    /* the same grid where an item is asked for: a few things, a crowd of them, one alone and one with no picture */
+    static const struct { const char *name; int w, h, held, down; } k_use[] = {
+        {"use-few", 1280, 960, 5, 0}, {"use-two-slot", 1920, 1080, 5, 2}, {"use-one", 640, 480, 1, 0},
+        {"use-many", 1280, 960, 24, 9}, {"use-tiny", 320, 240, 24, 11}, {"use-tall", 600, 800, 5, 1}};
+    for (size_t v = 0; v < sizeof k_use / sizeof *k_use; v++) {
+        static const uint16_t few[] = {0x26, 0x59, 0x1E, 0x12, 0x33};
+        for (int i = 0; i < k_use[v].held; i++) s.progress.pocket[i] = (PeReHeld){(uint16_t)(k_use[v].held < 6 ? few[i] : 0x1E + i), (uint16_t)(i == 2 ? 3 : 1)};
+        s.progress.held = k_use[v].held;
+        pe_re_menu_open_key_picker(&m), pe_re_menu_build_frame(&m, &inv, &s, rules, &nothing, &f);
+        CHECK(f.box_grid && f.row_count == k_use[v].held && skin->window->box(store, &f));
+        for (int i = 0; i < k_use[v].down; i++) pe_re_menu_move_in_frame(&m, &f, 1), pe_re_menu_build_frame(&m, &inv, &s, rules, &nothing, &f);
+        whole(&pic, &f, &d, k_use[v].w, k_use[v].h, pe_re_ui_look(&f, 20), k_use[v].name);
+    }
+    snprintf(f.rows[f.cursor].label, sizeof f.rows[0].label, "Lance-grenades M79 a grenades incendiaires"), f.rows[f.cursor].item = 0xFE;
+    whole(&pic, &f, &d, 1280, 960, 100, "use-translated");
     PeRePics none[PE_RE_SKIN_SHEETS] = {0};                              /* art missing: the panel */
     const PeReUiDraw bare = {.store = "no-such-store", .icons = &icons, .sheets = none};
     CHECK(!pe_re_ui_window(&f, &bare));
