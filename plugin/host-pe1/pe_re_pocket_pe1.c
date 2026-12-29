@@ -51,11 +51,13 @@ static uint16_t s_combine_src_item;
 static int s_combine_dst_slot = -1;
 static int s_draw_combine_label;
 static unsigned char s_combine_label[16];
+static unsigned char s_combine_src_name[POCKET_NAME_CHARS + 1];
 
 static void cancel_combine(void) {
     s_combine_src_slot = -1;
     s_combine_src_item = 0;
     s_combine_dst_slot = -1;
+    s_combine_src_name[0] = 0;
 }
 
 static void remove_mounted(unsigned i) {
@@ -168,10 +170,15 @@ static int mounted_index_of_record(const void *rec) {
     return -1;
 }
 
-static uint16_t combine_result_of(uint16_t a, uint16_t b) {
+static const PeReCombineRecipe *combine_recipe_of(uint16_t a, uint16_t b) {
     const PeReItemRules *rules = pe_re_item_rules(s_game);
-    if (!rules || !rules->combine_recipe || !a || !b) return 0;
+    if (!rules || !rules->combine_recipe || !a || !b) return NULL;
     const PeReCombineRecipe *r = rules->combine_recipe(a, b);
+    return r && r->result ? r : NULL;
+}
+
+static uint16_t combine_result_of(uint16_t a, uint16_t b) {
+    const PeReCombineRecipe *r = combine_recipe_of(a, b);
     return r ? r->result : 0;
 }
 
@@ -186,30 +193,45 @@ static int has_any_combine_partner(unsigned idx) {
 }
 
 /* Executes immediately when the player clicks a second item while Combine mode is armed:
- * combines if valid, or cancels Combine mode if they clicked the same/incompatible item. */
+ * combines atomically (with full rollback if pocket has no room) if valid, or cancels Combine
+ * mode with zero item changes if they clicked the same or an incompatible item. */
 static int combine_commit_step(MenuWidgetNode *panel, unsigned int flags) {
     (void)flags;
     const int src_slot = s_combine_src_slot;
     const uint16_t src_item = s_combine_src_item;
     const int dst_slot = s_combine_dst_slot;
     cancel_combine();
-    if (s_progress && s_game && src_slot >= 0 && dst_slot >= 0 && src_slot != dst_slot && dst_slot < 50) {
+    if (s_progress && s_game && src_slot >= 0 && dst_slot >= 0 && src_slot != dst_slot &&
+        src_slot < 50 && dst_slot < 50) {
+        const int src_idx = mounted_index_of_value(g_AyaInventoryItems[src_slot]);
         const int dst_idx = mounted_index_of_value(g_AyaInventoryItems[dst_slot]);
-        if (dst_idx >= 0 && (unsigned)dst_idx < s_progress->held) {
+        if (src_idx >= 0 && (unsigned)src_idx < s_progress->held &&
+            dst_idx >= 0 && (unsigned)dst_idx < s_progress->held &&
+            s_progress->pocket[src_idx].item == src_item) {
             const uint16_t dst_item = s_progress->pocket[dst_idx].item;
-            const uint16_t made = combine_result_of(src_item, dst_item);
-            if (made) {
-                char made_name[48] = "";
-                if (pe_re_play_item_name(s_game, made, made_name, sizeof made_name) || !made_name[0])
-                    snprintf(made_name, sizeof made_name, "Item %02X", (unsigned)made);
-                pe_re_lose(s_progress, src_item, 1);
-                pe_re_lose(s_progress, dst_item, 1);
-                pe_re_give(s_progress, made, 1);
+            const PeReCombineRecipe *r = combine_recipe_of(src_item, dst_item);
+            if (r && r->result) {
+                const uint16_t qa = (r->item_a == src_item ? r->qty_a : r->qty_b);
+                const uint16_t qb = (r->item_a == src_item ? r->qty_b : r->qty_a);
+                const uint16_t qout = r->result_qty ? r->result_qty : 1;
+                const PeReProgress before = *s_progress;
+                if (!pe_re_lose(s_progress, src_item, qa ? qa : 1) &&
+                    !pe_re_lose(s_progress, dst_item, qb ? qb : 1) &&
+                    !pe_re_give(s_progress, r->result, qout)) {
+                    char made_name[48] = "";
+                    if (pe_re_play_item_name(s_game, r->result, made_name, sizeof made_name) || !made_name[0])
+                        snprintf(made_name, sizeof made_name, "Item %02X", (unsigned)r->result);
+                    sync_pocket();
+                    Menu_PlayConfirmSound();
+                    char msg[96];
+                    snprintf(msg, sizeof msg, "Combined into %s.", made_name);
+                    pe_toast(msg);
+                    return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+                }
+                *s_progress = before;               /* atomic rollback: never lose an item */
                 sync_pocket();
-                Menu_PlayConfirmSound();
-                char msg[96];
-                snprintf(msg, sizeof msg, "Combined into %s.", made_name);
-                pe_toast(msg);
+                Menu_PlayCancelSound();
+                pe_toast("Not enough room to combine.");
                 return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
             }
         }
@@ -285,9 +307,12 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         s_combine_src_slot = s_action_slot;
         s_combine_src_item = h.item;
         s_combine_dst_slot = -1;
+        char tagged[40];
+        snprintf(tagged, sizeof tagged, "[MIX] %.20s", name);
+        pe_text_from_ascii(s_combine_src_name, sizeof s_combine_src_name, tagged);
         Menu_PlayConfirmSound();
-        char msg[112];
-        snprintf(msg, sizeof msg, "Combine %s with... (select another item)", name);
+        char msg[128];
+        snprintf(msg, sizeof msg, "Combine %s with... (pick bright partner, or select %s / close to cancel)", name, name);
         pe_toast(msg);
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
@@ -307,6 +332,11 @@ static int on_text_lookup(void *ctx, void *user) {
     if (lookup->table != 8) return 0;
     const int i = mounted_index_of_record(pe_re_named_record());
     if (i < 0 || !s_name[i][0]) return 0;
+    if (s_combine_src_slot >= 0 && s_combine_src_slot < 50 && s_combine_src_name[0] &&
+        g_AyaInventoryItems[s_combine_src_slot] == s_mounted[i]) {
+        *lookup->text = (void *)s_combine_src_name;
+        return 0;
+    }
     *lookup->text = (void *)s_name[i];
     return 0;
 }
