@@ -29,7 +29,7 @@ typedef struct {
 typedef struct {
     const char *tab[PE_RE_SKIN_TABS];
     const char *title, *box_title;               /* for a frame without one */
-    const char *slots, *slots_box, *slots_life;  /* the header's right: printf, as in the plain skin */
+    const char *slots, *slots_life;  /* the header's right: printf, as in the plain skin */
     const char *carried, *stored;                /* the item box's panes: printf, used and all */
     const char *carried_none, *stored_none;
     const char *equipped, *mixes;

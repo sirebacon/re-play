@@ -349,9 +349,7 @@ static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
     const int np = list_items(inv, s, rules, pocket);
     const int nw = pe_re_inv_list_weapons(inv, s, rules, weapons, PE_RE_OWNED_WEAPONS);
     const int nb = pe_re_inv_list_box(inv, s, rules, boxed, PE_RE_BOX_MAX);
-    snprintf(f->title, sizeof f->title, "Item box (%d/%d | Box %d/%d)",
-             f->slots_used, f->slots_max, f->box_used, f->box_max);
-    snprintf(f->hint, sizeof f->hint, "Cross: Transfer   Circle: Close");
+    snprintf(f->title, sizeof f->title, "Item box");
     for (int i = 0; i < np && i < PE_RE_POCKET_MAX; i++) {
         PeReUiRow row = {
             .action = PE_RE_MENU_ACT_BOX_PUT,
@@ -363,7 +361,7 @@ static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
             .width = pocket[i].width,
             .enabled = pocket[i].can_store,
         };
-        format_entry_label(&pocket[i], "Put in: ", row.label, sizeof row.label);
+        format_entry_label(&pocket[i], "", row.label, sizeof row.label);
         add_row(f, row);
     }
     for (int i = 0; i < nw && i < PE_RE_OWNED_WEAPONS; i++) {
@@ -395,7 +393,7 @@ static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
                 .width = 1,
                 .enabled = 1,
             };
-            snprintf(row.label, sizeof row.label, "Store ammo: %s x%u", name, (unsigned)host->ammo[i].count);
+            snprintf(row.label, sizeof row.label, "%s x%u", name, (unsigned)host->ammo[i].count);
             add_row(f, row);
         }
     }
@@ -410,7 +408,7 @@ static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
             .width = boxed[i].width,
             .enabled = boxed[i].can_withdraw,
         };
-        format_entry_label(&boxed[i], "Take out: ", row.label, sizeof row.label);
+        format_entry_label(&boxed[i], "", row.label, sizeof row.label);
         add_row(f, row);
     }
 }
@@ -589,6 +587,18 @@ static const char *system_text(PeReMenuActionKind action) {
     }
 }
 
+/* The item box's keys, and why the row under the cursor can't be moved */
+static void describe_box(const PeReItemRules *rules, PeReUiFrame *f) {
+    const PeReUiRow *r = f->row_count > 0 ? &f->rows[f->cursor] : NULL;
+    if (r && r->pane != (f->active_pane ? 1 : 0)) r = NULL;                   /* the side she looks at is empty */
+    snprintf(f->hint, sizeof f->hint, "Left/Right: Switch side   Up/Down: Move   %sCircle: Close",
+             !r || !r->enabled ? "" : r->pane ? "Cross: Take out   " : "Cross: Put in   ");
+    if (!r || r->enabled) return;
+    const int refused = !r->pane && rules && rules->can_store_in_box && !rules->can_store_in_box(r->item);
+    snprintf(f->description, sizeof f->description, "%s", refused ? "You can't store that in the item box."
+             : r->pane ? "Your pockets are full. Put something in first." : "The item box is full. Take something out first.");
+}
+
 void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const PeReSession *s,
                             const PeReItemRules *rules, const PeReMenuHostInfo *host, PeReUiFrame *out) {
     if (!out) return;
@@ -633,6 +643,7 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     out->cursor = cursor;
     out->page = l->page;
 
+    if (out->screen == PE_RE_SCREEN_ITEM_BOX) describe_box(rules, out);
     /* Populate contextual description for the focused row when not already set. */
     if (!out->description[0] && out->row_count > 0) {
         const PeReUiRow *r = &out->rows[out->cursor];
@@ -651,10 +662,10 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
         } else if (r->badge == 2) {
             snprintf(out->description, sizeof out->description, "Can be combined with another item in your pocket.");
         } else if (r->category == PE_RE_CAT_WEAPON && r->item) {
-            snprintf(out->description, sizeof out->description,
-                     r->action == PE_RE_MENU_ACT_BOX_TAKE
-                     ? "Stored guest weapon - keeps exact loaded rounds and ammo type."
-                     : "Guest weapon - can be stored safely in the Item Box.");
+            if (r->ref.source == PE_RE_INV_GUEST_WEAPON && rules && rules->is_unlimited && rules->is_unlimited(r->item, (uint16_t)r->count))
+                snprintf(out->description, sizeof out->description, "Never runs out of ammo.");
+            else if (r->ref.source == PE_RE_INV_GUEST_WEAPON && r->count)
+                snprintf(out->description, sizeof out->description, "%u round%s loaded.", (unsigned)r->count, r->count == 1 ? "" : "s");
         } else if (r->category == PE_RE_CAT_KEY && r->item) {
             snprintf(out->description, sizeof out->description, "Key item - use at matching locks or room puzzles.");
         } else if (r->category == PE_RE_CAT_SAVE_TOKEN && r->item) {
@@ -955,17 +966,27 @@ void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
 
 /* ---- Paginated text-dialogue fallback adapter ---- */
 
+/* A list of words has no sides to it: each row of the item box says which way it goes */
+static void page_label(const PeReUiRow *r, char *out, size_t n) {
+    const char *does = r->action == PE_RE_MENU_ACT_BOX_TAKE ? "Take out: "
+                     : r->action == PE_RE_MENU_ACT_BOX_PUT || r->action == PE_RE_MENU_ACT_BOX_PUT_AMMO ? "Put in: " : "";
+    snprintf(out, n, "%s%s", does, r->label);
+}
+
 int pe_re_menu_page_build(const PeReMenu *m, const PeReUiFrame *frame, int max_choices, PeReMenuPage *out) {
     if (!out || !frame) return 0;
     memset(out, 0, sizeof *out);
     if (max_choices > 32) max_choices = 32;
     if (max_choices < 3 || frame->row_count <= 0) return 0;
+    if (frame->screen == PE_RE_SCREEN_ITEM_BOX)
+        snprintf(out->title, sizeof out->title, "Item box (%d/%d | Box %d/%d)", frame->slots_used, frame->slots_max, frame->box_used, frame->box_max);
+    else snprintf(out->title, sizeof out->title, "%s", frame->title);
 
     /* Single page if everything fits directly. */
     if (frame->row_count <= max_choices) {
         out->page = 0;
         for (int i = 0; i < frame->row_count; i++) {
-            snprintf(out->labels[i], sizeof out->labels[i], "%s", frame->rows[i].label);
+            page_label(&frame->rows[i], out->labels[i], sizeof out->labels[i]);
             out->label_ptrs[i] = out->labels[i];
             out->row_map[i] = i;
         }
@@ -993,7 +1014,7 @@ int pe_re_menu_page_build(const PeReMenu *m, const PeReUiFrame *frame, int max_c
     const int end = start + per_page < frame->row_count ? start + per_page : frame->row_count;
     out->initial_at = page > 0 ? 1 : 0;
     for (int i = start; i < end && n < max_choices; i++) {
-        snprintf(out->labels[n], sizeof out->labels[n], "%s", frame->rows[i].label);
+        page_label(&frame->rows[i], out->labels[n], sizeof out->labels[n]);
         out->label_ptrs[n] = out->labels[n];
         out->row_map[n] = i;
         if (i == frame->cursor) out->initial_at = n;

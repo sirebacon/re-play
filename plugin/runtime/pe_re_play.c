@@ -758,7 +758,7 @@ static void present_menu(void) {
         s_pick = PICK_NONE;
         return;
     }
-    s_pick = re_host()->choose(s_ui_frame.title, s_menu_page.label_ptrs, s_menu_page.count, s_menu_page.initial_at)
+    s_pick = re_host()->choose(s_menu_page.title, s_menu_page.label_ptrs, s_menu_page.count, s_menu_page.initial_at)
              ? PICK_MENU : PICK_NONE;
     if (s_pick == PICK_NONE) pe_re_menu_close_all(&s_menu);
 }

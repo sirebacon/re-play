@@ -49,7 +49,7 @@ static int draw_icon(PeSurface *s, const PeReUiFrame *f, const PeReUiRow *r, con
     const uint8_t *left = pe_re_pics_get(d->icons, d->store, f->icons, r->icon[0], &iw, &ih);
     if (!left) return 0;
     const int wide = r->icon[1] >= 0;
-    if (cells == 2 && !wide) x += cell_w * 0.5f;
+    if (cells == 2 && !wide) x += cell_w;                 /* beside its name, as a wide one ends */
     pe_ui_draw_image(s, x, y, cell_w, cell_h, left, (int)iw, (int)ih);
     const uint8_t *right = wide ? pe_re_pics_get(d->icons, d->store, f->icons, r->icon[1], &iw, &ih) : NULL;
     if (right) pe_ui_draw_image(s, x + cell_w, y, cell_w, cell_h, right, (int)iw, (int)ih);
@@ -102,10 +102,6 @@ static void render_item_box(PeSurface *s, const Look *k, const PeReUiFrame *f, i
 
     /* Header */
     pe_ui_draw_text(s, pad, pad + em_title * 0.9f, em_title, f->title[0] ? f->title : k->words->box_title, C(text), PE_ALIGN_LEFT);
-    char cap_buf[64];
-    snprintf(cap_buf, sizeof cap_buf, k->words->slots_box,
-             f->slots_used, f->slots_max, f->box_used, f->box_max);
-    pe_ui_draw_text(s, (float)pw - pad, pad + em_title * 0.85f, em_small, cap_buf, C(muted), PE_ALIGN_RIGHT);
     pe_ui_fill_rect(s, (int)pad, (int)(pad + hdr_h - 4.0f * sc), (int)(pw - 2.0f * pad), 1, pe_ui_alpha(bdr, 0.6f));
 
     /* Two columns: Left = Carried (pane 0), Right = Item Box (pane 1) */
