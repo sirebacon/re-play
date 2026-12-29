@@ -59,6 +59,14 @@ static int ammo_give(const char *game, uint16_t item, unsigned count) {
     const PeAmmoTypesApi *api = pe_service_get(PE_AMMO_TYPES_SERVICE, PE_AMMO_TYPES_SERVICE_VERSION);
     const int rounds = api && api->rounds ? api->rounds(type) : -1;
     if (rounds >= 0) {
+        /* A brand-new ammo type needs one free bag slot in Aya's bag so it can be mounted there
+         * alongside RE2 items without creating invisible reserve ammo. */
+        if (rounds == 0 && pe_save_loaded()) {
+            const int n = Inv_GetAyaSlotLimit() < 50 ? Inv_GetAyaSlotLimit() : 50;
+            int has_free = 0;
+            for (int i = 0; i < n; i++) if (!g_AyaInventoryItems[i]) { has_free = 1; break; }
+            if (!has_free) return -1;
+        }
         /* each type's carry cap (the game's case slot times the preset); over it, the pickup stays whole */
         if (!pe_re_ammo_fits(game, item, rounds, count)) return rounds >= PE_RE_AMMO_CEILING ? -1 : PE_RE_ROUTE_CAPPED;
         return api->add(type, (int)count) == (int)count ? 1 : -1;

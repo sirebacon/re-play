@@ -5,6 +5,8 @@
  * and supports Use, Move, Discard, and RE2-style 2-step manual Combine directly from Aya's native
  * item popup. */
 #include "pe_re_pocket_pe1.h"
+#include "ammo_types_api.h"
+#include "pe_re_gear.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_rules.h"
@@ -14,6 +16,7 @@
 #include "pe_game.h"
 #include "pe_gametext.h"
 #include "pe_hooks.h"
+#include "pe_mod_api.h"
 #include "pe_mod_host.h"
 #include "pe1/inventory.h"
 #include "pe1/inventory_slots.h"
@@ -24,7 +27,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#define POCKET_NAME_CHARS 28
+int pe_re_weapon_load_round(const char *game, uint16_t item, char *say, size_t n);
+
+#define POCKET_NAME_CHARS  28
+#define POCKET_AMMO_MAX    16
 #define POCKET_COMBINE_ROW 3
 #define POCKET_ROW_HEIGHT  16
 #define POCKET_ACCEPT      0x10000u
@@ -38,6 +44,13 @@ static int s_mounted[PE_RE_POCKET_MAX];
 static uint16_t s_item[PE_RE_POCKET_MAX];
 static uint16_t s_count[PE_RE_POCKET_MAX];
 static unsigned char s_name[PE_RE_POCKET_MAX][POCKET_NAME_CHARS + 1];
+
+/* One mounted PE1 equipment record per non-empty RE2 per-type ammo reserve pool. */
+static int s_ammo_mounted[POCKET_AMMO_MAX];
+static uint16_t s_ammo_item[POCKET_AMMO_MAX];
+static const char *s_ammo_type[POCKET_AMMO_MAX];
+static int s_ammo_count[POCKET_AMMO_MAX];
+static unsigned char s_ammo_name[POCKET_AMMO_MAX][POCKET_NAME_CHARS + 1];
 
 /* Active item-action popup state when Aya opens Use / Move / Discard [/ Combine] on an RE2 item. */
 static int (*s_orig_update)(MenuWidgetNode *, unsigned int);
@@ -74,8 +87,24 @@ static void remove_mounted(unsigned i) {
     s_name[i][0] = 0;
 }
 
+static void remove_ammo_mounted(unsigned k) {
+    const int value = s_ammo_mounted[k];
+    if (!value) return;
+    for (int j = 0; j < 50; j++) if (g_AyaInventoryItems[j] == value) g_AyaInventoryItems[j] = 0;
+    for (int j = 0; j < 100; j++) if (g_InventoryRuntime.storage[j] == value) g_InventoryRuntime.storage[j] = 0;
+    for (int j = 0; j < 82; j++) if (g_InventoryRuntime.specialStorage[j] == value) g_InventoryRuntime.specialStorage[j] = 0;
+    if (value >= 0x100 && value < 0x180)
+        memset(&g_InventoryRuntime.equipment[value - 0x100], 0, sizeof(ItemDataRecord));
+    s_ammo_mounted[k] = 0;
+    s_ammo_item[k] = 0;
+    s_ammo_type[k] = NULL;
+    s_ammo_count[k] = 0;
+    s_ammo_name[k][0] = 0;
+}
+
 static void unmount_all(void) {
     for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) remove_mounted(i);
+    for (unsigned k = 0; k < POCKET_AMMO_MAX; k++) remove_ammo_mounted(k);
 }
 
 static int find_free_eq_slot(void) {
@@ -154,6 +183,157 @@ static void sync_pocket(void) {
         }
         mount_slot(i, h);
     }
+}
+
+static const PeAmmoTypesApi *ammo_api(void) {
+    const PeAmmoTypesApi *api = pe_service_get(PE_AMMO_TYPES_SERVICE, PE_AMMO_TYPES_SERVICE_VERSION);
+    return api && api->struct_size >= offsetof(PeAmmoTypesApi, take) + sizeof api->take &&
+                   api->rounds && api->take
+               ? api
+               : NULL;
+}
+
+static void format_ammo_name(unsigned k, uint16_t item, int rounds) {
+    char raw[48] = "";
+    char label[64] = "";
+    if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
+        snprintf(raw, sizeof raw, "Ammo %02X", (unsigned)item);
+    snprintf(label, sizeof label, "%.20s x%d", raw, rounds);
+    pe_text_from_ascii(s_ammo_name[k], sizeof s_ammo_name[k], label);
+}
+
+static int mount_ammo_slot(unsigned k, uint16_t item, const char *type, int rounds) {
+    const int eq = find_free_eq_slot();
+    const int bag = find_free_bag_slot();
+    if (eq < 0 || bag < 0) return 0;
+    ItemDataRecord *r = &g_InventoryRuntime.equipment[eq];
+    memset(r, 0, sizeof *r);
+    r->itemId = ITEM_AMMO_15;
+    r->kind = 10;                                   /* usable item in PE1's native item panel */
+    r->iconId = 0x01;                               /* bullet / ammo icon */
+    r->ammo = (u16)(rounds > 999 ? 999 : rounds);
+    g_AyaInventoryItems[bag] = (s16)(0x100 + eq);
+    s_ammo_mounted[k] = 0x100 + eq;
+    s_ammo_item[k] = item;
+    s_ammo_type[k] = type;
+    s_ammo_count[k] = rounds;
+    format_ammo_name(k, item, rounds);
+    return 1;
+}
+
+static void sync_ammo(void) {
+    if (!s_progress || !s_game) return;
+    const PeRePe1Gear *gear = pe_re_pe1_gear(s_game);
+    const PeAmmoTypesApi *api = ammo_api();
+    const unsigned n = gear && api ? (gear->npickups < POCKET_AMMO_MAX ? gear->npickups : POCKET_AMMO_MAX) : 0;
+    /* Pass 1: unmount depleted ammo boxes first so swapped rounds can reuse freed bag slots. */
+    for (unsigned k = 0; k < POCKET_AMMO_MAX; k++) {
+        if (k >= n) {
+            if (s_ammo_mounted[k]) remove_ammo_mounted(k);
+            continue;
+        }
+        const int rounds = api->rounds(gear->pickups[k].type);
+        if (rounds <= 0 && s_ammo_mounted[k]) remove_ammo_mounted(k);
+    }
+    /* Pass 2: mount or update non-empty ammo boxes in Aya's bag. */
+    for (unsigned k = 0; k < n; k++) {
+        const uint16_t item = gear->pickups[k].item;
+        const char *type = gear->pickups[k].type;
+        const int rounds = api->rounds(type);
+        if (rounds <= 0) continue;
+        if (s_ammo_mounted[k]) {
+            int in_bag = 0;
+            for (int j = 0; j < 50; j++)
+                if (g_AyaInventoryItems[j] == s_ammo_mounted[k]) { in_bag = 1; break; }
+            if (!in_bag || s_ammo_item[k] != item) {
+                remove_ammo_mounted(k);
+            } else {
+                if (s_ammo_count[k] != rounds) {
+                    s_ammo_count[k] = rounds;
+                    if (s_ammo_mounted[k] >= 0x100 && s_ammo_mounted[k] < 0x180)
+                        g_InventoryRuntime.equipment[s_ammo_mounted[k] - 0x100].ammo =
+                            (u16)(rounds > 999 ? 999 : rounds);
+                    format_ammo_name(k, item, rounds);
+                }
+                continue;
+            }
+        }
+        mount_ammo_slot(k, item, type, rounds);
+    }
+}
+
+static int mounted_ammo_index_of_value(int value) {
+    if (value < 0x100 || value >= 0x180) return -1;
+    for (unsigned k = 0; k < POCKET_AMMO_MAX; k++)
+        if (s_ammo_mounted[k] == value) return (int)k;
+    return -1;
+}
+
+static int mounted_ammo_index_of_record(const void *rec) {
+    if (!rec) return -1;
+    for (unsigned k = 0; k < POCKET_AMMO_MAX; k++)
+        if (s_ammo_mounted[k] && rec == &g_InventoryRuntime.equipment[s_ammo_mounted[k] - 0x100]) return (int)k;
+    return -1;
+}
+
+static int ammo_menu_step(MenuWidgetNode *panel, unsigned int flags) {
+    if (!(flags & POCKET_ACCEPT) || !s_action_list || s_action_slot < 0 || !s_progress || !s_game)
+        return s_orig_update ? s_orig_update(panel, flags) : 1;
+
+    const int row = s_action_list->cursor_y;
+    if (row == 1) return s_orig_update ? s_orig_update(panel, flags) : 1;   /* Move: native PE1 bag move */
+
+    const int val = s_action_slot < 50 ? g_AyaInventoryItems[s_action_slot] : 0;
+    const int k = mounted_ammo_index_of_value(val);
+    if (k < 0) return s_orig_update ? s_orig_update(panel, flags) : 1;
+
+    const uint16_t item = s_ammo_item[k];
+    const char *type = s_ammo_type[k];
+    char name[48] = "";
+    if (pe_re_play_item_name(s_game, item, name, sizeof name) || !name[0])
+        snprintf(name, sizeof name, "Ammo %02X", (unsigned)item);
+
+    if (row == 0) {                                 /* Use: load into Grenade Launcher if applicable */
+        char msg[128] = "";
+        if (pe_re_weapon_load_round(s_game, item, msg, sizeof msg)) {
+            sync_ammo();
+            Menu_PlayConfirmSound();
+            snprintf(msg, sizeof msg, "Loaded %s.", name);
+            pe_toast(msg);
+            return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+        }
+        /* Check if this ammo belongs to a multi-round weapon (e.g. Grenade/Flame/Acid rounds). */
+        const PeRePe1Gear *gear = pe_re_pe1_gear(s_game);
+        int is_launcher_round = 0;
+        for (unsigned w = 0; gear && w < gear->nweapons && !is_launcher_round; w++) {
+            for (unsigned r = 0; r < gear->weapons[w].nrounds; r++) {
+                if (gear->weapons[w].rounds[r].item == item) { is_launcher_round = 1; break; }
+            }
+        }
+        if (is_launcher_round && msg[0]) {
+            Menu_PlayCancelSound();
+            pe_toast(msg);
+        } else {
+            Menu_PlayConfirmSound();
+            snprintf(msg, sizeof msg, "%s x%d: feeds your matching weapon automatically.", name, s_ammo_count[k]);
+            pe_toast(msg);
+        }
+        return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+    }
+
+    if (row == 2) {                                 /* Discard: drain reserve pool so it doesn't respawn */
+        const PeAmmoTypesApi *api = ammo_api();
+        const int rounds = api && type ? api->rounds(type) : 0;
+        if (api && type && rounds > 0) api->take(type, rounds);
+        sync_ammo();
+        Menu_PlayConfirmSound();
+        char msg[96];
+        snprintf(msg, sizeof msg, "Discarded %s.", name);
+        pe_toast(msg);
+        return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+    }
+
+    return s_orig_update ? s_orig_update(panel, flags) : 1;
 }
 
 static int mounted_index_of_value(int value) {
@@ -330,14 +510,19 @@ static int on_text_lookup(void *ctx, void *user) {
         return 0;
     }
     if (lookup->table != 8) return 0;
-    const int i = mounted_index_of_record(pe_re_named_record());
-    if (i < 0 || !s_name[i][0]) return 0;
-    if (s_combine_src_slot >= 0 && s_combine_src_slot < 50 && s_combine_src_name[0] &&
-        g_AyaInventoryItems[s_combine_src_slot] == s_mounted[i]) {
-        *lookup->text = (void *)s_combine_src_name;
+    const void *rec = pe_re_named_record();
+    const int i = mounted_index_of_record(rec);
+    if (i >= 0 && s_name[i][0]) {
+        if (s_combine_src_slot >= 0 && s_combine_src_slot < 50 && s_combine_src_name[0] &&
+            g_AyaInventoryItems[s_combine_src_slot] == s_mounted[i]) {
+            *lookup->text = (void *)s_combine_src_name;
+            return 0;
+        }
+        *lookup->text = (void *)s_name[i];
         return 0;
     }
-    *lookup->text = (void *)s_name[i];
+    const int k = mounted_ammo_index_of_record(rec);
+    if (k >= 0 && s_ammo_name[k][0]) *lookup->text = (void *)s_ammo_name[k];
     return 0;
 }
 
@@ -357,6 +542,7 @@ static int on_inventory_row(void *ctx, void *user) {
     (void)user;
     if (!row || !row->dimmed || !s_progress || row->slot < 0 || row->slot >= 50) return 0;
     const int idx = mounted_index_of_value(g_AyaInventoryItems[row->slot]);
+    const int aidx = mounted_ammo_index_of_value(g_AyaInventoryItems[row->slot]);
     if (s_combine_src_slot >= 0) {
         /* While picking a Combine partner, highlight ONLY valid partners and dim everything else. */
         if (row->slot != s_combine_src_slot && idx >= 0 && (unsigned)idx < s_progress->held &&
@@ -367,7 +553,7 @@ static int on_inventory_row(void *ctx, void *user) {
         }
         return 0;
     }
-    if (idx >= 0) *row->dimmed = 0;
+    if (idx >= 0 || aidx >= 0) *row->dimmed = 0;
     return 0;
 }
 
@@ -386,26 +572,35 @@ static int on_item_actions(void *ctx, void *user) {
         return 0;
     }
     const int idx = mounted_index_of_value(g_AyaInventoryItems[a->slot]);
-    if (idx < 0) return 0;
-    s_orig_update = a->panel->update;
-    s_action_list = a->list;
-    s_action_slot = a->slot;
-    s_action_has_combine = has_any_combine_partner((unsigned)idx);
-    if (s_action_has_combine) {
-        pe_text_from_ascii(s_combine_label, sizeof s_combine_label, "Combine");
-        a->list->y_limit = POCKET_COMBINE_ROW + 1;
-        a->list->visible_rows = POCKET_COMBINE_ROW + 1;
-        a->list->visible_rows_mirror = POCKET_COMBINE_ROW + 1;
-        a->panel->visible_rows += POCKET_ROW_HEIGHT;
+    if (idx >= 0) {
+        s_orig_update = a->panel->update;
+        s_action_list = a->list;
+        s_action_slot = a->slot;
+        s_action_has_combine = has_any_combine_partner((unsigned)idx);
+        if (s_action_has_combine) {
+            pe_text_from_ascii(s_combine_label, sizeof s_combine_label, "Combine");
+            a->list->y_limit = POCKET_COMBINE_ROW + 1;
+            a->list->visible_rows = POCKET_COMBINE_ROW + 1;
+            a->list->visible_rows_mirror = POCKET_COMBINE_ROW + 1;
+            a->panel->visible_rows += POCKET_ROW_HEIGHT;
+        }
+        a->panel->update = pocket_menu_step;
+        return 0;
     }
-    a->panel->update = pocket_menu_step;
+    if (mounted_ammo_index_of_value(g_AyaInventoryItems[a->slot]) >= 0) {
+        s_orig_update = a->panel->update;
+        s_action_list = a->list;
+        s_action_slot = a->slot;
+        s_action_has_combine = 0;
+        a->panel->update = ammo_menu_step;
+    }
     return 0;
 }
 
 static int on_save_inventory(void *ctx, void *user) {
     (void)user;
     if (!s_progress) return 0;
-    if (*(const int *)ctx) sync_pocket();
+    if (*(const int *)ctx) { sync_pocket(); sync_ammo(); }
     else unmount_all();
     return 0;
 }
@@ -414,8 +609,10 @@ static int on_equipment_guard(void *ctx, void *user) {
     (void)user;
     const PeHookEquipmentGuard *guard = ctx;
     if (!guard || !s_progress) return 0;
-    if (guard->kind == 0 || guard->kind == 3) return mounted_index_of_value(guard->value) >= 0;
-    if (guard->kind == 1) return mounted_index_of_record(guard->record) >= 0;
+    if (guard->kind == 0 || guard->kind == 3)
+        return mounted_index_of_value(guard->value) >= 0 || mounted_ammo_index_of_value(guard->value) >= 0;
+    if (guard->kind == 1)
+        return mounted_index_of_record(guard->record) >= 0 || mounted_ammo_index_of_record(guard->record) >= 0;
     return 0;
 }
 
@@ -427,6 +624,7 @@ void pe_re_pocket_loadout(const char *game, PeReProgress *progress) {
         if (!host || !host->native_menu_active || !host->native_menu_active()) cancel_combine();
     }
     sync_pocket();
+    sync_ammo();
 }
 
 void pe_re_pocket_unload(int inventory_replaced) {
@@ -436,6 +634,11 @@ void pe_re_pocket_unload(int inventory_replaced) {
         memset(s_item, 0, sizeof s_item);
         memset(s_count, 0, sizeof s_count);
         memset(s_name, 0, sizeof s_name);
+        memset(s_ammo_mounted, 0, sizeof s_ammo_mounted);
+        memset(s_ammo_item, 0, sizeof s_ammo_item);
+        memset(s_ammo_type, 0, sizeof s_ammo_type);
+        memset(s_ammo_count, 0, sizeof s_ammo_count);
+        memset(s_ammo_name, 0, sizeof s_ammo_name);
     }
     cancel_combine();
     s_orig_update = NULL;
