@@ -20,17 +20,22 @@ static int re2_pocket_slots(const PeReProgress *p, unsigned player) {
 
 static const uint8_t k_item_max[PE_RE2_ITEM_COUNT] = PE_RE2_ITEM_MAX;   /* generated (pe_re2_decomp.h) */
 
-/* Names of pe_src_re2_items.c longer than 15 letters, or in letters the host's font lacks. What is carried in number
- * has 10 at most, which leaves room for " x250". */
+/* Names of pe_src_re2_items.c too wide for a column of the host's bag, or in letters its font lacks. A gun's is the
+ * narrowest: its rounds share the row. */
 static const char *re2_short_name(const char *name) {
     static const char *const k_short[][2] = {
-        {"H&K VP70", "HK VP70"}, {"H&K VP70 Burst", "HK VP70 Burst"}, {"Remington M1100-P", "M1100-P"},
-        {"Desert Eagle 50A.E", "Desert Eagle"}, {"Desert Eagle 50A.E Custom", "D. Eagle Custom"},
-        {"M79 Grenade Launcher", "M79 Launcher"}, {"M79 Grenade Launcher (Flame)", "M79 Flame"},
+        {"H&K VP70", "HK VP70"}, {"H&K VP70 Burst", "VP70 Burst"}, {"Browning HP", "Browning"},
+        {"Remington M1100-P", "M1100-P"}, {"Remington M1100", "M1100"}, {"Flamethrower", "Flame Throw"},
+        {"Rocket Launcher", "Rocket L."},
+        {"Desert Eagle 50A.E", "Desert Eagle"}, {"Desert Eagle 50A.E Custom", "D.Eagle Cust"},
+        {"M79 Grenade Launcher", "M79"}, {"M79 Grenade Launcher (Flame)", "M79 Flame"},
         {"M79 Grenade Launcher (Acid)", "M79 Acid"}, {"MAC11 Sub Machine Gun", "MAC11 SMG"},
-        {"Hand Gun Bullets", "HG Bullets"}, {"Shotgun Shells", "SG Shells"}, {"Magnum Bullets", "Mag Rounds"},
+        {"Hand Gun Bullets", "HG Bullets"}, {"Shotgun Shells", "SG Shells"}, {"Magnum Bullets", "Mag Ammo"},
         {"Machine Gun Bullets", "MG Bullets"}, {"Spark Shot Bullets", "Spark Ammo"}, {"Bow Gun Bolts", "Bow Bolts"},
-        {"Grenade Rounds", "GL Rounds"}, {"Flame Rounds", "Flame Rnds"}, {"Acid Rounds", "Acid Rnds"},
+        {"Grenade Rounds", "GL Rounds"}, {"Flame Rounds", "GL Flame"}, {"Acid Rounds", "GL Acid"},
+        {"Hand Gun Parts", "Handgun Parts"}, {"First Aid Spray", "First Aid"}, {"Antivirus Bomb", "Antivirus"},
+        {"Chemical AC-W24", "AC-W24"}, {"Weapon Box Key", "Weapon Box"}, {"Manhole Opener", "Manhole Tool"},
+        {"Power Room Key", "Power Rm Key"},
         {"Sherry's Picture", "Sherry Picture"}, {"Blue Stone (left piece)", "Blue Stone L"},
         {"Blue Stone (right piece)", "Blue Stone R"},
     };

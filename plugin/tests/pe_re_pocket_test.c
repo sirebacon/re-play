@@ -21,6 +21,8 @@
 #include "pe1/save_blob.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_pocket_pe1.h"
+#include "pe_re_row_fit.h"
+#include "pe1/textbox.h"
 #include "pe_re_rules.h"
 #include "pe_re_stage.h"
 #include "pe_re_tuning.h"
@@ -34,6 +36,14 @@ SaveRuntimeState g_SaveRuntimeState;
 InventoryItemWorkspace g_InventoryItemWorkspace;
 s16 *g_InvItemPtr;
 s32 g_InvSlotLimit = 10;
+/* a made-up font: capitals 9 wide, small letters 6, i and l 4, digits 6, the space 14 */
+static TextboxGlyphSpacing s_font[78];
+const TextboxGlyphSpacing *g_TextboxGlyphWidths = s_font;
+unsigned g_TextboxGlyphCount = 78;
+static void font(void) {
+    for (int i = 0; i < 78; i++) s_font[i].left = 1, s_font[i].right = i < 10 ? 7 : i == 0x0F ? 15 : i < 0x2A ? 10 : 7;
+    s_font[pe_glyph('i')].right = s_font[pe_glyph('l')].right = 5;
+}
 static int s_fight, s_types = 1, s_cap_calls;
 static int s_rounds[16];
 static struct { int id; PeHookFn fn; } s_hook[16];
@@ -256,9 +266,9 @@ static void names(void) {
     field();
     assert(says(row_name(0, ITEM_JUNK - 1), "HG Bullets x15"));
     /* names longer than the column, or in letters PE's font lacks: what tells them apart stays */
-    static const char *const k_short[][2] = {{"First Aid Spray", "First Aid Spray"}, {"Mixed Herb (G+R)", "Mixed Herb G+R"},
+    static const char *const k_short[][2] = {{"First Aid Spray", "First Aid Spray"}, {"Power Room Key", "Power Room Key"}, {"Mixed Herb (G+R)", "Mixed Herb G+R"}, {"MIXED HERB (G+R)", "MIXED G+R"}, {"Ivy (G+R)", "Ivy G+R"},
         {"Mixed Herb (G+G+B)", "Mixed G+G+B"}, {"Blue Stone (left piece)", "Blue Stone L"},
-        {"Blue Stone (right piece)", "Blue Stone R"}, {"Green Stone (right piece)", "Green right"}, {"Bomb & Det.", "Bomb + Det."}, {"Sherry's Picture", "Sherry Picture"}, {"Photo de Sherry B", "Photo de Sherr."}};
+        {"Blue Stone (right piece)", "Blue Stone R"}, {"Green Stone (right piece)", "Green right"}, {"Bomb & Det.", "Bomb + Det."}, {"Sherry's Picture", "Sherry's Picture"}, {"Remington M1100-P", "M1100-P"}, {"Photo de Sherry B", "Photo de Sherr."}};
     for (unsigned i = 0; i < sizeof k_short / sizeof *k_short; i++) {
         s_long = k_short[i][0], s_rounds[0] = 0;
         start(), s_rounds[0] = 0;
@@ -267,6 +277,28 @@ static void names(void) {
         assert(says(row_name(0, ITEM_JUNK - 1), k_short[i][1]));
     }
     s_long = NULL;
+}
+
+/* Measured, not counted: the same number of letters fits or doesn't by which they are, and a cut one says so */
+static void columns(void) {
+    assert(pe_re_row_width("Mi 1") == 9 + 4 + 8 + 7);
+    char wide[48] = "Mannnnnnnnnnnnnnnn", thin[48] = "Milililililililil", word[48] = "Mannnnnnnnnnn nnnn";
+    pe_re_row_cut(wide, PE_RE_ROW_ITEM), pe_re_row_cut(thin, PE_RE_ROW_ITEM), pe_re_row_cut(word, PE_RE_ROW_GUN + 10);
+    assert(!strcmp(wide, "Mannnnnnnnnnnnn.") && pe_re_row_width(wide) <= PE_RE_ROW_ITEM);
+    assert(!strcmp(thin, "Milililililililil") && !strcmp(word, "Mannnnnnnnnnn."));
+    char none[48] = "WW";
+    pe_re_row_cut(none, 3);
+    assert(strlen(none) == 1);
+    /* RE2's long names have a short form, shown whole; a gun's leaves room for its rounds */
+    static const char *const k_guns[] = {"Browning HP", "H&K VP70", "H&K VP70 Burst", "Desert Eagle 50A.E Custom", "Remington M1100",
+        "Remington M1100-P", "M79 Grenade Launcher", "MAC11 Sub Machine Gun", "Flamethrower", "Rocket Launcher"};
+    static const char *const k_items[] = {"First Aid Spray", "Hand Gun Parts", "Antivirus Bomb", "Chemical AC-W24", "Weapon Box Key",
+        "Manhole Opener", "Power Room Key", "Sherry's Picture"};
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    for (unsigned i = 0; i < sizeof k_guns / sizeof *k_guns; i++)
+        assert(rules->short_name(k_guns[i]) && pe_re_row_width(rules->short_name(k_guns[i])) <= PE_RE_ROW_GUN);
+    for (unsigned i = 0; i < sizeof k_items / sizeof *k_items; i++)
+        assert(rules->short_name(k_items[i]) && pe_re_row_width(rules->short_name(k_items[i])) <= PE_RE_ROW_ITEM);
 }
 
 static void undone(void) {
@@ -531,7 +563,9 @@ int main(void) {
     pe_re_pocket_hooks();
     used_in_a_fight();
     dropped_in_a_fight();
+    font();
     names();
+    columns();
     undone();
     record_given_away();
     saved_and_left();

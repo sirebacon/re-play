@@ -10,6 +10,7 @@
 #include "pe_re_item_rules.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_rules.h"
+#include "pe_re_row_fit.h"
 #include "pe_re_row_icon.h"
 #include "pe_re_ui_pe1.h"
 #include "pe_re_weapon_names.h"
@@ -86,7 +87,6 @@ static int s_hover_seen;
 #define ICON_AMMO 0x01
 #define USE_IN_ROOM 1        /* ItemDataRecord.flags, as Inv_RebuildSelectableMask reads them */
 #define USE_IN_FIGHT 2
-#define ROW_LETTERS 15       /* what fits in one of the bag's two columns */
 
 static ItemDataRecord *record_of(int value, int kind) {
     if (value < 0x100 || value >= 0x180) return NULL;
@@ -181,9 +181,11 @@ static int find_free_bag_slot(void) {
     return -1;
 }
 
-/* `raw` in `room` letters without its brackets or "&", which PE's font lacks: "Mixed Herb (G+R)" is "Mixed Herb G+R"
+static int letters(const char *text) { return (int)strlen(text); }
+
+/* `raw` in `room`, by `size`, without its brackets or "&", which PE's font lacks: "Mixed Herb (G+R)" is "Mixed Herb G+R"
  * where that fits, else "Mixed G+R"; "Green Stone (right piece)" is "Green right". What tells two of them apart stays. */
-static void plain_name(char *raw, size_t room) {
+static void plain_name(char *raw, int room, int (*size)(const char *)) {
     char inside[48] = "";
     for (char *c = raw; *c; c++) if (*c == '&') *c = '+';
     char *open = strstr(raw, " (");
@@ -191,9 +193,9 @@ static void plain_name(char *raw, size_t room) {
     snprintf(inside, sizeof inside, "%s", open + 2);
     inside[strcspn(inside, ")")] = 0;
     *open = 0;
-    if (strlen(raw) + 1 + strlen(inside) > room) inside[strcspn(inside, " ")] = 0;
+    if (size(raw) + size(" ") + size(inside) > room) inside[strcspn(inside, " ")] = 0;
     char *last = strrchr(raw, ' ');
-    if (last && strlen(raw) + 1 + strlen(inside) > room) *last = 0;
+    if (last && size(raw) + size(" ") + size(inside) > room) *last = 0;
     const size_t at = strlen(raw);
     raw[at] = ' ';
     memmove(raw + at + 1, inside, strlen(inside) + 1);     /* never longer than it was */
@@ -204,17 +206,17 @@ static void plain_name(char *raw, size_t room) {
 static void row_label(unsigned char *out, unsigned size, char raw[48], unsigned count) {
     char tail[12] = "";
     if (count) snprintf(tail, sizeof tail, " x%u", count);
-    const size_t room = ROW_LETTERS - strlen(tail);
+    const int room = PE_RE_ROW_ITEM - pe_re_row_width(tail);
     const PeReItemRules *rules = pe_re_item_rules(s_game);
-    const char *brief = rules && rules->short_name && (strlen(raw) > room || strpbrk(raw, "(&")) ? rules->short_name(raw) : NULL;
+    const char *brief = rules && rules->short_name && (pe_re_row_width(raw) > room || strpbrk(raw, "(&")) ? rules->short_name(raw) : NULL;
     if (brief) snprintf(raw, 48, "%s", brief);
-    plain_name(raw, room);
-    if (count && strlen(raw) > room) {
+    plain_name(raw, room, pe_re_row_width);
+    if (count && pe_re_row_width(raw) > room) {
         char *last = strrchr(raw, ' ');
         if (last) *last = 0;
     }
-    if (strlen(raw) > room) raw[room - 1] = '.', raw[room] = 0;
-    char label[ROW_LETTERS + 1];
+    pe_re_row_cut(raw, room);
+    char label[48 + sizeof tail];
     snprintf(label, sizeof label, "%s%s", raw, tail);
     pe_text_from_ascii(out, size, label);
 }
@@ -716,7 +718,7 @@ static void line_name(uint16_t item, char *out, size_t n) {
     const PeReItemRules *rules = pe_re_item_rules(s_game);
     const char *brief = rules && rules->short_name && strlen(out) > MOST ? rules->short_name(out) : NULL;
     if (brief) snprintf(out, n, "%s", brief);
-    plain_name(out, MOST);
+    plain_name(out, MOST, letters);
     if (n > MOST) out[MOST] = 0;
 }
 

@@ -22,6 +22,7 @@
 #include "pe_re_stage.h"
 #include "pe_re_weapon_names.h"
 #include "re_host.h"
+#include "pe1/textbox.h"
 
 void pe_re_weapon_loadout(const char *game, PeReProgress *state);
 void pe_re_weapon_unload(int inventory_replaced);
@@ -38,6 +39,8 @@ InventoryItemWorkspace g_InventoryItemWorkspace;
 int g_InvExtraSlotCount;
 s32 g_InvSlotLimit = 20;
 s16 *g_InvItemPtr;
+const TextboxGlyphSpacing *g_TextboxGlyphWidths;
+unsigned g_TextboxGlyphCount;
 struct FieldActor *g_PlayerEntity;
 void pe_toast(const char *text) { (void)text; }
 void pe_mod_crash_note(const char *mod, const char *text) { (void)mod, (void)text; }

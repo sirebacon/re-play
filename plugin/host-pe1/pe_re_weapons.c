@@ -5,6 +5,7 @@
 #include "pe_re_stage.h"
 #include "pe_re_gear.h"
 #include "pe_re_weapon_names.h"
+#include "pe_re_row_fit.h"
 #include "pe_re_play_runtime.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_melee.h"
@@ -655,6 +656,7 @@ static int weapon_namer(const char *game, unsigned item, char *out, unsigned n) 
     if (pe_re_play_item_name(game, item, out, n)) return -1;
     const char *brief = rules && rules->short_name ? rules->short_name(out) : NULL;
     if (brief) snprintf(out, n, "%s", brief);
+    pe_re_row_cut(out, PE_RE_ROW_GUN);
     return 0;
 }
 
