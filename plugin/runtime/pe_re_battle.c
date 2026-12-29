@@ -238,6 +238,7 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
         battle->grace_frames = 0;
     }
     battle->victory_left = 0;
+    battle->pending_actors = 0;                            /* no hand-off of another fight's carries over */
     battle->phase = PE_RE_BATTLE_STARTING;
     battle->rules = rules;
     battle->stage = s->stage, battle->room = s->room, battle->floor = s->floor;
