@@ -14,6 +14,7 @@
 #include "pe_re_enemy_rules.h"
 #include "pe_re_director.h"
 #include "pe_re_import.h"
+#include "pe_re_menu_rows.h"
 #include "pe_src_re2.h"
 
 #include "pe_mod_api.h"
@@ -171,6 +172,8 @@ static int init(void)
                             controls->tank, NULL);
     pe_menu_register_choice(CONTROLS, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
                             pe_re_menu_style(), pe_re_menu_style_names, PE_RE_MENU_STYLES);
+    pe_menu_register_toggle(CONTROLS, "Catalog and Key Items", "Show Parasite Eve's Mod Catalog and Key Items in Aya's menu during an imported game. Off leaves them out: such a game uses neither.",
+                            pe_re_menu_rows_shown(), NULL);
     pe_menu_register_toggle(CONTROLS, "Skip doors", "Go straight to the next room, without the door opening scene and its sounds.",
                             controls->door_skip, NULL);
     pe_menu_register_toggle(CONTROLS, "Button prompts", "Show what Cross does where you stand: a door, an item, something to look at.",
