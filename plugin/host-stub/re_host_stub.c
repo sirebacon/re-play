@@ -284,6 +284,22 @@ static int stub_weapon_withdraw(const char *game, uint16_t item, char *say, size
     if (say && n) snprintf(say, n, "Taken out.");
     return 1;
 }
+static int stub_ammo_entries(const char *game, ReRoundEntry *out, int max) {
+    (void)game, (void)out, (void)max;
+    return 0;
+}
+static int stub_ammo_store(const char *game, uint16_t item, unsigned *out_count, char *say, size_t n) {
+    (void)game, (void)item;
+    if (out_count) *out_count = 0;
+    if (say && n) snprintf(say, n, "Stored.");
+    return 0;
+}
+static int stub_ammo_withdraw(const char *game, uint16_t item, unsigned count, char *say, size_t n) {
+    (void)game, (void)item, (void)count;
+    if (say && n) snprintf(say, n, "Taken out.");
+    return 1;
+}
+static int stub_bag_free_slots(void) { return -1; }
 static int stub_player_recover(int heal_pct, int cure_poison, int in_battle, char *say, size_t n) {
     (void)say, (void)n;
     s.recover_calls++;
@@ -495,6 +511,10 @@ const ReHost *re_host(void) {
         .climb_frame = stub_climb_frame,
         .shown_camera = stub_shown_camera,
         .pick_marks = pick_marks,
+        .ammo_entries = stub_ammo_entries,
+        .ammo_store = stub_ammo_store,
+        .ammo_withdraw = stub_ammo_withdraw,
+        .bag_free_slots = stub_bag_free_slots,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

@@ -701,7 +701,16 @@ static int renamed_item(uint16_t item, char *out, size_t n) {
     return s_session.game ? pe_re_story_note_title(s_session.game->game, item, out, n) : -1;
 }
 
-static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8]) {
+static int menu_ammo_boxes(PeReMenuRound *out, int max) {
+    if (!s_session.game || !RE_HOST_HAS(re_host(), ammo_entries) || max <= 0) return 0;
+    ReRoundEntry raw[16];
+    const int cap = max < 16 ? max : 16;
+    const int n = re_host()->ammo_entries(s_session.game->game, raw, cap);
+    for (int i = 0; i < n; i++) out[i] = (PeReMenuRound){raw[i].item, raw[i].count, raw[i].loaded};
+    return n;
+}
+
+static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8], PeReMenuRound ammo[16]) {
     const ReHost *h = re_host();
     return (PeReMenuHostInfo){
         rounds, menu_rounds(rounds, 8), host_game_name(),
@@ -710,13 +719,14 @@ static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8]) {
         (uint8_t)(s_items_left != 0),
         s_docs.count ? &s_docs : NULL,
         (uint8_t)(s_map_keys != 0),
-        pe_re_story_note
+        pe_re_story_note,
+        ammo, menu_ammo_boxes(ammo, 16)
     };
 }
 
 static void present_menu(void) {
-    PeReMenuRound rounds[8];
-    const PeReMenuHostInfo hinfo = make_menu_host_info(rounds);
+    PeReMenuRound rounds[8], ammo[16];
+    const PeReMenuHostInfo hinfo = make_menu_host_info(rounds, ammo);
     pe_re_menu_build_frame(&s_menu, &s_inv, &s_session, active_item_rules(), &hinfo, &s_ui_frame);
     if (s_ui_frame.row_count <= 0) {
         const PeReScreenKind empty_kind = pe_re_menu_screen(&s_menu);
@@ -877,8 +887,8 @@ static void picked(void) {
         int delta = 0, pane = 0;
         const int input = h->ui_poll(&delta, &pane);
         if (input == PE_RE_UI_IN_NONE) return;
-        PeReMenuRound rounds[8];
-        const PeReMenuHostInfo hinfo = make_menu_host_info(rounds);
+        PeReMenuRound rounds[8], ammo[16];
+        const PeReMenuHostInfo hinfo = make_menu_host_info(rounds, ammo);
         PeReMenuEvent ev = {0};
         if (input == PE_RE_UI_IN_MOVE) {
             pe_re_menu_move_in_frame(&s_menu, &s_ui_frame, delta);
@@ -894,6 +904,7 @@ static void picked(void) {
             present_menu();
             return;
         }
+        const uint32_t rev_before = s_inv.revision;
         if (input == PE_RE_UI_IN_CONFIRM) {
             pe_re_menu_select(&s_menu, &s_inv, &s_session, active_item_rules(), &hinfo, s_ui_frame.cursor, &ev);
         } else if (input == PE_RE_UI_IN_CANCEL) {
@@ -901,6 +912,8 @@ static void picked(void) {
         } else if (input == PE_RE_UI_IN_CLOSE) {
             pe_re_menu_close(&s_menu, &ev);
         }
+        if (s_inv.revision != rev_before && s_session.game && RE_HOST_HAS(h, weapon_loadout))
+            h->weapon_loadout(s_session.game->game, &s_session.progress);
         if (pe_re_menu_active(&s_menu)) {
             present_menu();
         } else {
@@ -921,11 +934,14 @@ static void picked(void) {
         return;
     }
     if (mode == PICK_MENU) {
-        PeReMenuRound rounds[8];
-        const PeReMenuHostInfo hinfo = make_menu_host_info(rounds);
+        PeReMenuRound rounds[8], ammo[16];
+        const PeReMenuHostInfo hinfo = make_menu_host_info(rounds, ammo);
         PeReMenuEvent ev = {0};
+        const uint32_t rev_before = s_inv.revision;
         const int keep_open = pe_re_menu_page_pick(&s_menu, &s_menu_page, c, &s_inv, &s_session,
                                                    active_item_rules(), &hinfo, &ev);
+        if (s_inv.revision != rev_before && s_session.game && RE_HOST_HAS(re_host(), weapon_loadout))
+            re_host()->weapon_loadout(s_session.game->game, &s_session.progress);
         if (keep_open) {
             present_menu();
             return;
@@ -2357,6 +2373,9 @@ static int room_frame(void) {
     s_session.pickup_weapon = RE_HOST_HAS(re_host(), pickup_weapon) ? re_host()->pickup_weapon : NULL;
     s_session.weapon_store = RE_HOST_HAS(re_host(), weapon_store) ? re_host()->weapon_store : NULL;
     s_session.weapon_withdraw = RE_HOST_HAS(re_host(), weapon_withdraw) ? re_host()->weapon_withdraw : NULL;
+    s_session.ammo_store = RE_HOST_HAS(re_host(), ammo_store) ? re_host()->ammo_store : NULL;
+    s_session.ammo_withdraw = RE_HOST_HAS(re_host(), ammo_withdraw) ? re_host()->ammo_withdraw : NULL;
+    s_session.bag_free_slots = RE_HOST_HAS(re_host(), bag_free_slots) ? re_host()->bag_free_slots : NULL;
     s_session.weapon_upgrade = RE_HOST_HAS(re_host(), weapon_upgrade) ? re_host()->weapon_upgrade : NULL;
     s_session.recover = RE_HOST_HAS(re_host(), player_recover) ? re_host()->player_recover : NULL;
     /* ammo already in the pocket (picked up before typed reserves, or taken from the item box) joins

@@ -790,6 +790,20 @@ void pe_re_pocket_loadout(const char *game, PeReProgress *progress) {
     sync_ammo();
 }
 
+void pe_re_pocket_sync_now(void) {
+    sync_pocket();
+    sync_ammo();
+}
+
+int pe_re_pocket_free_bag_slots(void) {
+    if (!pe_save_loaded()) return -1;
+    const int limit = Inv_GetAyaSlotLimit() < 50 ? Inv_GetAyaSlotLimit() : 50;
+    int free_slots = 0;
+    for (int j = 0; j < limit; j++)
+        if (!g_AyaInventoryItems[j]) free_slots++;
+    return free_slots;
+}
+
 void pe_re_pocket_unload(int inventory_replaced) {
     pe_re_ui_pe1_item_preview(NULL, 0, NULL);
     s_hover_item = 0;

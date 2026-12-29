@@ -344,7 +344,7 @@ static void build_combine_frame(const PeReMenuLayer *l, const PeReInvState *inv,
 }
 
 static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
-                                 const PeReItemRules *rules, PeReUiFrame *f) {
+                                 const PeReItemRules *rules, const PeReMenuHostInfo *host, PeReUiFrame *f) {
     PeReInvEntry pocket[PE_RE_POCKET_MAX], weapons[PE_RE_OWNED_WEAPONS], boxed[PE_RE_BOX_MAX];
     const int np = list_items(inv, s, rules, pocket);
     const int nw = pe_re_inv_list_weapons(inv, s, rules, weapons, PE_RE_OWNED_WEAPONS);
@@ -380,6 +380,24 @@ static void build_item_box_frame(const PeReInvState *inv, const PeReSession *s,
         };
         format_entry_label(&weapons[i], "Store gun: ", row.label, sizeof row.label);
         add_row(f, row);
+    }
+    if (host && host->ammo && host->ammo_count > 0) {
+        for (int i = 0; i < host->ammo_count; i++) {
+            char name[48];
+            pe_re_item_name(s->items, host->ammo[i].item, name, sizeof name);
+            PeReUiRow row = {
+                .action = PE_RE_MENU_ACT_BOX_PUT_AMMO,
+                .param = host->ammo[i].item,
+                .item = host->ammo[i].item,
+                .count = host->ammo[i].count,
+                .pane = 0,
+                .category = PE_RE_CAT_AMMO,
+                .width = 1,
+                .enabled = 1,
+            };
+            snprintf(row.label, sizeof row.label, "Store ammo: %s x%u", name, (unsigned)host->ammo[i].count);
+            add_row(f, row);
+        }
     }
     for (int i = 0; i < nb && i < PE_RE_BOX_MAX; i++) {
         PeReUiRow row = {
@@ -593,7 +611,7 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     case PE_RE_SCREEN_ITEM_ACTIONS:  build_item_actions_frame(l, inv, s, rules, out); break;
     case PE_RE_SCREEN_ROUND_ACTIONS: build_round_actions_frame(l, s, host, out); break;
     case PE_RE_SCREEN_COMBINE:       build_combine_frame(l, inv, s, rules, out); break;
-    case PE_RE_SCREEN_ITEM_BOX:      build_item_box_frame(inv, s, rules, out); break;
+    case PE_RE_SCREEN_ITEM_BOX:      build_item_box_frame(inv, s, rules, host, out); break;
     case PE_RE_SCREEN_KEY_PICKER:    build_key_picker_frame(inv, s, rules, out); break;
     case PE_RE_SCREEN_MAP:             build_map_frame(l, s, rules, host, out); break;
     case PE_RE_SCREEN_PAUSE:           build_pause_frame(host, out); break;
@@ -861,6 +879,15 @@ void pe_re_menu_select(PeReMenu *m, PeReInvState *inv, PeReSession *s,
     case PE_RE_MENU_ACT_BOX_PUT: {
         char msg[160] = "";
         const PeReInvResult res = pe_re_inv_put_box(inv, s, rules, row->ref, msg, sizeof msg);
+        if (res != PE_RE_INV_OK) {
+            m->depth = 0;
+            emit_event(ev, PE_RE_MENU_EV_SAY, row->item, msg[0] ? msg : "The item box is full.");
+        }
+        return; /* stays in Item Box with focus preserved */
+    }
+    case PE_RE_MENU_ACT_BOX_PUT_AMMO: {
+        char msg[160] = "";
+        const PeReInvResult res = pe_re_inv_put_box_ammo(inv, s, rules, row->item, row->count, msg, sizeof msg);
         if (res != PE_RE_INV_OK) {
             m->depth = 0;
             emit_event(ev, PE_RE_MENU_EV_SAY, row->item, msg[0] ? msg : "The item box is full.");

@@ -5,8 +5,10 @@
 #include "pe_mod_api.h"
 #include "pe_re_stage.h"
 #include "pe_re_gear.h"
+#include "pe_re_pocket_pe1.h"
 #include "pe_re_tuning.h"
 #include "pe_re_rules.h"
+#include <stdio.h>
 #include <string.h>
 
 #include "pe_game.h"
@@ -101,4 +103,73 @@ void pe_re_ammo_register(void) {
         if (gear->ammo && api->register_weapon_scheme(gear->ammo, pe_re_weapon_ammo_type)) ok = 0;
     }
     registered = ok;
+}
+
+int pe_re_ammo_entries(const char *game, ReRoundEntry *out, int max) {
+    if (!game || !out || max <= 0) return 0;
+    const PeRePe1Gear *gear = pe_re_pe1_gear(game);
+    const PeAmmoTypesApi *api = pe_service_get(PE_AMMO_TYPES_SERVICE, PE_AMMO_TYPES_SERVICE_VERSION);
+    if (!gear || !api || !api->rounds) return 0;
+    int count = 0;
+    for (unsigned k = 0; k < gear->npickups && count < max; k++) {
+        const int rounds = api->rounds(gear->pickups[k].type);
+        if (rounds <= 0) continue;
+        out[count++] = (ReRoundEntry){gear->pickups[k].item, (uint32_t)rounds, 0};
+    }
+    return count;
+}
+
+int pe_re_ammo_store(const char *game, uint16_t item, unsigned *out_count, char *say, size_t n) {
+    if (out_count) *out_count = 0;
+    if (say && n) say[0] = 0;
+    const char *type = pickup_type(game, item);
+    const PeAmmoTypesApi *api = pe_service_get(PE_AMMO_TYPES_SERVICE, PE_AMMO_TYPES_SERVICE_VERSION);
+    if (!type || !api || api->struct_size < offsetof(PeAmmoTypesApi, take) + sizeof api->take ||
+        !api->rounds || !api->take) {
+        if (say && n) snprintf(say, n, "Ammo storage isn't available right now.");
+        return 0;
+    }
+    const int rounds = api->rounds(type);
+    if (rounds <= 0) {
+        if (say && n) snprintf(say, n, "You have none of that ammo.");
+        return 0;
+    }
+    const int taken = api->take(type, rounds);
+    if (taken <= 0) {
+        if (say && n) snprintf(say, n, "Couldn't store that ammo.");
+        return 0;
+    }
+    pe_re_pocket_sync_now();
+    if (out_count) *out_count = (unsigned)taken;
+    return 1;
+}
+
+int pe_re_ammo_withdraw(const char *game, uint16_t item, unsigned count, char *say, size_t n) {
+    if (say && n) say[0] = 0;
+    const char *type = pickup_type(game, item);
+    const PeAmmoTypesApi *api = pe_service_get(PE_AMMO_TYPES_SERVICE, PE_AMMO_TYPES_SERVICE_VERSION);
+    if (!type || !count || !api || !api->rounds || !api->add) {
+        if (say && n) snprintf(say, n, "Ammo withdrawal isn't available right now.");
+        return 0;
+    }
+    const int rounds = api->rounds(type);
+    if (rounds < 0) {
+        if (say && n) snprintf(say, n, "Ammo withdrawal isn't available right now.");
+        return 0;
+    }
+    if (rounds == 0 && pe_re_pocket_free_bag_slots() == 0) {
+        if (say && n) snprintf(say, n, "Aya's bag is full.");
+        return 0;
+    }
+    if (!pe_re_ammo_fits(game, item, rounds, count)) {
+        if (say && n) snprintf(say, n, "Can't carry any more of that ammo.");
+        return 0;
+    }
+    /* Exact 1:1 withdrawal (no difficulty preset scaling) so storing & withdrawing never duplicates or shrinks rounds. */
+    if (api->add(type, (int)count) != (int)count) {
+        if (say && n) snprintf(say, n, "Can't carry any more of that ammo.");
+        return 0;
+    }
+    pe_re_pocket_sync_now();
+    return 1;
 }

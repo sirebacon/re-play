@@ -83,6 +83,8 @@ int pe_re_inv_list_battle_recovery(const PeReInvState *st, const PeReSession *s,
  * and leave state untouched on any non-OK result. Optional `say` receives a player-facing message. */
 PeReInvResult pe_re_inv_put_box(PeReInvState *st, PeReSession *s, const PeReItemRules *rules,
                                 PeReInvRef ref, char *say, size_t n);
+PeReInvResult pe_re_inv_put_box_ammo(PeReInvState *st, PeReSession *s, const PeReItemRules *rules,
+                                     uint16_t item, unsigned count, char *say, size_t n);
 PeReInvResult pe_re_inv_take_box(PeReInvState *st, PeReSession *s, const PeReItemRules *rules,
                                  PeReInvRef ref, char *say, size_t n);
 PeReInvResult pe_re_inv_combine(PeReInvState *st, PeReSession *s, const PeReItemRules *rules,

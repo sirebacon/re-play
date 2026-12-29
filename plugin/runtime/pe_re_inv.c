@@ -267,6 +267,44 @@ PeReInvResult pe_re_inv_put_box(PeReInvState *st, PeReSession *s, const PeReItem
     return PE_RE_INV_OK;
 }
 
+PeReInvResult pe_re_inv_put_box_ammo(PeReInvState *st, PeReSession *s, const PeReItemRules *rules,
+                                     uint16_t item, unsigned count, char *say, size_t n) {
+    say_msg(say, n, "");
+    if (!st || !s || !item || !count) return PE_RE_INV_FAILED;
+    if (!s->ammo_store) {
+        say_msg(say, n, "Ammo storage isn't supported in this host.");
+        return PE_RE_INV_UNAVAILABLE;
+    }
+    PeReProgress *p = &s->progress;
+    const uint16_t capped = (uint16_t)(count > 0xFFFFu ? 0xFFFFu : count);
+    if (!box_can_fit(p, rules, item, capped)) {
+        say_msg(say, n, "The item box is full.");
+        return PE_RE_INV_FULL;
+    }
+    const char *gid = s->game && s->game->game ? s->game->game : (rules && rules->game ? rules->game : "");
+    unsigned stored = 0;
+    if (!s->ammo_store(gid, item, &stored, say, n) || !stored) {
+        if (say && n && !say[0]) say_msg(say, n, "You can't store that ammo right now.");
+        return PE_RE_INV_FAILED;
+    }
+    const uint16_t qty = (uint16_t)(stored > 0xFFFFu ? 0xFFFFu : stored);
+    int k = 0;
+    while (k < p->boxed && !(p->box[k].item == item && stacks_pair(p->box[k].count, qty))) k++;
+    if (k == p->boxed) {
+        if (p->boxed >= PE_RE_BOX_MAX) {
+            if (s->ammo_withdraw) s->ammo_withdraw(gid, item, stored, NULL, 0);
+            say_msg(say, n, "The item box is full.");
+            return PE_RE_INV_FULL;
+        }
+        p->box[p->boxed++] = (PeReHeld){item, qty};
+    } else {
+        const uint32_t sum = (uint32_t)p->box[k].count + qty;
+        p->box[k].count = (uint16_t)(sum > 0xFFFFu ? 0xFFFFu : sum);
+    }
+    pe_re_inv_touch(st);
+    return PE_RE_INV_OK;
+}
+
 PeReInvResult pe_re_inv_take_box(PeReInvState *st, PeReSession *s, const PeReItemRules *rules,
                                  PeReInvRef ref, char *say, size_t n) {
     say_msg(say, n, "");
@@ -306,6 +344,27 @@ PeReInvResult pe_re_inv_take_box(PeReInvState *st, PeReSession *s, const PeReIte
             drop_held(p->box, &p->boxed, idx);
             pe_re_inv_touch(st);
             return PE_RE_INV_OK;
+        }
+    }
+    /* If this boxed item is per-type ammo and the host supports 1:1 ammo withdrawal (no difficulty
+     * scaling), route directly into the reserve pool so storing & withdrawing never duplicates or
+     * shrinks rounds, and refuse cleanly if the host's bag or carry cap is full. */
+    if (s->ammo_withdraw && rules && rules->category && rules->category(h.item) == PE_RE_CAT_AMMO) {
+        if (!s->ammo_withdraw(game, h.item, h.count ? h.count : 1, say, n)) {
+            if (say && n && !say[0]) say_msg(say, n, "You can't carry any more.");
+            return PE_RE_INV_FULL;
+        }
+        drop_held(p->box, &p->boxed, idx);
+        pe_re_inv_touch(st);
+        return PE_RE_INV_OK;
+    }
+    /* If the host has a separate native bag (e.g. Aya's PE1 bag), ensure at least 1 free slot
+     * exists before withdrawing a pocket item so it cannot become invisible in PeReProgress.pocket. */
+    if (s->bag_free_slots) {
+        const int free_slots = s->bag_free_slots();
+        if (free_slots >= 0 && free_slots == 0) {
+            say_msg(say, n, "Your bag is full.");
+            return PE_RE_INV_FULL;
         }
     }
     if (pocket_give_with_rules(p, s->player, rules, h.item, h.count) != 0) {

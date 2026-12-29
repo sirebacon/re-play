@@ -51,6 +51,7 @@ typedef enum {
     PE_RE_MENU_ACT_LOAD_ROUND,
     PE_RE_MENU_ACT_CHECK_ROUND,
     PE_RE_MENU_ACT_BOX_PUT,
+    PE_RE_MENU_ACT_BOX_PUT_AMMO,
     PE_RE_MENU_ACT_BOX_TAKE,
     PE_RE_MENU_ACT_MAP_SUMMARY,
     PE_RE_MENU_ACT_MAP_EXIT,
@@ -151,6 +152,9 @@ typedef struct {
     /* A story pack's page `page` of file `item`, with how many it has (pe_re_story_note); NULL when the file is
      * the game's own. NULL here: they all are. */
     const char *(*note)(const PeReSession *s, uint16_t item, int page, int *pages);
+    /* Optional carried per-type ammo boxes that can be stored in the Item Box. */
+    const PeReMenuRound *ammo;
+    int ammo_count;
 } PeReMenuHostInfo;
 
 typedef struct {

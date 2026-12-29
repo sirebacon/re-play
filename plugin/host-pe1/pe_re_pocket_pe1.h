@@ -9,5 +9,7 @@ struct PeReProgress;
 void pe_re_pocket_hooks(void);
 void pe_re_pocket_loadout(const char *game, struct PeReProgress *progress);
 void pe_re_pocket_unload(int inventory_replaced);
+void pe_re_pocket_sync_now(void);
+int  pe_re_pocket_free_bag_slots(void);
 
 #endif

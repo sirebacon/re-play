@@ -210,6 +210,10 @@ typedef struct PeReSession {
     /* Optional transactional guest weapon store/withdraw callbacks (Phase D). */
     int (*weapon_store)(const char *game, uint16_t item, char *say, size_t n);
     int (*weapon_withdraw)(const char *game, uint16_t item, char *say, size_t n);
+    /* Optional transactional per-type ammo store/withdraw and native bag space check for Item Box. */
+    int (*ammo_store)(const char *game, uint16_t item, unsigned *out_count, char *say, size_t n);
+    int (*ammo_withdraw)(const char *game, uint16_t item, unsigned count, char *say, size_t n);
+    int (*bag_free_slots)(void);
     /* Optional: a part upgrades a carried weapon in place (ReHost.weapon_upgrade). NULL: parts fit nothing. */
     int (*weapon_upgrade)(const char *game, uint16_t from, uint16_t to, char *say, size_t n);
     /* Optional constrained field/battle recovery callback (Phase E). */

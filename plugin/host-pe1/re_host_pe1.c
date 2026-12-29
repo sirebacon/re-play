@@ -663,6 +663,10 @@ const ReHost *re_host(void) {
         .climb_frame = pe_re_stage_climb_frame,
         .shown_camera = pe_re_stage_shown_camera,
         .pick_marks = pe_re_stage_pick_marks,
+        .ammo_entries = pe_re_ammo_entries,
+        .ammo_store = pe_re_ammo_store,
+        .ammo_withdraw = pe_re_ammo_withdraw,
+        .bag_free_slots = pe_re_pocket_free_bag_slots,
     };
     return &host;
 }

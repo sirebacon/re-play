@@ -205,6 +205,10 @@ int pe_re_ammo_pickup(const char *game, uint16_t item, unsigned count);
 int pe_re_ammo_drop(const char *game, uint16_t item, unsigned count);
 int pe_re_ammo_carried(const char *game, uint16_t item);
 const char *pe_re_ammo_label(const char *game, uint16_t item);   /* its type's name, or NULL */
+#include "re_host.h"
+int pe_re_ammo_entries(const char *game, ReRoundEntry *out, int max);
+int pe_re_ammo_store(const char *game, uint16_t item, unsigned *out_count, char *say, size_t n);
+int pe_re_ammo_withdraw(const char *game, uint16_t item, unsigned count, char *say, size_t n);
 /* RE-Play's battle rewards on PE1 (pe_re_rewards_pe1.c): the reward_rules service and the reward filter */
 void pe_re_rewards_hooks(const char *mod_id);
 int pe_re_rewards_give_drop(uint16_t item, unsigned rounds);
