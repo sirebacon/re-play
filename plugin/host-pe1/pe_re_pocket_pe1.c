@@ -141,10 +141,16 @@ static int mount_slot(unsigned i, const PeReHeld *h) {
     if (eq < 0 || bag < 0) return 0;
     const PeReItemRules *rules = pe_re_item_rules(s_game);
     const PeReItemCategory cat = rules && rules->category ? rules->category(h->item) : PE_RE_CAT_MISC;
+    PeReHealSpec spec;
+    memset(&spec, 0, sizeof spec);
+    const int battle_heal = rules && rules->heal_spec && rules->heal_spec(h->item, &spec) && spec.usable_in_battle;
     ItemDataRecord *r = &g_InventoryRuntime.equipment[eq];
     memset(r, 0, sizeof *r);
-    r->itemId = ITEM_MEDICINE_1;
-    r->kind = 10;                                   /* usable item in PE1's native item panel */
+    /* Only battle-usable recovery items get kind=10 / ITEM_MEDICINE_1; keys, ink ribbons,
+     * upgrades, and standalone Red Herbs get kind=11 / ITEM_JUNK so PE1's Battle Item menu
+     * can never list or consume them as medicine. Both still open Use/Move/Discard in the field. */
+    r->itemId = (u8)(battle_heal ? ITEM_MEDICINE_1 : ITEM_JUNK);
+    r->kind = (u8)(battle_heal ? 10 : 11);
     r->iconId = (u8)(cat == PE_RE_CAT_RECOVERY ? 0x0A : 0x0B);
     g_AyaInventoryItems[bag] = (s16)(0x100 + eq);
     s_mounted[i] = 0x100 + eq;
@@ -157,29 +163,29 @@ static int mount_slot(unsigned i, const PeReHeld *h) {
 static void sync_pocket(void) {
     if (!s_progress || !s_game) return;
     const unsigned held = s_progress->held < PE_RE_POCKET_MAX ? s_progress->held : PE_RE_POCKET_MAX;
+    /* Pass 1: unmount removed or shifted slots first so freed bag slots are immediately
+     * available to Pass 2 even when Aya's bag is 100% full. */
     for (unsigned i = 0; i < PE_RE_POCKET_MAX; i++) {
-        if (i >= held) {
-            if (s_mounted[i]) remove_mounted(i);
+        if (!s_mounted[i]) continue;
+        if (i >= held || !s_progress->pocket[i].item || s_item[i] != s_progress->pocket[i].item) {
+            remove_mounted(i);
             continue;
         }
+        int in_bag = 0;
+        for (int j = 0; j < 50; j++)
+            if (g_AyaInventoryItems[j] == s_mounted[i]) { in_bag = 1; break; }
+        if (!in_bag) remove_mounted(i);
+    }
+    /* Pass 2: mount missing entries and refresh changed stack counts. */
+    for (unsigned i = 0; i < held; i++) {
         const PeReHeld *h = &s_progress->pocket[i];
-        if (!h->item) {
-            if (s_mounted[i]) remove_mounted(i);
-            continue;
-        }
+        if (!h->item) continue;
         if (s_mounted[i]) {
-            int in_bag = 0;
-            for (int j = 0; j < 50; j++)
-                if (g_AyaInventoryItems[j] == s_mounted[i]) { in_bag = 1; break; }
-            if (!in_bag || s_item[i] != h->item) {
-                remove_mounted(i);
-            } else if (s_count[i] != h->count) {
+            if (s_count[i] != h->count) {
                 s_count[i] = h->count;
                 format_name(i, h->item, h->count);
-                continue;
-            } else {
-                continue;
             }
+            continue;
         }
         mount_slot(i, h);
     }
@@ -208,8 +214,10 @@ static int mount_ammo_slot(unsigned k, uint16_t item, const char *type, int roun
     if (eq < 0 || bag < 0) return 0;
     ItemDataRecord *r = &g_InventoryRuntime.equipment[eq];
     memset(r, 0, sizeof *r);
-    r->itemId = ITEM_AMMO_15;
-    r->kind = 10;                                   /* usable item in PE1's native item panel */
+    /* kind=11 / ITEM_JUNK keeps ammo boxes out of PE1's Battle Item menu while keeping
+     * Use / Move / Discard available in the field inventory. */
+    r->itemId = ITEM_JUNK;
+    r->kind = 11;
     r->iconId = 0x01;                               /* bullet / ammo icon */
     r->ammo = (u16)(rounds > 999 ? 999 : rounds);
     g_AyaInventoryItems[bag] = (s16)(0x100 + eq);
@@ -276,12 +284,46 @@ static int mounted_ammo_index_of_record(const void *rec) {
     return -1;
 }
 
+static void clear_action_popup(void) {
+    s_action_has_combine = 0;
+    s_draw_combine_label = 0;
+    s_action_list = NULL;
+    s_action_slot = -1;
+}
+
+/* Check whether loading `new_item` into the Grenade Launcher would return currently loaded
+ * rounds into a previously empty reserve pool while `new_item`'s own box stays non-empty,
+ * which requires 1 free bag slot to avoid creating invisible reserve ammo. */
+static int round_swap_needs_slot(uint16_t new_item, int new_rounds) {
+    const PeRePe1Gear *gear = pe_re_pe1_gear(s_game);
+    const PeAmmoTypesApi *api = ammo_api();
+    if (!gear || !api || !s_progress) return 0;
+    for (unsigned w = 0; w < PE_RE_OWNED_WEAPONS; w++) {
+        const PeReOwnedWeapon *ow = &s_progress->weapons[w];
+        if (!ow->item || ow->stored || !ow->loaded || ow->ammo_item == new_item) continue;
+        for (unsigned g = 0; g < gear->nweapons; g++) {
+            if (gear->weapons[g].item != ow->item || gear->weapons[g].nrounds <= 1) continue;
+            const char *old_type = NULL;
+            for (unsigned r = 0; r < gear->weapons[g].nrounds; r++)
+                if (gear->weapons[g].rounds[r].item == ow->ammo_item) old_type = gear->weapons[g].rounds[r].type;
+            /* Old round type has 0 reserve now (will need a new box) AND new box won't empty (> 6). */
+            if (old_type && api->rounds(old_type) == 0 && new_rounds > 6) return 1;
+        }
+    }
+    return 0;
+}
+
 static int ammo_menu_step(MenuWidgetNode *panel, unsigned int flags) {
-    if (!(flags & POCKET_ACCEPT) || !s_action_list || s_action_slot < 0 || !s_progress || !s_game)
+    if (!(flags & POCKET_ACCEPT) || !s_action_list || s_action_slot < 0 || !s_progress || !s_game) {
+        if (flags & POCKET_CANCEL) clear_action_popup();
         return s_orig_update ? s_orig_update(panel, flags) : 1;
+    }
 
     const int row = s_action_list->cursor_y;
-    if (row == 1) return s_orig_update ? s_orig_update(panel, flags) : 1;   /* Move: native PE1 bag move */
+    if (row == 1) {                                 /* Move: native PE1 bag move */
+        clear_action_popup();
+        return s_orig_update ? s_orig_update(panel, flags) : 1;
+    }
 
     const int val = s_action_slot < 50 ? g_AyaInventoryItems[s_action_slot] : 0;
     const int k = mounted_ammo_index_of_value(val);
@@ -295,11 +337,18 @@ static int ammo_menu_step(MenuWidgetNode *panel, unsigned int flags) {
 
     if (row == 0) {                                 /* Use: load into Grenade Launcher if applicable */
         char msg[128] = "";
+        if (round_swap_needs_slot(item, s_ammo_count[k]) && find_free_bag_slot() < 0) {
+            Menu_PlayCancelSound();
+            pe_toast("Free 1 bag slot to swap rounds.");
+            clear_action_popup();
+            return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+        }
         if (pe_re_weapon_load_round(s_game, item, msg, sizeof msg)) {
             sync_ammo();
             Menu_PlayConfirmSound();
             snprintf(msg, sizeof msg, "Loaded %s.", name);
             pe_toast(msg);
+            clear_action_popup();
             return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
         }
         /* Check if this ammo belongs to a multi-round weapon (e.g. Grenade/Flame/Acid rounds). */
@@ -318,6 +367,7 @@ static int ammo_menu_step(MenuWidgetNode *panel, unsigned int flags) {
             snprintf(msg, sizeof msg, "%s x%d: feeds your matching weapon automatically.", name, s_ammo_count[k]);
             pe_toast(msg);
         }
+        clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
 
@@ -330,6 +380,7 @@ static int ammo_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         char msg[96];
         snprintf(msg, sizeof msg, "Discarded %s.", name);
         pe_toast(msg);
+        clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
 
@@ -422,11 +473,16 @@ static int combine_commit_step(MenuWidgetNode *panel, unsigned int flags) {
 }
 
 static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
-    if (!(flags & POCKET_ACCEPT) || !s_action_list || s_action_slot < 0 || !s_progress || !s_game)
+    if (!(flags & POCKET_ACCEPT) || !s_action_list || s_action_slot < 0 || !s_progress || !s_game) {
+        if (flags & POCKET_CANCEL) clear_action_popup();
         return s_orig_update ? s_orig_update(panel, flags) : 1;
+    }
 
     const int row = s_action_list->cursor_y;
-    if (row == 1) return s_orig_update ? s_orig_update(panel, flags) : 1;   /* Move: native PE1 bag move */
+    if (row == 1) {                                 /* Move: native PE1 bag move */
+        clear_action_popup();
+        return s_orig_update ? s_orig_update(panel, flags) : 1;
+    }
 
     const int val = s_action_slot < 50 ? g_AyaInventoryItems[s_action_slot] : 0;
     const int idx = mounted_index_of_value(val);
@@ -454,6 +510,7 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
                 sync_pocket();
                 Menu_PlayConfirmSound();
                 pe_toast(msg[0] ? msg : "Recovered.");
+                clear_action_popup();
                 return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
             }
             Menu_PlayCancelSound();
@@ -464,14 +521,16 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         char msg[112];
         snprintf(msg, sizeof msg, "%s: use at a door, puzzle, or typewriter with Square/Cross.", name);
         pe_toast(msg);
+        clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
 
     if (row == 2) {                                 /* Discard */
         const PeReItemCategory cat = rules && rules->category ? rules->category(h.item) : PE_RE_CAT_MISC;
-        if (cat == PE_RE_CAT_KEY || cat == PE_RE_CAT_FILE) {
+        if (cat == PE_RE_CAT_KEY || cat == PE_RE_CAT_FILE || cat == PE_RE_CAT_UPGRADE ||
+            cat == PE_RE_CAT_SAVE_TOKEN) {
             Menu_PlayCancelSound();
-            pe_toast("You can't discard a key item.");
+            pe_toast("You can't discard that item.");
             return 1;
         }
         pe_re_lose(s_progress, h.item, 0);
@@ -480,6 +539,7 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         char msg[96];
         snprintf(msg, sizeof msg, "Discarded %s.", name);
         pe_toast(msg);
+        clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
 
@@ -494,6 +554,7 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         char msg[128];
         snprintf(msg, sizeof msg, "Combine %s with... (pick bright partner, or select %s / close to cancel)", name, name);
         pe_toast(msg);
+        clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
 
@@ -560,7 +621,12 @@ static int on_inventory_row(void *ctx, void *user) {
 static int on_item_actions(void *ctx, void *user) {
     PeHookItemActions *a = ctx;
     (void)user;
-    if (!a || !a->panel || !a->list || a->list_id != 0 || !s_progress || a->slot < 0 || a->slot >= 50) return 0;
+    /* Always reset prior popup state first so an earlier RE2 popup can never leak its
+     * 4th "Combine" row label into a non-RE2 PE1 popup that reuses the same widget node. */
+    clear_action_popup();
+    if (!a || !a->panel || !a->list || a->list_id != 0 || !s_progress || pe_in_battle() ||
+        a->slot < 0 || a->slot >= 50)
+        return 0;
     if (s_combine_src_slot >= 0) {
         /* Second step of RE2 manual Combine: commit (or cancel) immediately on partner selection. */
         s_orig_update = a->panel->update;
