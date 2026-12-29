@@ -519,24 +519,44 @@ void pe_re_play_battle_cues_off(void) {
     memset(&s_react_memo, 0, sizeof s_react_memo);
     s_react_memo.lie_step = -1;
 }
-/* The room's picture is back a moment before the room itself, which is when its beaten enemies count as
- * beaten: until then it shows without them. */
-static void show_without_beaten(const PeReBattle *b) {
+/* The room's picture is back a moment before the room itself (the encounter side puts her back once the game's
+ * field is free again), which is when its beaten enemies count as beaten: until then it shows without them.
+ * The fight is over, so whoever is left stands as the room has them, with no fight's mark over them: none
+ * waits to join a fight that has ended, nor watches it (RE2 has no battle, and no such marks). */
+static uint32_t beaten_in(const PeReBattle *b) {
+    uint32_t beaten = 0;
+    for (unsigned k = 0; k < PE_RE_ENEMIES_MAX; k++)
+        if (b->foe[k].state == PE_RE_BATTLE_FOE_DEAD && !(s_session.run.em_prone >> k & 1)) beaten |= 1u << k;
+    return beaten;
+}
+static void show_without_beaten(const PeReBattle *b, uint32_t beaten) {
+    const ReHost *host = re_host();
     PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
     const int n = pe_re_session_enemies(&s_session, enemies, PE_RE_ENEMIES_MAX);
     int left = 0;
-    for (int i = 0; i < n; i++)
-        if (enemies[i].slot >= PE_RE_ENEMIES_MAX || b->foe[enemies[i].slot].state != PE_RE_BATTLE_FOE_DEAD ||
-            (s_session.run.em_prone >> enemies[i].slot & 1))
-            enemies[left++] = enemies[i];
-    if (left < n) re_host()->set_placements(enemies, left);
+    uint32_t shown = 0;                                     /* those the room shows */
+    for (int i = 0; i < n; i++) {
+        const PeReEnemyPlacement *e = &enemies[i];
+        if (e->slot < PE_RE_ENEMIES_MAX && (beaten >> e->slot & 1)) continue;
+        if (e->slot == 0xFF) shown |= RE_HOST_PARTNER;
+        else if (e->slot < 32 && b->rules && (b->rules->combatant(&s_session, e) ||
+                                               (b->rules->onlooker && b->rules->onlooker(&s_session, e))))
+            shown |= 1u << e->slot;
+        enemies[left++] = *e;
+    }
+    host->set_placements(enemies, left);
+    if (!RE_HOST_HAS(host, battle_bystanders)) return;
+    if (RE_HOST_HAS(host, battle_onlookers)) host->battle_bystanders(0, 0), host->battle_onlookers(shown);
+    else host->battle_bystanders(shown & ~RE_HOST_PARTNER, 0);
 }
 
+/* (after the battle's end, so that those who got away stand where it left them: pe_re_battle_end) */
 static void api_battle_end(int escaped) {
     battle_cues_off();
     if (!battle_current()) return;
-    if (s_battle_paused) show_without_beaten(battle());
+    const uint32_t beaten = beaten_in(battle());
     pe_re_battle_end(battle(), &s_session, escaped);
+    if (s_battle_paused) show_without_beaten(battle(), beaten);
     memset(&s_session.partner, 0, sizeof s_session.partner);
 }
 static int api_battle_target_order(uint8_t *slots, int max) {

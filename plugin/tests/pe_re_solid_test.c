@@ -82,6 +82,12 @@ static void test_what_pushes(void) {
     CHECK(walked(40, 0) == 40);
     set(0), run.works[2][0] = 1, run.works[2][PE_RE_MEMBER_POS_X] = 3400;      /* somebody in the way */
     CHECK(walked(40, 0) == 40);
+    set(0), run.works[2][0] = 1, run.works[2][PE_RE_MEMBER_POS_X] = 3400;      /* the same one beaten in a fight: gone */
+    run.em_dead[0] = 1;
+    CHECK(walked(40, 0) == 24 * 40);
+    set(0), run.works[2][0] = 1, run.works[2][PE_RE_MEMBER_POS_X] = 3400;      /* beaten, and lying there (em_prone) */
+    run.em_dead[0] = 1, run.em_prone = 1;
+    CHECK(walked(40, 0) == 40);
 
     set(0), walked(40, 0);                                    /* the count starts over when she stops */
     p.walk = PE_RE_TANK_STAND, step(0, 0);
@@ -244,6 +250,24 @@ static void test_actors_and_explode(void) {
     CHECK((mask & (0x8000u >> 2)) != 0);
     CHECK(p.x < -500);                                                   /* pushed away from e1 */
     CHECK(e2[PE_RE_MEMBER_POS_X] - e1[PE_RE_MEMBER_POS_X] >= 2 * rule->half - 2);
+
+    /* One beaten in a fight has left the room: nothing touches it (EM10_S0.C Em10_Dead sets Be_flg 2, which
+     * OBA.C Oba_ck_hit passes by), neither her nor another enemy, and nobody stands where it was */
+    memset(&run, 0, sizeof run);
+    p = (PeReSolidPlayer){.x = 0, .z = 0, .floor = 0, .facing = 3072};
+    e1[0] = 1, e1[PE_RE_MEMBER_POS_X] = 300, e1[PE_RE_MEMBER_POS_Y] = 0, e1[PE_RE_MEMBER_POS_Z] = 0;
+    e2[0] = 1, e2[PE_RE_MEMBER_POS_X] = 1000, e2[PE_RE_MEMBER_POS_Y] = 0, e2[PE_RE_MEMBER_POS_Z] = 0;   /* in its reach, out of hers */
+    run.em_dead[0] = 1;
+    CHECK(pe_re_solid_actor_at(&run, rule, NULL, 300, 0, 0, 100, 100) == 0);
+    CHECK(pe_re_solid_actors_apart(&run, rule, &p) == 0);
+    CHECK(p.x == 0 && p.z == 0);                                         /* she stays where she is */
+    CHECK(e1[PE_RE_MEMBER_POS_X] == 300 && e2[PE_RE_MEMBER_POS_X] == 1000);  /* nor does it shove the living */
+    CHECK(pe_re_solid_actor_at(&run, rule, NULL, 1000, 0, 0, 100, 100) == 1);   /* the living one still stands there */
+    /* beaten and kept lying there by the room (em_prone): its own flags say */
+    run.em_prone = 1;
+    CHECK(pe_re_solid_actor_at(&run, rule, NULL, 300, 0, 0, 100, 100) == 1);
+    e1[0] |= 2;                                                          /* as mr_x_standin sets it: nothing touches it */
+    CHECK(pe_re_solid_actor_at(&run, rule, NULL, 300, 0, 0, 100, 100) == 0);
 
     /* OMA.C Oma_Spl_updown_ck: partner climbs up onto a climbable crate toward floor 1, then down */
     memset(&run, 0, sizeof run), memset(&walls, 0, sizeof walls);

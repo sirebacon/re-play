@@ -304,6 +304,49 @@ static void test_battle_partner(const char *store) {
     pe_re_play_shutdown();
 }
 
+/* A fight won with another zombie outside it: as it ends, the room's picture (still up until she is back) shows
+ * the one left as the room has it, with no fight's mark over it, and not the one beaten; then the room is back. */
+static void test_battle_won_picture(const char *store) {
+    re_host_stub_reset(RE_STUB_MODE_FULL);
+    ReHostStubState *st = re_host_stub_state();
+    CHECK(pe_re_play_init(store) == 0);
+    const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
+    CHECK(api != NULL);
+    if (!api) return;
+    pe_re_play_controls()->start();
+    pump_frames(st, 3, 0);
+    PeReSession *s = pe_re_play_session_ptr();
+    static uint8_t rdt[45];                                  /* two zombies (Sce_em_set), slots 0 and 1 */
+    memset(rdt, 0, sizeof rdt);
+    rdt[1 + 2] = 0, rdt[1 + 3] = 0x10, rdt[1 + 9] = 3;
+    rdt[23 + 2] = 1, rdt[23 + 3] = 0x10, rdt[23 + 9] = 4;
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, s->stage, s->room, 0);
+    CHECK(builder && !pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    if (!builder) return;
+    PeImpRoomLogic *own = s->logic, *with = pe_imp_logic_finish(builder);
+    s->logic = with;
+    s->run.nenemy = 2, s->run.enemy[0] = 1, s->run.enemy[1] = 23;
+    int16_t *e0 = s->run.works[2], *e1 = s->run.works[3];
+    e0[0] = 1, e0[PE_RE_MEMBER_ID] = 0x10, e0[PE_RE_MEMBER_POS_X] = 500, e0[PE_RE_MEMBER_POS_Z] = 0;
+    e1[0] = 1, e1[PE_RE_MEMBER_ID] = 0x10, e1[PE_RE_MEMBER_POS_X] = 30000, e1[PE_RE_MEMBER_POS_Z] = 30000;
+    CHECK(api->pause_for_battle() == 1);
+    uint8_t slots[4];
+    PeReEnemyPlacement joins[4];
+    CHECK(api->battle_begin(0, slots, 4) >= 1 && slots[0] == 0);
+    api->battle_step(0, 0, 1, joins, 4);
+    CHECK((st->bystanders & 2u) && !(st->bystanders & 1u));   /* the one outside waits to join, marked */
+    api->battle_foe_died(0);
+    api->battle_end(0);
+    CHECK(st->bystanders == 0 && st->bystander_alerts == 0);  /* nobody waits to join a fight that is over */
+    CHECK(st->onlookers == 2u);                               /* the one left, drawn with no mark; not the beaten one */
+    CHECK(st->placements == 1);
+    api->resume_after_battle();
+    CHECK(st->onlookers == 0 && st->bystanders == 0 && !st->backdrop_armed);
+    s->logic = own, s->run.nenemy = 0;
+    free(with);
+    pe_re_play_shutdown();
+}
+
 static void test_battle_stop_continue(const char *store) {
     re_host_stub_reset(RE_STUB_MODE_FULL);
     ReHostStubState *st = re_host_stub_state();
@@ -602,6 +645,7 @@ int main(void) {
     test_full_stub_host(store);
     test_battle_stop_continue(store);
     test_battle_partner(store);
+    test_battle_won_picture(store);
     test_rich_menu_native(store);
     test_tail_sweep(store);
     if (failures) return 1;

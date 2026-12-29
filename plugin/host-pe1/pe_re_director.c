@@ -748,6 +748,10 @@ static void fight_over(void) {
         pe_trip_defeated(&s_trip, s_eb->defeated());
     }
     s_trip.canister_detonated = s.kind == SCRIPTED && s_ap.effect == PE_RE_BOSS_CANISTER && pe_re_enemy_rules_canister_detonated();
+    /* the fight's marks go with it: the room's picture stays up until she is back (D_AFTER), and nobody in it
+     * is a target any more */
+    if (api && HAS(api, battle_mark))
+        for (int mark = 0; mark <= FOES; mark++) api->battle_mark(mark, 0, 0, 0);
     s_trip_wait = 1800;   /* half a minute at most to see the room again */
     s.state = D_AFTER;
     s.frames = 0;

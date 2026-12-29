@@ -54,6 +54,16 @@ static Box box_of(const int16_t *w) {
 static int32_t top_of(const Box *b) { return b->y - b->hh; }
 
 static unsigned flags_of(const int16_t *w) { return (uint16_t)w[0]; }
+/* A body's flags as the others go by them. One beaten in a fight has left the room (pe_re_session_enemies
+ * leaves it out, so nothing shows it): nothing touches it, as RE2's dead go untouched once their death sets
+ * Be_flg 2 (EM10_S0.C Em10_Dead, OBA.C Oba_ck_hit), and it stops no thing pushed, as a body that isn't there
+ * can't (RE2's lies there, and OMA.C Oma_ck_oba lets it stop a crate). One the room keeps lying there
+ * (em_prone: Mr. X down) goes by its own flags. */
+static unsigned body_flags(const PeReScdRun *run, int e) {
+    const int slot = e - 2;
+    const int gone = slot >= 0 && slot < 16 && run->em_dead[slot] && !(run->em_prone >> slot & 1);
+    return flags_of(run->works[e]) | (gone ? PASSABLE | NO_THINGS : 0u);
+}
 static int climbable(const int16_t *w) { return (flags_of(w) & (ON | CLIMBABLE | PASSABLE)) == (ON | CLIMBABLE); }
 
 static int16_t *thing(PeReScdRun *run, int n) { return run->works[THING_WORK + n]; }
@@ -193,7 +203,7 @@ static void keep_on_top(PeReScdRun *run, const PeRePushRule *r, PeReSolidPlayer 
 static int person_there(const PeReScdRun *run, const int16_t *w, const PeRePushRule *r) {
     for (int e = 1; e < THING_WORK; e++) {
         const int16_t *em = run->works[e];
-        if ((flags_of(em) & (ON | NO_THINGS)) != ON) continue;
+        if ((body_flags(run, e) & (ON | NO_THINGS)) != ON) continue;
         double x = em[PE_RE_MEMBER_POS_X], z = em[PE_RE_MEMBER_POS_Z];
         const Body b = {&x, &z, x, z, em[PE_RE_MEMBER_POS_Y], r->half, r->half_high};
         if (body_touches(&b, w)) return 1;
@@ -428,7 +438,7 @@ int pe_re_solid_actor_at(const PeReScdRun *run, const PeRePushRule *rule, const 
     }
     for (int e = 1; e < THING_WORK; e++) {
         const int16_t *em = run->works[e];
-        if ((flags_of(em) & (ON | PASSABLE)) != ON) continue;
+        if ((body_flags(run, e) & (ON | PASSABLE)) != ON) continue;
         const int32_t r = radius + rule->half, h = half_h + rule->half_high;
         if (hypot(em[PE_RE_MEMBER_POS_X] - x, em[PE_RE_MEMBER_POS_Z] - z) < r &&
             abs(em[PE_RE_MEMBER_POS_Y] - y) < h) return 1;
@@ -533,7 +543,7 @@ uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeR
     uint16_t hit_mask = 0;
     for (int i = 1; i < THING_WORK; i++) {
         int16_t *a = run->works[i];
-        if ((flags_of(a) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
+        if ((body_flags(run, i) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
         if (p && abs(a[PE_RE_MEMBER_POS_Y] - (-FLOOR * p->floor)) < h) {
             const double dx = p->x - a[PE_RE_MEMBER_POS_X], dz = p->z - a[PE_RE_MEMBER_POS_Z];
             const double d = hypot(dx, dz), r = rule->half + half_of(run, rule, i);
@@ -546,7 +556,7 @@ uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeR
         }
         for (int j = i + 1; j < THING_WORK; j++) {
             int16_t *b = run->works[j];
-            if ((flags_of(b) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
+            if ((body_flags(run, j) & (ON | PASSABLE | NO_THINGS)) != ON) continue;
             if (abs(a[PE_RE_MEMBER_POS_Y] - b[PE_RE_MEMBER_POS_Y]) >= h) continue;
             const double dx = (double)b[PE_RE_MEMBER_POS_X] - a[PE_RE_MEMBER_POS_X];
             const double dz = (double)b[PE_RE_MEMBER_POS_Z] - a[PE_RE_MEMBER_POS_Z];
