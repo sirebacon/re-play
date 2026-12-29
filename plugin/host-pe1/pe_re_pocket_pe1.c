@@ -641,6 +641,8 @@ static int on_inventory_row(void *ctx, void *user) {
     PeHookInventoryRow *row = ctx;
     (void)user;
     if (!row || !row->dimmed || !s_progress || row->slot < 0 || row->slot >= 50) return 0;
+    /* Only operate on Aya's own bag list (never Wayne's storage or secondary panes). */
+    if (g_InvItemPtr != g_AyaInventoryItems) return 0;
     const int val = g_AyaInventoryItems[row->slot];
     const int idx = mounted_index_of_value(val);
     const int aidx = mounted_ammo_index_of_value(val);
@@ -654,22 +656,24 @@ static int on_inventory_row(void *ctx, void *user) {
                 item = s_progress->pocket[idx].item;
                 if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
                     snprintf(raw, sizeof raw, "Item %02X", (unsigned)item);
+                const char *pfx = (s_combine_src_slot == row->slot) ? "[MIX] " : "";
                 if (s_progress->pocket[idx].count > 1 && s_progress->pocket[idx].count < 255)
-                    snprintf(s_hover_label, sizeof s_hover_label, "%s x%u", raw, (unsigned)s_progress->pocket[idx].count);
+                    snprintf(s_hover_label, sizeof s_hover_label, "%s%.22s x%u", pfx, raw,
+                             (unsigned)s_progress->pocket[idx].count);
                 else
-                    snprintf(s_hover_label, sizeof s_hover_label, "%s", raw);
+                    snprintf(s_hover_label, sizeof s_hover_label, "%s%.26s", pfx, raw);
             } else if (aidx >= 0) {
                 item = s_ammo_item[aidx];
                 if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
                     snprintf(raw, sizeof raw, "Ammo %02X", (unsigned)item);
-                snprintf(s_hover_label, sizeof s_hover_label, "%s x%d", raw, s_ammo_count[aidx]);
+                snprintf(s_hover_label, sizeof s_hover_label, "%.22s x%d", raw, s_ammo_count[aidx]);
             } else if (val >= 0x100 && val < 0x180) {
                 const int witem = pe_re_weapon_item(&g_InventoryRuntime.equipment[val - 0x100]);
                 if (witem > 0) {
                     item = (uint16_t)witem;
                     if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
                         snprintf(raw, sizeof raw, "Weapon %02X", (unsigned)item);
-                    snprintf(s_hover_label, sizeof s_hover_label, "%s", raw);
+                    snprintf(s_hover_label, sizeof s_hover_label, "%.26s", raw);
                 }
             }
             s_hover_item = item;
@@ -760,22 +764,30 @@ static int on_equipment_guard(void *ctx, void *user) {
     return 0;
 }
 
-void pe_re_pocket_loadout(const char *game, PeReProgress *progress) {
-    s_game = game;
-    s_progress = progress;
+/* Runs every frame (including while PE1's native inventory menu is open, when weapon_loadout
+ * is paused because field_free() is 0) to keep the RE2 TIM preview pill and Combine cancel live. */
+static int on_frame(void *ctx, void *user) {
+    (void)ctx, (void)user;
+    if (!s_progress || !s_game) return 0;
     const ReHost *host = re_host();
     const int menu_up = host && host->native_menu_active && host->native_menu_active();
     if (s_combine_src_slot >= 0 && !menu_up) cancel_combine();
-    sync_pocket();
-    sync_ammo();
     if (menu_up && !pe_in_battle() && s_hover_seen > 0 && s_hover_item) {
         s_hover_seen--;
         pe_re_ui_pe1_item_preview(s_game, s_hover_item, s_hover_label);
-    } else {
+    } else if (!menu_up || pe_in_battle() || s_hover_seen == 0 || !s_hover_item) {
         s_hover_item = 0;
         s_hover_seen = 0;
         pe_re_ui_pe1_item_preview(NULL, 0, NULL);
     }
+    return 0;
+}
+
+void pe_re_pocket_loadout(const char *game, PeReProgress *progress) {
+    s_game = game;
+    s_progress = progress;
+    sync_pocket();
+    sync_ammo();
 }
 
 void pe_re_pocket_unload(int inventory_replaced) {
@@ -813,6 +825,7 @@ void pe_re_pocket_hooks(void) {
     pe_hook_add(PE_HOOK_INVENTORY_ROW, on_inventory_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTIONS, on_item_actions, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_SORTED, on_inventory_sorted, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_LATE, "pe_re_play");
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, on_save_inventory, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_EQUIPMENT_GUARD, on_equipment_guard, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
 }

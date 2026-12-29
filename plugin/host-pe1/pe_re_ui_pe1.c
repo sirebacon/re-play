@@ -128,6 +128,7 @@ static void step_whole(void) {
 
 /* The pad is the menu's, from the next press on */
 static void take_pad(void) {
+    pe_re_ui_pe1_item_preview(NULL, 0, NULL);
     s_open = 1;
     s_fresh = 1;
     s_rep_dir = 0;
@@ -349,7 +350,7 @@ void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *labe
     int pw = (int)ceilf(pad_x * 2.0f + icon_w + gap + text_w + 4.0f);
     int ph = (int)ceilf(pad_y * 2.0f + cell_h);
     if (pw < 100) pw = 100;
-    if (pw > 420) pw = 420;
+    if (pw > 480) pw = 480;
 
     if (!pe_ui_surface_begin(&s_preview_surf, pw, ph)) return;
     const PeReSkinColours *look = pe_re_skin_colours(NULL);
