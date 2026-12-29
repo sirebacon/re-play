@@ -2,7 +2,8 @@
  * Mirrors PeReProgress.pocket[] into g_InventoryRuntime.equipment[] slots (kind = 10 usable item)
  * so Aya's Triangle inventory displays the real RE2 item names (Herb G, Herb R, First Aid Spray,
  * Ink Ribbon x2, Spade Key, etc.), takes real bag slots (with PE1's Key Item Pocket disabled),
- * and supports Use, Move, Discard, and Combine directly from Aya's native item popup. */
+ * and supports Use, Move, Discard, and RE2-style 2-step manual Combine directly from Aya's native
+ * item popup. */
 #include "pe_re_pocket_pe1.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_play_runtime.h"
@@ -24,8 +25,10 @@
 #include <string.h>
 
 #define POCKET_NAME_CHARS 28
-#define POCKET_ACCEPT     0x10000u
-#define POCKET_CANCEL     0x40u
+#define POCKET_COMBINE_ROW 3
+#define POCKET_ROW_HEIGHT  16
+#define POCKET_ACCEPT      0x10000u
+#define POCKET_CANCEL      0x40u
 
 static const char *s_game;
 static PeReProgress *s_progress;
@@ -36,10 +39,24 @@ static uint16_t s_item[PE_RE_POCKET_MAX];
 static uint16_t s_count[PE_RE_POCKET_MAX];
 static unsigned char s_name[PE_RE_POCKET_MAX][POCKET_NAME_CHARS + 1];
 
-/* Active item-action popup state when Aya opens Use / Move / Discard on a mounted RE2 item. */
+/* Active item-action popup state when Aya opens Use / Move / Discard [/ Combine] on an RE2 item. */
 static int (*s_orig_update)(MenuWidgetNode *, unsigned int);
 static MenuWidgetNode *s_action_list;
 static int s_action_slot = -1;
+static int s_action_has_combine;
+
+/* 2-step RE2 manual Combine state: player picks "Combine" on item A, then chooses partner B. */
+static int s_combine_src_slot = -1;
+static uint16_t s_combine_src_item;
+static int s_combine_dst_slot = -1;
+static int s_draw_combine_label;
+static unsigned char s_combine_label[16];
+
+static void cancel_combine(void) {
+    s_combine_src_slot = -1;
+    s_combine_src_item = 0;
+    s_combine_dst_slot = -1;
+}
 
 static void remove_mounted(unsigned i) {
     const int value = s_mounted[i];
@@ -120,7 +137,6 @@ static void sync_pocket(void) {
             continue;
         }
         if (s_mounted[i]) {
-            /* Verify it is still present in Aya's bag and matches item/count. */
             int in_bag = 0;
             for (int j = 0; j < 50; j++)
                 if (g_AyaInventoryItems[j] == s_mounted[i]) { in_bag = 1; break; }
@@ -152,22 +168,55 @@ static int mounted_index_of_record(const void *rec) {
     return -1;
 }
 
-static int find_combine_partner(unsigned idx, uint16_t *out_partner, uint16_t *out_result) {
-    if (!s_progress || !s_game || idx >= s_progress->held) return 0;
+static uint16_t combine_result_of(uint16_t a, uint16_t b) {
     const PeReItemRules *rules = pe_re_item_rules(s_game);
-    if (!rules || !rules->combine_recipe) return 0;
+    if (!rules || !rules->combine_recipe || !a || !b) return 0;
+    const PeReCombineRecipe *r = rules->combine_recipe(a, b);
+    return r ? r->result : 0;
+}
+
+static int has_any_combine_partner(unsigned idx) {
+    if (!s_progress || !s_game || idx >= s_progress->held) return 0;
     const uint16_t a = s_progress->pocket[idx].item;
     for (unsigned j = 0; j < s_progress->held && j < PE_RE_POCKET_MAX; j++) {
         if (j == idx) continue;
-        const uint16_t b = s_progress->pocket[j].item;
-        const PeReCombineRecipe *r = rules->combine_recipe(a, b);
-        if (r && r->result) {
-            if (out_partner) *out_partner = b;
-            if (out_result) *out_result = r->result;
-            return 1;
-        }
+        if (combine_result_of(a, s_progress->pocket[j].item)) return 1;
     }
     return 0;
+}
+
+/* Executes immediately when the player clicks a second item while Combine mode is armed:
+ * combines if valid, or cancels Combine mode if they clicked the same/incompatible item. */
+static int combine_commit_step(MenuWidgetNode *panel, unsigned int flags) {
+    (void)flags;
+    const int src_slot = s_combine_src_slot;
+    const uint16_t src_item = s_combine_src_item;
+    const int dst_slot = s_combine_dst_slot;
+    cancel_combine();
+    if (s_progress && s_game && src_slot >= 0 && dst_slot >= 0 && src_slot != dst_slot && dst_slot < 50) {
+        const int dst_idx = mounted_index_of_value(g_AyaInventoryItems[dst_slot]);
+        if (dst_idx >= 0 && (unsigned)dst_idx < s_progress->held) {
+            const uint16_t dst_item = s_progress->pocket[dst_idx].item;
+            const uint16_t made = combine_result_of(src_item, dst_item);
+            if (made) {
+                char made_name[48] = "";
+                if (pe_re_play_item_name(s_game, made, made_name, sizeof made_name) || !made_name[0])
+                    snprintf(made_name, sizeof made_name, "Item %02X", (unsigned)made);
+                pe_re_lose(s_progress, src_item, 1);
+                pe_re_lose(s_progress, dst_item, 1);
+                pe_re_give(s_progress, made, 1);
+                sync_pocket();
+                Menu_PlayConfirmSound();
+                char msg[96];
+                snprintf(msg, sizeof msg, "Combined into %s.", made_name);
+                pe_toast(msg);
+                return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+            }
+        }
+    }
+    Menu_PlayCancelSound();
+    pe_toast("Combine cancelled.");
+    return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
 }
 
 static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
@@ -188,13 +237,15 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
     if (pe_re_play_item_name(s_game, h.item, name, sizeof name) || !name[0])
         snprintf(name, sizeof name, "Item %02X", (unsigned)h.item);
 
-    if (row == 0) {                                 /* Use (or Combine for non-healable combinables like Herb R) */
+    if (row == 0) {                                 /* Use */
         PeReHealSpec spec;
         memset(&spec, 0, sizeof spec);
         if (rules && rules->heal_spec && rules->heal_spec(h.item, &spec) && spec.usable_in_field) {
             char msg[128] = "";
             const ReHost *host = re_host();
-            const int rc = host && host->player_recover ? host->player_recover(spec.heal_pct, spec.cure_poison, 0, msg, sizeof msg) : 0;
+            const int rc = host && host->player_recover
+                               ? host->player_recover(spec.heal_pct, spec.cure_poison, 0, msg, sizeof msg)
+                               : 0;
             if (rc > 0) {
                 pe_re_lose(s_progress, h.item, 1);
                 if (spec.ranked && s_progress->run.recoveries < 0xFFFF) s_progress->run.recoveries++;
@@ -206,21 +257,6 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
             Menu_PlayCancelSound();
             pe_toast(msg[0] ? msg : "No need to use that now.");
             return 1;
-        }
-        uint16_t partner = 0, made = 0;
-        if (find_combine_partner((unsigned)idx, &partner, &made)) {
-            char made_name[48] = "";
-            if (pe_re_play_item_name(s_game, made, made_name, sizeof made_name) || !made_name[0])
-                snprintf(made_name, sizeof made_name, "Item %02X", (unsigned)made);
-            pe_re_lose(s_progress, h.item, 1);
-            pe_re_lose(s_progress, partner, 1);
-            pe_re_give(s_progress, made, 1);
-            sync_pocket();
-            Menu_PlayConfirmSound();
-            char msg[96];
-            snprintf(msg, sizeof msg, "Combined into %s.", made_name);
-            pe_toast(msg);
-            return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
         }
         Menu_PlayConfirmSound();
         char msg[112];
@@ -245,16 +281,44 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
 
+    if (row == POCKET_COMBINE_ROW && s_action_has_combine) {   /* Combine: arm 2-step partner pick */
+        s_combine_src_slot = s_action_slot;
+        s_combine_src_item = h.item;
+        s_combine_dst_slot = -1;
+        Menu_PlayConfirmSound();
+        char msg[112];
+        snprintf(msg, sizeof msg, "Combine %s with... (select another item)", name);
+        pe_toast(msg);
+        return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+    }
+
     return s_orig_update ? s_orig_update(panel, flags) : 1;
 }
 
 static int on_text_lookup(void *ctx, void *user) {
     PeHookTextLookup *lookup = ctx;
     (void)user;
-    if (!lookup || lookup->table != 8 || !lookup->text || !s_progress) return 0;
+    if (!lookup || !lookup->text || !s_progress) return 0;
+    if (lookup->table == 4 && s_draw_combine_label) {
+        s_draw_combine_label = 0;
+        *lookup->text = (void *)s_combine_label;
+        return 0;
+    }
+    if (lookup->table != 8) return 0;
     const int i = mounted_index_of_record(pe_re_named_record());
     if (i < 0 || !s_name[i][0]) return 0;
     *lookup->text = (void *)s_name[i];
+    return 0;
+}
+
+static int on_item_action_row(void *ctx, void *user) {
+    PeHookItemActionRow *a = ctx;
+    (void)user;
+    if (!a || !s_action_has_combine || a->list != s_action_list) return 0;
+    if (a->row == POCKET_COMBINE_ROW) {
+        a->row = 1;                 /* render via Menu_ContextPick(1) (never dimmed) with "Combine" text */
+        s_draw_combine_label = 1;
+    }
     return 0;
 }
 
@@ -262,7 +326,18 @@ static int on_inventory_row(void *ctx, void *user) {
     PeHookInventoryRow *row = ctx;
     (void)user;
     if (!row || !row->dimmed || !s_progress || row->slot < 0 || row->slot >= 50) return 0;
-    if (mounted_index_of_value(g_AyaInventoryItems[row->slot]) >= 0) *row->dimmed = 0;
+    const int idx = mounted_index_of_value(g_AyaInventoryItems[row->slot]);
+    if (s_combine_src_slot >= 0) {
+        /* While picking a Combine partner, highlight ONLY valid partners and dim everything else. */
+        if (row->slot != s_combine_src_slot && idx >= 0 && (unsigned)idx < s_progress->held &&
+            combine_result_of(s_combine_src_item, s_progress->pocket[idx].item)) {
+            *row->dimmed = 0;
+        } else {
+            *row->dimmed = 1;
+        }
+        return 0;
+    }
+    if (idx >= 0) *row->dimmed = 0;
     return 0;
 }
 
@@ -270,10 +345,29 @@ static int on_item_actions(void *ctx, void *user) {
     PeHookItemActions *a = ctx;
     (void)user;
     if (!a || !a->panel || !a->list || a->list_id != 0 || !s_progress || a->slot < 0 || a->slot >= 50) return 0;
-    if (mounted_index_of_value(g_AyaInventoryItems[a->slot]) < 0) return 0;
+    if (s_combine_src_slot >= 0) {
+        /* Second step of RE2 manual Combine: commit (or cancel) immediately on partner selection. */
+        s_orig_update = a->panel->update;
+        s_action_list = a->list;
+        s_action_slot = a->slot;
+        s_action_has_combine = 0;
+        s_combine_dst_slot = a->slot;
+        a->panel->update = combine_commit_step;
+        return 0;
+    }
+    const int idx = mounted_index_of_value(g_AyaInventoryItems[a->slot]);
+    if (idx < 0) return 0;
     s_orig_update = a->panel->update;
     s_action_list = a->list;
     s_action_slot = a->slot;
+    s_action_has_combine = has_any_combine_partner((unsigned)idx);
+    if (s_action_has_combine) {
+        pe_text_from_ascii(s_combine_label, sizeof s_combine_label, "Combine");
+        a->list->y_limit = POCKET_COMBINE_ROW + 1;
+        a->list->visible_rows = POCKET_COMBINE_ROW + 1;
+        a->list->visible_rows_mirror = POCKET_COMBINE_ROW + 1;
+        a->panel->visible_rows += POCKET_ROW_HEIGHT;
+    }
     a->panel->update = pocket_menu_step;
     return 0;
 }
@@ -298,6 +392,10 @@ static int on_equipment_guard(void *ctx, void *user) {
 void pe_re_pocket_loadout(const char *game, PeReProgress *progress) {
     s_game = game;
     s_progress = progress;
+    if (s_combine_src_slot >= 0) {
+        const ReHost *host = re_host();
+        if (!host || !host->native_menu_active || !host->native_menu_active()) cancel_combine();
+    }
     sync_pocket();
 }
 
@@ -309,15 +407,19 @@ void pe_re_pocket_unload(int inventory_replaced) {
         memset(s_count, 0, sizeof s_count);
         memset(s_name, 0, sizeof s_name);
     }
+    cancel_combine();
     s_orig_update = NULL;
     s_action_list = NULL;
     s_action_slot = -1;
+    s_action_has_combine = 0;
+    s_draw_combine_label = 0;
     s_progress = NULL;
     s_game = NULL;
 }
 
 void pe_re_pocket_hooks(void) {
     pe_hook_add(PE_HOOK_TEXT_LOOKUP, on_text_lookup, NULL, PE_PRIORITY_LATE, "pe_re_play");
+    pe_hook_add(PE_HOOK_ITEM_ACTION_ROW, on_item_action_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_ROW, on_inventory_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTIONS, on_item_actions, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, on_save_inventory, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
