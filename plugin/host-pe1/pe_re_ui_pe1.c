@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_canvas.h"
 #include "pe_re_skin.h"
 #include "pe_re_ui_pe1.h"
 #include "pe_re_recovery_pe1.h"
@@ -127,6 +128,7 @@ static void step_whole(void) {
     int w = 0, h = 0;
     if (!s_open || !s_is_whole || !pe_ui_gpu_window_size(&w, &h)) return;
     s_beat++;
+    if (s_pending_in != PE_RE_UI_IN_NONE) return;                      /* a press: the next frame is drawn anyway, once will do */
     if (w != s_whole_w || h != s_whole_h || pe_re_ui_look(&s_whole, s_beat) != s_look) show_whole(w, h);
 }
 
@@ -203,6 +205,7 @@ void pe_re_ui_pe1_hide(void) {
     pe_re_pics_clear(&s_docs);
     pe_re_map_art_clear(&s_map);
     for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&s_sheets[i]);
+    if (s_is_whole) pe_re_canvas_forget();
     s_is_whole = 0;
     if (s_locked) {
         field_event(FIELD_UNLOCK);

@@ -130,6 +130,7 @@ typedef struct PeReUiFrame {
     struct { char name[40]; int16_t x, y; } map_key[PE_IMP_EXE_MAP_LOCKS];   /* keys to name beside their doors' 8 x 8 marks */
     int map_keys;
     uint8_t box_grid;              /* Item Box: drawn with the box on the left and what is carried in a grid on the right */
+    int place[2];                  /* box_grid: how far down each side the cursor is, or was when she left it */
     PeReDocView doc;               /* on: an open file's page, to draw instead of the rows */
     PeReMapView map;               /* on: draw this instead of the rows, which stay for hosts that can't */
 } PeReUiFrame;

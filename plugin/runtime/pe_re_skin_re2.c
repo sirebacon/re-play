@@ -427,9 +427,9 @@ static void box_reel(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
     char name[PE_RE_MENU_LABEL_MAX];
     for (int i = 0; i < f->row_count; i++) {
         if (!f->rows[i].pane) continue;
-        if (i == f->cursor && f->active_pane) at = count;
         row[count++] = i;
     }
+    at = f->place[1] < count ? f->place[1] : count > 0 ? count - 1 : 0;
     for (int i = 0; i < REEL; i++) {
         const int slot = at + i - REEL_MID, y = BOX_Y + i * REEL_STEP;
         if (slot < 0 || slot >= f->box_max) continue;
@@ -478,7 +478,8 @@ static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
     const int here = !f->active_pane && f->row_count > 0 && !f->rows[f->cursor].pane ? f->cursor : -1;
     if (shown < lines) shown = lines;
     if (shown > GRID_LINES) shown = GRID_LINES;
-    if (here >= 0) first = line[here] - GRID_LINES / 2;
+    for (int i = 0, place = 0; i < f->row_count && place <= f->place[0]; i++)      /* where she is, or was */
+        if (!f->rows[i].pane) first = line[i] - GRID_LINES / 2, place++;
     if (first > lines - shown) first = lines - shown;
     if (first < 0) first = 0;
     for (int i = 0; i < 2 * shown; i++)
@@ -501,6 +502,12 @@ static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiF
     }
     if (first > 0) pe_re_canvas_sprite(c, &a->marks, 0, 12, 14, 12, (GRID_X + 38) * Z, (GRID_Y - 1) * Z, Z, TINT, 1);
     if (first + shown < lines) pe_re_canvas_sprite(c, &a->marks, 14, 12, 14, 12, (GRID_X + 38) * Z, (GRID_Y + tall - 5) * Z, Z, TINT, 1);
+    if (shown < lines) {                                              /* as the reel's: which of the lines are seen */
+        const int x = (GRID_X + 92) * Z, y = (GRID_Y + 3) * Z, all = tall * Z, bar = all * shown / lines;
+        pe_re_canvas_fill(c, x, y, 5 * Z, all, 0x58, 0x58, 0x58);
+        pe_re_canvas_fill(c, x + 2, y + 2, 5 * Z - 4, all - 4, 0x10, 0x10, 0x10);
+        pe_re_canvas_fill(c, x + 4, y + 4 + (all - bar) * first / (lines - shown), 5 * Z - 8, bar - 8, 0xF8, 0xF8, 0x48);
+    }
     snprintf(name, sizeof name, "%d/%d", f->slots_used, f->slots_max);      /* right of the box's frame, where RE2 has EXIT */
     small_text(c, a, name, (GRID_X + 88) * Z - small_width(name, 2), (HELD_Y - 11) * Z, 2, f->active_pane ? 0x58 : TINT);
 }

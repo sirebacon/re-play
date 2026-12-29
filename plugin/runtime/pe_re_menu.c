@@ -660,6 +660,10 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     if (cursor < 0) cursor = 0;
     out->cursor = cursor;
     out->page = l->page;
+    if (out->box_grid) {
+        for (int side = 0; side < 2; side++) out->place[side] = l->place[side];
+        if (out->row_count > 0 && (out->rows[cursor].pane != 0) == (out->active_pane != 0)) out->place[out->active_pane ? 1 : 0] = place_of(out, cursor);
+    }
 
     if (out->screen == PE_RE_SCREEN_ITEM_BOX) describe_box(rules, out);
     if (out->box_grid && m->note[0]) snprintf(out->description, sizeof out->description, "%s", m->note);

@@ -69,9 +69,40 @@ void pe_re_canvas_put(PeReCanvas *c, int x, int y, int zoom, unsigned colour, in
 }
 
 void pe_re_canvas_sprite(PeReCanvas *c, const PeReTexture *t, int u, int v, int w, int h, int x, int y, int zoom, int tint, int clear) {
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++)
-            pe_re_canvas_put(c, x + i * zoom, y + j * zoom, zoom, texel(t, (unsigned)(u + i), (unsigned)(v + j)), tint, clear);
+    const int left = x + c->x0, top = y + c->y0;
+    if (left < 0 || top < 0 || left + w * zoom > c->w || top + h * zoom > c->h || u < 0 || v < 0 ||
+        (unsigned)(u + w) > t->w || (unsigned)(v + h) > t->h) {                         /* cut off somewhere: with care */
+        for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+                pe_re_canvas_put(c, x + i * zoom, y + j * zoom, zoom, texel(t, (unsigned)(u + i), (unsigned)(v + j)), tint, clear);
+        return;
+    }
+    uint8_t lit[256][3], known[256] = {0};                            /* each colour worked out once; known: 1 see-through, 2 solid, 3 half */
+    const size_t line = (size_t)c->w * 3;
+    for (int j = 0; j < h; j++) {
+        const uint8_t *from = t->pixels + (size_t)(v + j) * t->stride;
+        uint8_t *to = c->rgb + (size_t)(top + j * zoom) * line + (size_t)left * 3;
+        for (int i = 0; i < w; i++, to += 3 * zoom) {
+            const unsigned at = (unsigned)(u + i), n = t->bits == 8 ? from[at] : from[at / 2] >> (4 * (at & 1)) & 15;
+            if (!known[n]) {
+                const unsigned colour = pe_le16(t->palette + 2 * n);
+                for (int k = 0; k < 3; k++) {
+                    const int five = colour >> (5 * k) & 31, eight = (five << 3 | five >> 2) * tint / PE_RE_CANVAS_TINT;
+                    lit[n][k] = (uint8_t)(eight > 255 ? 255 : eight);
+                }
+                known[n] = !colour ? 1 : clear && colour & 0x8000 ? 3 : 2;
+            }
+            if (known[n] == 1) continue;
+            const uint8_t *rgb = lit[n];
+            for (int b = 0; b < zoom; b++) {
+                uint8_t *d = to + (size_t)b * line;
+                for (int a = 0; a < zoom; a++, d += 3) {
+                    if (known[n] == 2) d[0] = rgb[0], d[1] = rgb[1], d[2] = rgb[2];
+                    else for (int k = 0; k < 3; k++) d[k] = (uint8_t)((d[k] + rgb[k]) / 2);
+                }
+            }
+        }
+    }
 }
 
 void pe_re_canvas_tiles(PeReCanvas *c, const PeReTexture *t, int u, int v, int w, int h) {
@@ -161,18 +192,50 @@ static Cover *covers(int win, int canvas, double scale) {
     return all;
 }
 
+/* The last canvas shown and the window it made: a screen that blinks has only a few lines to make again */
+static struct { int w, h, win_w, win_h; uint8_t *rgb, *rgba; } s_last;
+
+void pe_re_canvas_forget(void) {
+    free(s_last.rgb), free(s_last.rgba);
+    memset(&s_last, 0, sizeof s_last);
+}
+
+/* The canvas's lines that aren't as last time, from *first to before the result; all of them for another window */
+static int changed_lines(const PeReCanvas *c, int win_w, int win_h, int *first) {
+    const size_t line = (size_t)c->w * 3;
+    int a = 0, b = c->h;
+    if (s_last.w != c->w || s_last.h != c->h || s_last.win_w != win_w || s_last.win_h != win_h) {
+        pe_re_canvas_forget();
+        s_last.rgb = malloc((size_t)c->h * line), s_last.rgba = malloc((size_t)win_w * (size_t)win_h * 4);
+        if (!s_last.rgb || !s_last.rgba) { pe_re_canvas_forget(); return -1; }
+        s_last.w = c->w, s_last.h = c->h, s_last.win_w = win_w, s_last.win_h = win_h;
+    } else {
+        while (a < b && !memcmp(c->rgb + (size_t)a * line, s_last.rgb + (size_t)a * line, line)) a++;
+        while (b > a && !memcmp(c->rgb + (size_t)(b - 1) * line, s_last.rgb + (size_t)(b - 1) * line, line)) b--;
+    }
+    *first = a;
+    return b;
+}
+
 int pe_re_canvas_show(const PeReCanvas *c, uint8_t *rgba, int win_w, int win_h) {
     const double scale = fit(win_w, win_h);
     const size_t line = (size_t)win_w * 3;
+    int first = 0;
+    const int end = changed_lines(c, win_w, win_h, &first);
+    if (end < 0) return 0;
     Cover *across = covers(win_w, c->w, scale), *down = covers(win_h, c->h, scale);
     uint8_t *wide = malloc((size_t)c->h * line);                      /* the canvas at the window's width */
     int *same = malloc((size_t)c->h * sizeof *same);                  /* the first of the equal lines a line is one of */
-    const int ok = across && down && wide && same;
+    uint8_t *used = calloc((size_t)c->h, 1);                          /* the canvas lines that window lines to make again take */
+    const int ok = across && down && wide && same && used;
+    for (int y = 0; ok && y < win_h; y++)
+        if (down[y].first < end && down[y].first + down[y].count > first) memset(used + down[y].first, 1, (size_t)down[y].count);
     for (int y = 0; ok && y < c->h; y++) {
+        if (!used[y]) continue;
         const uint8_t *from = c->rgb + (size_t)y * (size_t)c->w * 3;
         uint8_t *to = wide + (size_t)y * line;
         same[y] = y;
-        if (y && !memcmp(from, from - (size_t)c->w * 3, (size_t)c->w * 3)) {
+        if (y && used[y - 1] && !memcmp(from, from - (size_t)c->w * 3, (size_t)c->w * 3)) {
             same[y] = same[y - 1];
             continue;
         }
@@ -186,13 +249,16 @@ int pe_re_canvas_show(const PeReCanvas *c, uint8_t *rgba, int win_w, int win_h) 
             for (int j = 0; j < 3; j++) to[j] = (uint8_t)(sum[j] >> 8);
         }
     }
-    for (int y = 0; ok && y < win_h; y++) {
+    for (int y = 0, made = -1; ok && y < win_h; y++) {
         const Cover *o = &down[y];
-        uint8_t *to = rgba + (size_t)y * (size_t)win_w * 4;
+        if (o->first >= end || o->first + o->count <= first) continue;
+        uint8_t *to = s_last.rgba + (size_t)y * (size_t)win_w * 4;
         const uint8_t *from[SHARES];
         for (int k = 0; k < o->count; k++) from[k] = wide + (size_t)same[o->first + k] * line;
         const int one = same[o->first] == same[o->first + o->count - 1];        /* lines all alike */
-        if (one && y && same[down[y - 1].first] == same[o->first] && same[down[y - 1].first + down[y - 1].count - 1] == same[o->first]) {
+        const int again = one && y && made == y - 1 && same[down[y - 1].first] == same[o->first] && same[down[y - 1].first + down[y - 1].count - 1] == same[o->first];
+        made = y;
+        if (again) {
             memcpy(to, to - (size_t)win_w * 4, (size_t)win_w * 4);
             continue;
         }
@@ -205,6 +271,9 @@ int pe_re_canvas_show(const PeReCanvas *c, uint8_t *rgba, int win_w, int win_h) 
             to[3] = 255;
         }
     }
-    free(across), free(down), free(wide), free(same);
-    return ok;
+    free(across), free(down), free(wide), free(same), free(used);
+    if (!ok) { pe_re_canvas_forget(); return 0; }
+    if (end > first) memcpy(s_last.rgb + (size_t)first * (size_t)c->w * 3, c->rgb + (size_t)first * (size_t)c->w * 3, (size_t)(end - first) * (size_t)c->w * 3);
+    memcpy(rgba, s_last.rgba, (size_t)win_w * (size_t)win_h * 4);
+    return 1;
 }

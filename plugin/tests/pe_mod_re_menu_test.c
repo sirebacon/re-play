@@ -411,8 +411,24 @@ static void test_item_box_edges(void) {
     CHECK(s.progress.boxed == 4 && s.progress.box[0].count == 65000 && s.progress.box[3].count == 1000, "too many for one slot take two");
     GO_SIDE(0); GO_MOVE(1); GO_MOVE(1);
     CHECK(f.active_pane && f.rows[f.cursor].item == 0x28, "down the box");
-    GO_SIDE(1); GO_SIDE(0);
+    CHECK(f.place[1] == 2, "two down");
+    GO_SIDE(1);
+    CHECK(f.place[1] == 2 && f.place[0] == 0, "the side she left is drawn as she left it");
+    GO_SIDE(0);
     CHECK(f.active_pane && f.rows[f.cursor].item == 0x28, "it is still there when she comes back");
+
+    /* down, right, put it in, left, left: in the line's first, then in the box; left goes there from any line */
+    init_env(&s, &inv, &m);
+    static const uint16_t bag[] = {0x26, 0x2A, 0x28, 0x27, 0x1E, 0x23, 0x31}, in[] = {0x07, 0x15, 0x14, 0x23, 0x26, 0x1E, 0x17};
+    for (int i = 0; i < 7; i++) s.progress.pocket[i] = (PeReHeld){bag[i], 1}, s.progress.box[i] = (PeReHeld){in[i], 5};
+    s.progress.held = s.progress.boxed = 7;
+    pe_re_menu_open_item_box(&m);
+    FRAME();
+    GO_MOVE(1); GO_SIDE(1);
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
+    CHECK(!f.active_pane && f.rows[f.cursor].item == 0x1E, "the next is there now");
+    GO_SIDE(0); CHECK(!f.active_pane && f.rows[f.cursor].item == 0x28, "left in the line");
+    GO_SIDE(0); CHECK(f.active_pane && f.rows[f.cursor].item == 0x07, "left to the box");
 }
 #undef FRAME
 #undef GO_MOVE

@@ -41,7 +41,10 @@ void pe_re_canvas_fill(PeReCanvas *c, int x, int y, int w, int h, int r, int g, 
 void pe_re_canvas_shade(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b);
 /* An RGBA picture sw x sh pixels large as a w x h one: its pixels as they are when made larger, their mean when smaller. */
 void pe_re_canvas_image(PeReCanvas *c, const uint8_t *rgba, int sw, int sh, int x, int y, int w, int h, int tint);
-/* The canvas as the whole window, win_w x win_h RGBA. 0 when there's no memory for it. */
+/* The canvas as the whole window, win_w x win_h RGBA. 0 when there's no memory for it.
+ * One thread's at a time. */
 int pe_re_canvas_show(const PeReCanvas *c, uint8_t *rgba, int win_w, int win_h);
+/* What it keeps of the last one, to make only the changed lines of the next: let go of as the screen closes. */
+void pe_re_canvas_forget(void);
 
 #endif
