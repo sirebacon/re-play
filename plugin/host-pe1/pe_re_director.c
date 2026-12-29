@@ -18,6 +18,7 @@
 #include "pe_re_enemy_rules.h"
 #include "pe_re_ahead.h"
 #include "pe_re_enemy_packs.h"
+#include "pe_re_recovery_pe1.h"
 #include "pe_battle_space.h"
 #include "pe_trip_result.h"
 #include "pe_re_battle_rules.h"
@@ -60,6 +61,7 @@ static int s_call_ready = 1;                     /* she begins a fight of her ow
 static int s_call_pick = 1;                      /* holding it chooses whom (pe_re_battle_pick.h) */
 static int s_call_only;                          /* and nobody else joins that fight */
 static int s_call_button = 1;                    /* the ready button starts a fight (pe_re_battle_call.h) */
+static int s_call_add = 1;                       /* and brings more into one that is on (battle_adds) */
 static int s_clock_fight;                       /* the escape clock in a battle: CLOCK_* */
 enum { CLOCK_HALF, CLOCK_FULL, CLOCK_STOPPED };
 
@@ -72,6 +74,7 @@ static struct {
     int directed;                   /* RE-Play's director runs it */
     int confirmed;                  /* its first foes handed over from the room */
     int entering;                   /* the game's steps into the battle aren't done, though it may be on */
+    int choosing;                   /* held still while she chooses whom to bring in */
     int move_lock;                  /* the field's movement lock bit 1 before it */
     int anchored, floorless;        /* Aya moved off the host room's map (D14) */
     unsigned dead, reported;        /* room slots whose foes died in it; and those told to RE-Play */
@@ -199,7 +202,19 @@ static void unanchor(void) {
 
 /* ---- the trip ---- */
 
+static void choose(int on) {
+    if (on == s.choosing) return;
+    if (on) {
+        s.choosing = pe_re_fight_hold();
+        return;
+    }
+    s.choosing = 0;
+    pe_re_fight_let_go();
+    g_FieldPadPressed = 0;          /* the button that ended it is not the fight's */
+}
+
 static void end_trip(void) {
+    choose(0);
     /* a trip that ends without going home (a failed start): Aya back from off the map, unless the game
      * has gone to its title or a Game Over */
     if (s.anchored && pe_save_loaded() && (unsigned)g_SceneDispatchToken != TOKEN_TITLE) unanchor();
@@ -655,6 +670,7 @@ static void direct(const PeRePlayApi *api) {
             }
         }
     }
+    if (HAS(api, battle_adds)) choose(api->battle_adds(s_call_add, clock_runs() || s.choosing));
     const int time_runs = clock_runs();
     PeReEnemyPlacement joins[FOES];
     const int nj = api->battle_step(ax, az, time_runs, joins, FOES);
@@ -939,6 +955,7 @@ void pe_re_director_menu(const char *sub) {
     static const char *const k_who[] = {"Anyone close", "Only who I pick"};
     pe_menu_register_choice(sub, "Who joins a fight you start", "In a fight you start with R1. Anyone close: the room's other enemies come and join as they reach you. Only who I pick: they keep where they are until it's over. Bosses keep their own rules.",
                             &s_call_only, k_who, 2);
+    pe_menu_register_toggle(sub, "R1 adds enemies during a fight", "Tap R1 in a fight to bring in the enemy with the arrow over it, hold it to choose several. Your time bar and target stay as they are. Not in boss fights, or once a fight is full.", &s_call_add, NULL);
     pe_menu_register_int(sub, "Grace after running (s)", "After you run from a battle its survivors can't start another for this long...",
                          &s_grace_seconds, 0, 30, 1);
     pe_menu_register_int(sub, "Grace distance", "...or until you're this far from them (room units).", &s_grace_distance, 0, 20000, 250);

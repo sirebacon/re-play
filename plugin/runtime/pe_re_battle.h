@@ -66,6 +66,7 @@ typedef struct {
     int boss_fight;
     unsigned join_wait;         /* steps till the next of the crowd may join (rules->takes_turns) */
     int closed;                 /* nobody else joins this one (settings.called_only) */
+    uint32_t adding;            /* the slots the player brings into it herself, on the next running step */
     PeReBossFight boss;
     uint8_t called[PE_RE_ENEMIES_MAX];   /* the player's own call for a fight: whom, the nearest first */
     int called_count, called_left;       /* and the field ticks it still stands */
@@ -93,6 +94,12 @@ uint32_t pe_re_battle_field(PeReBattle *, const PeReSession *, const PeReBattleR
  * for the next moments, and the battle that begins on the first takes the rest with it. */
 void pe_re_battle_call(PeReBattle *, const uint8_t *slots, int count);
 int pe_re_battle_called(const PeReBattle *);
+/* And these into the fight that is on, on its next running step: near or not, closed to the others or not, and without
+ * the crowd's wait. No more than it has room for (pe_re_battle_spare: 0 in a boss's fight, and in none). */
+void pe_re_battle_add(PeReBattle *, const uint8_t *slots, int count);
+int pe_re_battle_spare(const PeReBattle *);
+/* 1 for one of the room that is no part of the fight yet and may still be */
+int pe_re_battle_outside(const PeReBattle *, uint8_t slot);
 
 /* A zero-initialized director is also usable with grace disabled. The lead is already selected by the encounter adapter.
  * Visibility affects targeting. Ordinary joins use distance and the optional reachability check. */

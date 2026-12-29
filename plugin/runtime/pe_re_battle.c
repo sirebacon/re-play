@@ -244,6 +244,7 @@ int pe_re_battle_begin(PeReBattle *battle, PeReSession *s, const PeReBattleRules
     battle->aya_x = s->x, battle->aya_z = s->z, battle->camera = s->camera;
     battle->joined = battle->initial_count = battle->waiting_count = 0;
     battle->boss_fight = is_boss;
+    battle->adding = 0;
     battle->join_wait = join_gap(battle);
     battle->boss = bf;
     battle->sound_pending = 0;
@@ -410,6 +411,42 @@ static void chase_unjoined(PeReBattle *battle, PeReSession *s, PeReEnemyPlacemen
     s->chase_pace = 0;
 }
 
+int pe_re_battle_spare(const PeReBattle *b) {
+    return b->phase == PE_RE_BATTLE_RUNNING && !b->boss_fight && b->joined < b->rules->max_foes ? b->rules->max_foes - b->joined : 0;
+}
+
+int pe_re_battle_outside(const PeReBattle *b, uint8_t slot) {
+    return slot < PE_RE_ENEMIES_MAX && (b->foe[slot].state == PE_RE_BATTLE_FOE_NONE || b->foe[slot].state == PE_RE_BATTLE_FOE_QUEUED);
+}
+
+void pe_re_battle_add(PeReBattle *b, const uint8_t *slots, int count) {
+    int spare = pe_re_battle_spare(b) - __builtin_popcount(b->adding);
+    for (int i = 0; i < count && spare > 0; ++i) {
+        if (!pe_re_battle_outside(b, slots[i]) || b->adding & 1u << slots[i]) continue;
+        b->adding |= 1u << slots[i];
+        --spare;
+    }
+}
+
+/* Those she brings in herself, ahead of the ones that come by themselves */
+static int join_added(PeReBattle *b, const PeReEnemyPlacement *const *by_slot, PeReBattleEvent *ev, int max) {
+    int emitted = 0;
+    for (uint8_t slot = 0; b->adding && slot < PE_RE_ENEMIES_MAX; ++slot) {
+        if (!(b->adding & 1u << slot) || emitted >= max) continue;
+        b->adding &= ~(1u << slot);
+        if (!by_slot[slot] || !pe_re_battle_outside(b, slot) || !pe_re_battle_spare(b)) continue;   /* gone since */
+        int left = 0;
+        for (int i = 0; i < b->waiting_count; ++i)
+            if (b->waiting[i] != slot) b->waiting[left++] = b->waiting[i];
+        b->waiting_count = left;
+        b->grace[slot].frames = 0;
+        join(b, by_slot[slot], b->foe[slot].visible);
+        if (b->rules->takes_turns && b->rules->takes_turns(by_slot[slot])) b->join_wait = join_gap(b);
+        ev[emitted++] = (PeReBattleEvent){.kind = PE_RE_BATTLE_EV_JOIN, .slot = slot};
+    }
+    return emitted;
+}
+
 int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, int time_runs,
                       int (*in_view)(const PeReEnemyPlacement *), PeReBattleEvent *ev, int max) {
     if (!same_room(battle, s)) {
@@ -455,8 +492,8 @@ int pe_re_battle_step(PeReBattle *battle, PeReSession *s, double x, double z, in
         by_slot[enemy->slot] = enemy;
     }
     if (!time_runs) return 0;
+    int emitted = join_added(battle, by_slot, ev, max);
     if (!battle->closed) queue_nearby(battle, s, by_slot, 1);
-    int emitted = 0;
     if (battle->join_wait) --battle->join_wait;
     int left = 0;
     for (int i = 0; i < battle->waiting_count; ++i) {

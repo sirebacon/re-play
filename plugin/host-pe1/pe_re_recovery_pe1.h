@@ -11,4 +11,8 @@ int  pe_re_recovery_show(const struct PeReUiFrame *frame);
 void pe_re_recovery_hide(void);              /* and the fight goes on */
 int  pe_re_recovery_up(void);
 
+/* The fight held still for something of RE-Play's own over it, as this menu holds it: 1 when it is, and then let go */
+int  pe_re_fight_hold(void);
+void pe_re_fight_let_go(void);
+
 #endif

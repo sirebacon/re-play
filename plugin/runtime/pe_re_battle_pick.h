@@ -27,6 +27,7 @@ typedef struct { char name[24]; uint8_t on, nearest; } PeRePickCard;
 typedef struct PeRePickView {
     int count, at;                         /* the cards, and the one the choice is at */
     int chosen, most, full;                /* `full`: she wanted more than the `most` a fight takes */
+    int adding;                            /* to a fight that is on, which has room for `most` more */
     PeRePickCard card[PE_RE_ENEMIES_MAX];
 } PeRePickView;
 

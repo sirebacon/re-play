@@ -136,6 +136,14 @@ int main(void) {
     g_BattleModeState = 5;
     pe_re_recovery_hide();
     assert(g_BattleModeState == 5 && !pe_re_recovery_up());
+
+    /* The same hold for something else of ours: not over PE's own menu, nor over this one */
+    assert(!pe_re_fight_hold() && g_BattleModeState == 5);
+    g_BattleModeState = 0, g_GameStateFlags = 0x20;
+    assert(pe_re_fight_hold() && g_BattleModeState > 12 && g_GameStateFlags == (0x20 | 4));
+    assert(!pe_re_fight_hold() && !pe_re_recovery_show(&f) && !pe_re_recovery_up());
+    pe_re_fight_let_go();
+    assert(!g_BattleModeState && g_GameStateFlags == 0x20);
     puts("battle recovery: ok");
     return 0;
 }

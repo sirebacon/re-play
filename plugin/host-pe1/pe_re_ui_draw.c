@@ -551,9 +551,9 @@ int pe_re_ui_draw_pick(PeSurface *s, const PeRePickView *v, const PeReSkin *skin
     const float pad = 14.0f * sc, gap = 7.0f * sc, em = 17.0f * sc, small = 13.0f * sc, box = 13.0f * sc, card_h = 44.0f * sc;
     const float arrow = 20.0f * sc, most = (float)win_w * 0.94f - 2.0f * pad;
     char title[64], go[64];
-    snprintf(title, sizeof title, words->pick_title, v->chosen, v->count);
-    if (v->full) snprintf(go, sizeof go, words->pick_full, v->most);
-    else snprintf(go, sizeof go, "%s", v->chosen ? words->pick_go : words->pick_back);
+    snprintf(title, sizeof title, v->adding ? words->add_title : words->pick_title, v->chosen, v->count);
+    if (v->full) snprintf(go, sizeof go, v->adding ? words->add_full : words->pick_full, v->most);
+    else snprintf(go, sizeof go, "%s", v->chosen ? v->adding ? words->add_go : words->pick_go : words->pick_back);
 
     float card = 96.0f * sc;                                          /* as wide as the longest name */
     for (int i = 0; i < v->count; i++) {
