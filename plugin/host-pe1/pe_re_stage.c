@@ -31,6 +31,7 @@
 #include "pe_re_scene_object.h"
 #include "pe_re_walk_axes.h"
 #include "pe_re_tank.h"
+#include "pe_re_quick_turn.h"
 #include "pe_re_box.h"
 #include "pe_re_depth_pe1.h"
 #include "pe_re_host_sprites.h"
@@ -495,7 +496,9 @@ static int spawn_on_floor(void) {
     return 1;
 }
 
-static void walk_forget(void) { pe_re_walk_axes_reset(&s_walk_input); }   /* the next walk takes the camera on screen */
+static PeReQuickTurn s_quick_turn;
+/* the next walk takes the camera on screen, and a quick turn needs a fresh press */
+static void walk_forget(void) { pe_re_walk_axes_reset(&s_walk_input), pe_re_quick_turn_reset(&s_quick_turn); }
 
 /* The stick on screen (a pad's buttons as a stick) and the camera on screen: a held stick keeps the
  * axes it walked by through a cut, the new camera's once it is let go or steered well away (the shared
@@ -567,6 +570,13 @@ void pe_re_stage_set_tank_walk(const PeReTankRule *rule) {
     s_tank_rule = rule;
 }
 
+/* The menu's quick turn (pe_re_quick_turn.h), with tank controls: NULL for none. */
+static const PeReQuickTurnRule *s_quick_rule;
+void pe_re_stage_set_quick_turn(const PeReQuickTurnRule *rule) {
+    if (rule != s_quick_rule) pe_re_quick_turn_reset(&s_quick_turn);
+    s_quick_rule = rule;
+}
+
 /* PE's walk step (field_movement.h), the length a step back is a share of. */
 #define WALK_STEP 4.0
 
@@ -587,6 +597,14 @@ static void tank_move(const FieldActor *aya, unsigned buttons, int analog_x, int
         .life_max = core ? core->maxHP : g_AyaSaveState.max_hp,
         .poisoned = core && (core->stateFlags & AYA_POISON_MASK) == AYA_POISON,
     };
+    int quick = 0;
+    if (pe_re_quick_turn_step(&s_quick_turn, s_quick_rule, in.down || in.stick_y > s_tank_rule->walk_dead, s_run_button,
+                              &quick)) {
+        /* turning round on the spot: no walk while it lasts, as a stand for the game's rules */
+        ask_walk(PE_RE_TANK_STAND, s_walk.yaw + quick);
+        if (!s_asked.hold) s_walk.yaw = (s_walk.yaw + quick) & 4095, s_player_running = 0;
+        return;
+    }
     const PeReTankStep step = pe_re_tank_step(s_tank_rule, &in);
     ask_walk(step.move, s_walk.yaw + step.turn);
     if (s_asked.hold) return;
@@ -619,7 +637,9 @@ static int on_move(void *ctx, void *user) {
         analog_x = analog_y = 0;
     const unsigned buttons = g_FieldPadBits & (FIELD_PAD_UP | FIELD_PAD_DOWN | FIELD_PAD_LEFT | FIELD_PAD_RIGHT);
     if (s_tank_rule) {
-        if (analog_x || analog_y || buttons) tank_move(aya, buttons, analog_x, analog_y);
+        /* a quick turn under way runs to its end with the pad let go */
+        if (analog_x || analog_y || buttons || s_quick_turn.left) tank_move(aya, buttons, analog_x, analog_y);
+        else pe_re_quick_turn_step(&s_quick_turn, s_quick_rule, 0, 0, NULL);   /* let go: arms the next */
         return 1;
     }
     walk_input(analog_x || analog_y ? 0 : buttons, analog_x, analog_y);

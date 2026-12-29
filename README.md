@@ -62,6 +62,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 | Action | Button | Notes |
 |---|---|---|
 | Move / Run | D-pad / Stick | Screen-relative by default; switch to **Tank controls** in F1 > Controls & UI |
+| Quick turn (tank controls) | Back + Run | Turns Aya round on the spot; *Quick turn* in F1 > Controls & UI |
 | Interact / Confirm | `Cross` (`X`) | Open doors, pick up items, examine objects, use keys, save at typewriters |
 | Start a fight (tap) | `R1` | Tap `R1` to start a battle with the nearest visible enemy |
 | Pick targets (hold) | Hold `R1` | Freezes the room to choose who to fight, with a card for each enemy in the order they stand: `Left`/`Right` move, `Cross` toggle one, `Square` all/none, `Circle` cancel, release `R1` to fight (or fights all visible enemies up to 7 if *Hold R1 to choose* is off) |
@@ -111,10 +112,12 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 
 ### Controls & UI
 - **Tank controls:** Switch between RE2 tank movement and screen-relative movement.
+- **Quick turn:** With tank controls, back and the run button together turn Aya round on the spot, as in RE3 and the remasters (on by default).
 - **Menu style:** *Game's own* (RE2 art/layout, room messages and pop-ups in its letters) or *Plain* (clean high-readability panels, PE's text box and pop-ups).
 - **Catalog and Key Items:** Bring Parasite Eve's Mod Catalog and Key Items icons back into Aya's menu during RE2 (off by default: RE2 uses neither; needs a Parasite Eve build with the `main_menu_rows` service).
 - **Skip doors:** Jump straight to the next room without door-opening animations.
 - **Button prompts / Ask before taking:** Toggle context prompts for `Cross` and item pickup confirmations.
+- **Examine nearby:** When `Cross` finds nothing straight ahead, it looks up to 45 degrees to each side and turns Aya to what it finds; the prompt goes by the same search (on by default; off checks straight ahead, as RE2 does).
 - **Items left / Keys on the map:** Highlight rooms with remaining items in orange and label locked doors with their required key once inspected.
 - **Foreground / Aya's size:** Toggle room foreground masks and adjust Aya's height (`50–200%`).
 

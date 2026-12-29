@@ -22,6 +22,7 @@
 #include "pe_re_reach.h"
 #include "pe_re_walk_axes.h"
 #include "pe_re_tank.h"
+#include "pe_re_quick_turn.h"
 #include "pe_re_solid.h"
 #include "pe_re_clips.h"
 #include "pe_re_reaction.h"

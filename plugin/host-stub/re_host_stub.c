@@ -314,6 +314,7 @@ static int stub_player_zone_hurt(int amount, int kind, int heading) {
     return s.zone_hurt_frames;
 }
 static void stub_set_tank_walk(const struct PeReTankRule *rule) { s.tank_calls++, s.tank_on = rule != NULL; }
+static void stub_set_quick_turn(const struct PeReQuickTurnRule *rule) { s.quick_turn_calls++, s.quick_turn_on = rule != NULL; }
 static void stub_add_points(unsigned points) { s.points_calls++, s.points += points; }
 static int stub_player_level(void) { return s.level; }
 static int stub_ammo_carried(uint16_t item) { (void)item; return s.carried; }
@@ -519,6 +520,7 @@ const ReHost *re_host(void) {
         .ammo_withdraw = stub_ammo_withdraw,
         .bag_free_slots = stub_bag_free_slots,
         .items_in_bag = stub_items_in_bag,
+        .set_quick_turn = stub_set_quick_turn,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

@@ -59,6 +59,8 @@ typedef struct PeRePlayControls {
     unsigned (*tuning_preset_count)(void);
     const char *(*tuning_preset_name)(unsigned);
     int *assist;                       /* help on top of the preset (pe_re_assist.h) */
+    int *quick_turn;                   /* with tank controls, back and run turn her round (pe_re_quick_turn.h): 1, or not */
+    int *examine_near;                 /* an examine that finds nothing ahead looks a little to each side: 1, or straight only */
 } PeRePlayControls;
 
 int pe_re_play_init(const char *store);

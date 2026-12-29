@@ -170,6 +170,9 @@ static int init(void)
     pe_menu_page(CONTROLS, "Movement, menu style, doors, prompts, map hints, and display comfort.", 3);
     pe_menu_register_toggle(CONTROLS, "Tank controls", "Walk as in the imported game: up walks the way Aya faces, down steps back, left and right turn her. Off walks by the screen.",
                             controls->tank, NULL);
+    if (controls->quick_turn)
+        pe_menu_register_toggle(CONTROLS, "Quick turn", "With Tank controls: back and the run button together turn Aya round on the spot, as in later fixed-camera games.",
+                                controls->quick_turn, NULL);
     pe_menu_register_choice(CONTROLS, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
                             pe_re_menu_style(), pe_re_menu_style_names, PE_RE_MENU_STYLES);
     pe_menu_register_toggle(CONTROLS, "Catalog and Key Items", "Show Parasite Eve's Mod Catalog and Key Items in Aya's menu during an imported game. Off leaves them out: such a game uses neither.",
@@ -178,6 +181,9 @@ static int init(void)
                             controls->door_skip, NULL);
     pe_menu_register_toggle(CONTROLS, "Button prompts", "Show what Cross does where you stand: a door, an item, something to look at.",
                             controls->prompts, NULL);
+    if (controls->examine_near)
+        pe_menu_register_toggle(CONTROLS, "Examine nearby", "When Cross finds nothing straight ahead, look a little to each side and turn Aya to what is there. Off checks straight ahead only, as the imported game does.",
+                                controls->examine_near, NULL);
     pe_menu_register_toggle(CONTROLS, "Ask before taking", "Ask before an item is picked up. Off takes it at once.",
                             controls->confirm_pickups, NULL);
     pe_menu_register_toggle(CONTROLS, "Items left", "Say when the room still has an item to pick up, and show rooms with items left in orange on the map.",

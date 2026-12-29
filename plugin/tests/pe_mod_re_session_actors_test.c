@@ -574,6 +574,32 @@ static void test_walk_axes_through_cut(void) {
 }
 
 /* Every game's rows name parts that fit a model and moves the field can play. */
+/* The quick turn: back and run held together turn her half round in the rule's frames, once a press. */
+static void test_quick_turn(void) {
+    const PeReQuickTurnRule *r = pe_re_quick_turn_rule();
+    CHECK(r && r->frames > 0 && r->half == 2048);
+    PeReQuickTurn q;
+    pe_re_quick_turn_reset(&q);
+    int turn = 1, total = 0, frames = 0;
+    CHECK(!pe_re_quick_turn_step(&q, r, 1, 1, &turn) && turn == 0);   /* held through a reset: no turn */
+    CHECK(!pe_re_quick_turn_step(&q, r, 1, 0, &turn));                /* back alone steps back as usual */
+    CHECK(!pe_re_quick_turn_step(&q, r, 0, 1, &turn));                /* run alone too */
+    while (pe_re_quick_turn_step(&q, r, frames < 2, frames < 2, &turn)) {   /* let go early: it still ends */
+        CHECK(turn > 0);
+        total += turn, frames++;
+        CHECK(frames <= r->frames);
+    }
+    CHECK(frames == r->frames && total == r->half);
+    CHECK(pe_re_quick_turn_step(&q, r, 1, 1, &turn) && turn > 0);     /* let go, then pressed again: again */
+    for (int k = 0; k < r->frames + 4; k++) pe_re_quick_turn_step(&q, r, 1, 1, &turn);
+    CHECK(q.left == 0 && turn == 0);                                  /* held on: once only */
+    pe_re_quick_turn_reset(&q);
+    pe_re_quick_turn_step(&q, r, 0, 0, NULL);
+    CHECK(!pe_re_quick_turn_step(&q, NULL, 1, 1, &turn) && turn == 0);   /* switched off */
+    const PeReQuickTurnRule none = {0, 2048};
+    CHECK(!pe_re_quick_turn_step(&q, &none, 1, 1, &turn));
+}
+
 static void test_reach_rules(void) {
     static const char *games[] = {"re2"};
     for (size_t g = 0; g < sizeof games / sizeof *games; g++) {
@@ -984,6 +1010,7 @@ int main(void) {
     test_zombie_window_reach();
     test_tank_rule();
     test_walk_axes_through_cut();
+    test_quick_turn();
     test_reach_rules();
     test_borrowed_moves();
     test_partner_walk();

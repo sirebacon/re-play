@@ -1390,8 +1390,10 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
     if (action) {
         s->said[0] = 0;
         /* an examine: the game's own check (the point in front, or underfoot, by the zone's bits) */
-        if (pe_re_zone_check(s->logic, &s->run, &s->progress, x, z, s->facing, s->floor, 1, s->progress.flags.work,
-                             hits, 1) == 1) {
+        int to = s->facing;
+        if (pe_re_zone_examine(s->logic, &s->run, &s->progress, x, z, s->facing, s->floor, s->examine_near,
+                               s->progress.flags.work, hits, &to) == 1) {
+            if (to != s->facing) s->facing = to, s->turned = 1;   /* she turns to what she examines */
             s->at_zone = hits[0].id;                          /* At_sce_no: the zone she set off */
             s->asking = s->confirm_pickups;
             const PeReChange c = zone_act(s, store, &hits[0], 1, why, n);
@@ -2331,8 +2333,8 @@ int pe_re_session_peek_prompt(const PeReSession *s, double x, double z, PeReFiel
     int16_t work_copy[8];
     memcpy(work_copy, s->progress.flags.work, sizeof work_copy);
     PeReZoneHit hit;
-    if (pe_re_zone_check(s->logic, &s->run, &s->progress, x, z, s->facing, s->floor, 1,
-                         work_copy, &hit, 1) == 1) {
+    if (pe_re_zone_examine(s->logic, &s->run, &s->progress, x, z, s->facing, s->floor, s->examine_near,
+                           work_copy, &hit, NULL) == 1) {   /* what Cross would find, turned or not */
         switch (hit.sce) {
         case PE_RE_ZONE_DOOR: {
             PeImpDoor d;

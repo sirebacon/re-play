@@ -46,6 +46,7 @@
 #include "pe_re_door.h"
 #include "pe_re_pad.h"
 #include "pe_re_tank.h"
+#include "pe_re_quick_turn.h"
 #include "pe_re_music.h"
 #include "pe_re_movie.h"
 #include "pe_re_save.h"
@@ -1051,6 +1052,8 @@ static uint16_t s_hand_item, s_hand_seen = 0xFFFF;
 static char s_hand_look[48];
 static int s_door_skip;      /* the menu's door skip: doors cut straight to the next room */
 static int s_tank;           /* the menu's tank controls: the source game's own walk (pe_re_tank.h) */
+static int s_quick_turn = 1; /* the menu's quick turn, with tank controls (pe_re_quick_turn.h) */
+static int s_examine_near = 1; /* the menu's "Examine nearby": look a little to each side (pe_re_zone.h) */
 static int s_melee_look = 1;   /* the source game's melee weapon shown too (menu); off keeps the host's */
 static int s_hand_hidden;   /* the host draws no weapon: a script's Weapon_chg 0 emptied the hand */
 
@@ -2604,6 +2607,7 @@ static int room_frame(void) {
         }
     }
     s_session.confirm_pickups = s_confirm_pickups != 0;
+    s_session.examine_near = s_examine_near != 0;
     const PeReChange step = pe_re_session_step(&s_session, s_store, x, z, pressed, why, sizeof why);
     if (s_session.moved && step != PE_RE_ROOM) {
         re_host()->place_player(s_session.x, s_session.z);
@@ -2611,9 +2615,15 @@ static int room_frame(void) {
         x = s_session.x, z = s_session.z;
         s_session.moved = 0;
     }
+    if (s_session.turned) {                      /* an examine turned her to what she looked at */
+        if (step != PE_RE_ROOM) re_host()->face_player(s_session.facing);
+        s_session.turned = 0;
+    }
     if (RE_HOST_HAS(re_host(), set_player_water)) re_host()->set_player_water(s_session.run.player_water);
     if (RE_HOST_HAS(re_host(), set_tank_walk))
         re_host()->set_tank_walk(s_tank ? pe_re_tank_rule(s_session.game->game) : NULL);
+    if (RE_HOST_HAS(re_host(), set_quick_turn))
+        re_host()->set_quick_turn(s_tank && s_quick_turn ? pe_re_quick_turn_rule() : NULL);
     switch (step) {
     case PE_RE_CAMERA: show_room(1); break;
     case PE_RE_ROOM: through_door(); break;
@@ -2837,6 +2847,8 @@ const PeRePlayControls *pe_re_play_controls(void)
     };
     controls.tuning_preset = pe_re_tuning_preset_ptr();
     controls.assist = pe_re_assist_level();
+    controls.quick_turn = &s_quick_turn;
+    controls.examine_near = &s_examine_near;
     controls.story = pe_re_story_switch();
     return &controls;
 }

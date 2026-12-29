@@ -165,6 +165,29 @@ int pe_re_zone_check(const PeImpRoomLogic *room, const PeReScdRun *run, const Pe
     return zone_check_as(room, run, p, x, z, facing, floor, PE_RE_SAT_PLAYER, manual, work, hits, max);
 }
 
+int pe_re_zone_examine(const PeImpRoomLogic *room, const PeReScdRun *run, const PeReProgress *p, double x, double z,
+                       int facing, int floor, int near, int16_t *work, PeReZoneHit *hit, int *turned_to) {
+    static const int turns[] = PE_RE_EXAMINE_TURNS;
+    PeReZoneHit spare;
+    if (!hit) hit = &spare;
+    if (turned_to) *turned_to = facing & 4095;
+    if (zone_check_as(room, run, p, x, z, facing, floor, PE_RE_SAT_PLAYER, 1, work, hit, 1) == 1) return 1;
+    if (!near) return 0;
+    for (unsigned i = 0; i < sizeof turns / sizeof *turns; i++)
+        for (int side = 0; side < 2; side++) {
+            const int to = (facing + (side ? turns[i] : -turns[i])) & 4095;
+            /* a turned try that misses leaves F_atari and U_atari as the straight one did */
+            const int16_t f = work ? work[PE_RE_WORK_F_ATARI] : 0, u = work ? work[PE_RE_WORK_U_ATARI] : 0;
+            if (zone_check_as(room, run, p, x, z, to, floor, PE_RE_SAT_PLAYER, 1, work, hit, 1) != 1) {
+                if (work) work[PE_RE_WORK_F_ATARI] = f, work[PE_RE_WORK_U_ATARI] = u;
+                continue;
+            }
+            if (turned_to) *turned_to = to;
+            return 1;
+        }
+    return 0;
+}
+
 int pe_re_zone_check_actor(const PeImpRoomLogic *room, const PeReScdRun *run, const PeReProgress *p, double x, double z,
                            int facing, int floor, unsigned attribute, int16_t *work) {
     return zone_check_as(room, run, p, x, z, facing, floor, attribute, 0, work, NULL, 0);
