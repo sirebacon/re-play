@@ -265,8 +265,8 @@ static int draw_list(PeReCanvas *c, const Art *a, const PeReUiFrame *f) {
     pe_re_canvas_tiles(c, &a->wall, 0x50, 0x96, 0x30, 0x30);
     draw_frame(c, a, FRAME_X, FRAME_Y, FRAME_Z);
     if (f->screen == PE_RE_SCREEN_STATUS)
-        for (int t = 0; t < PE_RE_SKIN_TABS; t++)
-            big_text(c, a, words->tab[t], (2 * t + 1) * WIDE / (2 * PE_RE_SKIN_TABS) - big_width(words->tab[t], 2) / 2, 8, 2, t == f->active_tab ? TINT : 0x40);
+        for (int t = f->first_tab, tabs = PE_RE_SKIN_TABS - t; t < PE_RE_SKIN_TABS; t++)
+            big_text(c, a, words->tab[t], (2 * (t - f->first_tab) + 1) * WIDE / (2 * tabs) - big_width(words->tab[t], 2) / 2, 8, 2, t == f->active_tab ? TINT : 0x40);
     else big_text(c, a, f->title, (WIDE - big_width(f->title, 2)) / 2, 8, 2, TINT);
 
     int widest = 0, first = f->cursor - ROWS / 2;

@@ -699,6 +699,30 @@ int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n)
     return pe_re_item_find_name(s_session.items, (uint16_t)item, out, n);
 }
 
+static PeReInvRef carried_ref(uint16_t item) {
+    PeReInvRef ref = {s_inv.session_generation, s_inv.revision, PE_RE_INV_POCKET, UINT32_MAX};
+    for (int i = 0; i < s_session.progress.held && ref.entry_key == UINT32_MAX; i++)
+        if (s_session.progress.pocket[i].item == item) ref.entry_key = (uint32_t)i;
+    return ref;
+}
+
+static int plays(const char *game) { return s_playing && game && s_session.game && !strcmp(s_session.game->game, game); }
+
+int pe_re_play_fit_part(const char *game, uint16_t part, uint16_t weapon, char *say_out, size_t n) {
+    if (!plays(game)) return 0;
+    pe_re_inv_touch(&s_inv);
+    PeReInvRef gun = {s_inv.session_generation, s_inv.revision, PE_RE_INV_GUEST_WEAPON, UINT32_MAX};
+    for (unsigned i = 0; i < PE_RE_OWNED_WEAPONS; i++)
+        if (s_session.progress.weapons[i].item == weapon && !s_session.progress.weapons[i].stored) gun.entry_key = i;
+    return pe_re_inv_upgrade(&s_inv, &s_session, active_item_rules(), carried_ref(part), gun, NULL, say_out, n) == PE_RE_INV_OK;
+}
+
+int pe_re_play_use_here(const char *game, uint16_t item, char *say_out, size_t n) {
+    if (!plays(game) || !pe_re_flag(&s_session.progress.flags, PE_RE_FG_USE, item)) return 0;
+    pe_re_inv_touch(&s_inv);
+    return pe_re_inv_use(&s_inv, &s_session, active_item_rules(), carried_ref(item), say_out, n) == PE_RE_INV_OK;
+}
+
 static int renamed_item(uint16_t item, char *out, size_t n) {
     return s_session.game ? pe_re_story_note_title(s_session.game->game, item, out, n) : -1;
 }
@@ -723,7 +747,8 @@ static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8], PeReMenuRou
         (uint8_t)(s_map_keys != 0),
         pe_re_story_note,
         ammo, menu_ammo_boxes(ammo, 16),
-        (uint8_t)(s_box_grid != 0)
+        (uint8_t)(s_box_grid != 0),
+        (uint8_t)(RE_HOST_HAS(h, items_in_bag) && h->items_in_bag())
     };
 }
 

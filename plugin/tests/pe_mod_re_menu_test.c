@@ -838,6 +838,24 @@ static void test_status_tabs_files_and_descriptions(void) {
     pe_re_menu_pane_in_frame(&m, &f, 1);
     pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
     CHECK(f.active_tab == 0, "Wrapped back to Inventory tab");
+
+    /* A host whose own bag has the items: Map, Files, System, both ways round, and no list of them */
+    hinfo.items_in_bag = 1;
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    CHECK(f.first_tab == 1 && f.active_tab == 1, "no Inventory: the status screen is on the Map");
+    static const int k_right[] = {2, 3, 1}, k_left[] = {3, 2, 1};
+    for (int i = 0; i < 6; i++) {
+        pe_re_menu_pane_in_frame(&m, &f, i < 3);
+        pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+        CHECK(f.active_tab == (i < 3 ? k_right[i] : k_left[i - 3]), "the tabs go round without Inventory");
+        for (int r = 0; r < f.row_count; r++) CHECK(f.rows[r].item != 0x26, "the herb is in the host's bag, not here");
+    }
+    /* one of them found no room there: Inventory is back until it does */
+    hinfo.items_in_bag = 0;
+    pe_re_menu_pane_in_frame(&m, &f, 0);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    pe_re_menu_pane_in_frame(&m, &f, 1), pe_re_menu_build_frame(&m, &inv, &s, rules, &hinfo, &f);
+    CHECK(f.first_tab == 0 && f.active_tab == 0, "Inventory is back");
 }
 
 static const char *two_pages(const PeReSession *s, uint16_t item, int page, int *pages) {

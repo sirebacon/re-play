@@ -373,9 +373,10 @@ static void render_single_pane(PeSurface *s, const Look *k, const PeReUiFrame *f
     /* Phase F: Tab bar on Status screen (Inventory | Map | Files | System). */
     if (f->screen == PE_RE_SCREEN_STATUS) {
         const float tab_h = 24.0f * sc;
-        const float tab_w = ((float)pw - 2.0f * pad - 12.0f * sc) * 0.25f;
-        for (int t = 0; t < 4; t++) {
-            const float tx = pad + (float)t * (tab_w + 4.0f * sc);
+        const int tabs = 4 - f->first_tab;
+        const float tab_w = ((float)pw - 2.0f * pad - 4.0f * (float)(tabs - 1) * sc) / (float)tabs;
+        for (int t = f->first_tab; t < 4; t++) {
+            const float tx = pad + (float)(t - f->first_tab) * (tab_w + 4.0f * sc);
             const int active = ((f->active_tab & 3) == t);
             pe_ui_fill_round_rect(s, tx, list_y, tab_w, tab_h, 4.0f * sc,
                                   active ? pe_ui_alpha(C(accent), 0.30f) : C(tab));

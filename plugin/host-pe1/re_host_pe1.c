@@ -665,6 +665,7 @@ const ReHost *re_host(void) {
         .pick_marks = pe_re_stage_pick_marks,
         .pick_show = pe_re_ui_pe1_pick_show,
         .ammo_entries = pe_re_ammo_entries,
+        .items_in_bag = pe_re_pocket_all_in_bag,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

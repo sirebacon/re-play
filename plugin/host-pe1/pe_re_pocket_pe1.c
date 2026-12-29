@@ -67,9 +67,9 @@ static int s_action_has_combine;
 static int s_combine_src_slot = -1;
 static uint16_t s_combine_src_item;
 static int s_combine_dst_slot = -1;
-static int s_draw_combine_label;
-static unsigned char s_combine_label[16];
-static unsigned char s_combine_src_name[POCKET_NAME_CHARS + 1];
+static const unsigned char *s_row_label;                 /* the next action PE names is called this instead */
+static int s_action_use;                                 /* the first action is ours, where PE has a dimmed Reload */
+static unsigned char s_combine_label[16], s_use_label[8];
 
 /* Highlighted RE2 item/weapon/ammo in Aya's native PE1 bag (for full-color RE2 TIM preview). */
 static uint16_t s_hover_item;
@@ -103,7 +103,6 @@ static void cancel_combine(void) {
     s_combine_src_slot = -1;
     s_combine_src_item = 0;
     s_combine_dst_slot = -1;
-    s_combine_src_name[0] = 0;
 }
 
 /* Take a record of ours out of every list and free it */
@@ -386,8 +385,8 @@ static int mounted_ammo_index_of_record(const void *rec) {
 }
 
 static void clear_action_popup(void) {
-    s_action_has_combine = 0;
-    s_draw_combine_label = 0;
+    s_action_has_combine = s_action_use = 0;
+    s_row_label = NULL;
     s_action_list = NULL;
     s_action_slot = -1;
 }
@@ -514,62 +513,72 @@ static uint16_t combine_result_of(uint16_t a, uint16_t b) {
     return r ? r->result : 0;
 }
 
-static int has_any_combine_partner(unsigned idx) {
-    if (!s_progress || !s_game || idx >= s_progress->held) return 0;
-    const uint16_t a = s_progress->pocket[idx].item;
-    for (unsigned j = 0; j < s_progress->held && j < PE_RE_POCKET_MAX; j++) {
-        if (j == idx) continue;
-        if (combine_result_of(a, s_progress->pocket[j].item)) return 1;
-    }
-    return 0;
+/* The game's weapon in a bag slot, 0 for anything else */
+static uint16_t weapon_in(int value) {
+    const int item = value >= 0x100 && value < 0x180 ? pe_re_weapon_item(&g_InventoryRuntime.equipment[value - 0x100]) : 0;
+    return item > 0 ? (uint16_t)item : 0;
 }
 
-/* Executes immediately when the player clicks a second item while Combine mode is armed:
- * combines atomically (with full rollback if pocket has no room) if valid, or cancels Combine
- * mode with zero item changes if they clicked the same or an incompatible item. */
-static int combine_commit_step(MenuWidgetNode *panel, unsigned int flags) {
-    (void)flags;
-    const int src_slot = s_combine_src_slot;
+/* What `item` makes with what a bag value stands for: another of the pocket's, or the weapon a part fits. 0: nothing */
+static uint16_t made_with(uint16_t item, int value) {
+    const int i = mounted_index_of_value(value);
+    if (i >= 0) return combine_result_of(item, s_item[i]);
+    const PeReItemRules *rules = pe_re_item_rules(s_game);
+    const uint16_t weapon = rules && rules->weapon_recipe && item ? weapon_in(value) : 0;
+    const PeReCombineRecipe *r = weapon ? rules->weapon_recipe(item, weapon) : NULL;
+    return r ? r->result : 0;
+}
+
+/* The bag slot of the first thing the one in `slot` goes with, -1 when nothing carried does */
+static int partner_of(int slot) {
+    const int i = slot >= 0 && slot < 50 ? mounted_index_of_value(g_AyaInventoryItems[slot]) : -1;
+    for (int j = 0; i >= 0 && s_game && j < 50; j++)
+        if (j != slot && made_with(s_item[i], g_AyaInventoryItems[j])) return j;
+    return -1;
+}
+
+/* The two are mixed, in full or not at all; the same thing again, or one it doesn't go with, ends the choice. */
+static void combine_now(void) {
+    const int src_slot = s_combine_src_slot, dst_slot = s_combine_dst_slot;
     const uint16_t src_item = s_combine_src_item;
-    const int dst_slot = s_combine_dst_slot;
+    char made_name[48] = "", msg[128] = "";
+    int done = 0;
     cancel_combine();
-    if (s_progress && s_game && src_slot >= 0 && dst_slot >= 0 && src_slot != dst_slot &&
-        src_slot < 50 && dst_slot < 50) {
-        const int src_idx = mounted_index_of_value(g_AyaInventoryItems[src_slot]);
+    const int apart = src_slot >= 0 && dst_slot >= 0 && src_slot != dst_slot && src_slot < 50 && dst_slot < 50;
+    const int src_idx = apart && s_progress && s_game ? mounted_index_of_value(g_AyaInventoryItems[src_slot]) : -1;
+    if (src_idx >= 0 && (unsigned)src_idx < s_progress->held && s_progress->pocket[src_idx].item == src_item) {
         const int dst_idx = mounted_index_of_value(g_AyaInventoryItems[dst_slot]);
-        if (src_idx >= 0 && (unsigned)src_idx < s_progress->held &&
-            dst_idx >= 0 && (unsigned)dst_idx < s_progress->held &&
-            s_progress->pocket[src_idx].item == src_item) {
+        const uint16_t weapon = dst_idx < 0 ? weapon_in(g_AyaInventoryItems[dst_slot]) : 0;
+        if (weapon && made_with(src_item, g_AyaInventoryItems[dst_slot])) {
+            done = pe_re_play_fit_part(s_game, src_item, weapon, msg, sizeof msg);
+            sync_pocket();
+        } else if (dst_idx >= 0 && (unsigned)dst_idx < s_progress->held) {
             const uint16_t dst_item = s_progress->pocket[dst_idx].item;
             const PeReCombineRecipe *r = combine_recipe_of(src_item, dst_item);
-            if (r && r->result) {
-                const uint16_t qa = (r->item_a == src_item ? r->qty_a : r->qty_b);
-                const uint16_t qb = (r->item_a == src_item ? r->qty_b : r->qty_a);
-                const uint16_t qout = r->result_qty ? r->result_qty : 1;
+            if (r) {
+                const uint16_t qa = r->item_a == src_item ? r->qty_a : r->qty_b, qb = r->item_a == src_item ? r->qty_b : r->qty_a;
                 const PeReProgress before = *s_progress;
-                if (!pe_re_lose(s_progress, src_item, qa ? qa : 1) &&
-                    !pe_re_lose(s_progress, dst_item, qb ? qb : 1) &&
-                    !pe_re_give(s_progress, r->result, qout)) {
-                    char made_name[48] = "";
-                    if (pe_re_play_item_name(s_game, r->result, made_name, sizeof made_name) || !made_name[0])
-                        snprintf(made_name, sizeof made_name, "Item %02X", (unsigned)r->result);
-                    sync_pocket();
-                    Menu_PlayConfirmSound();
-                    char msg[96];
-                    snprintf(msg, sizeof msg, "Combined into %s.", made_name);
-                    pe_toast(msg);
-                    return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
-                }
-                *s_progress = before;               /* atomic rollback: never lose an item */
+                done = !pe_re_lose(s_progress, src_item, qa ? qa : 1) && !pe_re_lose(s_progress, dst_item, qb ? qb : 1) &&
+                       !pe_re_give(s_progress, r->result, r->result_qty ? r->result_qty : 1);
+                if (!done) *s_progress = before;                       /* never lose an item */
                 sync_pocket();
-                Menu_PlayCancelSound();
-                pe_toast("Not enough room to combine.");
-                return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
+                if (pe_re_play_item_name(s_game, r->result, made_name, sizeof made_name) || !made_name[0])
+                    snprintf(made_name, sizeof made_name, "Item %02X", (unsigned)r->result);
+                if (done) snprintf(msg, sizeof msg, "Combined into %s.", made_name);
+                else snprintf(msg, sizeof msg, "Not enough room to combine.");
             }
         }
+        if (!msg[0]) snprintf(msg, sizeof msg, "Those don't mix.");
     }
-    Menu_PlayCancelSound();
-    pe_toast("Combine cancelled.");
+    if (done) Menu_PlayConfirmSound();
+    else Menu_PlayCancelSound();
+    pe_toast(msg[0] ? msg : "Combine cancelled.");
+}
+
+/* For a PE that doesn't say when its actions are ready (on_item_actions_ready): at the next press. */
+static int combine_commit_step(MenuWidgetNode *panel, unsigned int flags) {
+    (void)flags;
+    combine_now();
     return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
 }
 
@@ -618,9 +627,10 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
             pe_toast(msg[0] ? msg : "No need to use that now.");
             return 1;
         }
+        char msg[128] = "";
+        if (pe_re_play_use_here(s_game, h.item, msg, sizeof msg)) sync_pocket();     /* the room waits for it, and goes on as the bag closes */
+        else snprintf(msg, sizeof msg, "%s: use at a door, puzzle, or typewriter with Square/Cross.", name);
         Menu_PlayConfirmSound();
-        char msg[112];
-        snprintf(msg, sizeof msg, "%s: use at a door, puzzle, or typewriter with Square/Cross.", name);
         pe_toast(msg);
         clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
@@ -648,13 +658,7 @@ static int pocket_menu_step(MenuWidgetNode *panel, unsigned int flags) {
         s_combine_src_slot = s_action_slot;
         s_combine_src_item = h.item;
         s_combine_dst_slot = -1;
-        char tagged[40];
-        snprintf(tagged, sizeof tagged, "[MIX] %.20s", name);
-        pe_text_from_ascii(s_combine_src_name, sizeof s_combine_src_name, tagged);
         Menu_PlayConfirmSound();
-        char msg[128];
-        snprintf(msg, sizeof msg, "Combine %s with... (pick bright partner, or select %s / close to cancel)", name, name);
-        pe_toast(msg);
         clear_action_popup();
         return s_orig_update ? s_orig_update(panel, POCKET_CANCEL) : 1;
     }
@@ -705,14 +709,36 @@ static int on_row_named(void *ctx, void *user) {
     return 0;
 }
 
+/* An item's name for that line, in the letters PE has and no longer than leaves room for what is said of it */
+static void line_name(uint16_t item, char *out, size_t n) {
+    enum { MOST = 24 };
+    if (pe_re_play_item_name(s_game, item, out, (unsigned)n) || !out[0]) snprintf(out, n, "Item %02X", (unsigned)item);
+    const PeReItemRules *rules = pe_re_item_rules(s_game);
+    const char *brief = rules && rules->short_name && strlen(out) > MOST ? rules->short_name(out) : NULL;
+    if (brief) snprintf(out, n, "%s", brief);
+    plain_name(out, MOST);
+    if (n > MOST) out[MOST] = 0;
+}
+
 /* The line above the list, for the row under the cursor: what one of ours does, not the PE item it stands on */
 static void describe(PeHookTextLookup *lookup) {
     static unsigned char text[48];
     const int v = s_cursor_value;
     const int i = mounted_index_of_value(v), k = i < 0 ? mounted_ammo_index_of_value(v) : -1;
-    if (i < 0 && k < 0) return;
+    const int mixing = s_combine_src_slot >= 0;
+    if (v < 0x100 || v >= 0x180 || (i < 0 && k < 0 && !(mixing && weapon_in(v)))) return;
     if (g_InventoryRuntime.equipment[v - 0x100].itemId != lookup->index + 1) return;
-    char say[40] = "";
+    char say[48] = "", other[48] = "";
+    if (mixing) {
+        const int same = i >= 0 && s_combine_src_slot < 50 && g_AyaInventoryItems[s_combine_src_slot] == v;
+        const uint16_t made = same ? 0 : made_with(s_combine_src_item, v);
+        line_name(made ? made : s_combine_src_item, other, sizeof other);
+        if (same) snprintf(say, sizeof say, "Combine %.24s with?", other);
+        else snprintf(say, sizeof say, "%s %.24s", made ? "Makes" : "Doesn't mix with", other);
+        pe_text_from_ascii(text, sizeof text, say);
+        *lookup->text = (void *)text;
+        return;
+    }
     const uint16_t item = i >= 0 ? s_item[i] : s_ammo_item[k];
     const PeReItemRules *rules = pe_re_item_rules(s_game);
     PeReHealSpec spec;
@@ -722,7 +748,17 @@ static void describe(PeHookTextLookup *lookup) {
         if (spec.heal_pct >= 100) snprintf(say, sizeof say, "Restores All HP%s", cure);
         else if (spec.heal_pct) snprintf(say, sizeof say, "Restores %d%% HP%s", spec.heal_pct, cure);
         else snprintf(say, sizeof say, "%s", cure);
-    } else if (pe_re_play_item_name(s_game, item, say, sizeof say) || !say[0]) return;
+    } else {
+        int with = -1;
+        for (int j = 0; i >= 0 && j < 50 && with < 0; j++) if (g_AyaInventoryItems[j] == v) with = partner_of(j);
+        const int w = with >= 0 ? mounted_index_of_value(g_AyaInventoryItems[with]) : -1;
+        if (with >= 0) {
+            line_name(w >= 0 ? s_item[w] : weapon_in(g_AyaInventoryItems[with]), other, sizeof other);
+            snprintf(say, sizeof say, "Goes with %.24s", other);
+        } else if (i >= 0 && rules && rules->category && rules->category(item) == PE_RE_CAT_KEY) {
+            snprintf(say, sizeof say, "Key item: use at locks and puzzles");
+        } else if (pe_re_play_item_name(s_game, item, say, sizeof say) || !say[0]) return;
+    }
     pe_text_from_ascii(text, sizeof text, say);
     *lookup->text = (void *)text;
 }
@@ -732,20 +768,15 @@ static int on_text_lookup(void *ctx, void *user) {
     (void)user;
     if (!lookup || !lookup->text || !s_progress) return 0;
     if (lookup->table == 12) { describe(lookup); return 0; }
-    if (lookup->table == 4 && s_draw_combine_label) {
-        s_draw_combine_label = 0;
-        *lookup->text = (void *)s_combine_label;
+    if (lookup->table == 4 && s_row_label) {
+        *lookup->text = (void *)s_row_label;
+        s_row_label = NULL;
         return 0;
     }
     if (lookup->table != 8) return 0;
     const void *rec = pe_re_record_named(lookup);
     const int i = mounted_index_of_record(rec);
     if (i >= 0 && s_name[i][0]) {
-        if (s_combine_src_slot >= 0 && s_combine_src_slot < 50 && s_combine_src_name[0] &&
-            g_AyaInventoryItems[s_combine_src_slot] == s_mounted[i]) {
-            *lookup->text = (void *)s_combine_src_name;
-            return 0;
-        }
         *lookup->text = (void *)s_name[i];
         return 0;
     }
@@ -757,11 +788,10 @@ static int on_text_lookup(void *ctx, void *user) {
 static int on_item_action_row(void *ctx, void *user) {
     PeHookItemActionRow *a = ctx;
     (void)user;
-    if (!a || !s_action_has_combine || a->list != s_action_list) return 0;
-    if (a->row == POCKET_COMBINE_ROW) {
-        a->row = 1;                 /* render via Menu_ContextPick(1) (never dimmed) with "Combine" text */
-        s_draw_combine_label = 1;
-    }
+    if (!a || !s_action_list || a->list != s_action_list) return 0;
+    s_row_label = s_action_has_combine && a->row == POCKET_COMBINE_ROW ? s_combine_label
+                : s_action_use && a->row == 0 ? s_use_label : NULL;
+    if (s_row_label) a->row = 1;    /* render via Menu_ContextPick(1), which is never dimmed */
     return 0;
 }
 
@@ -784,6 +814,9 @@ static int on_equip_row(void *ctx, void *user) {
     return 0;
 }
 
+/* PE's MenuWidget_GridCellIndex: the row counts from the top of the bag, however far it is scrolled */
+static int cursor_slot(const MenuWidgetNode *n) { return n->grid_width * n->cursor_y + n->cursor_x; }
+
 static int on_inventory_row(void *ctx, void *user) {
     PeHookInventoryRow *row = ctx;
     (void)user;
@@ -792,7 +825,7 @@ static int on_inventory_row(void *ctx, void *user) {
         const int v = g_InvItemPtr[row->slot];
         if (v >= 0x100 && v < 0x180) s_row_record = &g_InventoryRuntime.equipment[v - 0x100];
         const MenuWidgetNode *n = row->node;
-        if (n && n->grid_width > 0 && row->slot == n->grid_width * (n->scroll_y + n->cursor_y) + n->cursor_x) s_cursor_value = v;
+        if (n && n->grid_width > 0 && row->slot == cursor_slot(n)) s_cursor_value = v;
     }
     if (!row || !row->dimmed || !s_progress || row->slot < 0 || row->slot >= 50) return 0;
     /* Only operate on Aya's own bag list (never Wayne's storage or secondary panes). */
@@ -801,8 +834,7 @@ static int on_inventory_row(void *ctx, void *user) {
     const int idx = mounted_index_of_value(val);
     const int aidx = mounted_ammo_index_of_value(val);
     if (row->node && row->node->grid_width > 0) {
-        const int cur = row->node->grid_width * (row->node->scroll_y + row->node->cursor_y) + row->node->cursor_x;
-        if (row->slot == cur) {
+        if (row->slot == cursor_slot(row->node)) {
             uint16_t item = 0;
             char raw[48] = "";
             s_hover_label[0] = 0;
@@ -810,12 +842,11 @@ static int on_inventory_row(void *ctx, void *user) {
                 item = s_progress->pocket[idx].item;
                 if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
                     snprintf(raw, sizeof raw, "Item %02X", (unsigned)item);
-                const char *pfx = (s_combine_src_slot == row->slot) ? "[MIX] " : "";
                 if (s_progress->pocket[idx].count > 1 && s_progress->pocket[idx].count < 255)
-                    snprintf(s_hover_label, sizeof s_hover_label, "%s%.22s x%u", pfx, raw,
+                    snprintf(s_hover_label, sizeof s_hover_label, "%.22s x%u", raw,
                              (unsigned)s_progress->pocket[idx].count);
                 else
-                    snprintf(s_hover_label, sizeof s_hover_label, "%s%.26s", pfx, raw);
+                    snprintf(s_hover_label, sizeof s_hover_label, "%.26s", raw);
             } else if (aidx >= 0) {
                 item = s_ammo_item[aidx];
                 if (pe_re_play_item_name(s_game, item, raw, sizeof raw) || !raw[0])
@@ -830,18 +861,16 @@ static int on_inventory_row(void *ctx, void *user) {
                     snprintf(s_hover_label, sizeof s_hover_label, "%.26s", raw);
                 }
             }
+            const uint16_t made = s_combine_src_slot >= 0 && s_combine_src_slot != row->slot ? made_with(s_combine_src_item, val) : 0;
+            if (made && !pe_re_play_item_name(s_game, made, raw, sizeof raw))    /* what the two would make */
+                item = made, snprintf(s_hover_label, sizeof s_hover_label, "%.26s", raw);
             s_hover_item = item;
             s_hover_seen = 2;
         }
     }
     if (s_combine_src_slot >= 0) {
         /* While picking a Combine partner, highlight ONLY valid partners and dim everything else. */
-        if (row->slot != s_combine_src_slot && idx >= 0 && (unsigned)idx < s_progress->held &&
-            combine_result_of(s_combine_src_item, s_progress->pocket[idx].item)) {
-            *row->dimmed = 0;
-        } else {
-            *row->dimmed = 1;
-        }
+        *row->dimmed = row->slot == s_combine_src_slot || !made_with(s_combine_src_item, val);
         return 0;
     }
     if ((idx >= 0 || aidx >= 0) && !pe_in_battle()) *row->dimmed = 0;   /* in a fight PE knows what can be used */
@@ -858,7 +887,7 @@ static int on_item_actions(void *ctx, void *user) {
         a->slot < 0 || a->slot >= 50)
         return 0;
     if (s_combine_src_slot >= 0) {
-        /* Second step of RE2 manual Combine: commit (or cancel) immediately on partner selection. */
+        /* The second one of a mix: no actions for it, on_item_actions_ready mixes them at once. */
         s_orig_update = a->panel->update;
         s_action_list = a->list;
         s_action_slot = a->slot;
@@ -872,7 +901,9 @@ static int on_item_actions(void *ctx, void *user) {
         s_orig_update = a->panel->update;
         s_action_list = a->list;
         s_action_slot = a->slot;
-        s_action_has_combine = has_any_combine_partner((unsigned)idx);
+        s_action_has_combine = partner_of(a->slot) >= 0;
+        s_action_use = !s_battle_heal[idx];
+        pe_text_from_ascii(s_use_label, sizeof s_use_label, "Use");
         if (s_action_has_combine) {
             pe_text_from_ascii(s_combine_label, sizeof s_combine_label, "Combine");
             a->list->y_limit = POCKET_COMBINE_ROW + 1;
@@ -890,6 +921,21 @@ static int on_item_actions(void *ctx, void *user) {
         s_action_has_combine = 0;
         a->panel->update = ammo_menu_step;
     }
+    return 0;
+}
+
+/* PE has built the second one's actions and won't touch them again: they go as Circle would send them off, before they
+ * are ever drawn, and the two are mixed (last, so that its sound is the one heard). */
+static int on_item_actions_ready(void *ctx, void *user) {
+    const PeHookItemActions *a = ctx;
+    (void)user;
+    if (a && a->list && a->list == s_action_list && s_action_use) a->list->cursor_y = 0;   /* PE stepped over its Reload */
+    if (!a || !a->panel || a->panel->update != combine_commit_step || !s_orig_update) return 0;
+    int (*const pe_update)(MenuWidgetNode *, unsigned int) = s_orig_update;
+    a->panel->update = pe_update;
+    clear_action_popup();
+    pe_update(a->panel, POCKET_CANCEL);
+    combine_now();
     return 0;
 }
 
@@ -954,6 +1000,13 @@ void pe_re_pocket_sync_now(void) {
     sync_ammo();
 }
 
+int pe_re_pocket_all_in_bag(void) {
+    if (!s_progress) return 0;
+    for (unsigned i = 0; i < s_progress->held && i < PE_RE_POCKET_MAX; i++)
+        if (s_progress->pocket[i].item && (!s_mounted[i] || s_item[i] != s_progress->pocket[i].item)) return 0;
+    return 1;
+}
+
 int pe_re_pocket_free_bag_slots(void) {
     if (!pe_save_loaded()) return -1;
     const int limit = Inv_GetAyaSlotLimit() < 50 ? Inv_GetAyaSlotLimit() : 50;
@@ -987,8 +1040,8 @@ void pe_re_pocket_unload(int inventory_replaced) {
     s_orig_update = NULL;
     s_action_list = NULL;
     s_action_slot = -1;
-    s_action_has_combine = 0;
-    s_draw_combine_label = 0;
+    s_action_has_combine = s_action_use = 0;
+    s_row_label = NULL;
     s_progress = NULL;
     s_game = NULL;
 }
@@ -1001,6 +1054,7 @@ void pe_re_pocket_hooks(void) {
     pe_hook_add(PE_HOOK_INVENTORY_ROW, on_inventory_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_EQUIP_ROW, on_equip_row, NULL, PE_PRIORITY_EARLY, "pe_re_play");
     pe_hook_add(PE_HOOK_ITEM_ACTIONS, on_item_actions, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_ITEM_ACTIONS_READY, on_item_actions_ready, NULL, PE_PRIORITY_LATE, "pe_re_play");
     pe_hook_add(PE_HOOK_INVENTORY_SORTED, on_inventory_sorted, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_LATE, "pe_re_play");
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, on_save_inventory, NULL, PE_PRIORITY_NORMAL, "pe_re_play");

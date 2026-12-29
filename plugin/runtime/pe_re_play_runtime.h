@@ -1,6 +1,9 @@
 #ifndef PE_RE_PLAY_RUNTIME_H
 #define PE_RE_PLAY_RUNTIME_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 /* Host UI bindings. Their storage remains valid for the lifetime of the runtime. */
 typedef struct PeRePlayControls {
     int *pick;
@@ -65,5 +68,10 @@ const PeRePlayControls *pe_re_play_controls(void);
  * game's things in its own menus: 0 with the name in out, or -1 when `game` isn't the one playing or
  * its table has no name for the item. */
 int pe_re_play_item_name(const char *game, unsigned item, char *out, unsigned n);
+/* For a host whose own bag holds the game's items (ReHost.items_in_bag). `say` gets what to tell the player.
+ * The carried `part` fitted to the carried `weapon`: 1 when it was, and the part is used up. */
+int pe_re_play_fit_part(const char *game, uint16_t part, uint16_t weapon, char *say, size_t n);
+/* `item` used where she stands: 1 when the room's script waits for it, and now has it; else 0 and nothing happens. */
+int pe_re_play_use_here(const char *game, uint16_t item, char *say, size_t n);
 
 #endif

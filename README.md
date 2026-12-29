@@ -65,9 +65,9 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 | Interact / Confirm | `Cross` (`X`) | Open doors, pick up items, examine objects, use keys, save at typewriters |
 | Start a fight (tap) | `R1` | Tap `R1` to start a battle with the nearest visible enemy |
 | Pick targets (hold) | Hold `R1` | Freezes the room to choose who to fight, with a card for each enemy in the order they stand: `Left`/`Right` move, `Cross` toggle one, `Square` all/none, `Circle` cancel, release `R1` to fight (or fights all visible enemies up to 7 if *Hold R1 to choose* is off) |
-| Status / Inventory / Files | `Triangle` | Opens RE2's status, inventory, and files menu |
-| Map | `Select` | Opens the room/stage map (with optional orange *Items left* and *Keys on the map* markers) |
-| Pause / System | `Start` | Opens the pause/system menu and RE2 options |
+| Items | `Triangle` | Aya's own bag, with RE2's items in it: use, move, discard, and combine |
+| Map / Files / System | `Start` | Opens on the room/stage map (with optional orange *Items left* and *Keys on the map* markers) |
+| Pause | `Select` | Opens the pause menu |
 | Menu page up / down | `L1` / `R1` | Jumps 6 rows at a time in lists |
 | Break free from grabs | Mash buttons / D-pad | Rapidly drains zombie/enemy hold timers |
 | Rocket Launcher (Super Tyrant) | `Square` | Pick up the dropped launcher and fire at full ATB |

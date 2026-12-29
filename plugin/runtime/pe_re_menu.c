@@ -187,7 +187,7 @@ static void build_status_frame(const PeReMenuLayer *l, const PeReInvState *inv, 
         snprintf(f->title, sizeof f->title, "Status: %s  %d/%d", who_plays(s), f->slots_used, f->slots_max);
     snprintf(f->hint, sizeof f->hint, "[L/R] Tabs   [Up/Down] Move   [X] Select   [O] Close");
 
-    const int tab = l ? (l->active_tab & 3) : 0;
+    const int tab = f->active_tab;
     if (tab) snprintf(f->hint, sizeof f->hint, "[Left/Right] Tabs   [Up/Down] Move   [X] Select   [O] Close");
     if (tab == 1) {
         PeReMenuLayer map_l = *l;
@@ -626,7 +626,8 @@ void pe_re_menu_build_frame(const PeReMenu *m, const PeReInvState *inv, const Pe
     const PeReGamePack *pack = pe_re_session_pack(s);
     out->skin = pe_re_skin_chosen(pack ? pack->skin : NULL);   /* the game's, or the plain one (Menu style) */
     out->revision = inv->revision;
-    out->active_tab = l->active_tab;
+    out->first_tab = l->screen == PE_RE_SCREEN_STATUS && host && host->items_in_bag;
+    out->active_tab = (l->active_tab & 3) < out->first_tab ? out->first_tab : l->active_tab & 3;
     out->active_pane = l->active_pane;
     out->slots_used = pe_re_inv_slots_used(&s->progress, rules);
     out->slots_max = pe_re_inv_slots_max(&s->progress, s->player, rules);
@@ -819,7 +820,8 @@ void pe_re_menu_pane_in_frame(PeReMenu *m, const PeReUiFrame *frame, int pane) {
     PeReMenuLayer *l = top_layer(m);
     if (!l || !frame) return;
     if (frame->screen == PE_RE_SCREEN_STATUS) {
-        l->active_tab = (l->active_tab + (pane ? 1 : 3)) % 4;
+        const int tabs = 4 - frame->first_tab;
+        l->active_tab = frame->first_tab + (frame->active_tab - frame->first_tab + (pane ? 1 : tabs - 1)) % tabs;
         l->map_list = l->map_page = 0;
         l->cursor = 0;
         l->page = 0;

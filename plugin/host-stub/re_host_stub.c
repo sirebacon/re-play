@@ -300,6 +300,7 @@ static int stub_ammo_withdraw(const char *game, uint16_t item, unsigned count, c
     return (int)count;
 }
 static int stub_bag_free_slots(void) { return -1; }
+static int stub_items_in_bag(void) { return 0; }
 static int stub_player_recover(int heal_pct, int cure_poison, int in_battle, char *say, size_t n) {
     (void)say, (void)n;
     s.recover_calls++;
@@ -517,6 +518,7 @@ const ReHost *re_host(void) {
         .ammo_store = stub_ammo_store,
         .ammo_withdraw = stub_ammo_withdraw,
         .bag_free_slots = stub_bag_free_slots,
+        .items_in_bag = stub_items_in_bag,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

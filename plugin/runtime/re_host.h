@@ -436,6 +436,9 @@ typedef struct ReHost {
     /* Optional. Beside pick_marks: the choice itself, a card for each enemy (pe_re_battle_pick.h), in the subtitle's
      * place. Sent every frame of it, NULL as it ends. 1 when it is up; 0: the choice is told by caption_show instead. */
     int (*pick_show)(const struct PeRePickView *view);
+    /* Optional. 1 while the host's own bag holds everything in the pocket, to use and mix there: the status screen then
+     * leaves its Inventory out. 0, or no such bag: it lists them. */
+    int (*items_in_bag)(void);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

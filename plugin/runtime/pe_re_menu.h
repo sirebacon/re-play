@@ -112,6 +112,7 @@ typedef struct PeReUiFrame {
     const struct PeReSkin *skin;   /* the game's look (pe_re_skin.h), for the drawing only; NULL: the plain one */
     uint32_t revision;
     int active_tab;                /* Status: 0=Inventory, 1=Map, 2=Files, 3=System */
+    int first_tab;                 /* Status: 1 where the host's bag has the items, and there is no Inventory */
     int active_pane;               /* Item Box: 0=Carried, 1=Box */
     int cursor;
     int page;
@@ -159,6 +160,7 @@ typedef struct {
     const PeReMenuRound *ammo;
     int ammo_count;
     uint8_t box_grid;              /* 1 if the host draws the item box and the key picker as the frame's box_grid says */
+    uint8_t items_in_bag;          /* 1 if the host's own bag has the pocket's items: no Inventory on the status screen */
 } PeReMenuHostInfo;
 
 typedef struct {

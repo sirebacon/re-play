@@ -19,6 +19,7 @@
 #include "pe1/item_ids.h"
 #include "pe1/menu_widget.h"
 #include "pe1/save_blob.h"
+#include "pe_re_item_rules.h"
 #include "pe_re_pocket_pe1.h"
 #include "pe_re_rules.h"
 #include "pe_re_stage.h"
@@ -70,7 +71,20 @@ static int s_icon;
 int pe_re_row_icon_draw(const char *game, uint16_t item) { assert(!strcmp(game, "re2")); s_icon = item; return 1; }
 void pe_re_row_icon_forget(void) {}
 static const void *s_gun;
-int pe_re_weapon_item(const void *weapon) { return weapon == s_gun && weapon ? 0x07 : 0; }
+static int s_gun_item = 0x07, s_fitted, s_waits, s_used, s_destroyed, s_dimmed;
+int pe_re_play_fit_part(const char *game, uint16_t part, uint16_t weapon, char *say, size_t n) {
+    (void)game, s_fitted = part * 0x100 + weapon;
+    snprintf(say, n, "Made it.");
+    return 1;
+}
+int pe_re_play_use_here(const char *game, uint16_t item, char *say, size_t n) {
+    (void)game;
+    if (item != s_waits) return 0;
+    snprintf(say, n, "Used it.");
+    return ++s_used, 1;
+}
+static int pe_popup(MenuWidgetNode *panel, unsigned int flags) { (void)panel, s_destroyed += (flags & 0x40) != 0; return 1; }   /* PE's own actions */
+int pe_re_weapon_item(const void *weapon) { return weapon == s_gun && weapon ? s_gun_item : 0; }
 int pe_re_weapon_load_round(const char *game, uint16_t item, char *say, size_t n) { (void)game, (void)item, (void)say, (void)n; return 0; }
 const char *pe_re_weapon_ammo_type(const struct ItemDataRecord *weapon) { (void)weapon; return NULL; }
 
@@ -321,26 +335,137 @@ static void moved_to_storage(void) {
     assert(p.held == 1 && in_bag() == 1 && !g_InventoryRuntime.storage[3]);   /* not used: it comes back */
 }
 
+static int s_ready = 1;                                      /* a PE that says when its actions are ready */
 static void popup(int slot, MenuWidgetNode *panel, MenuWidgetNode *list) {
     memset(panel, 0, sizeof *panel), memset(list, 0, sizeof *list);
+    panel->update = pe_popup;
     PeHookItemActions a = {panel, list, 0, 0, slot};
     raise(PE_HOOK_ITEM_ACTIONS, &a);
+    if (s_ready) raise(PE_HOOK_ITEM_ACTIONS_READY, &a);
+}
+/* what the line above the list says with the cursor on that slot */
+static const char *line_at(int slot) {
+    static MenuWidgetNode list;
+    static void *text;
+    list.grid_width = 2, list.cursor_y = slot / 2, list.cursor_x = slot % 2;
+    list.scroll_y = slot >= 4 ? 2 : 0;                       /* a scrolled bag: cursor_y still counts from its top */
+    int dimmed = 1;
+    PeHookInventoryRow row = {&list, slot, &dimmed};
+    raise(PE_HOOK_INVENTORY_ROW, &row);
+    s_dimmed = dimmed;
+    const int v = g_AyaInventoryItems[slot];
+    text = "PE's";
+    PeHookTextLookup line = {12, (unsigned)(v >= 0x100 ? g_InventoryRuntime.equipment[v - 0x100].itemId : v) - 1, &text};
+    raise(PE_HOOK_TEXT_LOOKUP, &line);
+    return text;
+}
+static const char *action_name(MenuWidgetNode *list, int row) {
+    static void *text;
+    text = "PE's";
+    PeHookItemActionRow a = {.list = list, .row = row};
+    raise(PE_HOOK_ITEM_ACTION_ROW, &a);
+    PeHookTextLookup label = {4, 0, &text};
+    raise(PE_HOOK_TEXT_LOOKUP, &label);
+    return text;
+}
+static void choose_combine(int slot, MenuWidgetNode *panel, MenuWidgetNode *list) {
+    popup(slot, panel, list);
+    assert(panel->update != pe_popup && list->y_limit == 4);
+    list->cursor_y = 3;
+    panel->update(panel, 0x10000u);
 }
 static void mixing(void) {
     static MenuWidgetNode panel, list;
+    for (s_ready = 1; s_ready >= 0; s_ready--) {             /* at the one press, or on an older PE at the next */
+        s_destroyed = 0;
+        start();
+        pe_re_give(&p, GREEN, 1), pe_re_give(&p, 0x38, 1), pe_re_give(&p, RED, 1);
+        field();
+        assert(says(line_at(0), "Restores 25% HP") && says(line_at(1), "Key item: use at locks and puzzles"));
+        assert(says(line_at(2), "Goes with I26"));           /* what Check told */
+        choose_combine(0, &panel, &list);
+        assert(says(row_name(0, ITEM_MEDICINE_1 - 1), "I26"));   /* its name stays as it was */
+        assert(says(line_at(0), "Combine I26 with?") && s_dimmed);
+        assert(says(line_at(1), "Doesn't mix with I26") && s_dimmed);
+        assert(says(line_at(2), "Makes I2A") && !s_dimmed);
+        popup(1, &panel, &list);                             /* not a partner */
+        if (!s_ready) panel.update(&panel, 0);
+        assert(p.held == 3 && s_destroyed == 2 && !strcmp(s_toast, "Those don't mix."));
+        assert(says(line_at(0), "Restores 25% HP"));         /* the choice is over */
+        choose_combine(0, &panel, &list);
+        popup(0, &panel, &list);                             /* itself again: called off */
+        if (!s_ready) panel.update(&panel, 0);
+        assert(p.held == 3 && !strcmp(s_toast, "Combine cancelled."));
+        choose_combine(0, &panel, &list);
+        popup(2, &panel, &list);
+        if (!s_ready) assert(p.held == 3), panel.update(&panel, 0);
+        assert(p.held == 2 && pe_re_carries(&p, MIXED_GR) && !pe_re_carries(&p, GREEN) && in_bag() == 2);
+        assert(!strcmp(s_toast, "Combined into I2A."));
+        popup(0, &panel, &list);                             /* the next actions are a menu again */
+        assert(panel.update != pe_popup && panel.update);
+    }
+    s_ready = 1;
+}
+
+/* A gun part goes with the gun in the bag that it fits, and with no other */
+static void parts(void) {
+    static MenuWidgetNode panel, list;
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    uint16_t part = 0, gun = 0, made = 0;
+    for (uint16_t i = 1; i < 0x80 && !part; i++)
+        for (uint16_t w = 1; w < 0x20 && !part; w++) {
+            const PeReCombineRecipe *r = rules->weapon_recipe(i, w);
+            if (r) part = i, gun = w, made = r->result;
+        }
+    assert(part && gun && made && part != gun);
     start();
-    pe_re_give(&p, GREEN, 1), pe_re_give(&p, 0x38, 1), pe_re_give(&p, RED, 1);
+    pe_re_give(&p, part, 1);
     field();
     popup(0, &panel, &list);
-    assert(panel.update && list.y_limit == 4);
-    list.cursor_y = 3;
+    assert(list.y_limit != 4);                               /* nothing it fits: no Combine */
+    ItemDataRecord *own = &g_InventoryRuntime.equipment[100];
+    own->itemId = 0x44, own->kind = 1, own->iconId = 1;
+    g_AyaInventoryItems[4] = 0x100 + 100;
+    s_gun = own, s_gun_item = gun, s_fitted = 0;
+    choose_combine(0, &panel, &list);
+    char want[24];
+    snprintf(want, sizeof want, "Makes I%02X", made);
+    assert(says(line_at(4), want) && !s_dimmed);
+    popup(4, &panel, &list);
+    assert(s_fitted == part * 0x100 + gun && !strcmp(s_toast, "Made it."));
+    s_gun = NULL, s_gun_item = 0x07;
+    memset(own, 0, sizeof *own);
+    g_AyaInventoryItems[4] = 0;
+}
+
+/* A key item where the room waits for it is used from the bag; elsewhere she is told where to */
+static void used_here(void) {
+    static MenuWidgetNode panel, list;
+    start();
+    pe_re_give(&p, 0x38, 1);
+    field();
+    s_waits = 0, s_used = 0;
+    popup(0, &panel, &list);
+    assert(list.cursor_y == 0 && says(action_name(&list, 0), "Use") && !strcmp(action_name(&list, 1), "PE's"));   /* not Reload */
     panel.update(&panel, 0x10000u);
-    popup(1, &panel, &list);                                 /* not a partner */
-    panel.update(&panel, 0);
-    assert(p.held == 3);
-    popup(0, &panel, &list), list.cursor_y = 3, panel.update(&panel, 0x10000u);
-    popup(2, &panel, &list), panel.update(&panel, 0);
-    assert(p.held == 2 && pe_re_carries(&p, MIXED_GR) && !pe_re_carries(&p, GREEN) && in_bag() == 2);
+    assert(!s_used && strstr(s_toast, "use at a door") && p.held == 1);
+    s_waits = 0x38;
+    popup(0, &panel, &list), panel.update(&panel, 0x10000u);
+    assert(s_used == 1 && !strcmp(s_toast, "Used it."));
+    s_waits = 0;
+}
+
+/* Everything is in the bag, or one found no room there */
+static void all_in(void) {
+    start();
+    pe_re_give(&p, GREEN, 1), pe_re_give(&p, RED, 1);
+    field();
+    assert(pe_re_pocket_all_in_bag() == 1);
+    start();
+    for (int i = 0; i < SLOTS - 1; i++) g_AyaInventoryItems[i] = 7;
+    pe_re_give(&p, GREEN, 1), pe_re_give(&p, RED, 1);
+    field();
+    assert(in_bag() == SLOTS && pe_re_pocket_all_in_bag() == 0);
 }
 
 static void ammo(void) {
@@ -413,6 +538,9 @@ int main(void) {
     records_reused();
     moved_to_storage();
     mixing();
+    parts();
+    used_here();
+    all_in();
     ammo();
     icons();
     puts("pe_re_pocket_test: passed");
