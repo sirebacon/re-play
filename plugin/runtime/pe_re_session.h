@@ -163,6 +163,9 @@ typedef struct PeReSession {
     PeReQuestion question;            /* with PE_RE_SAID: `said` asks this, and the scripts wait for the answer */
     uint8_t confirm_pickups;          /* the player's choice: ask before an examined pickup is taken (PE_RE_OFFER) */
     uint8_t asking;                   /* inside such an examine */
+    uint8_t examine_near;             /* the player's choice: an examine finding nothing ahead looks a little to
+                                       * each side and turns her to what it finds (pe_re_zone_examine) */
+    uint8_t turned;                   /* an examine turned her (s->facing): the host is to face her so, then 0 */
     uint8_t box_open;                 /* the item box's lid is up: its screen can open */
     uint8_t offered;                  /* a pickup (1) or a drawer's lock (2) or a used-up key (3) is waiting for the answer: */
     PeImpPickup offer;                /* this one, */

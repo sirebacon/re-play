@@ -129,6 +129,36 @@ int main(void) {
             CHECK(pe_re_zone_check(zl, NULL, &zp, 500, 1100, 0, 0, 0, w, hit, 4) == 1 && hit[0].id == 4 && w[1] == 4);
             CHECK(pe_re_zone_check(zl, NULL, &zp, 500, 1500, 0, 1, 0, w, hit, 4) == 1 && hit[0].id == 5);   /* floor 1 */
             CHECK(pe_re_zone_check(zl, NULL, &zp, 500, 5000, 0, 0, 0, w, hit, 4) == 0);
+            /* Examine nearby (pe_re_zone_examine): straight ahead it is the game's own check; turned tries only
+             * add to it, and say which way she now faces. */
+            {
+                int to = -1;
+                w[0] = w[1] = -1;
+                CHECK(pe_re_zone_examine(zl, NULL, &zp, 500, 1300, 0, 0, 1, w, hit, &to) == 1 && hit[0].id == 3 &&
+                      to == 0 && w[0] == 3);                     /* facing it: no turn */
+                w[0] = w[1] = -1;                                /* too far to the side even turned 45 degrees */
+                CHECK(pe_re_zone_examine(zl, NULL, &zp, 1500, 1300, 512, 0, 1, w, hit, &to) == 0 && to == 512 &&
+                      w[0] == -1);
+                int found = 0;                                   /* beside its corner, every way she can face */
+                for (int f = 0; f < 4096; f += 128) {
+                    const int straight = pe_re_zone_check(zl, NULL, &zp, 1100, 1300, f, 0, 1, NULL, hit, 1);
+                    w[0] = w[1] = -1;
+                    CHECK(pe_re_zone_examine(zl, NULL, &zp, 1100, 1300, f, 0, 0, w, hit, &to) == straight && to == f);
+                    w[0] = w[1] = -1;
+                    const int near = pe_re_zone_examine(zl, NULL, &zp, 1100, 1300, f, 0, 1, w, hit, &to);
+                    CHECK(near >= straight);                      /* never finds less than the game */
+                    if (!near) CHECK(to == f && w[0] == -1);      /* a miss changes nothing */
+                    if (near && !straight) {
+                        const int d = ((to - f + 2048) & 4095) - 2048;
+                        double fx, fz;
+                        pe_re_front(1100, 1300, to, &fx, &fz);
+                        CHECK((d == 256 || d == -256 || d == 512 || d == -512) && hit[0].id == 3 && w[0] == 3 &&
+                              fx >= 0 && fx <= 1000 && fz >= 0 && fz <= 1000);   /* turned to face it */
+                        found++;
+                    }
+                }
+                CHECK(found > 0);
+            }
             free(zl);
         }
     }

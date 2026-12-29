@@ -67,6 +67,16 @@ int pe_re_zone_placed(const PeReScdRun *run, const PeImpZone *z, PeImpZone *out)
 int pe_re_zone_check(const PeImpRoomLogic *room, const PeReScdRun *run, const PeReProgress *p, double x, double z,
                      int facing, int floor, int manual, int16_t *work, PeReZoneHit *hits, int max);
 
+/* An examine (`manual` 1 above, one hit) for a player who can't see well which way she faces, as through a
+ * fixed camera: when nothing answers straight ahead and `near` is set, the front point is tried again turned
+ * a little to each side (PE_RE_EXAMINE_TURNS, the nearest first), and the first turn
+ * that finds a zone is kept. Zones underfoot don't depend on her facing, so only front zones can answer the
+ * turned tries. RE-Play's own help; with `near` 0 it is exactly the game's check. *turned_to gets the facing
+ * that found it (`facing` when straight ahead, or no hit). F_atari and U_atari are left as by the hit that counted. 1 or 0. */
+#define PE_RE_EXAMINE_TURNS {256, 512}   /* 22.5 and 45 degrees, in 4096ths of a turn */
+int pe_re_zone_examine(const PeImpRoomLogic *room, const PeReScdRun *run, const PeReProgress *p, double x, double z,
+                       int facing, int floor, int near, int16_t *work, PeReZoneHit *hit, int *turned_to);
+
 /* The same every-frame check for another actor: `attribute` is the bit its zones need (PE_RE_SAT_ENEMY,
  * PE_RE_SAT_PARTNER). Only F_atari / U_atari change (work[0] / work[1]), which scenes wait on (Claire B's
  * 3-0A waits for Sherry to reach zone 3); what the zones themselves do isn't run for them. Hits; how many. */

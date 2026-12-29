@@ -19,6 +19,7 @@ struct PeReSceneObject;
 struct PeReSurfacePiece;
 struct PeReUiFrame;
 struct PeReTankRule;
+struct PeReQuickTurnRule;
 struct PeReFieldPrompt;
 typedef int (*ReHostCallback)(void *event, void *user);
 
@@ -440,6 +441,9 @@ typedef struct ReHost {
     /* Optional. 1 while the host's own bag holds everything in the pocket, to use and mix there: the status screen then
      * leaves its Inventory out. 0, or no such bag: it lists them. */
     int (*items_in_bag)(void);
+    /* Optional. Beside set_tank_walk: with tank walk on, back and the run button turn her round by `rule`
+     * (pe_re_quick_turn.h), NULL for no quick turn. Sent every frame the room runs. */
+    void (*set_quick_turn)(const struct PeReQuickTurnRule *rule);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */
