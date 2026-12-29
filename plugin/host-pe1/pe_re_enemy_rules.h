@@ -49,4 +49,7 @@ int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone);
 void pe_re_enemy_rules_taken(int slot, const PeReFieldBlow *blow);
 /* The last battle's boss went up with the alligator's gas canister */
 int pe_re_enemy_rules_canister_detonated(void);
+/* Each battle frame of a fight she can't run from: its standing foes answer Run as PE's own bosses do
+ * ("can't escape") */
+void pe_re_enemy_rules_no_running(void);
 #endif

@@ -153,6 +153,7 @@ static const char *game_name(unsigned i) {
 static void say(const char *text) {
     if (!re_host()->say(text == s_session.said ? pe_re_session_told(&s_session) : text)) pe_toast(text);
 }
+void pe_re_play_say(const char *text) { say(text); }
 
 /* ---- enemies: reported, not fought here ("re_play", re_play_api.h) ----
  * Each room's placements go out as "re_play.room" when she comes in and "re_play.enemies" when
@@ -193,7 +194,11 @@ static int api_defeated(uint8_t killed_flag) {
 static int api_defeated_slot(uint8_t slot) {
     if (!s_playing || !s_room_reported || s_battle_paused || !re_host()->room_active() || pe_re_door_busy()) return -1;
     for (int i = 0; i < s_nenemies; i++)
-        if (s_enemies[i].slot == slot) return pe_re_session_beaten(&s_session, slot, s_enemies[i].killed_flag);
+        if (s_enemies[i].slot == slot) {
+            const int r = pe_re_session_beaten(&s_session, slot, s_enemies[i].killed_flag);
+            if (!r) pe_re_play_battle_owed_paid(slot);
+            return r;
+        }
     return -1;
 }
 static int pause_for_battle(void);
@@ -626,6 +631,12 @@ static void on_map_hint(unsigned map) {
 
 static void open_title(void);
 static void stop(void);
+/* Stop, by the player (F1 > Stop, the pause menu's title or quit): a battle's dead the room hasn't taken yet
+ * are kept first. Not a Game Over's, where the room starts again as she came into it. */
+static void player_stop(void) {
+    pe_re_play_battle_owed_settle();
+    stop();
+}
 static void update_crash_note(int force);
 static void bug_report(void);
 static int s_report_pending;
@@ -900,13 +911,13 @@ static void handle_menu_event(const PeReMenuEvent *ev) {
         else resume();
         break;
     case PE_RE_MENU_EV_PAUSE_TITLE:
-        stop();
+        player_stop();
         s_resume = 0;
         s_title = TITLE_WAIT_FIELD;
         snprintf(s_status, sizeof s_status, "Opening the title menu...");
         break;
     case PE_RE_MENU_EV_PAUSE_QUIT:
-        stop();
+        player_stop();
         snprintf(s_status, sizeof s_status, "Back in %s. Continue picks the RE game up again.", host_game_name());
         break;
     case PE_RE_MENU_EV_OPEN_NATIVE_MENU: {
@@ -2780,7 +2791,7 @@ const PeRePlayControls *pe_re_play_controls(void)
         .start = start,
         .open_title = open_title,
         .resume = resume,
-        .stop = stop,
+        .stop = player_stop,
         .placement_markers = &s_placement_markers,
         .placement_meshes = &s_placement_meshes,
         .placement_idle = &s_placement_idle,

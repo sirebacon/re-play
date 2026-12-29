@@ -34,6 +34,7 @@ int pe_re_play_prepare_boss(uint8_t slot);
 void pe_re_play_report_effects(void);
 void pe_re_play_report_partner(void);
 void pe_re_play_report_objects(int off);
+void pe_re_play_say(const char *text);          /* a line for the player: the host's message, or a toast */
 
 /* Battle bridge service exported by pe_re_play_battle.c to pe_re_play.c */
 const PeRePlayApi *pe_re_play_battle_api(void);
@@ -48,6 +49,9 @@ int pe_re_play_partner_died(void);             /* the partner lies dead: the run
 void pe_re_play_battle_note_game_started(void);
 void pe_re_play_battle_show_clock(int on);
 void pe_re_play_battle_session_begins(void);
+/* A battle's dead not yet taken by the room: one taken (owed_paid), and on the player's Stop the rest taken now */
+void pe_re_play_battle_owed_paid(uint8_t slot);
+void pe_re_play_battle_owed_settle(void);
 void pe_re_play_battle_end_reaction(void);
 int pe_re_play_death_picture(char *out, size_t size);   /* the YOU DIED picture's asset: 1, or 0 without it */
 void pe_re_play_battle_cues_off(void);

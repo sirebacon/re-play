@@ -326,6 +326,9 @@ typedef struct PeRePlayApi {
      * the ready button (`on`), and whether she could now (`free`: the fight runs, and she aims at nobody). 1 while she
      * chooses whom: the host holds the fight still, and it goes on from the frame this is 0 again. */
     int (*battle_adds)(int on, int free);
+    /* Optional. A line for the player, shown once by the game's own message: why something the story waits
+     * on (a boss fight) hasn't happened. */
+    void (*notice)(const char *text);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1
