@@ -63,6 +63,7 @@
 #include "pe_re_plus.h"
 #include "pe_re_run.h"
 #include "pe_re_results.h"
+#include "pe_re_skin.h"
 #include "pe_re_session.h"
 #include "pe_re_story.h"
 #include "pe_re_title.h"
@@ -681,6 +682,7 @@ static int s_confirm_pickups; /* the menu's "Ask before taking" */
 static int s_prompts = 1;     /* the menu's "Button prompts" */
 static int s_map_keys = 1;   /* the menu's "Keys on the map": name the key a tried door needs */
 static int s_map_pictures;                        /* the maps are imported: looked up as a menu opens */
+static int s_box_grid;                            /* so is what the game's item box is drawn with, and its look is the one chosen */
 
 static PeReDocs s_docs;                           /* the readable files, looked up as a menu opens */
 
@@ -710,6 +712,12 @@ static int menu_ammo_boxes(PeReMenuRound *out, int max) {
     return n;
 }
 
+static void look_for_box(void) {
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    const PeReSkin *skin = pe_re_skin_chosen(pack ? pack->skin : NULL);
+    s_box_grid = RE_HOST_HAS(re_host(), ui_present) && skin && skin->window && skin->window->box && skin->window->box(s_session.store);
+}
+
 static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8], PeReMenuRound ammo[16]) {
     const ReHost *h = re_host();
     return (PeReMenuHostInfo){
@@ -720,7 +728,8 @@ static PeReMenuHostInfo make_menu_host_info(PeReMenuRound rounds[8], PeReMenuRou
         s_docs.count ? &s_docs : NULL,
         (uint8_t)(s_map_keys != 0),
         pe_re_story_note,
-        ammo, menu_ammo_boxes(ammo, 16)
+        ammo, menu_ammo_boxes(ammo, 16),
+        (uint8_t)(s_box_grid != 0)
     };
 }
 
@@ -792,6 +801,7 @@ static void open_pause(void) {
 static void open_item_box(int at) {
     (void)at;
     pe_re_inv_touch(&s_inv);
+    look_for_box();
     pe_re_menu_open_item_box(&s_menu);
     present_menu();
 }

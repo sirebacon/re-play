@@ -1208,10 +1208,10 @@ int main(int argc, char **argv) {
         PeImpScan sc;
         pe_imp_registry_reset();
         CHECK(!pe_imp_add_reader(&g_re2_logic_ps1) && !pe_imp_add_reader(&g_re2_rooms_ps1) && !pe_imp_add_reader(&g_re2_items_ps1) &&
-              !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_objects_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) &&
+              !pe_imp_add_reader(&g_re2_door_ps1) && !pe_imp_add_reader(&g_re2_objects_ps1) && !pe_imp_add_reader(&g_re2_box_screen_ps1) && !pe_imp_add_reader(&g_re2_sound_ps1) &&
               !pe_imp_add_reader(&g_re2_voice_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) && !pe_imp_add_reader(&g_re2_core_effects_ps1) &&
               !pe_imp_add_reader(&g_re2_core_bank_ps1) && !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_pld_ps1) &&
-              !pe_imp_add_reader(&g_re2_player_moves_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) && !pe_imp_add_reader(&g_re2_maps_ps1) &&
+              !pe_imp_add_reader(&g_re2_player_moves_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) && !pe_imp_add_reader(&g_re2_item_pictures_ps1) && !pe_imp_add_reader(&g_re2_maps_ps1) &&
               !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) &&
               !pe_imp_add_reader(&g_re2_emd_ps1) && !pe_imp_add_reader(&g_re2_enemy_sound_ps1));
         CHECK(!pe_imp_set_naming("re2", g_re2_naming));

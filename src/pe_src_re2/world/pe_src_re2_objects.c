@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_imp_pictures.h"
 #include "pe_imp_rdt.h"
 #include "../pe_src_re2.h"
 #include "pe_bytes.h"
@@ -41,6 +42,32 @@ const PeImpReader g_re2_objects_ps1 = {
     .game = "re2", .platform = "ps1", .format = "rdt-objects",
     .version = 1, .produces = PE_IMP_MODEL, .match = "PL?/RDT/ROOM*.RDT",
     .tags = "room object", .read = read_objects, .path_key = 1
+};
+
+/* The item box screen's frame, arrows and slot marks (ST_SUB01.C St_init_itembox): one 128 x 256 picture at 8 bits.
+ * It isn't with the status screen's art but in each room that has an item box, as an object with a texture and no
+ * mesh (Sce_Itembox names it), byte for byte the same in all of them. Read from room 1-0F, which both discs have.
+ * Cataloged as Pictures "status/itembox"; the game shows it in the status sheet's last palette (CLUT row 0x1E7). */
+static int read_box_screen(const uint8_t *rdt, uint32_t size, const char *path, PeImpSink *sink, char *why, size_t n) {
+    (void)path;
+    uint32_t at, len;
+    if (size < 8 || pe_imp_rdt_section(rdt, size, 10, &at, &len)) return 0;
+    for (uint32_t i = 0; i < rdt[2] && (i + 1) * 8 <= len; i++) {
+        const uint32_t tim = pe_le32(rdt + at + 8 * i), mesh = pe_le32(rdt + at + 8 * i + 4);
+        if (mesh || !tim || tim >= size) continue;
+        const uint32_t bytes = pe_imp_tim_size(rdt + tim, size - tim);
+        if (bytes != 8 + 12 + 512 + 12 + 128 * 256 || pe_le32(rdt + tim + 4) != 9 ||
+            pe_le16(rdt + tim + 540) != 64 || pe_le16(rdt + tim + 542) != 256) continue;
+        return pe_imp_emit_tims(sink, "status/itembox", "Item box screen", rdt + tim, bytes, 4, why, n);
+    }
+    return 0;
+}
+
+const PeImpReader g_re2_box_screen_ps1 = {
+    .api = {PE_IMP_API_VERSION, sizeof(PeImpReader)},
+    .game = "re2", .platform = "ps1", .format = "itembox-ui",
+    .version = 1, .produces = PE_IMP_PICTURES, .match = "PL?/RDT/ROOM10F?.RDT",
+    .tags = "status", .read = read_box_screen
 };
 
 /* COMMON/DOOR/DOORnn.DO2, the door transitions: after the sound bank (see pe_imp_door.c), the scene

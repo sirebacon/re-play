@@ -50,12 +50,13 @@ typedef struct {
 } PeReSkinScreen;
 
 /* What a skin draws a whole window from: the imported pictures, held by the host while its menu is open. */
-enum { PE_RE_SKIN_SHEETS = 2 };
+enum { PE_RE_SKIN_SHEETS = 4 };
 typedef struct {
     const char *store;                           /* the import folder; NULL: no pictures */
     PeRePics *docs;                              /* readable files */
     PeReMapArt *map;
     PeRePics *sheets;                            /* PE_RE_SKIN_SHEETS records of the skin's own choice */
+    PeRePics *icons;                             /* the frame's item icons */
 } PeReSkinArt;
 
 /* Screens the game's own way, over the whole window instead of in a panel (pe_re_canvas.h). */
@@ -67,6 +68,8 @@ typedef struct {
     unsigned (*look)(const PeReUiFrame *f, unsigned beat);
     /* The frame with that look as the window, w x h RGBA. 0 when it couldn't. */
     int (*draw)(const PeReUiFrame *f, const PeReSkinArt *art, unsigned look, uint8_t *rgba, int w, int h);
+    /* 1 when the item box is one of them, laid out as PeReUiFrame.box_grid, and `store` has what it takes. NULL: it isn't. */
+    int (*box)(const char *store);
 } PeReSkinWindow;
 
 typedef struct PeReSkin {

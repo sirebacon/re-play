@@ -35,8 +35,12 @@ void pe_re_canvas_put(PeReCanvas *c, int x, int y, int zoom, unsigned colour, in
 void pe_re_canvas_sprite(PeReCanvas *c, const PeReTexture *t, int u, int v, int w, int h, int x, int y, int zoom, int tint, int clear);
 /* The whole canvas in w x h tiles of `t`, one with its corner on the screen's. */
 void pe_re_canvas_tiles(PeReCanvas *c, const PeReTexture *t, int u, int v, int w, int h);
+/* A rectangle of one colour. */
+void pe_re_canvas_fill(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b);
 /* A rectangle of one colour, half and half with what is under it. */
 void pe_re_canvas_shade(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b);
+/* An RGBA picture sw x sh pixels large as a w x h one: its pixels as they are when made larger, their mean when smaller. */
+void pe_re_canvas_image(PeReCanvas *c, const uint8_t *rgba, int sw, int sh, int x, int y, int w, int h, int tint);
 /* The canvas as the whole window, win_w x win_h RGBA. 0 when there's no memory for it. */
 int pe_re_canvas_show(const PeReCanvas *c, uint8_t *rgba, int win_w, int win_h);
 

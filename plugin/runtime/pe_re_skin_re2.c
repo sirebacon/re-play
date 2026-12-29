@@ -1,10 +1,11 @@
 /* RE2's menu skin (pe_re_skin.h), in its pack (pe_re_game_re2.c): how a file's page lies in a panel, and the map,
- * the files and the system pages over the whole window as RE2 draws them, from the disc's own pictures.
+ * the files, the item box and the system pages over the whole window as RE2 draws them, from the disc's own pictures.
  *
  * The map (ST_SUB00.C St_disp_map, St_disp_map_floor) and an open file (ST_SUB04.C St_disp_file) are where and in
  * the colours the game has them. The lists (System, Help, the file and room lists) aren't in RE2: they are put in
  * its file screen's frame (St_disp_frame) on its map screen's wall (St_disp_wall), in its letters. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pe_imp_pictures.h"
@@ -118,7 +119,10 @@ static unsigned blink(unsigned steps, int most) {
     return (unsigned)timer | (unsigned)on << 8;
 }
 
+static unsigned box_look(const PeReUiFrame *f, unsigned beat);
+
 static unsigned look(const PeReUiFrame *f, unsigned beat) {
+    if (f->box_grid) return box_look(f, beat);
     if (f->doc.on) return blink(beat, FILE_MOST) & 0x100;
     if (!f->map.on) return 0;
     const unsigned now = blink(beat, MAP_MOST);
@@ -285,6 +289,229 @@ static int draw_list(PeReCanvas *c, const Art *a, const PeReUiFrame *f) {
     return 1;
 }
 
+/* ---- the item box (ST_SUB01.C St_disp_itembox, with ST_SUB04.C's St_disp_itemlist, _equip, _num and _cursol0) ----
+ * The box is a reel of five with the chosen thing in the middle, on the left; what she carries is the grid on the
+ * right, five lines of it, with the weapon in her hands above. RE2 swaps one for the other. Here a thing goes over
+ * by itself, so only one side has the cursor. What RE2 leaves empty below the reel has the thing's picture and name. */
+
+enum { SHEET_BOX = 2, SHEET_PICTURE = 3 };                            /* of PeReSkinArt.sheets */
+enum { BOX_X = 7, BOX_Y = 14, REEL = 5, REEL_MID = 2, REEL_STEP = 20, GRID_X = 0xDC, GRID_Y = 0x46, GRID_LINES = 5 };
+enum { CELL_W = 40, CELL_H = 30, HELD_Y = GRID_Y - 41, INFO_Y = 170, DIM = 0x40 };
+static const char k_box_art[] = "re2:status/itembox", k_pictures[] = "re2:items/pictures";
+
+typedef struct { PeReTexture frame, tiles, cursor; } BoxArt;
+
+static int box_open(BoxArt *b, const PeReSkinArt *from) {             /* once art_open went well */
+    uint32_t sheet = 0, small = 0, own = 0;
+    PeReTexture last;
+    const uint8_t *tim = pe_imp_picture_tim(from->sheets[0].record, 0, &sheet);
+    const uint8_t *second = pe_imp_picture_tim(from->sheets[0].record, 1, &small);
+    const uint8_t *box = pe_re_pics_tim(&from->sheets[SHEET_BOX], from->store, k_box_art, 0, &own);
+    if (!pe_re_texture(&b->frame, box, own, 0) || b->frame.w != 128 || b->frame.h != 256 || b->frame.bits != 8 ||
+        !pe_re_texture(&last, tim, sheet, 3) || !pe_re_texture(&b->tiles, tim, sheet, 1) || !pe_re_texture(&b->cursor, second, small, 1)) return 0;
+    b->frame.palette = last.palette;                                  /* CLUT row 0x1E7 */
+    return 1;
+}
+
+static int box_there(const char *store) {
+    PeImpRoomLogic *l = NULL;
+    const int there = store && store[0] && !pe_imp_catalog_pictures(store, k_box_art, &l, NULL, 0) && l;
+    free(l);
+    return there;
+}
+
+/* In the grid the cursor's brightness (blink_timer0: 3 a step between 0x32 and 0x78), in the box the bars' (Move_x: 2 a step from 0 to 0x3F) */
+static unsigned box_look(const PeReUiFrame *f, unsigned beat) {
+    if (f->active_pane) {
+        const int k = (int)(beat % 64), v = k <= 32 ? 2 * k : 2 * (64 - k);
+        return (unsigned)(v > 63 ? 63 : v);
+    }
+    const int k = (int)((beat + 2) % 54);
+    return (unsigned)(k <= 27 ? 44 + 3 * k : 125 - 3 * (k - 27));
+}
+
+/* A row's name in letters there are, and its count: -1 none, 255 endless */
+static int box_name(const PeReUiRow *r, char *out, size_t size) {
+    char count[16];
+    snprintf(out, size, "%s", r->label);
+    size_t n = strlen(out);
+    int shown = -1;
+    snprintf(count, sizeof count, " x%u", (unsigned)r->count);
+    const size_t c = strlen(count), e = strlen(" (endless)");
+    if (n > c && !strcmp(out + n - c, count)) out[n - c] = 0, shown = r->count > 254 ? 254 : (int)r->count;
+    else if (n > e && !strcmp(out + n - e, " (endless)")) out[n - e] = 0, shown = 255;
+    size_t to = 0;
+    for (const char *s = out; *s; s++) {
+        const unsigned char ch = (unsigned char)*s;
+        if ((ch & 0xC0) == 0x80) continue;                            /* the rest of a letter */
+        out[to++] = ch < ' ' || ch > 'z' || ch == CROSS ? '?' : (char)ch;
+    }
+    out[to] = 0;
+    return shown;
+}
+
+/* print_num: its digits, 7 apart, two halves of a sign for endless */
+static void box_count(PeReCanvas *c, const Art *a, int count, int x, int y, int tint) {
+    char digits[8];
+    if (count < 0) return;
+    if (count == 255) {
+        for (int i = 0; i < 2; i++) pe_re_canvas_sprite(c, &a->marks, 0x58 + 8 * i, 0x1A, 8, 9, (x + 7 * i) * Z, y * Z, Z, tint, 0);
+        return;
+    }
+    snprintf(digits, sizeof digits, "%d", count);
+    for (int i = 0; digits[i]; i++) pe_re_canvas_sprite(c, &a->marks, (digits[i] - '0') * 8, 0x1A, 8, 9, (x + 7 * i) * Z, y * Z, Z, tint, 0);
+}
+
+/* A slot w x h canvas pixels large with this row's icon, or an empty one's; a two-slot thing has the next one as well. */
+static void box_icon(PeReCanvas *c, const PeReUiFrame *f, const PeReSkinArt *art, const PeReUiRow *r, int x, int y, int w, int h, int tint) {
+    for (int half = 0; half < (r && r->width > 1 ? 2 : 1); half++) {
+        unsigned pw = 0, ph = 0;
+        const int icon = r ? r->icon[half] : 0;                       /* picture 0 is the empty slot */
+        const uint8_t *rgba = icon >= 0 && f->icons[0] ? pe_re_pics_get(art->icons, art->store, f->icons, icon, &pw, &ph) : NULL;
+        if (rgba) pe_re_canvas_image(c, rgba, (int)pw, (int)ph, x + half * w, y, w, h, tint);
+    }
+}
+
+typedef struct { uint8_t u, v, w, h; int16_t x, y; } Part;
+
+static void parts(PeReCanvas *c, const PeReTexture *t, int left, const Part *p, int n, int x, int y) {
+    for (int i = 0; i < n; i++)
+        pe_re_canvas_sprite(c, t, left + p[i].u, p[i].v, p[i].w, p[i].h, (x + p[i].x) * Z, (y + p[i].y) * Z, Z, TINT, 0);
+}
+
+static void box_reel(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
+    /* Ibox_char_tbl and St_ibox_pos_tbl, 0 to 15 */
+    static const Part k_frame[] = {
+        {0, 248, 128, 4, 3, 0}, {0, 252, 128, 4, 3, 149}, {0, 240, 77, 4, 131, 0}, {0, 244, 77, 4, 131, 149},
+        {12, 60, 3, 153, 0, 0}, {15, 60, 3, 153, 208, 0}, {0, 228, 39, 12, 211, 0}, {0, 0, 128, 20, 6, 6},
+        {0, 20, 128, 20, 6, 127}, {0, 40, 62, 20, 134, 6}, {62, 40, 62, 20, 134, 127}, {8, 60, 2, 142, 4, 6},
+        {10, 60, 2, 142, 196, 6}, {0, 60, 8, 130, 199, 11}, {0, 202, 8, 6, 199, 4}, {0, 214, 8, 6, 199, 142}};
+    static const uint8_t k_shade[] = {26, 46, 87, 107};               /* St_ibox_f4_tbl */
+    int row[PE_RE_MENU_ROWS_MAX], count = 0, at = 0;
+    char name[PE_RE_MENU_LABEL_MAX];
+    for (int i = 0; i < f->row_count; i++) {
+        if (!f->rows[i].pane) continue;
+        if (i == f->cursor && f->active_pane) at = count;
+        row[count++] = i;
+    }
+    for (int i = 0; i < REEL; i++) {
+        const int slot = at + i - REEL_MID, y = BOX_Y + i * REEL_STEP;
+        if (slot < 0 || slot >= f->box_max) continue;
+        const PeReUiRow *r = slot < count ? &f->rows[row[slot]] : NULL;
+        const int tint = !r || r->enabled ? TINT : DIM;
+        box_icon(c, f, art, r, (BOX_X + 0x92) * Z, (y + 0x1B) * Z, 24 * Z, 19 * Z, tint);
+        if (!r) continue;
+        const int shown = box_name(r, name, sizeof name), zoom = big_width(name, Z) <= 136 * Z ? Z : 2;
+        big_text(c, a, name, (BOX_X + 7) * Z, (y + 0x1D) * Z + (Z - zoom) * BIG / 2, zoom, tint);
+        box_count(c, a, shown, BOX_X + 0x92, y + 0x26, tint);
+    }
+    for (int i = 0; i < 2; i++) {                                     /* the bars over and under the chosen one */
+        const int m = (int)now, on = f->active_pane;
+        pe_re_canvas_fill(c, (BOX_X + 6) * Z, (BOX_Y + 0x42 + i * REEL_STEP) * Z, (0xC4 - 6) * Z, Z, on ? m + 0x50 : 0x30, on ? m + 0x40 : 0x20, on ? m & 0x1F : 8);
+    }
+    parts(c, &b->frame, 0, k_frame, (int)(sizeof k_frame / sizeof *k_frame), BOX_X, BOX_Y);
+    for (int i = 0; i < REEL; i++) {                                  /* which of the 64 slots are seen */
+        const int slot = at + i - REEL_MID;
+        if (slot >= 0 && slot < 64) pe_re_canvas_sprite(c, &b->frame, 0, 190, 6, 2, (BOX_X + 200) * Z, (BOX_Y + 12 + 2 * slot) * Z, Z, TINT, 0);
+    }
+    const int up = f->active_pane && at > 0, down = f->active_pane && at + 1 < count;      /* green: there is more that way */
+    pe_re_canvas_sprite(c, &b->frame, 0x12, up ? 0x3C : 0x50, 20, 20, (BOX_X + 94) * Z, (BOX_Y + 5) * Z, Z, TINT, 0);
+    pe_re_canvas_sprite(c, &b->frame, 0x12, down ? 0x64 : 0x78, 20, 20, (BOX_X + 94) * Z, (BOX_Y + 127) * Z, Z, TINT, 0);
+    for (int i = 0; i < 4; i++) pe_re_canvas_shade(c, (BOX_X + 6) * Z, (BOX_Y + k_shade[i]) * Z, (0xC5 - 6) * Z, REEL_STEP * Z, 48, 48, 48);
+    snprintf(name, sizeof name, "%d/%d", f->box_used, f->box_max);
+    small_text(c, a, name, (BOX_X + 192) * Z - small_width(name, 2), (BOX_Y + 12) * Z, 2, f->active_pane ? TINT : 0x58);
+}
+
+/* The weapon in her hands, over the grid */
+static void box_held(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiFrame *f, const PeReSkinArt *art) {
+    static const Part k_frame[] = {{0, 155, 80, 3, 5, 36}, {0, 158, 80, 6, 5, 0}, {91, 164, 5, 39, 0, 0}, {96, 164, 5, 39, 85, 0}};
+    char name[PE_RE_MENU_LABEL_MAX];
+    const PeReUiRow *r = NULL;
+    for (int i = 0; i < f->row_count && !r; i++) if (!f->rows[i].pane && f->rows[i].badge == 1) r = &f->rows[i];
+    pe_re_canvas_sprite(c, &b->tiles, 0, 150, 80, 30, (GRID_X + 5) * Z, (HELD_Y + 6) * Z, Z, TINT, 0);
+    const int in = r && r->width > 1 ? 0 : 20;
+    if (r) box_icon(c, f, art, r, (GRID_X + 5 + in) * Z, (HELD_Y + 6) * Z, CELL_W * Z, CELL_H * Z, TINT);
+    parts(c, &a->frame, 128, k_frame, 4, GRID_X, HELD_Y);
+    if (r) box_count(c, a, box_name(r, name, sizeof name), GRID_X + 8 + in, GRID_Y - 15, TINT);
+}
+
+static void box_grid(PeReCanvas *c, const Art *a, const BoxArt *b, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
+    /* Cursol0_char_tbl and Cursol0_pos_tbl: one slot; the two ends of a two-slot thing's */
+    int8_t line[PE_RE_MENU_ROWS_MAX], col[PE_RE_MENU_ROWS_MAX];
+    char name[PE_RE_MENU_LABEL_MAX];
+    int lines = pe_re_menu_box_grid(f, line, col), first = 0, shown = (f->slots_max + 1) / 2;
+    const int here = !f->active_pane && f->row_count > 0 && !f->rows[f->cursor].pane ? f->cursor : -1;
+    if (shown < lines) shown = lines;
+    if (shown > GRID_LINES) shown = GRID_LINES;
+    if (here >= 0) first = line[here] - GRID_LINES / 2;
+    if (first > lines - shown) first = lines - shown;
+    if (first < 0) first = 0;
+    for (int i = 0; i < 2 * shown; i++)
+        box_icon(c, f, art, NULL, (GRID_X + 5 + (i & 1) * CELL_W) * Z, (GRID_Y + 3 + i / 2 * CELL_H) * Z, CELL_W * Z, CELL_H * Z, TINT);
+    for (int i = 0; i < f->row_count; i++) {
+        const int at = line[i] - first, x = GRID_X + 5 + col[i] * CELL_W, y = GRID_Y + 3 + at * CELL_H;
+        if (line[i] < 0 || at < 0 || at >= shown) continue;
+        const int tint = f->rows[i].enabled ? TINT : DIM;
+        box_icon(c, f, art, &f->rows[i], x * Z, y * Z, CELL_W * Z, CELL_H * Z, tint);
+        box_count(c, a, box_name(&f->rows[i], name, sizeof name), x + 1, y + 21, tint);
+    }
+    const int tall = shown * CELL_H;                                  /* Itemlist_char_tbl and _pos_tbl, 3 to 6 */
+    const Part frame[] = {{0, 140, 90, 3, 0, 0}, {0, 143, 90, 4, 0, (int16_t)(tall + 3)}, {113, 92, 5, (uint8_t)tall, 0, 3}, {118, 92, 5, (uint8_t)tall, 85, 3}};
+    parts(c, &a->frame, 128, frame, 4, GRID_X, GRID_Y);
+    if (here >= 0) {
+        const int two = f->rows[here].width > 1, x = GRID_X + col[here] * CELL_W, y = GRID_Y + 1 + (line[here] - first) * CELL_H, t = (int)now;
+        pe_re_canvas_sprite(c, &b->cursor, 208, 0, 22, 34, (x + 3) * Z, y * Z, Z, t, 0);
+        if (two) pe_re_canvas_sprite(c, &b->cursor, 210, 0, 40, 34, (x + 25) * Z, y * Z, Z, t, 0);
+        pe_re_canvas_sprite(c, &b->cursor, 230, 0, 22, 34, (x + (two ? 65 : 25)) * Z, y * Z, Z, t, 0);
+    }
+    if (first > 0) pe_re_canvas_sprite(c, &a->marks, 0, 12, 14, 12, (GRID_X + 38) * Z, (GRID_Y - 1) * Z, Z, TINT, 1);
+    if (first + shown < lines) pe_re_canvas_sprite(c, &a->marks, 14, 12, 14, 12, (GRID_X + 38) * Z, (GRID_Y + tall - 5) * Z, Z, TINT, 1);
+    snprintf(name, sizeof name, "%d/%d", f->slots_used, f->slots_max);      /* right of the box's frame, where RE2 has EXIT */
+    small_text(c, a, name, (GRID_X + 88) * Z - small_width(name, 2), (HELD_Y - 11) * Z, 2, f->active_pane ? 0x58 : TINT);
+}
+
+/* Under the reel: the chosen thing's picture as the status screen shows it on Check, its name, and what is said of it */
+static void box_info(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const PeReSkinArt *art) {
+    const PeReUiRow *r = f->row_count > 0 && f->rows[f->cursor].pane == (f->active_pane ? 1 : 0) ? &f->rows[f->cursor] : NULL;
+    char text[sizeof f->description];
+    unsigned w = 0, h = 0;
+    int x = BOX_X * Z, y = INFO_Y * Z;
+    if (!r) return;
+    PeRePics *pictures = &art->sheets[SHEET_PICTURE];
+    pe_re_pics_keep(pictures, r->item, -1);
+    const uint8_t *rgba = pe_re_pics_get(pictures, art->store, k_pictures, r->item, &w, &h);
+    if (rgba) pe_re_canvas_image(c, rgba, (int)w, (int)h, x, y, 84 * Z, 54 * Z, TINT), x += 90 * Z;
+    const int room = (GRID_X - 4) * Z - x;
+    const int count = box_name(r, text, sizeof text);
+    const int zoom = big_width(text, 2) <= room ? 2 : 1;
+    if (zoom > 1) big_text(c, a, text, x, y, 2, TINT);
+    else for (const char *t = text; *t; y += 20) {
+        char line[64];
+        next_line(&t, line, sizeof line, 1, room);
+        small_text(c, a, line, x, y, 2, TINT);
+    }
+    y += zoom > 1 ? 34 : 6;
+    if (count >= 0 && count != 255) {
+        snprintf(text, sizeof text, "x%d", count);
+        small_text(c, a, text, x, y, 2, 0x60), y += 24;
+    }
+    for (const char *t = f->description; *t && y + 20 <= 690; y += 20) {
+        char line[64];
+        next_line(&t, line, sizeof line, 1, room);
+        small_text(c, a, line, x, y, 2, 0x60);
+    }
+}
+
+static int draw_box(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
+    BoxArt b;
+    if (!box_open(&b, art)) return 0;
+    box_reel(c, a, &b, f, art, now);
+    box_held(c, a, &b, f, art);
+    box_grid(c, a, &b, f, art, now);
+    box_info(c, a, f, art);
+    return 1;
+}
+
 /* ---- which, and all of it ---- */
 
 static int is_list(const PeReUiFrame *f) {
@@ -296,6 +523,10 @@ static int takes(const PeReUiFrame *f, const PeReSkinArt *art) {
     Art a;
     PeReTexture cover, text;
     int w = 0, h = 0;
+    if (f->box_grid) {
+        BoxArt b;
+        return art->icons && art_open(&a, art) && box_open(&b, art);
+    }
     if (!f->doc.on && !f->map.on && !is_list(f)) return 0;
     if (!written(f->title) || !written(f->description) || !written(f->hint)) return 0;
     for (int i = 0; i < f->map_keys; i++) if (!written(f->map_key[i].name)) return 0;
@@ -310,13 +541,13 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
     Art a;
     PeReCanvas c;
     if (!art_open(&a, art) || !pe_re_canvas_open(&c, w, h)) return 0;
-    int ok = f->doc.on ? draw_file(&c, &a, f, art, now) : f->map.on ? draw_map(&c, &a, f, art, now) : draw_list(&c, &a, f);
+    int ok = f->box_grid ? draw_box(&c, &a, f, art, now) : f->doc.on ? draw_file(&c, &a, f, art, now) : f->map.on ? draw_map(&c, &a, f, art, now) : draw_list(&c, &a, f);
     hint(&c, &a, f->hint[0] ? f->hint : pe_re_skin_words(f->skin)->hint);
     ok = ok && pe_re_canvas_show(&c, rgba, w, h);
     pe_re_canvas_close(&c);
     return ok;
 }
 
-static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw};
+static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there};
 
 const PeReSkin pe_re_skin_re2 = {.page = &k_page, .window = &k_window};

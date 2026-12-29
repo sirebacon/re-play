@@ -108,7 +108,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 
 | Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| **Stages & Room Setpieces** (`stages`) | 11 | 0/0 (100%) | **0** | 72 | 12/84 | `pe_imp_logic.h`, `pe_re2_decomp.h`, `pe_re_drops_re2.c`, `pe_re_game_re2.h` |
+| **Stages & Room Setpieces** (`stages`) | 11 | 0/0 (100%) | **0** | 69 | 15/84 | `pe_imp_logic.h`, `pe_re2_decomp.h`, `pe_re_drops_re2.c`, `pe_re_game_re2.h` |
 | **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `pe_frame_cost.h`, `pe_vram_api.h`, `pe_enemy_arm_re2.h` |
 | **Death Demos & Kill Cutscenes** (`diedemo`) | 2 | 24/24 (100%) | **0** | 1 | 16/26 | `pe_re_diedemo.c`, `pe_re_diedemo.h`, `pe_re_diedemo_card_re2.c`, `pe_re_diedemo_re2.c` |
 | **Weapons & Ballistics** (`weapons`) | 2 | 67/67 (100%) | **0** | 27 | 26/94 | `pe_enemy_crow_re2.c`, `pe_enemy_limbs_re2.c`, `pe_enemy_limbs_re2.h`, `pe_enemy_partner_re2.c` |
@@ -133,9 +133,9 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | `STAGE6.C` | 8 | 0 | *(0 open gameplay; 8 PSX/bonus skipped)* |
 | `STAGE7.C` | 1 | 0 | *(0 open gameplay; 1 PSX/bonus skipped)* |
 | `ST_SUB00.C` | 24 | 9 | *(0 open gameplay; 15 PSX/bonus skipped)* |
-| `ST_SUB01.C` | 7 | 0 | *(0 open gameplay; 7 PSX/bonus skipped)* |
+| `ST_SUB01.C` | 7 | 1 | *(0 open gameplay; 6 PSX/bonus skipped)* |
 | `ST_SUB02.C` | 6 | 0 | *(0 open gameplay; 6 PSX/bonus skipped)* |
-| `ST_SUB04.C` | 33 | 3 | *(0 open gameplay; 30 PSX/bonus skipped)* |
+| `ST_SUB04.C` | 33 | 5 | *(0 open gameplay; 28 PSX/bonus skipped)* |
 
 ### Subsystem: Objects, Pushables & AOT Triggers (`objects`)
 

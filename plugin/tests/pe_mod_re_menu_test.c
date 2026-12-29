@@ -179,6 +179,77 @@ static void test_item_box_words(void) {
     CHECK(f.active_pane == 1 && !strstr(f.hint, "Cross"), "nothing to press in an empty box");
 }
 
+/* The item box as a grid on the right of the box: who stands where, and what the four directions do there */
+static void test_item_box_grid(void) {
+    PeReSession s;
+    PeReInvState inv;
+    PeReMenu m;
+    PeReMenuEvent ev;
+    static PeReUiFrame f;
+    int8_t line[PE_RE_MENU_ROWS_MAX], col[PE_RE_MENU_ROWS_MAX];
+    init_env(&s, &inv, &m);
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    const PeReMenuHostInfo host = {.box_grid = 1};
+#define FRAME() pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f)
+#define GO_MOVE(d) (pe_re_menu_move_in_frame(&m, &f, d), FRAME())
+#define GO_SIDE(right) (pe_re_menu_pane_in_frame(&m, &f, right), FRAME())
+    /* herb, | rocket launcher, two slots | herb, key | key */
+    static const uint16_t carried[] = {0x26, 0x11, 0x27, 0x59, 0x5A};
+    for (int i = 0; i < 5; i++) s.progress.pocket[i] = (PeReHeld){carried[i], 1};
+    s.progress.held = 5;
+    for (int i = 0; i < 3; i++) s.progress.box[i] = (PeReHeld){(uint16_t)(0x5B + i), 1};
+    s.progress.boxed = 3;
+    pe_re_menu_open_item_box(&m);
+    FRAME();
+    CHECK(f.box_grid && f.row_count == 8 && f.rows[1].width == 2, "a grid, with a two-slot thing");
+    CHECK(pe_re_menu_box_grid(&f, line, col) == 4, "four lines");
+    CHECK(!line[0] && !col[0] && line[1] == 1 && !col[1] && line[2] == 2 && !col[2] && line[3] == 2 && col[3] == 1 && line[4] == 3 && line[5] == -1, "each in its place");
+    CHECK(strstr(f.hint, "[X] Put in") && strstr(f.hint, "Left"), "the keys there");
+    GO_MOVE(1); CHECK(f.cursor == 1, "down to the two-slot thing");
+    GO_SIDE(1); CHECK(f.cursor == 1 && !f.active_pane, "right stays on it");
+    GO_MOVE(1); CHECK(f.cursor == 2, "down");
+    GO_SIDE(1); CHECK(f.cursor == 3 && !f.active_pane, "right goes to the next slot");
+    GO_SIDE(1); CHECK(f.cursor == 3 && !f.active_pane, "and no farther");
+    GO_MOVE(1); CHECK(f.cursor == 4, "down where there is one thing only");
+    GO_MOVE(1); CHECK(f.cursor == 0, "round to the first line");
+    GO_MOVE(-1); CHECK(f.cursor == 4, "and back");
+    GO_MOVE(-6); CHECK(f.cursor == 0, "a page is three lines");
+    GO_MOVE(-6); CHECK(f.cursor == 0, "and stops at the end");
+    GO_MOVE(6); CHECK(f.cursor == 4, "and down again");
+    GO_MOVE(-1); GO_SIDE(1); CHECK(f.cursor == 3, "a line's second");
+    GO_SIDE(0); CHECK(f.cursor == 2 && !f.active_pane, "left in the line first");
+    GO_SIDE(0); CHECK(f.active_pane == 1 && f.cursor == 5 && strstr(f.hint, "[X] Take out"), "then to the box");
+    GO_SIDE(0); CHECK(f.active_pane == 1 && f.cursor == 5, "nothing left of the box");
+    GO_MOVE(1); CHECK(f.cursor == 6, "down the box");
+
+    /* what went over leaves the cursor at its place on its side */
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
+    CHECK(ev.kind == PE_RE_MENU_EV_NONE && s.progress.boxed == 2 && f.active_pane == 1 && f.rows[f.cursor].pane == 1 && f.rows[f.cursor].item == 0x5D, "on the next in the box");
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
+    CHECK(s.progress.boxed == 1 && f.rows[f.cursor].pane == 1 && f.rows[f.cursor].item == 0x5B, "on the last when that was the last");
+    s.progress.held = 4;                                                 /* room for the third */
+    FRAME();
+    pe_re_menu_pane_in_frame(&m, &f, 1), FRAME(), GO_SIDE(0);
+    pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
+    CHECK(!s.progress.boxed, "the box is empty");
+    const int held = s.progress.held;
+    CHECK(pe_re_menu_confirm_in_frame(&m, &f) == 1 && s.progress.held == held, "Cross on the empty side does nothing");
+    GO_SIDE(1); CHECK(!f.active_pane && f.cursor == 0 && !pe_re_menu_confirm_in_frame(&m, &f), "back to what is carried");
+    while (s.progress.held) {
+        const int was = s.progress.held;
+        pe_re_menu_select(&m, &inv, &s, rules, &host, f.cursor, &ev), FRAME();
+        CHECK(s.progress.held == was - 1 && (!s.progress.held || !f.rows[f.cursor].pane), "put in one after the other");
+        if (s.progress.held == was) break;
+    }
+    GO_MOVE(1); CHECK(f.active_pane == 0 && pe_re_menu_confirm_in_frame(&m, &f) == 1, "nothing carried, nothing to press");
+    CHECK(pe_re_menu_box_grid(&f, line, col) == 0, "no lines");
+    pe_re_menu_open_status(&m, 0), FRAME();
+    CHECK(!f.box_grid, "only the item box");
+#undef FRAME
+#undef GO_MOVE
+#undef GO_SIDE
+}
+
 static void test_item_box_64_pagination(void) {
     PeReSession s;
     PeReInvState inv;
@@ -779,6 +850,7 @@ static void test_menus_hold_room(void) {
 int main(void) {
     test_status_flow();
     test_item_box_words();
+    test_item_box_grid();
     test_item_box_64_pagination();
     test_key_picker_ordering();
     test_pause_and_lifecycle();

@@ -129,6 +129,7 @@ typedef struct PeReUiFrame {
     char question[PE_RE_QUESTION_MAX];                                       /* Choice: what is asked; \n breaks a line */
     struct { char name[40]; int16_t x, y; } map_key[PE_IMP_EXE_MAP_LOCKS];   /* keys to name beside their doors' 8 x 8 marks */
     int map_keys;
+    uint8_t box_grid;              /* Item Box: drawn with the box on the left and what is carried in a grid on the right */
     PeReDocView doc;               /* on: an open file's page, to draw instead of the rows */
     PeReMapView map;               /* on: draw this instead of the rows, which stay for hosts that can't */
 } PeReUiFrame;
@@ -155,6 +156,7 @@ typedef struct {
     /* Optional carried per-type ammo boxes that can be stored in the Item Box. */
     const PeReMenuRound *ammo;
     int ammo_count;
+    uint8_t box_grid;              /* 1 if the host draws the item box as the frame's box_grid says */
 } PeReMenuHostInfo;
 
 typedef struct {
@@ -213,6 +215,9 @@ void pe_re_menu_switch_pane(PeReMenu *m, int pane);
 void pe_re_menu_move_in_frame(PeReMenu *m, const PeReUiFrame *frame, int delta);
 void pe_re_menu_pane_in_frame(PeReMenu *m, const PeReUiFrame *frame, int pane);
 /* Confirm while the frame shows a map: its room list instead; a file: its next page. 1 if it did. */
+/* Where the carried rows of a box_grid frame stand, two slots to a line: a two-slot thing has a line's both. `line`
+ * and `col` are by row (PE_RE_MENU_ROWS_MAX of them); the box's rows get -1. How many lines there are. */
+int pe_re_menu_box_grid(const PeReUiFrame *frame, int8_t *line, int8_t *col);
 int pe_re_menu_confirm_in_frame(PeReMenu *m, const PeReUiFrame *frame);
 void pe_re_menu_cancel(PeReMenu *m, PeReMenuEvent *ev);
 /* Out of every layer at once. */

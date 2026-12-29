@@ -31,6 +31,7 @@ int pe_src_re2_world_init(void) {
         pe_imp_add_reader(&g_re2_results_ui_ps1) ||
         pe_imp_add_reader(&g_re2_results_pictures_ps1) ||
         pe_imp_add_reader(&g_re2_objects_ps1) ||
+        pe_imp_add_reader(&g_re2_box_screen_ps1) ||
         pe_imp_add_reader(&g_re2_door_models_ps1) ||
         pe_imp_add_reader(&g_re2_rbj_ps1) ||
         pe_imp_add_reader(&g_re2_effects_ps1) ||

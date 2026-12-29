@@ -833,6 +833,81 @@ static void test_disc_window(const char *store, const PeReItemRules *rules) {
     printf("ok: 20 map pages, 25 files (%d pages) and the lists over the whole window\n", pages);
 }
 
+/* The item box over the whole window: with a lot carried and stored, on both sides, and with nothing at all */
+static void test_disc_box(const char *store, const PeReItemRules *rules) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    PeReInvState inv;
+    PeReMenu m;
+    PeSurface pic = {0};
+    PeRePics icons = {0}, sheets[PE_RE_SKIN_SHEETS] = {0};
+    const PeReUiDraw d = {.store = store, .icons = &icons, .sheets = sheets};
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2"), s.store = store;
+    CHECK(!pe_imp_catalog_itemtable(store, "re2:items/all", &s.items, NULL, 0));
+    const PeReSkin *skin = pe_re_game_pack("re2")->skin;
+    CHECK(skin->window->box(store) && !skin->window->box("no-such-store") && !skin->window->box(NULL));
+    const PeReMenuRound ammo[] = {{.item = 0x14, .count = 118}, {.item = 0x15, .count = 7}};
+    const PeReMenuHostInfo host = {.box_grid = 1, .ammo = ammo, .ammo_count = 2};
+    static const uint16_t carried[] = {0x26, 0x12, 0x1E, 0x23, 0x59, 0x31}, stored[] = {0x07, 0x15, 0x0F, 0x5A, 0x28, 0x11, 0x17};
+    for (int i = 0; i < 6; i++) s.progress.pocket[i] = (PeReHeld){carried[i], (uint16_t)(i == 2 ? 3 : 1)};
+    for (int i = 0; i < 7; i++) s.progress.box[i] = (PeReHeld){stored[i], (uint16_t)(i == 1 ? 14 : 1)};
+    s.progress.held = 6, s.progress.boxed = 7;
+    pe_re_inv_reset(&inv);
+    pe_re_menu_init(&m);
+    static const struct { const char *name; int w, h, pane, down; } k_view[] = {
+        {"box-carried", 1280, 960, 0, 0}, {"box-carried-wide", 1920, 1080, 0, 3}, {"box-stored", 1280, 960, 1, 2},
+        {"box-stored-first", 640, 480, 1, 0}, {"box-stored-tiny", 320, 240, 1, 6}, {"box-tall", 600, 800, 1, 1}};
+    for (size_t v = 0; v < sizeof k_view / sizeof *k_view; v++) {
+        pe_re_menu_open_item_box(&m);
+        pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        CHECK(f.box_grid && f.row_count == 15);
+        if (k_view[v].pane) pe_re_menu_pane_in_frame(&m, &f, 0), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        for (int i = 0; i < k_view[v].down; i++) pe_re_menu_move_in_frame(&m, &f, 1), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+        CHECK(f.active_pane == k_view[v].pane && f.rows[f.cursor].pane == k_view[v].pane);
+        whole(&pic, &f, &d, k_view[v].w, k_view[v].h, pe_re_ui_look(&f, 20), k_view[v].name);
+    }
+    for (unsigned beat = 0; beat < 500; beat++) {                        /* what blinks stays between the game's bounds */
+        f.active_pane = 0;
+        const unsigned tint = pe_re_ui_look(&f, beat);
+        f.active_pane = 1;
+        CHECK(tint >= 44 && tint <= 125 && pe_re_ui_look(&f, beat) <= 63);
+    }
+    f.active_pane = 0;
+    CHECK(pe_re_ui_look(&f, 0) == 50 && pe_re_ui_look(&f, 25) == 125 && pe_re_ui_look(&f, 26) == 122);
+    snprintf(f.rows[0].label, sizeof f.rows[0].label, "Caf\xC3\xA9 of a very long name that goes on x9");   /* letters RE2 hasn't */
+    whole(&pic, &f, &d, 640, 480, 50, "box-odd-name");
+    for (int i = 0; i < 2; i++) {                                        /* it blinks: this has to be quick */
+        const int w = i ? 3840 : 1920, h = i ? 2160 : 1080;
+        const Uint64 from = SDL_GetTicksNS();
+        CHECK(pe_ui_surface_begin(&pic, w, h));
+        for (int k = 0; k < 10; k++) CHECK(pe_re_ui_draw_window(&pic, &f, w, h, (unsigned)(44 + 3 * k), &d));
+        printf("the item box at %d x %d: %.1f ms each\n", w, h, (double)(SDL_GetTicksNS() - from) / 1e7);
+    }
+    /* a full box and more carried than the grid shows, then nothing on either side */
+    for (int i = 0; i < 64; i++) s.progress.box[i] = (PeReHeld){(uint16_t)(1 + i), 1};
+    s.progress.boxed = 64;
+    for (int i = 0; i < 8; i++) s.progress.pocket[i] = (PeReHeld){(uint16_t)(0x0F + i % 4), 1};
+    s.progress.held = 8;
+    pe_re_menu_open_item_box(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    for (int i = 0; i < 6; i++) pe_re_menu_move_in_frame(&m, &f, 1), pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    whole(&pic, &f, &d, 1280, 960, 100, "box-full-screen");
+    s.progress.boxed = s.progress.held = 0;
+    const PeReMenuHostInfo nothing = {.box_grid = 1};
+    pe_re_menu_open_item_box(&m);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &nothing, &f);
+    whole(&pic, &f, &d, 1280, 960, 100, "box-nothing");
+    PeRePics none[PE_RE_SKIN_SHEETS] = {0};                              /* art missing: the panel */
+    const PeReUiDraw bare = {.store = "no-such-store", .icons = &icons, .sheets = none};
+    CHECK(!pe_re_ui_window(&f, &bare));
+    for (int i = 0; i < PE_RE_SKIN_SHEETS; i++) pe_re_pics_clear(&sheets[i]), pe_re_pics_clear(&none[i]);
+    pe_re_pics_clear(&icons);
+    pe_ui_surface_free(&pic);
+    free(s.items);
+    puts("ok: the item box over the whole window");
+}
+
 static void test_disc(const char *disc, const char *pre_store) {
     static PeReSession s;
     static PeReUiFrame f;
@@ -846,7 +921,8 @@ static void test_disc(const char *disc, const char *pre_store) {
     /* a store scanned before still reads its pictures off the disc by these */
     CHECK(!pe_imp_add_reader(&g_re2_items_ps1) && !pe_imp_add_reader(&g_re2_item_icons_ps1) &&
           !pe_imp_add_reader(&g_re2_maps_ps1) && !pe_imp_add_reader(&g_re2_files_ps1) && !pe_imp_add_reader(&g_re2_exe_tables_ps1) &&
-          !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1));
+          !pe_imp_add_reader(&g_re2_core_palette_ps1) && !pe_imp_add_reader(&g_re2_status_ps1) && !pe_imp_add_reader(&g_re2_status_extra_ps1) &&
+          !pe_imp_add_reader(&g_re2_box_screen_ps1) && !pe_imp_add_reader(&g_re2_item_pictures_ps1));
     if (!pre_store || !*pre_store) CHECK(!pe_imp_scan(store, disc, NULL, &sc));
     pocket(&s, (const uint16_t[]){2, 0x0F, 0x14, 0x26, 0x23, 0x35, 0x59}, 7);
     s.progress.pocket[2].count = 30;
@@ -895,6 +971,7 @@ static void test_disc(const char *disc, const char *pre_store) {
     test_disc_maps(store, rules);
     test_disc_docs(store, rules);
     test_disc_window(store, rules);
+    test_disc_box(store, rules);
 }
 
 /* A voice line's subtitle: one line when it fits, wrapped when it doesn't, never wider than the window. */

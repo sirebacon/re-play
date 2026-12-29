@@ -399,6 +399,7 @@ set_tests_properties(re-route PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)   # 77
 
 # RE2's status screen art on made-up files: the reader's own sources, handing over to the test
 add_executable(test-re2-status-art pe_re2_status_art_test.c ../../src/pe_src_re2/world/pe_src_re2_files.c
+    ../../src/pe_src_re2/world/pe_src_re2_objects.c ../../src/pe_src_re2/pe_src_re2_pld.c
     ../../sdk/import/world/pe_imp_pictures.c)
 target_link_libraries(test-re2-status-art PRIVATE re-play-core)
 target_include_directories(test-re2-status-art PRIVATE ../../src/pe_src_re2)
@@ -409,7 +410,8 @@ add_test(NAME re2-status-art COMMAND test-re2-status-art)
 if(EXISTS ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c)
     add_executable(test-re-ui-draw pe_re_ui_draw_test.c ../host-pe1/pe_re_ui_draw.c ../shim/re_ui_image.c
         ${PE_SOURCE}/mods/host/ui/pe_ui_raster.c ../../src/pe_src_re2/world/pe_src_re2_items.c
-        ../../src/pe_src_re2/world/pe_src_re2_files.c ../../src/pe_src_re2/world/pe_src_re2_exe.c)
+        ../../src/pe_src_re2/world/pe_src_re2_files.c ../../src/pe_src_re2/world/pe_src_re2_exe.c
+        ../../src/pe_src_re2/world/pe_src_re2_objects.c ../../src/pe_src_re2/pe_src_re2_pld.c)
     target_link_libraries(test-re-ui-draw PRIVATE re-play-core SDL3::SDL3-static)
     target_include_directories(test-re-ui-draw PRIVATE ../host-pe1 ../../src/pe_src_re2 ${PE_SOURCE}/src/main)
     target_compile_definitions(test-re-ui-draw PRIVATE PE_INTERFACE_TEXT_FALLBACK=1

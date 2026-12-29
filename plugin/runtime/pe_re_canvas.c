@@ -89,14 +89,51 @@ void pe_re_canvas_tiles(PeReCanvas *c, const PeReTexture *t, int u, int v, int w
     }
 }
 
-void pe_re_canvas_shade(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b) {
+static void rectangle(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b, int half) {
     const int rgb[3] = {r, g, b};
     for (int cy = y + c->y0; cy < y + c->y0 + h; cy++)
         for (int cx = x + c->x0; cx < x + c->x0 + w; cx++) {
             if (cx < 0 || cy < 0 || cx >= c->w || cy >= c->h) continue;
             uint8_t *d = c->rgb + 3 * ((size_t)cy * (size_t)c->w + (size_t)cx);
-            for (int k = 0; k < 3; k++) d[k] = (uint8_t)((d[k] + rgb[k]) / 2);
+            for (int k = 0; k < 3; k++) d[k] = (uint8_t)(half ? (d[k] + rgb[k]) / 2 : rgb[k]);
         }
+}
+
+void pe_re_canvas_shade(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b) { rectangle(c, x, y, w, h, r, g, b, 1); }
+void pe_re_canvas_fill(PeReCanvas *c, int x, int y, int w, int h, int r, int g, int b) { rectangle(c, x, y, w, h, r, g, b, 0); }
+
+/* The mean of a picture's pixels u0..u1, v0..v1 (one at least) over what `d` has. */
+static void put_mean(uint8_t *d, const uint8_t *rgba, int sw, int u0, int u1, int v0, int v1, const uint8_t *lit) {
+    unsigned sum[3] = {0}, alpha = 0, n = 0;
+    for (int v = v0; v == v0 || v < v1; v++)
+        for (int u = u0; u == u0 || u < u1; u++, n++) {
+            const uint8_t *p = rgba + 4 * ((size_t)v * (size_t)sw + (size_t)u);
+            for (int k = 0; k < 3; k++) sum[k] += (unsigned)p[k] * p[3];
+            alpha += p[3];
+        }
+    for (int k = 0; alpha && k < 3; k++) d[k] = (uint8_t)((lit[sum[k] / alpha] * alpha + d[k] * (255 * n - alpha)) / (255 * n));
+}
+
+void pe_re_canvas_image(PeReCanvas *c, const uint8_t *rgba, int sw, int sh, int x, int y, int w, int h, int tint) {
+    uint8_t lit[256];
+    if (!rgba || sw <= 0 || sh <= 0 || w <= 0 || h <= 0) return;
+    int *across = malloc(((size_t)w + 1) * sizeof *across);           /* where each pixel starts in the picture */
+    if (!across) return;
+    for (int i = 0; i <= w; i++) across[i] = (int)((int64_t)i * sw / w);
+    for (int i = 0; i < 256; i++) lit[i] = (uint8_t)(i * tint / PE_RE_CANVAS_TINT > 255 ? 255 : i * tint / PE_RE_CANVAS_TINT);
+    for (int j = 0; j < h; j++) {
+        const int cy = y + c->y0 + j, v0 = (int)((int64_t)j * sh / h), v1 = (int)((int64_t)(j + 1) * sh / h);
+        if (cy < 0 || cy >= c->h) continue;
+        for (int i = 0; i < w; i++) {
+            const int cx = x + c->x0 + i, u0 = across[i], u1 = across[i + 1];
+            if (cx < 0 || cx >= c->w) continue;
+            uint8_t *d = c->rgb + 3 * ((size_t)cy * (size_t)c->w + (size_t)cx);
+            const uint8_t *p = rgba + 4 * ((size_t)v0 * (size_t)sw + (size_t)u0);
+            if (u1 - u0 > 1 || v1 - v0 > 1 || (p[3] && p[3] < 255)) put_mean(d, rgba, sw, u0, u1, v0, v1, lit);
+            else if (p[3]) d[0] = lit[p[0]], d[1] = lit[p[1]], d[2] = lit[p[2]];
+        }
+    }
+    free(across);
 }
 
 /* Which canvas pixels a window pixel covers, and how much of it each: shares of 256. */

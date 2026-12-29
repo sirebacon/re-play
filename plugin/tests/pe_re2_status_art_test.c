@@ -70,6 +70,31 @@ int main(void) {
         n += make_tim(odd + n, 8, 16, 21, 64, 72, 9);
         CHECK(!read_file(odd, n, k_file[0][0]) && !s_count);
     }
+    /* the item box's screen: the object of a room file with a texture and no mesh */
+    enum { SECTION = 128, TIM = 256, BOX = 8 + 12 + 512 + 12 + 128 * 256 };
+    static uint8_t room[TIM + BOX + 16];
+    char why[80] = "";
+#define READ_ROOM(n) (s_count = 0, g_re2_box_screen_ps1.read(room, n, "PL0/RDT/ROOM10F0.RDT", NULL, why, sizeof why))
+    room[2] = 2;                                             /* two objects */
+    for (int i = 0; i < 23; i++) le(room + 8 + 4 * i, i == 10 ? SECTION : i > 10 ? TIM : 100, 4);
+    CHECK(make_tim(room + TIM, 9, 256, 1, 64, 256, 5) == BOX);
+    le(room + SECTION, TIM, 4), le(room + SECTION + 4, 200, 4);          /* one with a mesh: not it */
+    le(room + SECTION + 8, TIM, 4), le(room + SECTION + 12, 0, 4);
+    CHECK(!READ_ROOM(sizeof room) && s_count == 1 && !strcmp(s_id, "status/itembox"));
+    uint32_t got = 0;
+    const uint8_t *box = pe_imp_picture_tim(s_got, 0, &got);
+    CHECK(box && got == BOX && !memcmp(box, room + TIM, BOX));
+    for (uint32_t n = 0; n < sizeof room; n += n < 300 || n > TIM + BOX - 8 ? 1 : 509) {
+        uint8_t *cut = malloc(n + 1);
+        if (!cut) return 1;
+        memcpy(cut, room, n), s_count = 0;
+        CHECK(!g_re2_box_screen_ps1.read(cut, n, "PL0/RDT/ROOM10F0.RDT", NULL, why, sizeof why) && s_count == (n >= TIM + BOX));
+        free(cut);
+    }
+    le(room + SECTION + 12, 200, 4);
+    CHECK(!READ_ROOM(sizeof room) && !s_count);              /* every object has its mesh: no item box here */
+    le(room + SECTION + 12, 0, 4), make_tim(room + TIM, 9, 256, 1, 128, 128, 5);
+    CHECK(!READ_ROOM(sizeof room) && !s_count);              /* another shape */
     free(s_got);
     if (s_fail) { printf("%d checks failed\n", s_fail); return 1; }
     puts("re2 status art passed");

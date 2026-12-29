@@ -446,7 +446,7 @@ void pe_re_ui_canvas(const PeReUiFrame *f, float *w, float *h) {
     if (tall < *h) *h = tall;
 }
 
-static PeReSkinArt art_of(const PeReUiDraw *d) { return (PeReSkinArt){d->store, d->docs, d->map, d->sheets}; }
+static PeReSkinArt art_of(const PeReUiDraw *d) { return (PeReSkinArt){d->store, d->docs, d->map, d->sheets, d->icons}; }
 
 int pe_re_ui_window(const PeReUiFrame *f, const PeReUiDraw *d) {
     const PeReSkinArt art = art_of(d);
