@@ -106,7 +106,7 @@ static void stub_forget_dialogue(void) { s.dialogue_busy = 0; s.next_choice = -1
 static int stub_field_free(void) { return !s.dialogue_busy; }
 static uint16_t stub_held_buttons(void) { return s.buttons; }
 static void stub_consume_interact(void) {}
-static int stub_native_menu_active(void) { return 0; }
+static int stub_native_menu_active(void) { return s.native_menu_up; }
 static void stub_bind_lifecycle(const char *mod_id, ReHostCallback frame, ReHostCallback save_read,
                                 ReHostCallback new_game) {
     (void)mod_id;

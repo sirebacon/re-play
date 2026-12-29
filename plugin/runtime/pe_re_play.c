@@ -2377,11 +2377,13 @@ static int room_frame(void) {
         }
         s_typing = TYPE_NONE;
     }
-    if (re_host()->native_menu_active()) {            /* the host's own menu (the save screen) has the pad */
+    if (re_host()->native_menu_active()) {            /* the host's own menu (the bag, the save screen) has the pad */
+        hide_field_prompt();
         pe_re_music_suspend();
         return 0;
     }
     if (!re_host()->room_active()) {                /* PE loaded a room of its own: it's only the shell */
+        hide_field_prompt();
         stop_movie();
         re_host()->forget_dialogue();
         if (!re_host()->field_free()) return 0;         /* once it has settled, the imported room again */
@@ -2464,6 +2466,7 @@ static int room_frame(void) {
     if (s_pick != PICK_PICKUP) s_session.offered = 0;       /* the question was backed out of */
     if (!s_playing) return 0;                    /* the pause menu ended play (Back to Parasite Eve, the title menu) */
     if (room_held()) {                           /* the game's menus stop the room: its music and the save go on */
+        hide_field_prompt();
         pe_re_music_update(&s_session);
         pe_re_play_battle_show_clock(0);
         pe_re_play_battle_call_drop(), s_call_marks = 0;

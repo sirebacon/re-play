@@ -694,6 +694,11 @@ static void test_rich_menu_native(const char *store) {
     ctl->start();
     pump_frames(st, 4, 0);
     CHECK(st->prompt_calls > 0);
+    st->prompt_active = 1, st->native_menu_up = 1;       /* a prompt up as the host's own menu opens: it goes */
+    pump_frames(st, 1, 0);
+    CHECK(!st->prompt_active);
+    st->native_menu_up = 0;
+    pump_frames(st, 1, 0);
     pump_frames(st, 1, RE_HOST_START);          /* status screen */
     pump_frames(st, 1, 0);
     int gear = -1;
