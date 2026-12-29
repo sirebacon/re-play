@@ -542,6 +542,73 @@ int pe_re_ui_draw_caption(PeSurface *s, const char *text, int win_w, float sc) {
     return 1;
 }
 
+int pe_re_ui_draw_pick(PeSurface *s, const PeRePickView *v, const PeReSkin *skin, int win_w, int win_h) {
+    const Look look = {.c = pe_re_skin_colours(skin)}, *k = &look;
+    const PeReSkinWords *words = pe_re_skin_words(skin);
+    if (!v || v->count <= 0 || v->count > PE_RE_ENEMIES_MAX || win_w < 160 || win_h < 120 || !pe_ui_font_ready()) return 0;
+    const float tall = (float)win_h / 540.0f, across = (float)win_w / 720.0f, sc = tall < across ? tall : across;
+    const float pad = 14.0f * sc, gap = 7.0f * sc, em = 17.0f * sc, small = 13.0f * sc, box = 13.0f * sc, card_h = 44.0f * sc;
+    const float arrow = 20.0f * sc, most = (float)win_w * 0.94f - 2.0f * pad;
+    char title[64], go[64];
+    snprintf(title, sizeof title, words->pick_title, v->chosen, v->count);
+    if (v->full) snprintf(go, sizeof go, words->pick_full, v->most);
+    else snprintf(go, sizeof go, "%s", v->chosen ? words->pick_go : words->pick_back);
+
+    float card = 96.0f * sc;                                          /* as wide as the longest name */
+    for (int i = 0; i < v->count; i++) {
+        const float w = pe_ui_text_width(v->card[i].name, em) + box + 30.0f * sc;
+        if (w > card) card = w;
+    }
+    int shown = v->count, first = 0;
+    const float even = (most + gap) / (float)shown - gap;                /* a little narrower, if that lets them all in */
+    if (card > even && card * 0.75f <= even) card = even;
+    if ((float)shown * (card + gap) - gap > most + 1.0f) {
+        shown = (int)((most - 2.0f * arrow + gap) / (card + gap));
+        if (shown < 1) shown = 1, card = most - 2.0f * arrow;
+        first = v->at - shown / 2;
+        if (first > v->count - shown) first = v->count - shown;
+        if (first < 0) first = 0;
+    }
+    const float side = shown < v->count ? arrow : 0.0f, cards = (float)shown * (card + gap) - gap;
+    float inner = cards + 2.0f * side;
+    const float top_w = pe_ui_text_width(title, em) + 30.0f * sc + pe_ui_text_width(go, em), hint_w = pe_ui_text_width(words->pick_hint, small);
+    if (top_w > inner) inner = top_w;
+    if (hint_w > inner) inner = hint_w;
+    if (inner > most) inner = most;
+    const int w = (int)(inner + 2.0f * pad), h = (int)(114.0f * sc);
+    if (!pe_ui_surface_begin(s, w, h)) return 0;
+    pe_re_ui_panel_frame(s, w, h, 8.0f * sc, C(prompt), C(border));
+    const float half = inner * 0.5f, line = 25.0f * sc;
+    draw_fitted(s, pad, line, em, title, C(text), half);
+    const float go_w = pe_ui_text_width(go, em), go_em = go_w > half ? em * half / go_w : em;
+    pe_ui_draw_text(s, (float)w - pad, line, go_em, go, v->chosen && !v->full ? C(equipped) : C(accent), PE_ALIGN_RIGHT);
+
+    const float y = 36.0f * sc, thick = 2.0f * sc, x0 = ((float)w - cards) * 0.5f;
+    for (int i = 0; i < shown; i++) {
+        const PeRePickCard *c = &v->card[first + i];
+        const int here = first + i == v->at;
+        const float x = x0 + (float)i * (card + gap), bx = x + 10.0f * sc, by = y + (card_h - box) * 0.5f;
+        if (here) pe_ui_fill_round_rect(s, x - thick, y - thick, card + 2.0f * thick, card_h + 2.0f * thick, 6.0f * sc, C(equipped));
+        PeColor back = C(column);
+        back.a = 1.0f;
+        pe_ui_fill_round_rect(s, x, y, card, card_h, 5.0f * sc, C(border));
+        if (!c->on) pe_ui_fill_round_rect(s, x + sc, y + sc, card - 2.0f * sc, card_h - 2.0f * sc, 4.0f * sc, back);
+        if (c->on) pe_ui_fill_round_rect(s, x, y, card, card_h, 5.0f * sc, C(select));
+        pe_ui_fill_round_rect(s, bx, by, box, box, 2.0f * sc, c->on ? C(select_text) : C(muted));
+        if (!c->on) pe_ui_fill_round_rect(s, bx + thick, by + thick, box - 2.0f * thick, box - 2.0f * thick, sc, back);
+        else pe_ui_fill_round_rect(s, bx + 1.5f * thick, by + 1.5f * thick, box - 3.0f * thick, box - 3.0f * thick, sc, C(accent));
+        const float tx = bx + box + 8.0f * sc, room = x + card - 6.0f * sc - tx;
+        draw_fitted(s, tx, y + (c->nearest ? 20.0f : 28.0f) * sc, em, c->name, c->on ? C(select_text) : C(muted), room);
+        if (c->nearest) draw_fitted(s, tx, y + 36.0f * sc, small, words->pick_nearest, c->on ? C(text) : C(muted), room);
+    }
+    const float mid = y + card_h * 0.5f + em * 0.35f;
+    if (first > 0) pe_ui_draw_text(s, x0 - arrow * 0.6f, mid, em, "<", C(text), PE_ALIGN_CENTRE);
+    if (first + shown < v->count) pe_ui_draw_text(s, x0 + cards + arrow * 0.6f, mid, em, ">", C(text), PE_ALIGN_CENTRE);
+    draw_fitted(s, pad + (hint_w < inner ? (inner - hint_w) * 0.5f : 0.0f), (float)h - 13.0f * sc, small, words->pick_hint, C(muted), inner);
+    pe_ui_surface_finish(s);
+    return 1;
+}
+
 /* PE's bag screen in 320ths of its width and 240ths of its height, always 4:3 in the middle of the window: the list
  * and its totals end at 194, the row of pages at 26, and her health starts at 221. */
 #define NOTE_LEFT   29.0f

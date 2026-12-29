@@ -29,6 +29,9 @@ static const PeReSkinWords k_words = {
     .hint = "[Up/Down] Move   [X] Confirm   [O] Back",
     .hint_box = "[L/R] Switch side   [Up/Down] Move   [X] Put in/Take out   [O] Close",
     .hint_choice = "[D-pad] Move   [X] Choose   [O] Back",
+    .pick_title = "Fight %d of %d", .pick_full = "%d at most in a fight",
+    .pick_go = "Let go of R1 to fight", .pick_back = "Let go of R1 to go back", .pick_nearest = "Nearest",
+    .pick_hint = "[Left/Right] Move   [X] On/off   [Square] All/none   [O] Back",
     .category = {
         [PE_RE_CAT_KEY] = "KEY", [PE_RE_CAT_WEAPON] = "WEP", [PE_RE_CAT_AMMO] = "AMO", [PE_RE_CAT_RECOVERY] = "MED",
         [PE_RE_CAT_UPGRADE] = "UPG", [PE_RE_CAT_SAVE_TOKEN] = "SAV", [PE_RE_CAT_FILE] = "FIL", [PE_RE_CAT_MISC] = "ITM",

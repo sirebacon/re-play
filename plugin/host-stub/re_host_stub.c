@@ -353,6 +353,7 @@ static void stub_death_scene(const struct PeReDieStep *step, const char *picture
 static int stub_climb_frame(struct PeReClimbFrame *out) { (void)out; return 0; }
 static int stub_shown_camera(void) { return s.active ? s.camera : -1; }
 static void pick_marks(uint32_t on, uint32_t off, int at) { (void)on, (void)off, (void)at; }
+static int pick_show(const struct PeRePickView *view) { s.pick_up = view != NULL; return 1; }
 static int stub_climb_to(const char *asset, unsigned player, int facing, double x, double z, int floor) {
     (void)asset, (void)player, (void)facing, (void)x, (void)z, (void)floor;
     return 0;
@@ -511,6 +512,7 @@ const ReHost *re_host(void) {
         .climb_frame = stub_climb_frame,
         .shown_camera = stub_shown_camera,
         .pick_marks = pick_marks,
+        .pick_show = pick_show,
         .ammo_entries = stub_ammo_entries,
         .ammo_store = stub_ammo_store,
         .ammo_withdraw = stub_ammo_withdraw,

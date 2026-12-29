@@ -64,7 +64,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 | Move / Run | D-pad / Stick | Screen-relative by default; switch to **Tank controls** in F1 > Controls & UI |
 | Interact / Confirm | `Cross` (`X`) | Open doors, pick up items, examine objects, use keys, save at typewriters |
 | Start a fight (tap) | `R1` | Tap `R1` to start a battle with the nearest visible enemy |
-| Pick targets (hold) | Hold `R1` | Freezes the room to choose who to fight: `Left`/`Right` move, `Cross` toggle one, `Square` all/none, `Circle` cancel, release `R1` to fight (or fights all visible enemies up to 7 if *Hold R1 to choose* is off) |
+| Pick targets (hold) | Hold `R1` | Freezes the room to choose who to fight, with a card for each enemy in the order they stand: `Left`/`Right` move, `Cross` toggle one, `Square` all/none, `Circle` cancel, release `R1` to fight (or fights all visible enemies up to 7 if *Hold R1 to choose* is off) |
 | Status / Inventory / Files | `Triangle` | Opens RE2's status, inventory, and files menu |
 | Map | `Select` | Opens the room/stage map (with optional orange *Items left* and *Keys on the map* markers) |
 | Pause / System | `Start` | Opens the pause/system menu and RE2 options |

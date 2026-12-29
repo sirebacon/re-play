@@ -359,6 +359,27 @@ void pe_re_ui_pe1_caption_show(const char *text) {
         pe_ui_gpu_hide_caption();
 }
 
+static PeSurface s_pick_surf;
+static PeRePickView s_pick_view;                 /* the one drawn, for a window this size */
+static int s_pick_up, s_pick_w, s_pick_h;
+
+int pe_re_ui_pe1_pick_show(const PeRePickView *view) {
+    int w = 0, h = 0;
+    if (!view || s_open || !pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&w, &h)) {
+        if (s_pick_up) pe_ui_gpu_hide_caption();
+        s_pick_up = 0;
+        return 0;
+    }
+    if (s_pick_up && w == s_pick_w && h == s_pick_h && !memcmp(view, &s_pick_view, sizeof *view)) return 1;
+    item_preview_hide();
+    s_caption[0] = 0;                            /* the layer is this one's now */
+    s_pick_view = *view, s_pick_w = w, s_pick_h = h;
+    s_pick_up = pe_re_ui_draw_pick(&s_pick_surf, view, game_skin(), w, h) &&
+                pe_ui_gpu_show_caption(s_pick_surf.pixels, s_pick_surf.w, s_pick_surf.h, h / 36);
+    if (!s_pick_up) pe_ui_gpu_hide_caption();
+    return s_pick_up;
+}
+
 int pe_re_ui_pe1_window_size(unsigned *w, unsigned *h) {
     int ww = 0, wh = 0;
     if (!pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&ww, &wh) || ww <= 0 || wh <= 0) return 0;
@@ -495,10 +516,12 @@ void pe_re_ui_pe1_shutdown(void) {
     pe_re_ui_pe1_prompt_show(NULL);
     pe_re_ui_pe1_item_preview(NULL, 0, NULL);
     pe_re_ui_pe1_caption_show(NULL);
+    pe_re_ui_pe1_pick_show(NULL);
     pe_re_ui_pe1_show_window(NULL, 0, 0);
     pe_re_pics_clear(&s_preview_pics);
     pe_ui_surface_free(&s_preview_surf);
     pe_ui_surface_free(&s_caption_surf);
+    pe_ui_surface_free(&s_pick_surf);
     pe_ui_surface_free(&s_menu_surf);
     pe_ui_surface_free(&s_prompt_surf);
 }

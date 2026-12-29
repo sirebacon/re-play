@@ -66,6 +66,7 @@ struct PeReEffect;
 struct PeReDieStep;
 struct PeReClimbFrame;                /* pe_re_player_move.h */
 struct PeReProgress;
+struct PeRePickView;
 typedef struct ReHostProgress {
     const char *key;
     uint16_t version, min_reader, size;
@@ -432,6 +433,9 @@ typedef struct ReHost {
     int (*ammo_withdraw)(const char *game, uint16_t item, unsigned count, char *say, size_t n);
     /* Optional. Free slots in the host's native bag (>= 0), or -1 if the host has no separate bag limit. */
     int (*bag_free_slots)(void);
+    /* Optional. Beside pick_marks: the choice itself, a card for each enemy (pe_re_battle_pick.h), in the subtitle's
+     * place. Sent every frame of it, NULL as it ends. 1 when it is up; 0: the choice is told by caption_show instead. */
+    int (*pick_show)(const struct PeRePickView *view);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

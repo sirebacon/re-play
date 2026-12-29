@@ -1014,6 +1014,40 @@ static void test_caption(void) {
     pe_ui_surface_free(&s);
 }
 
+/* Whom to fight: inside the window at any size, with few enemies and with a room full, and the one she is at shown */
+static void test_pick_cards(void) {
+    static PeSurface s;
+    static PeRePickView v, moved;
+    static const int win[][2] = {{320, 240}, {640, 480}, {1280, 960}, {1920, 1080}, {3440, 1440}, {900, 1200}};
+    static const char *const name[] = {"Zombie", "Licker", "Evolved Licker", "WWWWWWWWWWWWWWWWWWWWWWW"};
+    for (int i = 0; i < 6; i++)
+        for (int n = 1; n <= PE_RE_ENEMIES_MAX; n += n == 1 ? 2 : n == 3 ? 4 : 9) {
+            memset(&v, 0, sizeof v);
+            v.count = n, v.most = 7, v.at = n / 2, v.full = n > 7, v.chosen = n > 7 ? 7 : n > 1 ? n - 1 : 0;
+            for (int k = 0; k < n; k++) {
+                snprintf(v.card[k].name, sizeof v.card[k].name, "%s", name[n == 7 ? 3 : k % 3]);
+                v.card[k].on = n > 1 && k < v.chosen, v.card[k].nearest = k == n / 2;
+            }
+            CHECK(pe_re_ui_draw_pick(&s, &v, NULL, win[i][0], win[i][1]) && s.w <= win[i][0] && s.h < win[i][1] / 3);
+            char f[40];
+            snprintf(f, sizeof f, "pick_%d_%d", win[i][0], n), keep(&s, f);
+            const size_t size = (size_t)s.w * (size_t)s.h * 4;
+            uint8_t *was = malloc(size);
+            memcpy(was, s.pixels, size), moved = v;
+            for (int at = 0; at < n && !(i % 2); at++) {                 /* each place looks its own: the cursor is never out of sight */
+                if (at == v.at) continue;
+                moved.at = at;
+                CHECK(pe_re_ui_draw_pick(&s, &moved, NULL, win[i][0], win[i][1]) && memcmp(was, s.pixels, size));
+            }
+            free(was);
+        }
+    v.count = 0;
+    CHECK(!pe_re_ui_draw_pick(&s, &v, NULL, 640, 480) && !pe_re_ui_draw_pick(&s, NULL, NULL, 640, 480));
+    v.count = 1;
+    CHECK(!pe_re_ui_draw_pick(&s, &v, NULL, 20, 20));
+    pe_ui_surface_free(&s);
+}
+
 /* The picked item beside PE's own bag: clear of the list above it and of her health to its right, at any window size,
  * however long the name. */
 static void test_item_note(void) {
@@ -1331,6 +1365,7 @@ int main(void) {
     test_items_left();
     test_caption();
     test_item_note();
+    test_pick_cards();
     if ((pre_store && *pre_store) || (disc && *disc)) test_disc(disc, pre_store);
     printf(s_fail ? "%d checks failed\n" : "re ui draw passed\n", s_fail);
     return s_fail != 0;

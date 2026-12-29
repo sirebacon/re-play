@@ -288,6 +288,33 @@ static void chase_step(PeReSession *s, PeReEnemyPlacement *foes, int count, doub
 /* The zombies; dogs, crows and the rest come at her together, as in RE2 */
 static int takes_turns(const PeReEnemyPlacement *foe) { return foe->kind >= 0x10 && foe->kind <= 0x1F; }
 
+/* Short, for a card (PeRePickCard); the kinds are the EMxx.C files' numbers */
+static const char *foe_name(unsigned kind) {
+    if (kind >= 0x10 && kind <= 0x1F) return "Zombie";
+    switch (kind) {
+    case 0x20: return "Zombie Dog";
+    case 0x21: return "Crow";
+    case 0x22: return "Licker";
+    case 0x23: return "Alligator";
+    case 0x24: return "Evolved Licker";
+    case 0x25: return "Giant Spider";
+    case 0x26: return "Spider";
+    case 0x27: return "G Young";
+    case 0x28: return "G Adult";
+    case 0x29: return "Cockroach";
+    case 0x2A: return "Mr. X";
+    case 0x2B: return "Super Tyrant";
+    case 0x2D: return "Zombie Arms";
+    case 0x2E: return "Ivy";
+    case 0x2F: return "Vine";
+    case 0x30: case 0x31: case 0x33: case 0x34: case 0x36: case 0x37: return "G";
+    case 0x39: return "Poison Ivy";
+    case 0x3A: return "Giant Moth";
+    case 0x3B: return "Larva";
+    default: return NULL;
+    }
+}
+
 const PeReBattleRules pe_re_battle_re2_rules = {
     .game = "re2",
     .alert_radius = 2400,
@@ -329,5 +356,6 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .nzones = sizeof k_zone_names / sizeof *k_zone_names,
     .zone = zone,
     .shot_walls = 0x80,   /* SCA.H SCA_WEP: weapon fire and aim lines (PL_WEP.C Weapon_at_ck) */
+    .foe_name = foe_name,
     .round_walls = 0x2000, /* SCA_ESP: effects in flight (ESP_R.C Esp_0f, Esp_18) */
 };

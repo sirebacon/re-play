@@ -18,7 +18,17 @@ typedef struct {
     int most;                              /* a fight takes no more */
     unsigned held;
     int open, did;                         /* `did`: PE_RE_PICK_MOVED.. this step, 0 for nothing */
+    int full;                              /* one more was refused, and nothing has been done since */
 } PeRePick;
+
+/* What a host shows of it: a card for each, as they stand in the picture, left to right. All zero past the last
+ * card and each name's end, so two views can be compared whole. */
+typedef struct { char name[24]; uint8_t on, nearest; } PeRePickCard;
+typedef struct PeRePickView {
+    int count, at;                         /* the cards, and the one the choice is at */
+    int chosen, most, full;                /* `full`: she wanted more than the `most` a fight takes */
+    PeRePickCard card[PE_RE_ENEMIES_MAX];
+} PeRePickView;
 
 /* `slots` nearest first, `across` how far right in the picture each stands; `held` counts for nothing until let go.
  * The nearest are on, as many as a fight takes, and it begins at the nearest. */
@@ -28,6 +38,8 @@ PeRePickStep pe_re_pick_step(PeRePick *, unsigned held);
 int pe_re_pick_chosen(const PeRePick *, uint8_t *slots, int max);
 /* By room slot: those on, those off, and the slot it is at (-1: none) */
 int pe_re_pick_marks(const PeRePick *, uint32_t *on, uint32_t *off);
+/* `name` gives the enemy in a room slot its name; NULL from it, or no `name`: "Enemy". 0 when nothing is being chosen. */
+int pe_re_pick_view(const PeRePick *, const char *(*name)(uint8_t slot), PeRePickView *);
 /* How far right of the way the camera looks a floor point stands, as a share of its distance ahead */
 double pe_re_pick_across(const double eye[3], const double target[3], double x, double z);
 #endif

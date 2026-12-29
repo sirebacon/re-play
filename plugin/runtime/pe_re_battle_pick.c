@@ -1,4 +1,7 @@
 /* The picker of the player's own fights (pe_re_battle_pick.h). */
+#include <stdio.h>
+#include <string.h>
+
 #include "pe_re_battle_pick.h"
 
 static int chosen(const PeRePick *p) { return __builtin_popcount(p->on); }
@@ -45,6 +48,7 @@ PeRePickStep pe_re_pick_step(PeRePick *p, unsigned held) {
         p->on = chosen(p) >= most ? 0 : nearest(p);
         p->did = PE_RE_PICK_SWITCHED;
     }
+    if (p->did) p->full = p->did == PE_RE_PICK_REFUSED;
     return PE_RE_PICK_ON;
 }
 
@@ -60,6 +64,19 @@ int pe_re_pick_marks(const PeRePick *p, uint32_t *on, uint32_t *off) {
     if (!p->open) return -1;
     for (int i = 0; i < p->count; i++) *(p->on & (1u << i) ? on : off) |= 1u << p->slot[i];
     return p->slot[p->row[p->at]];
+}
+
+int pe_re_pick_view(const PeRePick *p, const char *(*name)(uint8_t slot), PeRePickView *v) {
+    memset(v, 0, sizeof *v);
+    if (!p->open) return 0;
+    v->count = p->count, v->at = p->at, v->chosen = chosen(p), v->most = p->most, v->full = p->full;
+    for (int i = 0; i < p->count; i++) {
+        const char *is = name ? name(p->slot[p->row[i]]) : NULL;
+        snprintf(v->card[i].name, sizeof v->card[i].name, "%s", is && *is ? is : "Enemy");
+        v->card[i].on = p->on >> p->row[i] & 1;
+        v->card[i].nearest = p->row[i] == 0;
+    }
+    return 1;
 }
 
 double pe_re_pick_across(const double eye[3], const double target[3], double x, double z) {

@@ -115,6 +115,7 @@ typedef struct ReHostStubState {
     int prompt_calls, prompt_active;
     char prompt_label[64];
     int caption_calls;
+    int pick_up;                      /* the choice of whom to fight is shown (pick_show) */
     char caption[200];                /* the subtitle up now (caption_show) */
     int weapon_store_calls, weapon_withdraw_calls;
     uint16_t last_stored, last_withdrawn;

@@ -88,6 +88,9 @@ typedef struct PeReBattleRules {
      * of fire stops at, and that a flying round (a launcher's, a rocket) bursts in. Zero: none. */
     unsigned shot_walls;
     unsigned round_walls;
+
+    /* Optional: what the player reads for an enemy kind where she chooses whom to fight; NULL: it has no name */
+    const char *(*foe_name)(unsigned kind);
 } PeReBattleRules;
 
 const PeReBattleRules *pe_re_battle_lookup(const PeReBattleRules *const *providers, size_t count, const char *game);

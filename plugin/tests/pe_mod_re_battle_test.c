@@ -296,6 +296,37 @@ static void test_call_button(void) {
     CHECK(pe_re_call_step(&c, 0, 0, 2) == PE_RE_CALL_NONE && pe_re_call_step(&c, 0, 1, 2) == PE_RE_CALL_NONE);
 }
 
+static const char *view_name(uint8_t slot) {
+    return slot == 5 ? "Zombie" : slot == 2 ? "A name far too long for any card there is" : NULL;
+}
+/* The cards: in the picture's order, each named, and the refusal said until something else is done */
+static void test_pick_view(void) {
+    enum { R = PE_RE_PICK_READY };
+    const uint8_t slots[] = {5, 2, 9};
+    const double across[] = {0.5, -0.5, 0.1};
+    PeRePick p;
+    PeRePickView v, again;
+    pe_re_pick_open(&p, slots, across, 3, 2, R);
+    CHECK(pe_re_pick_view(&p, view_name, &v) && v.count == 3 && v.at == 2 && v.chosen == 2 && v.most == 2 && !v.full);
+    CHECK(!strncmp(v.card[0].name, "A name far", 10) && strlen(v.card[0].name) == sizeof v.card[0].name - 1 && v.card[0].on);
+    CHECK(!strcmp(v.card[1].name, "Enemy") && !v.card[1].on && !strcmp(v.card[2].name, "Zombie") && v.card[2].on);
+    CHECK(v.card[2].nearest && !v.card[0].nearest && !v.card[1].nearest);
+    pe_re_pick_step(&p, R);
+    CHECK(pe_re_pick_view(&p, view_name, &again) && !memcmp(&v, &again, sizeof v));
+    pe_re_pick_step(&p, R | PE_RE_PICK_LEFT), pe_re_pick_step(&p, R | PE_RE_PICK_SWITCH), pe_re_pick_step(&p, R);
+    CHECK(pe_re_pick_view(&p, view_name, &v) && v.full && v.at == 1 && v.chosen == 2);
+    pe_re_pick_step(&p, R | PE_RE_PICK_LEFT);
+    CHECK(pe_re_pick_view(&p, NULL, &v) && !v.full && v.at == 0 && !strcmp(v.card[0].name, "Enemy"));
+    pe_re_pick_step(&p, 0);
+    CHECK(!pe_re_pick_view(&p, view_name, &v) && !v.count);
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    for (unsigned kind = 0; kind < 256; kind++) {
+        const char *is = rules->foe_name(kind);
+        CHECK(!is || (*is && strlen(is) < sizeof v.card[0].name));
+    }
+    CHECK(rules->foe_name(0x10) && rules->foe_name(0x3B) && !rules->foe_name(0x40));
+}
+
 static void test_pick(void) {
     enum { R = PE_RE_PICK_READY };
     /* nearest first 5, 2, 9; in the picture 2, 9, 5 */
@@ -330,6 +361,7 @@ static void test_pick(void) {
     pe_re_pick_step(&p, R), pe_re_pick_step(&p, R | PE_RE_PICK_EVERY);
     CHECK(pe_re_pick_step(&p, 0) == PE_RE_PICK_CANCEL);
 
+    test_pick_view();
     pe_re_pick_open(&p, slots, across, 3, 7, R);
     CHECK(pe_re_pick_step(&p, R | PE_RE_PICK_BACK) == PE_RE_PICK_CANCEL && !p.open);
     pe_re_pick_open(&p, slots, across, 0, 7, R);

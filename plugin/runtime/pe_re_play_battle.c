@@ -999,12 +999,20 @@ static unsigned pick_buttons(uint16_t b) {
            (b & RE_HOST_RIGHT ? PE_RE_PICK_RIGHT : 0) | (b & RE_HOST_CROSS ? PE_RE_PICK_SWITCH : 0) |
            (b & RE_HOST_SQUARE ? PE_RE_PICK_EVERY : 0) | (b & RE_HOST_CIRCLE ? PE_RE_PICK_BACK : 0);
 }
+static const char *pick_name(uint8_t slot) {
+    const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
+    for (int k = 0; rules && rules->foe_name && k < s_nenemies; k++)
+        if (s_enemies[k].slot == slot) return rules->foe_name(s_enemies[k].kind);
+    return NULL;
+}
 static void pick_show(void) {
     const ReHost *h = re_host();
     uint32_t on, off;
     const int at = pe_re_pick_marks(&s_pick, &on, &off);
     if (RE_HOST_HAS(h, pick_marks)) h->pick_marks(on, off, at);
     if (RE_HOST_HAS(h, scene_controls)) h->scene_controls(1, 0);     /* she stands, and the buttons are the picker's */
+    PeRePickView view;
+    if (pe_re_pick_view(&s_pick, pick_name, &view) && RE_HOST_HAS(h, pick_show) && h->pick_show(&view)) return;
     if (!RE_HOST_HAS(h, caption_show)) return;
     char text[160];
     snprintf(text, sizeof text, "Fighting %d of %d.  [Left/Right] Move  [X] On/off  [Square] All/none  [Circle] Back.  Let go of R1 to %s.",
@@ -1015,6 +1023,7 @@ static void pick_over(void) {
     const ReHost *h = re_host();
     s_pick.open = 0;
     if (RE_HOST_HAS(h, pick_marks)) h->pick_marks(0, 0, -1);
+    if (RE_HOST_HAS(h, pick_show)) h->pick_show(NULL);
     if (RE_HOST_HAS(h, caption_show)) h->caption_show(NULL);         /* the room's next frame gives her back her controls */
 }
 static int pick_begin(uint16_t buttons, double x, double z, int floor, const PeReCallSight *sight) {

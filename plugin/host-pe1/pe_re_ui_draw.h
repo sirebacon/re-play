@@ -2,6 +2,7 @@
 #define PE_RE_UI_DRAW_H
 /* RE-Play's menus drawn into a picture (pe_re_menu.h frames, mods/host/ui): no game state, so a test can
  * draw them without a window. pe_re_ui_pe1.c puts the picture on screen. */
+#include "pe_re_battle_pick.h"
 #include "pe_re_menu.h"
 #include "pe_re_pics.h"
 #include "pe_re_skin.h"
@@ -33,6 +34,10 @@ int pe_re_ui_draw_window(PeSurface *s, const PeReUiFrame *f, int w, int h, unsig
 /* A subtitle for a window `win_w` wide, wrapped to at most three lines on a dark strip, into `s` (its w and h
  * then say the size). 0 when there is no font or memory. */
 int pe_re_ui_draw_caption(PeSurface *s, const char *text, int win_w, float sc);
+
+/* Whom to fight, a card for each of them, for a win_w x win_h window: `s` is no larger than it. Cards that don't fit
+ * wait past an arrow; the one the choice is at is always there. 0 when there is no font, memory or room. */
+int pe_re_ui_draw_pick(PeSurface *s, const PeRePickView *v, const PeReSkin *skin, int win_w, int win_h);
 
 typedef struct { const uint8_t *rgba; unsigned w, h; } PeRePic;
 

@@ -36,6 +36,8 @@ typedef struct {
     const char *floor_up, *floor_down;
     const char *hint, *hint_box;                 /* for a frame without one */
     const char *hint_choice;
+    const char *pick_title, *pick_full;          /* whom to fight: printf, chosen and of how many; the most a fight takes */
+    const char *pick_go, *pick_back, *pick_nearest, *pick_hint;
     const char *category[PE_RE_SKIN_CATEGORIES];
 } PeReSkinWords;
 
