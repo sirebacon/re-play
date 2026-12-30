@@ -869,11 +869,12 @@ static void test_boss_kills(void) {
     CHECK(KILLS(0x2A, 2, 2, 3, 2) && KILLS(0x2A, 2, 6 + 4, 3, 8));
     CHECK(KILLS(0x2A, 2, 48 + 5, 0, 21) && KILLS(0x2A, 2, 48 + 24 + 10, 0, 39));
     CHECK(KILLS(0x2A, 2, 48 + 60 + 2, 5, 2) && KILLS(0x2A, 2, 1000, 5, 12));
-    /* the Tyrant's: its 0 to frame 108, held */
-    CHECK(KILLS(0x2B, 9, 50, 0, 50) && KILLS(0x2B, 9, 1000, 0, 108) && KILLS(0x2B, 4, 1000, 0, 108));
+    /* the Tyrant's: hurt as it draws her in, then its 0 to frame 108, held */
+    CHECK(KILLS(0x2B, 9, 4, 5, 4) && KILLS(0x2B, 9, 35, 5, 9));
+    CHECK(KILLS(0x2B, 9, 36 + 30, 0, 30) && KILLS(0x2B, 9, 1000, 0, 108) && KILLS(0x2B, 4, 1000, 0, 108));
     /* G's later forms */
     CHECK(KILLS(0x30, 6, 3, 7, 3) && KILLS(0x31, 5, 3, 0, 3) && KILLS(0x33, 7, 3, 6, 3));
-    CHECK(KILLS(0x34, 27, 41 + 2, 2, 2) && KILLS(0x34, 3, 1000, 0, 39) && KILLS(0x34, 4, 3, 0, 3));
+    CHECK(KILLS(0x34, 27, 41 + 2, 2, 2) && !strcmp(c.asset, "re2:enemy/em34/sub1") && KILLS(0x34, 3, 1000, 0, 39) && KILLS(0x34, 4, 3, 0, 3));
     CHECK(KILLS(0x36, 0, 1000, 0, 39));
     /* other blows of theirs: her own death */
     CHECK(kill_clip(PE_RE_PLAYER_DIED, 0x2A, 12, 0, 3, NULL, &c) && !strcmp(c.asset, "re2:player/pl00/moves"));

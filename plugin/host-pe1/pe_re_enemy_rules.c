@@ -584,6 +584,13 @@ int pe_enemy_life200(void) { return life200(); }
 int pe_enemy_want_facing(void) { return want_facing(); }
 int pe_enemy_player_state(void) { return s_re.state; }
 int pe_enemy_her_frames(void) { return s_re.frames; }
+void pe_enemy_takes_her(Foe *f) {
+    double her[2];
+    if (!g_PlayerEntity) return;
+    her[0] = g_PlayerEntity->pos_x / 65536.0, her[1] = g_PlayerEntity->pos_z / 65536.0;
+    if (pe_enemy_boss_begin(f, 0, 0, 1, her) >= 0)
+        s_re.state = PE_RE_PLAYER_DIED, s_re.foe = (int)(f - s_foe), s_re.blow = 0, s_re.frames = 0;
+}
 void pe_enemy_her_waits(void) { s_re.waits = 1; }
 int pe_enemy_player_fired(void) { return s_re.fired_at && (unsigned)g_BattleFrameCounter - (s_re.fired_at - 1) <= 1; }
 const PeEnemyFoeView *pe_enemy_cur_view(void) { return s_v; }
@@ -716,6 +723,13 @@ static void host_blood(void *ctx, uint32_t effect, int part, int turn, int sprea
 }
 
 void pe_enemy_foe_blood(Foe *f, uint32_t effect, int part, int turn) { host_blood(f, effect, part, turn, 0); }
+void pe_enemy_blood_off(Foe *f, uint32_t effect, int part, int x, int y, int z) {
+    const double off[3] = {x / f->per, y / f->per, z / f->per};
+    const PeRePlayApi *api = re_api();
+    double at[3];
+    if (RE_API_HAS(api, battle_effect) && f->actor && !s_ctl->bone_point(s_cur, part, off, at))
+        api->battle_effect(at[0], at[2], (f->actor->pos_y / 65536.0 - at[1]) * f->per, effect, (f->facing - 0x400) & 0xFFF);
+}
 void pe_enemy_foe_sound(const Foe *f, int se) { host_sound((void *)(uintptr_t)f, se); }
 
 /* Em10_mv03, she gets away from one on the floor: Leon stamps on its head (frame 0x16, its sound 2), Claire kicks
@@ -1476,6 +1490,12 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         if (state != PE_RE_PLAYER_STRUCK && state != PE_RE_PLAYER_DIED)
             s_re.blow = state == PE_RE_PLAYER_LET_GO && f && f->state == ST_SPENT ? f->move : -1;
         s_re.state = state, s_re.foe = foe, s_re.frames = 0, s_re.presses = 0;
+        pe_enemy_boss_ends();
+        if (f && (state == PE_RE_PLAYER_DIED || state == PE_RE_PLAYER_STRUCK) && pe_enemy_boss_kills(f, s_re.blow) && f->kind != 0x36) {
+            double her[2] = {ax, az};
+            const int from = pe_enemy_boss_begin(&s_foe[foe], s_re.blow, (int)(f->frame * 30.0 / f->pack->fps), state == PE_RE_PLAYER_DIED, her);
+            if (from >= 0) s_re.frames = from, aya->pos_x = (s32)lround(her[0] * 65536), aya->pos_z = (s32)lround(her[1] * 65536);
+        }
     }
     if (g_FieldPadPressed & PE_PAD_GACHA) s_re.presses++;
     if (state == PE_RE_PLAYER_FREE) {
@@ -1490,7 +1510,16 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         s_re.state = PE_RE_PLAYER_FREE;   /* its clip is over, or the game shows none: she is free */
         tell_free(ayc);
     }
-    if (s_re.shown && state == PE_RE_PLAYER_STRUCK) {
+    if (f && pe_enemy_boss_has(f)) {
+        double her[2] = {aya->pos_x / 65536.0, aya->pos_z / 65536.0};
+        int turned = aya->rot_y & 0xFFF;
+        if (s_re.shown || state == PE_RE_PLAYER_DIED) {
+            const int thrown = pe_enemy_boss_her(f, s_re.frames, her, &turned) >= 2;
+            const int x = (int)lround(her[0] * 65536), z = (int)lround(her[1] * 65536);
+            s_re.slide_x = thrown ? x - aya->pos_x : 0, s_re.slide_z = thrown ? z - aya->pos_z : 0;
+            aya->pos_x = s_re.pin_x = x, aya->pos_z = s_re.pin_z = z, aya->rot_y = (short)turned;
+        }
+    } else if (s_re.shown && state == PE_RE_PLAYER_STRUCK) {
         slide(aya, f);
         aya->pos_x = s_re.pin_x, aya->pos_z = s_re.pin_z;
     }
@@ -2813,12 +2842,11 @@ static int feeds(const Foe *f) { return room_zombie(f) && !f->habit->crawls && f
 static int finisher_kind(const Foe *f) {
     return (room_zombie(f) && !f->habit->crawls) || f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2A) || f->habit == pe_enemy_habit_of(0x2B) ||
            devours(f) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) || f->habit == pe_enemy_habit_of(0x20) ||
-           (f->kind == 0x33 && pack_anim(f->pack, "finish") >= 0) || (f->kind == 0x36 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages));
+           pe_enemy_boss_kills(f, -1) || (f->kind == 0x36 && g5_can(f, pe_g5_swallow, pe_g5_swallow_stages));
 }
 static int finishes(const Foe *f, int move) {
-    return feeds(f) || devours(f) || f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x23) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
-           (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->habit == pe_enemy_habit_of(0x2B) && move == 4) ||
-           (f->kind == 0x33 && move == 11) || (f->habit == pe_enemy_habit_of(0x20) && move == PE_RE2_DOG_KILL);
+    return feeds(f) || devours(f) || f->habit == pe_enemy_habit_of(0x21) || f->habit == pe_enemy_habit_of(0x2E) || f->habit == pe_enemy_habit_of(0x39) ||
+           (f->habit == pe_enemy_habit_of(0x2A) && move == 2) || (f->kind != 0x36 && pe_enemy_boss_kills(f, move)) || (f->habit == pe_enemy_habit_of(0x20) && move == PE_RE2_DOG_KILL);
 }
 
 static void lift_toward(Foe *f, int target, int step) {
@@ -2859,13 +2887,18 @@ static int finish(Foe *f) {
         if (pe_enemy_ivy_devours(f)) return PE_CONTROL_DONE;
         s_fin.over = 1;
     }
+    if (s_fin.foe == s_cur && pe_enemy_boss_has(f) && f->hp > 0 && f->kind != 0x36) {   /* and so is a boss's */
+        step_flecks(s_cur);
+        if (!pe_enemy_boss_goes(f, s_re.frames, 1)) s_fin.over = 1;   /* (it stays in its last until the game ends it) */
+        return PE_CONTROL_DONE;
+    }
+    if (f->kind == 0x36 && in && !s_fin.over && f->shape.on) return step_flecks(s_cur), g5_swallow(f);
     if (!in || s_fin.over) {
         s_ctl->think_after_aya(s_cur, 0);
         return -1;
     }
     if (!s_fin.asked) return -1;
     step_flecks(s_cur);
-    if (f->kind == 0x36 && f->shape.on) return g5_swallow(f);
     if (room_zombie(f)) {
         if (!pe_enemy_gait_feeds(f, s_fin.asked - 1)) s_fin.over = 1;
         return PE_CONTROL_DONE;
@@ -2909,11 +2942,10 @@ static int finish(Foe *f) {
     f->finish_last = s_v->clip_done;
     if (!s_fin.crow) {
         step_travel(f);
-        pe_enemy_g23_finish(f);
         double pos[2];
         FieldActor *aya = g_PlayerEntity;
-        if (aya && f->habit != pe_enemy_habit_of(0x23) && f->habit != pe_enemy_habit_of(0x2E) && f->habit != pe_enemy_habit_of(0x39) &&
-            !part_xz(f, f->habit == pe_enemy_habit_of(0x2A) ? 12 : f->kind == 0x33 ? 6 : 10, 0, pos)) {
+        if (aya && f->habit != pe_enemy_habit_of(0x2E) && f->habit != pe_enemy_habit_of(0x39) &&
+            !part_xz(f, f->habit == pe_enemy_habit_of(0x2A) ? 12 : 10, 0, pos)) {
             aya->pos_x = (s32)lround(pos[0] * 65536);   /* she goes where its hand has her */
             aya->pos_z = (s32)lround(pos[1] * 65536);
         }
@@ -3411,6 +3443,11 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     case ST_SUMMON: step_summon(f); return PE_CONTROL_DONE;
     case ST_STILL: if (step_still(f)) return PE_CONTROL_DONE; break;
     case ST_ATTACK:
+        if (pe_enemy_boss_bites(f) && s_re.state == PE_RE_PLAYER_STRUCK) {   /* it has her in its mouth */
+            if (pe_enemy_boss_goes(f, s_re.frames, 1)) return PE_CONTROL_DONE;
+            idle(f);
+            break;
+        }
         step_travel(f);
         if (step_attack(f)) return PE_CONTROL_DONE;
         break;
@@ -3583,7 +3620,7 @@ static void aya_box(double out[3], double per) {
 }
 
 /* Bodies pass through each other while one holds the other or she is down (EM_BE_GRAPPLE_OK, _DYING) */
-static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 && !f->holding && !f->gripping && f->per > 0; }
+static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 && !pe_enemy_boss_has(f) && !f->holding && !f->gripping && f->per > 0; }
 
 /* Her own step is put out of it, where it still stands from its last think: RE2 moves her after them */
 static void push_aya(Foe *f, const PeBody *b) {
@@ -3614,7 +3651,7 @@ static void push_aya(Foe *f, const PeBody *b) {
 /* Its step is put out of her and of the others */
 static void give_way(Foe *f, const PeBody *b) {
     if (b->gives == GIVES_NEVER || f->state == ST_LEAP || f->per <= 0) return;   /* EM_BE_FALLING: a leap */
-    if (f->holding && pe_enemy_pair_has(f)) return;              /* EM_BE_GRAPPLE_OK: its hold's clips place it */
+    if ((f->holding && pe_enemy_pair_has(f)) || pe_enemy_boss_has(f)) return;              /* EM_BE_GRAPPLE_OK: its hold's clips place it */
     double aya[3], push[2];
     const int her = bodies_meet(f) && (b->gives == GIVES || f->state == ST_WALK);
     const double hers = aya_per();

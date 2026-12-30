@@ -572,20 +572,19 @@ int pe_enemy_g5_takes(const Foe *f) {
            abs(turn_diff(f->facing, dir_xz(f->x, f->z, s_v->aya_x, s_v->aya_z))) <= 128;
 }
 
-/* mv04: it takes her (she goes where its mouth is) and chews, until its mouth is open less than 6000 */
+/* mv04: it takes her (pe_re_enemy_boss_kill_re2.c has them where their clips do) and chews, until its mouth is open less than 6000 */
 int pe_enemy_g5_swallow(Foe *f) {
-    if (f->g5 != PE_G5_TAKES) pe_enemy_g5_begin(f, PE_G5_TAKES);
+    if (f->g5 != PE_G5_TAKES) pe_enemy_g5_begin(f, PE_G5_TAKES), pe_enemy_takes_her(f);
     step_shape(f);
     if (!g5_stage(f, pe_g5_swallow, pe_g5_swallow_stages)) {
         if (f->shape.weight[2][0] < 6000) pe_re2_shape_g5_mouth(&f->shaping, PE_RE2_G5_MOUTH_SWAYS);
         pe_enemy_fin_set_over(1);
         return PE_CONTROL_DONE;
     }
-    double pos[2];
-    FieldActor *aya = g_PlayerEntity;
-    if (f->g5_run.at == 0 && f->g5_at >= 16 && f->g5_at < 30) bleed(f, 1);
-    if (aya && !part_xz(f, 2, 0, pos))   /* she is in its mouth */
-        aya->pos_x = (s32)lround(pos[0] * 65536), aya->pos_z = (s32)lround(pos[1] * 65536);
+    if (f->g5_run.at) return PE_CONTROL_DONE;
+    pe_enemy_boss_goes(f, f->g5_at, 0);
+    if (f->g5_at >= 16 && f->g5_at < 30)
+        pe_enemy_foe_blood(f, (uint32_t)(((int)(rnd() * 256) & 1) << 16 | ((int)(rnd() * 256) * 8 + 0x17D0)), 4, 0);
     return PE_CONTROL_DONE;
 }
 

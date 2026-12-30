@@ -99,8 +99,7 @@
  * end. Repeats of zombie kill moves 14 and 16 hold their last frame 12 frames between bites. Not followed:
  * the side of the adult G's strike (RE2 plays 1 when G stands on her other side, which the battle
  * doesn't tell: 0 from either); G's second form holding her up before it lets go or kills her (it lasts as
- * long as its own move 5 shows her held); the enemies' kills starting their clips in step with the enemy's
- * own frame (G's third form, Move_cnt - 1). A licker's claw strikes her with no clip of her own
+ * long as its own move 5 shows her held). A licker's claw strikes her with no clip of her own
  * (Em22_mv0b only takes life). */
 #define N PE_RE_REACT_NONE
 #define S(m) {m, 0}
@@ -171,12 +170,14 @@ static const PeReReactRule k_re2[] = {
     KILL(0x23, 4, RG(2, PE_RE_STEP_OWN, 0, 1, 13), S(1), E),
     KILL(0x23, ANY, RG(0, 0, 3, 0, 0), E),
     KILL(0x2A, 2, RG(3, 0, 0, 6, 0), RG(3, PE_RE_STEP_SLOW, 6, 27, 0), RG(0, 0, 16, 0, 36), RG(5, 0, 0, 13, 0), E),
-    KILL(0x2B, 4, RG(0, 0, 0, 109, 0), E), KILL(0x2B, 9, RG(0, 0, 0, 109, 0), E),
+    /* the Tyrant draws her to it, hurt (its move 9 to 41), then it is its 0 (EM2B.C Em2a_att_t2) */
+    KILL(0x2B, 4, RG(5, PE_RE_STEP_OWN, 0, 10, 26), RG(0, 0, 0, 109, 0), E),
+    KILL(0x2B, 9, RG(5, PE_RE_STEP_OWN, 0, 10, 26), RG(0, 0, 0, 109, 0), E),
     KILL(0x2E, 10, S(0), S(1), S(2), E), KILL(0x39, 10, S(0), S(1), S(2), E),   /* (the plants' killing bite is told as their move 10) */
     KILL(0x30, 6, S(7), E),
     KILL(0x31, 5, S(0), E),
     KILL(0x33, ANY, S(6), E),
-    KILL(0x34, 27, S(1), S(2), E), KILL(0x34, 3, S(0), E), KILL(0x34, 4, S(0), E),
+    KILL(0x34, 27, S(1), RG(2, 0, 0, 35, 0), RG(2, PE_RE_STEP_OWN, 0x55, 0, 0), E), KILL(0x34, 3, S(0), E), KILL(0x34, 4, S(0), E),
     KILL(0x36, ANY, S(0), E),
     {PE_RE_PLAYER_DIED, 0x00, 0xFF, 0, 0, ANY, OWN, {{S(2), E}, {S(2), E}}, PE_RE_REACT_END_HOLD, {0, 0}},
     {PE_RE_PLAYER_STRUCK, 0x23, 0x23, 0, 0, ANY, SUB1, {{RG(0x12, PE_RE_STEP_ROOM, 0, 4, 0), RF(0x13), E},

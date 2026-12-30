@@ -114,9 +114,9 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                           {"missed", 12}, {"leap", 13},      {"lands", 14},
                                           {"death_start", 4}, {"death_run", 2}, {"death_wall", 17}, {"death_climb", 18},
                                           {"death_jump", 19}, {"death_land", 15}, {"death_exit", 20}};
-    /* EM23.C: slow walk (0), bite (1), turns (2, 3: Em23_turn), damage recoil (7: Em23_Damage). */
+    /* EM23.C: slow walk (0), bite (1), turns (2, 3: Em23_turn), damage recoil (7: Em23_Damage), with her in its mouth (11: Em23_Chit). */
     static const PeReBattleClip k_alligator[] = {{"slow", 0}, {"bite_slow", 0}, {"bite", 1},
-                                                 {"turn_l", 2}, {"turn_r", 3}, {"damage", 7}};
+                                                 {"turn_l", 2}, {"turn_r", 3}, {"damage", 7}, {"chews", 11}};
     /* the dog's (EM20.C), each named by its number (pe_re_enemy_beasts_re2.c) */
     static const PeReBattleClip k_dog[] = {{"dog_14", 14}, {"dog_1", 1},   {"dog_2", 2},   {"dog_3", 3},   {"dog_4", 4},
                                            {"dog_7", 7},   {"dog_9", 9},   {"dog_12", 12}, {"dog_13", 13},
@@ -158,7 +158,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const PeReBattleClip k_mr_x[] = {{"mr_x", 4, "sub0", k_mr_x_moves, sizeof k_mr_x_moves}};
     static const PeReBattleClip k_vine[] = {{"sway_a", 1}, {"sway_b", 2}, {"recoil", 3}};   /* EM2F.C Em2f_move_hole, Em2f_dmg_down/omake */
     static const PeReBattleClip k_roach[] = {{"fly", 3}};               /* EM29.C Em29_fly */
-    static const PeReBattleClip k_super_tyrant[] = {{"stance", 0}};     /* EM2B.C Em2b_Init */
+    static const PeReBattleClip k_super_tyrant[] = {{"stance", 0}, {"spear", 3}};     /* EM2B.C Em2b_Init, Em2a_att_t2 */
     /* G's arms (EM37.C Em37_mv00..0e, pe_enemy_arm_re2.c): idle/retract (0), thrust (1), grip/haul (2),
      * wave/sway (9, 10, 11), burst (14, 15, 16), die (17, 18, 20), stab (21, 23), curl (22). */
     static const uint8_t k_g_arm_moves[] = {1, 2, 9, 10, 11, 14, 15, 16, 17, 18, 20, 21, 22, 23};

@@ -1066,7 +1066,7 @@ static int on_player_scene_render(void *ctx, void *user) {
  * settled, the PE room's floor checks leave her (flag 0x80, Entity_UpdateList), and each frame her
  * step, taken into the room by the backdrop's mapping, slides along the room's collision as her
  * field walk does. Otherwise the PE room's own floor bounded her battle, a different shape. */
-static struct { int on, own_flag; double x, z; } s_battle_walk;
+static struct { int on, own_flag, put; double x, z; } s_battle_walk;
 static const PeImpRoomLogic *s_logic;   /* the shown room's logic: its camera zones, for a battle's camera */
 
 static void battle_walk_off(void) {
@@ -1107,7 +1107,9 @@ static void battle_walk(FieldActor *aya) {
         return;
     }
     const double dx = x - s_battle_walk.x, dz = z - s_battle_walk.z;
-    if (dx == 0 && dz == 0) return;
+    if (s_battle_walk.put) s_battle_walk.x = x, s_battle_walk.z = z;      /* no step: she was put there */
+    s_battle_walk.put = 0;
+    if ((dx == 0 && dz == 0) || (x == s_battle_walk.x && z == s_battle_walk.z)) return;
     double wx = s_battle_walk.x, wz = s_battle_walk.z;
     pe_imp_re2_slide_on(&s_walk.collision, (unsigned)s_walk.floor, &wx, &wz, dx, dz, AYA_ROOM_RADIUS);
     s_battle_walk.x = wx, s_battle_walk.z = wz;
@@ -3774,6 +3776,7 @@ int pe_re_stage_battle_slide(double x, double z, double radius, double step[2]) 
     step[0] = left[0] / k, step[1] = left[1] / k;
     return 1;
 }
+void pe_re_stage_battle_put(void) { s_battle_walk.put = 1; }
 int pe_re_stage_battle_aya_part(unsigned part, double room[3]) {
     const FieldActor *aya = g_PlayerEntity;
     const int joint = pe_re_scd_human_joint(part);

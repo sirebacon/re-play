@@ -557,3 +557,13 @@ EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
 EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
 EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12
 EM25	Em25_Die_nml102	done	pe_enemy_spider_test.c: landing and move 12
+EM23	Em23_Chit	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 4, 5, 11 beside her 1, at the lair's end; seen: 4-0A
+EM2B	Em2a_att_t2	done	pe_re_enemy_boss_kill_re2.c k_kills: she is pulled in, then the spear (move 3) with her 0. Its lead-in after a move 4 kill is shorter than RE2's; seen: 5-09 (put in G2's place by a test build)
+EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
+EM33	Em33_Mv_critical10	done	pe_re_enemy_boss_kill_re2.c k_kills: move 11 with her 6; seen: 5-09 (put in G2's place by a test build)
+EM34	Em34_mv0f	done	pe_re_enemy_boss_kill_re2.c k_kills: the bite, move 27; seen: 5-09, killing and not (put in G2's place by a test build)
+EM34	Em34_pldm00	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown on 2 and up again; seen: 5-09 (put in G2's place by a test build)
+EM34	Em34_pldie01	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown 35 frames; seen: 5-09 (put in G2's place by a test build)
+EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
+EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
+EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, less as she presses; never in a fight; pe_mod_re_session_actors_test.c

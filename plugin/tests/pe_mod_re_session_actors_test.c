@@ -259,7 +259,7 @@ static void test_wall_arm(void) {
         if (!run.held_by) me[PE_RE_MEMBER_POS_X] = 1300, me[PE_RE_MEMBER_POS_Z] = 0;
     }
     CHECK(swung && run.held_by == 1 && w[PE_RE_MEMBER_POS_X] == 0);
-    pe_re_scd_tick(room, &flags, &host, &run);                    /* the hold's first frame takes her */
+    pe_re_scd_tick(room, &flags, &host, &run);                    /* the hold's first frame takes her (Em2d_mv04) */
     CHECK(run.player_set && me[PE_RE_MEMBER_POS_X] == a->hand_ahead && me[PE_RE_MEMBER_POS_Z] == 0);
     CHECK(run.hold_left == a->hold_time - 1 || run.hold_left == a->hold_time);
     static PeReSession s;

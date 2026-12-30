@@ -53,7 +53,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | `EM2A` | Mr. X / Tyrant (0x2A) | 74 | 41 | 1/1 | **0** | — | 1 | 1 | — | — | 7 | 1 | 13 |
 | `EM2B` | Super Tyrant (0x2B) | 59 | 34 | 2/2 | **0** | — | 6 | 1 | — | — | 5 | 1 | 17 |
 | `EM2C` | Zombie Arms / Wall (0x2C) | 4 | 1 | 0/0 | **0** | — | — | — | — | — | — | 0 | 3 |
-| `EM2D` | Ben / NPC (0x2D) *(NPC)* | 32 | 3 | 0/1 | **1** | 1 | — | — | — | — | 1 | 8 | 1 |
+| `EM2D` | Ben / NPC (0x2D) *(NPC)* | 32 | 3 | 1/1 | **0** | 1 | — | — | — | — | 1 | 8 | 1 |
 | `EM2E` | Ivy / Poison Ivy (0x2E/0x39) | 93 | 64 | 2/2 | **0** | 1 | 9 | — | — | — | 5 | 8 | 5 |
 | `EM2F` | Vine (0x2F) | 46 | 27 | 1/1 | **0** | 1 | 1 | — | — | 1 | 1 | 2 | 1 |
 | `EM30` | G First Form (0x30) | 64 | 28 | 4/4 | **0** | 5 | 1 | — | — | — | 3 | 6 | 71 |

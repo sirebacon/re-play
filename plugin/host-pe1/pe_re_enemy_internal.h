@@ -258,6 +258,7 @@ int pe_enemy_at_partner(void);                 /* the foe thinking now has her f
 void pe_enemy_turns_to(int partner);           /* it has now (while she is there), or Aya */
 int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);
+void pe_enemy_takes_her(Foe *f);              /* down already, she is its to kill: its move and hers begin */
 int pe_enemy_her_frames(void);               /* the frames since that began */
 void pe_enemy_her_waits(void);               /* its clip stays where it is this frame */
 /* A hold whose clips place both (pe_re_enemy_pair_re2.c) */
@@ -269,6 +270,16 @@ int pe_enemy_pair_goes(const Foe *f, int step, int frame);        /* both where 
 int pe_enemy_pair_her(const Foe *f, double at[2]);
 void pe_enemy_pair_parts(const Foe *f);                           /* she got away: her path goes on by itself */
 int pe_enemy_pair_her_step(const Foe *f, double by[2]);           /* and how far it takes her this frame */
+/* A boss's killing blow, and G's bite (pe_re_enemy_boss_kill_re2.c): whether that move is one (-1: any of its kind) */
+int pe_enemy_boss_kills(const Foe *f, int move);
+/* It has her by it, as she dies or not: the frame her own clip starts on, or -1; `her` (where she is) may be moved */
+int pe_enemy_boss_begin(Foe *f, int move, int count, int dies, double her[2]);
+void pe_enemy_boss_ends(void);
+int pe_enemy_boss_has(const Foe *f);
+int pe_enemy_boss_bites(const Foe *f);                            /* and she lives */
+int pe_enemy_boss_goes(Foe *f, int age, int shows);               /* it, that frame of hers, with its clip; 0 once over */
+int pe_enemy_boss_her(const Foe *f, int age, double her[2], int *facing);   /* and she: 1 put there, 2 thrown, 3 lies, 0 not */
+void pe_enemy_blood_off(Foe *f, uint32_t effect, int part, int x, int y, int z);   /* off that part, along its axes */
 int pe_enemy_flinch_thrown(Foe *f);                               /* thrown off her: 1 when that is its own move */
 int pe_enemy_clip_root(unsigned kind, const char *set, unsigned move, int frame, double out[2]);
 const PeEnemyFoeView *pe_enemy_cur_view(void);
@@ -331,7 +342,6 @@ int pe_enemy_g23_breaks_off(const Foe *f);           /* a flinch stops its attac
 void pe_enemy_g23_flinched(Foe *f, int clip);
 int pe_enemy_g23_stagger(Foe *f);                    /* a frame of its flinch: 1 when it has left it for a jump */
 int pe_enemy_g23_leap(Foe *f);                       /* a frame of its jump: 0 when it isn't its */
-void pe_enemy_g23_finish(Foe *f);                    /* a frame of its killing move */
 const PeBody *pe_enemy_g23_body(const Foe *f, const PeBody *b);   /* b, or its own as it grows */
 int pe_enemy_g2_during(Foe *f, int move, int count, int dist, int bearing, int life);
 void pe_enemy_g2_ended(Foe *f, int move);

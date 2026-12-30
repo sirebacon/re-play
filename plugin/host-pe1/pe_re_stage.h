@@ -182,6 +182,8 @@ int pe_re_stage_battle_place(const double host[3], double room[3]);
 /* An enemy's step in a battle, from `x`, `z`: what the room's walls leave of it (`radius` in the room's units). 1 when
  * they took some */
 int pe_re_stage_battle_slide(double x, double z, double radius, double step[2]);
+/* A battle puts Aya somewhere else this frame: no wall between stops her */
+void pe_re_stage_battle_put(void);
 int pe_re_stage_battle_aya_part(unsigned part, double room[3]);
 struct PeReShape;
 void pe_re_stage_set_actor_shapes(const struct PeReShape *shapes, int count);   /* ReHost.set_actor_shapes */

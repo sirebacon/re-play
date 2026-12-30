@@ -676,10 +676,6 @@ int pe_enemy_g23_stagger(Foe *f) {
     return 1;
 }
 
-void pe_enemy_g23_finish(Foe *f) {
-    if (f->kind == G3) attack_goes(f, PE_G3_CATCH, (int)f->frame);
-}
-
 const PeBody *pe_enemy_g23_body(const Foe *f, const PeBody *b) {
     if (f->kind != G2 || !b || own_of(f)->width <= WIDTH) return b;
     Own *o = own_of(f);
