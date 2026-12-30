@@ -668,6 +668,12 @@ static void strip(PeSurface *pic, int w, int top, int end, const char *name) {
 }
 
 /* A room's messages and the lines along the top, in the game's letters. */
+static int count_bright(const PeSurface *s, int w, int from, int to) {
+    int n = 0;
+    for (const uint8_t *p = s->pixels + (size_t)from * (size_t)w * 4, *e = s->pixels + (size_t)to * (size_t)w * 4; p < e; p += 4) n += p[0] > 120;
+    return n;
+}
+
 static void test_words(const PeReSkinWindow *own, const PeReSkinArt *with) {
     static const int k_window[][2] = {{1280, 960}, {1920, 1080}, {320, 240}, {600, 900}, {3840, 2160}};
     char out[PE_RE_TOLD_MAX];
@@ -707,8 +713,24 @@ static void test_words(const PeReSkinWindow *own, const PeReSkinArt *with) {
         strip(&pic, w, top, end, name);
         int longer = 0;
         CHECK(own->notice("Progress in this game won't be saved: the save's companion has no room.", with, pic.pixels, w, h, &top, &longer) && longer > end);
+        /* a scene's: along the bottom, a long one higher than a short one, with the marks a word processor makes */
+        int low = 0;
+        CHECK(pe_ui_surface_begin(&pic, w, h) && own->caption("Barry: Hold it!", with, pic.pixels, w, h, &low, &end) && low > h * 3 / 4 && end == h);
+        CHECK(count_bright(&pic, w, low, end) > 0);
+        CHECK(pe_ui_surface_begin(&pic, w, h) &&
+              own->caption("Barry: S.T.A.R.S. tried to warn them \xE2\x80\x94 and nobody listened\xE2\x80\xA6 Now the whole city\xE2\x80\x99s paying for it.", with,
+                           pic.pixels, w, h, &top, &end) && top <= low && top > h / 2 && end == h);
+        snprintf(name, sizeof name, "caption-%d", w);
+        strip(&pic, w, top, end, name);
+        /* the longest a pack can have (PeReCaption) still leaves the middle of the picture alone */
+        char most[200];
+        for (int k = 0; k < 199; k++) most[k] = k % 6 == 5 ? ' ' : 'n';
+        most[199] = 0;
+        CHECK(own->caption(most, with, pic.pixels, w, h, &top, &end) && top > h / 2);
     }
     int top, end;
+    CHECK(!own->caption("Ferm\xC3\xA9", with, pic.pixels, 600, 900, &top, &end) && !own->caption("", with, pic.pixels, 600, 900, &top, &end) &&
+          !own->caption("{Red}", with, pic.pixels, 600, 900, &top, &end));      /* the plain subtitle has these */
     CHECK(!own->notice("Ferm\xC3\xA9", with, pic.pixels, 600, 900, &top, &end));
     char lots[256];
     memset(lots, 'w', sizeof lots), lots[255] = 0;

@@ -392,6 +392,7 @@ void pe_re_ui_pe1_caption_show(const char *text) {
     /* drawn once for these words and this window, also where it can't be shown: not again every frame */
     snprintf(s_caption, sizeof s_caption, "%s", text);
     s_caption_win_w = w, s_caption_win_h = h;
+    if (pe_re_words_caption(text)) return;                           /* in the game's letters */
     if (!pe_re_ui_draw_caption(&s_caption_surf, text, w, sc) ||
         !pe_re_layer_low(s_caption_surf.pixels, s_caption_surf.w, s_caption_surf.h, (int)(30.0f * sc)))
         pe_re_layer_low(NULL, 0, 0, 0);

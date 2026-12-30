@@ -95,6 +95,7 @@ subtitle = Barry: Hold it!
 - `play = hold_it.wav` plays your own recording. Put the WAV file in your pack's folder. Stay close to the length of the
   original, as some scenes don't wait. Two minutes is the most.
 - `subtitle` shows words while the line plays. With only a `subtitle`, the original voice stays.
+  In Resident Evil 2 they are in the game's own letters. It has no accented ones: a subtitle with those is in the plain font.
 
 ### Different words for each scenario
 

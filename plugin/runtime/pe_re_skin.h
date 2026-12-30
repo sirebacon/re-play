@@ -89,6 +89,8 @@ typedef struct {
     int (*look_at)(uint16_t item, const char *name, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int bottom);
     /* A line for a few seconds, along the window's top edge: the same as `tell`. */
     int (*notice)(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end);
+    /* What somebody says in a scene, along the window's bottom edge, all of it: the same. NULL: the plain subtitle. */
+    int (*caption)(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end);
 } PeReSkinWindow;
 
 typedef struct PeReSkin {

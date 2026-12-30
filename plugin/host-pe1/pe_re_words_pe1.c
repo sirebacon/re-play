@@ -85,6 +85,17 @@ int pe_re_words_step(int confirm, int cancel, int held) {
     return own && own->tell && draw_told(own, w, h);
 }
 
+/* ---- what somebody says in a scene ---- */
+
+int pe_re_words_caption(const char *text) {
+    int w = 0, h = 0, top = 0, end = 0;
+    const PeReSkinWindow *own = letters(&w, &h);
+    const PeReSkinArt with = art();
+    return own && own->caption && pe_ui_surface_begin(&s_surf, w, h) &&
+           own->caption(text, &with, s_surf.pixels, w, h, &top, &end) && end > top &&
+           pe_re_layer_low(s_surf.pixels + (size_t)top * (size_t)w * 4, w, end - top, h - end);
+}
+
 /* ---- a line along the top ---- */
 
 static int draw_notice(void) {

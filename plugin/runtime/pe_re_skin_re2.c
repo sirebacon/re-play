@@ -750,15 +750,26 @@ static int told_letters(const char *s) {
     return 1;
 }
 
+/* `text` with a letter a byte: RE2's own curly quotes, and the marks a word processor puts for ' - and ... */
+static void own_letters(const char *text, char *out, size_t size) {
+    static const struct { const char *is, *own; } k_marks[] = {{"\xE2\x80\x9C", "\x02"}, {"\xE2\x80\x9D", "\x03"},   /* OPENING, CLOSING */
+        {"\xE2\x80\x98", "'"}, {"\xE2\x80\x99", "'"}, {"\xE2\x80\x93", "-"}, {"\xE2\x80\x94", "-"}, {"\xE2\x80\xA6", "..."}};
+    size_t n = 0;
+    while (*text && n + 4 < size) {
+        size_t i = 0;
+        while (i < sizeof k_marks / sizeof *k_marks && strncmp(text, k_marks[i].is, 3)) i++;
+        if (i == sizeof k_marks / sizeof *k_marks) { out[n++] = *text++; continue; }
+        for (const char *o = k_marks[i].own; *o; o++) out[n++] = *o;
+        text += 3;
+    }
+    out[n] = 0;
+}
+
 static int pages(const char *text, const PeReSkinArt *art, char *out, size_t size) {
     Art a;
     char own[PE_RE_TOLD_MAX];
     size_t n = 0;
-    for (; *text && n + 1 < sizeof own; n++) {                       /* the only letters of RE2's text that take more than a byte */
-        const int quote = !strncmp(text, "\xE2\x80\x9C", 3) ? OPENING : !strncmp(text, "\xE2\x80\x9D", 3) ? CLOSING : 0;
-        own[n] = quote ? (char)quote : *text, text += quote ? 3 : 1;
-    }
-    own[n] = 0, text = own, n = 0;
+    own_letters(text, own, sizeof own), text = own;
     if (!told_letters(text) || !art_open(&a, art)) return 0;
     while (*text) {
         char page[PE_RE_TOLD_MAX], line[PE_RE_TOLD_MAX];
@@ -859,6 +870,28 @@ static int notice(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w
     return show_strip(&c, 0, 2 * NOTICE_PAD + lines * NOTICE_LINE, rgba, w, h, top, end);
 }
 
+/* ---- what somebody says in a scene ----
+ * RE2 has none on the USA discs: a story pack's, on the strip a message is told on, a size down as a voice doesn't
+ * wait for them to be read. As wide as the window, so a long line stays low. */
+
+enum { CAPTION_PAD = 16, CAPTION_SIDE = 40, CAPTION_LINES = 6 };
+
+static int caption(const char *text, const PeReSkinArt *art, uint8_t *rgba, int w, int h, int *top, int *end) {
+    Art a;
+    PeReCanvas c;
+    char own[PE_RE_TOLD_MAX], line[PE_RE_TOLD_MAX];
+    own_letters(text, own, sizeof own);
+    if (!*own || strpbrk(own, "{}\f") || !told_letters(own) || !art_open(&a, art) || !pe_re_canvas_open(&c, w, h)) return 0;
+    const int room = c.w - 2 * CAPTION_SIDE, lines = wrapped(own, 2, room), from = c.h - 2 * CAPTION_PAD - lines * NOTICE_LINE;
+    if (lines > CAPTION_LINES) { pe_re_canvas_close(&c); return 0; }
+    int y = from + CAPTION_PAD - c.y0;
+    for (const char *t = own; *t; y += NOTICE_LINE) {
+        next_line(&t, line, sizeof line, 2, room);
+        big_text(&c, &a, line, (WIDE - big_width(line, 2)) / 2, y, 2, TINT);
+    }
+    return show_strip(&c, from, c.h, rgba, w, h, top, end);
+}
+
 /* ---- the strip that says what a button does ---- */
 
 enum { NOTE_H = 36, NOTE_PAD = 14 };
@@ -944,6 +977,6 @@ static int draw(const PeReUiFrame *f, const PeReSkinArt *art, unsigned now, uint
 }
 
 static const PeReSkinWindow k_window = {.takes = takes, .look = look, .draw = draw, .box = box_there, .note = note,
-                                         .pages = pages, .tell = tell, .look_at = look_at, .notice = notice};
+                                         .pages = pages, .tell = tell, .look_at = look_at, .notice = notice, .caption = caption};
 
 const PeReSkin pe_re_skin_re2 = {.page = &k_page, .window = &k_window};

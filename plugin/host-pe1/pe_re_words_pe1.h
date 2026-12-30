@@ -20,5 +20,7 @@ void pe_re_words_end(void);
 
 /* A line along the top, in the last one's place. 0: none here, the host's own pop-up. */
 int pe_re_words_notice(const char *text);
+/* What somebody says, along the bottom: 1 when it is up there; 0 when it can't be written so. */
+int pe_re_words_caption(const char *text);
 
 #endif
