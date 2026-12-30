@@ -18,7 +18,6 @@ typedef struct {
     unsigned at;                               /* the frame it was last its own master in */
     double her[2], meant[2];                   /* where she was, and where its last step should have put it */
     int seen, stepped;
-    double from[2];                            /* the kill: where it stood */
 } Gait;
 static Gait s_gait[PE_ENEMY_FOES];
 static Gait *gait_of(const Foe *f) { return &s_gait[f - pe_enemy_foes()]; }
@@ -141,15 +140,16 @@ int pe_enemy_gait_feeds(Foe *f, int age) {
     const PeImpMove *m = pe_enemy_source_move(f, 0, FEEDS);
     if (!m || !pe_enemy_falls_has(f, FEEDS)) return 0;
     if (!age) {
-        k->from[0] = f->x, k->from[1] = f->z;
+        /* (Em10_mv08 with Em10_pldie00: she goes down as it follows her) */
+        static const PePairMoves k_feeds = {{FEEDS, PE_PAIR_NONE, PE_PAIR_NONE, PE_PAIR_NONE},
+                                            {{13, PE_PAIR_NONE, PE_PAIR_NONE, PE_PAIR_NONE}, {15, PE_PAIR_NONE, PE_PAIR_NONE, PE_PAIR_NONE}}};
+        pe_enemy_pair_begin(f, &k_feeds, pe_enemy_pair_has(f) && pe_enemy_pair_behind(), 0);
         pe_enemy_foe_sound(f, rnd256(NULL) & 1 ? 10 : 11);
         pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s feeds on her", f->pack->name);
     }
     const int on = age < (int)m->frames, frame = on ? age : (int)m->frames - 1;
-    const int16_t *now = m->data + (size_t)frame * (3 + 3 * (size_t)f->pack->bones), *was = m->data;
-    const double a = f->facing * PE_ENEMY_PI / 2048, sn = sin(a), cs = cos(a), dx = now[0] - was[0], dz = now[2] - was[2];
     f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1;
     pe_enemy_falls_show(f, FEEDS, frame);
-    pe_enemy_go(k->from[0] + (sn * dx - cs * dz) / f->per - f->x, k->from[1] + (cs * dx + sn * dz) / f->per - f->z);
+    pe_enemy_pair_goes(f, PE_PAIR_TAKES, frame);
     return on;
 }

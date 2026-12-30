@@ -61,6 +61,8 @@ EM10	Em10_mv0b	done	pe_enemy_flinch_re2.c pe_re2_shove_step: one thrown off her 
 EM10	Em10_mv07	done	pe_enemy_flinch_re2.c pe_re2_fall_wakes: one that lay in the room gets up as it comes into a fight. Not seen in the game; pe_enemy_flinch_test.c
 EM10	Em10_dm04	done	pe_enemy_flinch_re2.c pe_re2_push_step, played by pe_re_enemy_flinch_re2.c driven: a bolt drives it back 1000 over 5 frames as it treads on; pe_enemy_flinch_test.c
 EM10	Em10_dm08	done	pe_enemy_flinch_re2.c pe_re2_jerk_begin, pe_re2_jerk_step, played by pe_re_enemy_flinch_re2.c: a machine gun's jerks (moves 28 to 30); pe_enemy_flinch_test.c. It may answer with Em10_mv0d
+EM10	Em10_mv03	done	pe_re_enemy_pair_re2.c, pe_enemy_flinch_re2.c pe_re2_thrown_step: both bodies from one point (EM_SUB.C Set_base_pos, Null_pos_set): it leans in and back as it bites, and is thrown off her; pe_enemy_pair_test.c
+EM2E	Catch_pos_set	done	pe_enemy_ivy_re2.c pe_re2_ivy_held_at: how far off the plant holds her; pe_enemy_pair_test.c
 EM10	Em10_mv0d	done	pe_enemy_rush_re2.c pe_re2_rush_step, played by pe_re_enemy_flinch_re2.c rushes: hit, it may throw itself at her (1 in 16 after a sway, 4 a reel, 8 a jerk), and takes her leg from the floor or lies on its face; pe_enemy_rush_test.c, seen: 1-13, caught and missed
 EM10	Em10_mv00	done	pe_enemy_gait_re2.c pe_re2_idle_step, walked by pe_re_idlers_re2.c: unnoticing it moans, or strolls to a part of the room; pe_enemy_gait_test.c, seen: 5-08
 EM10	Em10_mv02	done	pe_enemy_gait_re2.c reaches, played by pe_re_enemy_gait_re2.c: arms out, move 4 or 6; pe_enemy_gait_test.c, seen: 1-00

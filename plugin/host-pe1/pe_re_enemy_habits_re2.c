@@ -25,13 +25,16 @@ static void pe_g4_upright_ended(Foe *f, int move);
 /* EM10.C: grabs within 1200 with Aya within 0x200 of its facing (pe_enemy_grab_re2.h); the hold's timer starts
  * at 148 and falls 2 a frame, 5 more when Gacha_ch sees a key; it bites on frame 16 for 20. Its blood is
  * Esp_call(0x17D0) at the part hit. */
+/* Em10_mv03 with Em10_pldm00; an odd type's with Em10_pldm02, whose last (9) follows either side's */
+static const PePairMoves k_grab = {{11, 12, 13, PE_PAIR_NONE}, {{0, 1, 2, PE_PAIR_NONE}, {3, 4, 5, PE_PAIR_NONE}}};
+static const PePairMoves k_leg_grab = {{14, 15, 16, PE_PAIR_NONE}, {{6, 7, 8, 9}, {10, 11, 12, 9}}};
 static const PeHabit k_zombie = {"zombie", .reach = 1200, .cone = 0x200, .hold = 148, .hold_fall = 2, .hold_press = 5,
                                  .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 20, .bleed = 10,
-                                 .blood = 0x17D0, .hold_at = 620};
+                                 .blood = 0x17D0, .hold_at = 620, .pair = &k_grab};
 /* kinds 0x11 and 0x17: the same, for 30 (Em10_mv03_atck) */
 static const PeHabit k_strong_zombie = {"stronger zombie", .reach = 1200, .cone = 0x200, .hold = 148, .hold_fall = 2,
                                         .hold_press = 5, .hold_keys = PE_KEYS_GACHA, .bite_frame = 16, .bite_damage = 30,
-                                        .bleed = 10, .blood = 0x17D0, .hold_at = 620};
+                                        .bleed = 10, .blood = 0x17D0, .hold_at = 620, .pair = &k_grab};
 /* An odd type is on the floor (Em10_Move_type01): with her within 1300 and 0x200 of its facing it takes her leg
  * (Em10_mv04_br; its moves 14 and 15) and bites on frame 1 of each round for 5, or 10. A bite that would be her last
  * leaves her and ends the hold. As she gets away she kicks or stamps on it, and it dies. Its move 15 keeps it 889
@@ -40,7 +43,7 @@ static const PeBlow k_crawler_blows[] = {
     {14, 0, .reach = 1300, .test = PE_TEST_TOUCH, .to = 9, .near = 1300, .cone = 0x200, .face = 0x200, .clip = "crawl_grab", .hold = 1},
     PE_BLOWS_END};
 #define CRAWLS .reach = 1300, .cone = 0x200, .blows = k_crawler_blows, .hold = 148, .hold_fall = 2, .hold_press = 5, \
-               .hold_keys = PE_KEYS_GACHA, .bite_frame = 1, .bleed = 10, .blood = 0x17D0, .crawls = 1, .hold_at = 889 + 408
+               .hold_keys = PE_KEYS_GACHA, .bite_frame = 1, .bleed = 10, .blood = 0x17D0, .crawls = 1, .hold_at = 889 + 408, .pair = &k_leg_grab
 static const PeHabit k_crawler = {"zombie on the floor", CRAWLS, .bite_damage = 5};
 static const PeHabit k_strong_crawler = {"stronger zombie on the floor", CRAWLS, .bite_damage = 10};
 #undef CRAWLS

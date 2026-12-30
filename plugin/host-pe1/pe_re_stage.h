@@ -179,6 +179,9 @@ void pe_re_stage_room_light(struct PeReRoomLight *out);
 /* In battle: a host position in the room, 0, or -1 with no battle; where Aya's joint for part `part` of the game's
  * person is in the room, 1, or 0 when it has none */
 int pe_re_stage_battle_place(const double host[3], double room[3]);
+/* An enemy's step in a battle, from `x`, `z`: what the room's walls leave of it (`radius` in the room's units). 1 when
+ * they took some */
+int pe_re_stage_battle_slide(double x, double z, double radius, double step[2]);
 int pe_re_stage_battle_aya_part(unsigned part, double room[3]);
 struct PeReShape;
 void pe_re_stage_set_actor_shapes(const struct PeReShape *shapes, int count);   /* ReHost.set_actor_shapes */

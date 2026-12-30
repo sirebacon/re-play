@@ -44,6 +44,12 @@ void pe_re2_shove_begin(PeRe2Shove *s, int back, PeRe2Rnd rnd, void *ctx);
 enum { PE_RE2_SHOVE_FALLS = -1 };          /* told in place of a frame: it goes down (pe_re2_fall_from) */
 int pe_re2_shove_step(PeRe2Shove *s, int *push, int (*frames)(int move, void *ctx), PeRe2Rnd rnd, void *ctx);
 
+/* Em10_mv03's cases 5 to 8: thrown off her, it goes as its move does, slower by 30 each frame from the eighth, and most
+ * times falls on its back */
+typedef struct { int on, frame; } PeRe2Thrown;
+enum { PE_RE2_THROWN_MOVE = 13, PE_RE2_THROWN_FREE = 7, PE_RE2_THROWN_FALLS = -1 };     /* until then she and it are one pair */
+int pe_re2_thrown_step(PeRe2Thrown *t, int *slower, int frames, PeRe2Rnd rnd, void *ctx);   /* a frame: which of it to show */
+
 /* Em10_dm04: a bolt drives it back the way it flew, slower by 50 more each frame, as it treads on where it is */
 typedef struct { int on, speed, slows; } PeRe2Push;
 void pe_re2_push_begin(PeRe2Push *p);

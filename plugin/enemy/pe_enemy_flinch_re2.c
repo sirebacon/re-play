@@ -90,6 +90,17 @@ int pe_re2_shove_step(PeRe2Shove *s, int *push, int (*frames)(int move, void *ct
     return at < n ? at : n - 1;
 }
 
+int pe_re2_thrown_step(PeRe2Thrown *t, int *slower, int frames, PeRe2Rnd rnd, void *ctx) {
+    const int at = t->frame++;
+    *slower = at >= PE_RE2_THROWN_FREE ? 30 : 0;
+    if (at == 0x16) {                                      /* (on the hardest setting it is 1 in 4) */
+        const int r = rnd(ctx);
+        if ((r >> (rnd(ctx) & 3) & 15) != 2) { t->on = 0; return PE_RE2_THROWN_FALLS; }
+    }
+    if (t->frame >= frames) t->on = 0;
+    return at;
+}
+
 void pe_re2_push_begin(PeRe2Push *p) { *p = (PeRe2Push){.on = 1, .speed = 300}; }
 int pe_re2_push_step(PeRe2Push *p) {
     if (!p->on) return 0;

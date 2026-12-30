@@ -65,6 +65,8 @@ void pe_re2_ivy_begin(PeRe2Ivy *p);
 void pe_re2_ivy_step(PeRe2Ivy *p, const PeRe2IvyView *v, PeRe2IvyStep *s, PeRe2IvyRnd rnd, void *ctx);
 void pe_re2_ivy_spat(PeRe2Ivy *p, PeRe2IvyRnd rnd, void *ctx);      /* Em2e_Mv_poison30 */
 /* She is in its arms: `held` frames of it. Then it lets go */
+/* How far off it holds her (Em2e_Pl_dmg00 and 10): drawn in over 7 frames from where it caught her, then closer over 31 */
+int pe_re2_ivy_held_at(int held, int from);
 void pe_re2_ivy_holds(PeRe2Ivy *p, const PeRe2IvyView *v, PeRe2IvyStep *s, int held);
 void pe_re2_ivy_lets_go(PeRe2Ivy *p);
 /* A heavy hit it lives through (Em2e_dmg_ftl) */

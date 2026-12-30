@@ -207,6 +207,12 @@ void pe_re2_ivy_holds(PeRe2Ivy *p, const PeRe2IvyView *v, PeRe2IvyStep *s, int h
     }
     neck(p, 0);
 }
+int pe_re2_ivy_held_at(int held, int from) {
+    enum { CATCHES_AT = 1471, KEEPS_AT = 1187, DRAWN = 7, CLOSER = 31 };
+    if (held < DRAWN) return CATCHES_AT + (DRAWN - held) * ((from - CATCHES_AT) >> 3);
+    const int left = CLOSER - (held - DRAWN);
+    return KEEPS_AT + (left > 0 ? left * (CATCHES_AT - KEEPS_AT) / CLOSER : 0);
+}
 void pe_re2_ivy_lets_go(PeRe2Ivy *p) { turns_to(p, PE_RE2_IVY_LETS_GO); }
 
 int pe_re2_ivy_puffs(int held) {

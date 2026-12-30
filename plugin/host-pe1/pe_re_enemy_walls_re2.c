@@ -50,3 +50,11 @@ int pe_enemy_walled(const Foe *f) {
     return api->battle_shot_blocked(aya->pos_x / 65536.0, aya->pos_z / 65536.0, pe_re_stage_aya_neck_up(), at[0], at[1],
                                     f->neck_up) == 1;
 }
+
+/* What throws it, or carries it as it falls, ends at a wall (SCA.C Sca_ck_em, at the end of its frame) */
+enum { ZOMBIE_RADIUS = 500 };        /* Em10_Init: Atd[0].W */
+void pe_enemy_go_by_walls(const Foe *f, double dx, double dz) {
+    double step[2] = {dx, dz};
+    pe_re_stage_battle_slide(f->x, f->z, ZOMBIE_RADIUS, step);
+    pe_enemy_go(step[0], step[1]);
+}

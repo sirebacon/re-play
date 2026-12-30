@@ -208,7 +208,7 @@ int pe_enemy_death_step(Foe *f) {
         dx += m->speed[3 * k] - (k ? m->speed[3 * k - 3] : 0), dz += m->speed[3 * k + 2] - (k ? m->speed[3 * k - 1] : 0);
     }
     const double yaw = ((f->facing + f->pack->yaw) & 0xFFF) * 3.14159265358979323846 / 2048;
-    if (dx || dz) pe_enemy_go((cos(yaw) * dx + sin(yaw) * dz) / f->per, (-sin(yaw) * dx + cos(yaw) * dz) / f->per);
+    if (dx || dz) pe_enemy_go_by_walls(f, (cos(yaw) * dx + sin(yaw) * dz) / f->per, (-sin(yaw) * dx + cos(yaw) * dz) / f->per);
     if (news & PE_RE2_DEATH_SPURTS) {
         if (d->how == PE_RE2_DIES_BLOWN)
             for (int i = 0; i < 2; i++) pe_enemy_foe_blood(f, 0x1F40, 0, (rnd256(NULL) << 4) - (rnd256(NULL) << 4));

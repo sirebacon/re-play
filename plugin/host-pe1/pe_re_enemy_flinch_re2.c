@@ -19,6 +19,7 @@ typedef struct {
     int wakes, leaves;                         /* it gets up from where it lay; the frame + 1 of its getting up from a meal */
     PeRe2Reel reel;
     PeRe2Shove shove;
+    PeRe2Thrown thrown;
     PeRe2Nerve nerve;
     PeRe2Sway sway;
     PeRe2Fall fall;
@@ -80,7 +81,7 @@ static void sways(Foe *f, Flinch *k, int weapon) {
 /* `dx` along its facing, `dz` across it (Add_speedXZ) */
 static void goes_on(Foe *f, double dx, double dz) {
     const double yaw = ((f->facing + f->pack->yaw) & 0xFFF) * PE_ENEMY_PI / 2048;
-    if (dx || dz) pe_enemy_go((cos(yaw) * dx + sin(yaw) * dz) / f->per, (-sin(yaw) * dx + cos(yaw) * dz) / f->per);
+    if (dx || dz) pe_enemy_go_by_walls(f, (cos(yaw) * dx + sin(yaw) * dz) / f->per, (-sin(yaw) * dx + cos(yaw) * dz) / f->per);
 }
 /* As far along as the move itself goes in that frame, and `push` more along its facing (RE2's Spd_get and Add_speedXZ) */
 static void travels(Foe *f, const PeImpMove *m, int frame, double push) {
@@ -120,7 +121,7 @@ static void cries_out(Foe *f, Flinch *k, int se) {
 }
 void pe_enemy_flinch_cries(Foe *f, int se) { cries_out(f, flinch_of(f), se); }
 static void stops_for(Foe *f, Flinch *k) {
-    k->reels = k->down = k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->leaves = 0;
+    k->reels = k->down = k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->thrown.on = k->leaves = 0;
     f->attack = 0, f->blow = NULL, f->move = -1;
 }
 /* Em10_mv0d. Nothing hurts it until it lies there; catching her it is one on the floor (its Type made 1) */
@@ -205,6 +206,30 @@ static int shoved(Foe *f, Flinch *k) {
     if (!k->shove.on) pe_enemy_idle(f);
     return 1;
 }
+/* Em10_mv03, once she is free of it */
+static int thrown(Foe *f, Flinch *k) {
+    int slower = 0;
+    const int frame = pe_re2_thrown_step(&k->thrown, &slower, frames_of(PE_RE2_THROWN_MOVE, f), rnd256, f);
+    if (frame == PE_RE2_THROWN_FALLS) {
+        k->down = 1, pe_re2_fall_from(&k->fall, 1);
+        cries_out(f, k, rnd256(NULL) & 1 ? 12 : 13);
+        pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s goes down", f->pack->name);
+        return lies(f, k);
+    }
+    f->state = ST_STAGGER;
+    pe_enemy_falls_show(f, PE_RE2_THROWN_MOVE, frame);
+    if (frame >= PE_RE2_THROWN_FREE || !pe_enemy_pair_goes(f, PE_PAIR_PARTS, frame))
+        travels(f, pe_enemy_source_move(f, 0, PE_RE2_THROWN_MOVE), frame, -slower);
+    if (!k->thrown.on) pe_enemy_idle(f);
+    return 1;
+}
+int pe_enemy_flinch_thrown(Foe *f) {
+    Flinch *k = flinch_of(f);
+    if (!on_its_feet(f) || !can_fall(f) || !pe_enemy_falls_has(f, PE_RE2_THROWN_MOVE)) return 0;
+    stops_for(f, k);
+    k->thrown = (PeRe2Thrown){.on = 1};
+    return thrown(f, k);
+}
 /* `by`: the one thrown against it (Cdir_ck: facing the same way, it is thrown on its back) */
 int pe_enemy_flinch_shoved(Foe *f, const Foe *by) {
     Flinch *k = flinch_of(f);
@@ -268,7 +293,7 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     k->lean = 0, *walks = 0;
     if (k->quiet > 0) k->quiet--;
-    if (!on_its_feet(f)) { k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->rush.on = k->leaves = k->down = 0, k->fall.stage = PE_RE2_FALL_OVER; return 0; }
+    if (!on_its_feet(f)) { k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->thrown.on = k->rush.on = k->leaves = k->down = 0, k->fall.stage = PE_RE2_FALL_OVER; return 0; }
     if (k->reels && f->state != ST_STAGGER) k->reels = 0, pe_re2_nerve_reeled(&k->nerve, rnd256, NULL);
     if (k->rush.on) return rushes(f, k);
     if (k->down) {                             /* (its last frame shown, it is told to stand) */
@@ -282,7 +307,7 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
         int how = pe_re2_nerve_hit(&k->nerve, weapon, pe_re2_shot_column(v->aya_dist * f->per), life, rnd256, NULL);
         if (how == PE_RE2_DROPS && !can_fall(f)) how = PE_RE2_REELS;
         if (how == PE_RE2_JERKS && !can_jerk(f)) how = PE_RE2_REELS;
-        k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->leaves = 0;
+        k->sway.on = k->push.on = k->jerk.on = k->reel.on = k->shove.on = k->thrown.on = k->leaves = 0;
         if (how == PE_RE2_PUSHED) {
             stops_for(f, k);
             pe_re2_push_begin(&k->push), k->from = off_her(f);
@@ -309,6 +334,7 @@ int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks) {
     if (k->leaves) return leaves_meal(f, k);
     if (k->reel.on) return reeling(f, k);
     if (k->shove.on) return shoved(f, k);
+    if (k->thrown.on) return thrown(f, k);
     if (k->push.on) return driven(f, k);
     if (k->jerk.on) return jerks(f, k);
     if (!k->sway.on) return 0;

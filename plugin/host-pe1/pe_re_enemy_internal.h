@@ -4,6 +4,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "pe_enemy_pair.h"
 #include "pe_enemy_control.h"
 #include "pe_re_walls.h"
 #include "pe_enemy_blow.h"
@@ -79,6 +80,7 @@ typedef struct PeHabit {
     /* it lies on the floor and crawls: its clips by name in place of its pack's; it holds her this far off,
      * spares her last life, and dies as she gets away */
     int crawls, hold_at;
+    const PePairMoves *pair;         /* the moves that place it and her while it holds her; NULL: hold_at does */
     int (*choose)(Foe *f, int dist, int bearing, int life);
     int (*during)(Foe *f, int move, int count, int dist, int bearing, int life);
     void (*landed)(Foe *f, int move);
@@ -116,6 +118,7 @@ struct Foe {
     double part_at[2][4][2];
     int part_frames;
     int holding, hold, hold_frame;
+    int hold_from;                   /* how far she was as it took her (source units) */
     int took;                        /* this hold opened the battle: the frames left of its grab, plus 1 */
     int flinch_count, flinch_timer, flinch_low_done;
     int leap_rest, leap_rolled;
@@ -257,6 +260,16 @@ int pe_enemy_want_facing(void);
 int pe_enemy_player_state(void);
 int pe_enemy_her_frames(void);               /* the frames since that began */
 void pe_enemy_her_waits(void);               /* its clip stays where it is this frame */
+/* A hold whose clips place both (pe_re_enemy_pair_re2.c) */
+/* 1 when it has her by those moves (NULL: none), on that frame of the first */
+int pe_enemy_pair_begin(const Foe *f, const PePairMoves *m, int behind, int frame);
+int pe_enemy_pair_has(const Foe *f);
+int pe_enemy_pair_behind(void);
+int pe_enemy_pair_goes(const Foe *f, int step, int frame);        /* both where that frame has them */
+int pe_enemy_pair_her(const Foe *f, double at[2]);
+void pe_enemy_pair_parts(const Foe *f);                           /* she got away: her path goes on by itself */
+int pe_enemy_pair_her_step(const Foe *f, double by[2]);           /* and how far it takes her this frame */
+int pe_enemy_flinch_thrown(Foe *f);                               /* thrown off her: 1 when that is its own move */
 int pe_enemy_clip_root(unsigned kind, const char *set, unsigned move, int frame, double out[2]);
 const PeEnemyFoeView *pe_enemy_cur_view(void);
 const PeEnemyControlApi *pe_enemy_ctl(void);
@@ -470,6 +483,7 @@ int pe_enemy_dog_devours(Foe *f);
 void pe_enemy_hit_centre(const Foe *f, double at[2]);
 void pe_enemy_neck_step(Foe *f);
 int pe_enemy_walled(const Foe *f);
+void pe_enemy_go_by_walls(const Foe *f, double dx, double dz);     /* pe_enemy_go, stopped by the room's walls */
 
 /* Tables and routines provided by pe_re_enemy_habits_re2.c */
 const PeHabit *pe_enemy_habit_of(int kind);

@@ -3763,6 +3763,17 @@ int pe_re_stage_battle_place(const double host[3], double room[3]) {
     for (int i = 0; i < 3; i++) room[i] = s_backdrop.room[i] + (host[i] - s_backdrop.anchor[i]) * RE_UNITS_PER_PE_UNIT;
     return 0;
 }
+int pe_re_stage_battle_slide(double x, double z, double radius, double step[2]) {
+    const double k = RE_UNITS_PER_PE_UNIT, host[3] = {x, 0, z}, dx = step[0] * k, dz = step[1] * k;
+    double at[3];
+    if ((!dx && !dz) || !s_battle_walk.on || pe_re_stage_battle_place(host, at)) return 0;
+    double to[2] = {at[0], at[2]};
+    pe_imp_re2_slide_enemy(&s_walk.collision, (unsigned)s_walk.floor, &to[0], &to[1], dx, dz, radius);
+    const double left[2] = {to[0] - at[0], to[1] - at[2]};
+    if (fabs(left[0] - dx) < 0.5 && fabs(left[1] - dz) < 0.5) return 0;
+    step[0] = left[0] / k, step[1] = left[1] / k;
+    return 1;
+}
 int pe_re_stage_battle_aya_part(unsigned part, double room[3]) {
     const FieldActor *aya = g_PlayerEntity;
     const int joint = pe_re_scd_human_joint(part);

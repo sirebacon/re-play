@@ -418,6 +418,7 @@ void pe_enemy_ivy_holds(Foe *f) {
     PeRe2IvyStep s;
     pe_re2_ivy_holds(&k->p, &see, &s, f->hold_frame);
     goes(f, k, &s), scorches(f, k);
+    pe_enemy_ctl()->hold(pe_enemy_cur_index(), pe_re2_ivy_held_at(f->hold_frame, f->hold_from) / f->per);
     const PeRePlayApi *api = re_api();
     if (!pe_re2_ivy_puffs(f->hold_frame) || !k->placed || !HAS(api, battle_effect)) return;
     const PeEnemyBone3 *b = &k->bone[PE_RE2_IVY_FLOWER];

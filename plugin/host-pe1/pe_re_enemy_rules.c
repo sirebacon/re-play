@@ -656,11 +656,16 @@ static int clinging(void) {
 }
 static int s_cling_time;             /* EM29.C's Hold_time */
 
+static int angle_to(double fx, double fz, double tx, double tz, int same);
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
     if (f->dmg.no_hold || grab_busy(f) || s_at_aya) return;   /* (none holds the partner) */
     if (!h->cling && s_ctl->hold(s_cur, h->hold_at ? h->hold_at / f->per : f->pack->radius * 1.6)) return;   /* another holds her */
+    f->hold_from = (int)(s_v->aya_dist * f->per);
+    if (!h->cling && g_PlayerEntity)
+        pe_enemy_pair_begin(f, h->pair, abs(turn_diff(g_PlayerEntity->rot_y & 0xFFF, angle_to(s_v->aya_x, s_v->aya_z, f->x, f->z, g_PlayerEntity->rot_y))) > 0x400,
+                            h->crawls ? (int)(f->frame * 30.0 / f->pack->fps) : 0);
     f->hold = h->hold + (h->hold_spread ? (int)(rnd() * (h->hold_spread + 1)) : 0);
     f->holding = 1, f->hold_frame = 0;
     if (!h->cling) land(f, -1, 0, 1);                         /* the grab itself takes no life */
@@ -671,6 +676,7 @@ static void start_hold(Foe *f) {
 
 static void let_go(Foe *f) {
     if (!f->habit->cling) s_ctl->hold(s_cur, 0);
+    if (f->holding) pe_enemy_pair_parts(f);
     f->holding = f->took = 0;
     const int off = f->habit->crawls && s_v->aya_hp > 0 ? pack_anim(f->pack, "crawl_off") : -1;
     if (off < 0) { idle(f); return; }
@@ -723,6 +729,7 @@ static void step_spent(Foe *f) {
     if (f->crawl_turn != count && count >= 23 && count <= 41 && (count & 1))
         host_blood(f, 0x1000, 8, (host_rnd(NULL) << 2) - 0x200, 0);
     f->crawl_turn = count;
+    pe_enemy_pair_goes(f, PE_PAIR_PARTS, count);
     if (!s_v->clip_done) return;
     s_ctl->set_death_pose(s_cur, 60);
     s_ctl->defeat(s_cur);
@@ -743,6 +750,7 @@ static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 &&
 static void step_hold(Foe *f) {
     const PeHabit *h = f->habit;
     if (s_v->aya_hp <= 0 || f->hold < 0 || (h->hold_max && f->hold_frame >= h->hold_max)) {
+        const int thrown = s_v->aya_hp > 0 && f->hold < 0 && room_zombie(f) && !h->crawls;
         if (s_v->aya_hp > 0 && f->hold < 0 && room_zombie(f) && !h->crawls) {   /* (one on the floor she kicks off dies) */
             pe_enemy_limbs_break_free(f);
             /* Em10_mv03: thrown back, it staggers a zombie it falls against */
@@ -760,6 +768,7 @@ static void step_hold(Foe *f) {
             }
         }
         let_go(f);
+        if (thrown) pe_enemy_flinch_thrown(f);
         return;
     }
     if (f->took > 1) {   /* the grab: its hold's timer and bites start after it */
@@ -767,16 +776,19 @@ static void step_hold(Foe *f) {
         if (pe_enemy_falls_has(f, PE_RE2_ZOMBIE_GRABS)) pe_enemy_falls_show(f, PE_RE2_ZOMBIE_GRABS, GRAB_FRAMES - f->took);
         else s_ctl->set_frame(s_cur, 0);
         f->frame = 0;
+        pe_enemy_pair_goes(f, PE_PAIR_TAKES, GRAB_FRAMES - f->took);
         if (f->took == 1 && pack_anim(f->pack, "grab_hold") >= 0) f->took = 0, restart(f, pack_anim(f->pack, "grab_hold"), 1);
         return;
     }
     if (h->crawls) {   /* its grab plays once, and then it holds */
         const int held = pack_anim(f->pack, "crawl_hold");
         if (f->anim != held) {
+            pe_enemy_pair_goes(f, PE_PAIR_TAKES, (int)(f->frame * 30.0 / f->pack->fps));
             if (s_v->clip_done) restart(f, held, 1);
             return;
         }
     }
+    pe_enemy_pair_goes(f, PE_PAIR_HOLDS, (int)(f->frame * 30.0 / f->pack->fps));
     if (h->cling) s_cling_time = clinging() >= 3 ? s_cling_time + 1 : 0;
     double bite = h->bite_frame * f->pack->fps / 30.0;
     if (f->attack > 0 && f->attack <= f->pack->attacks) bite = f->pack->attack[f->attack - 1].hit;
@@ -1458,7 +1470,7 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     slide_stopped(aya);
     if (state != s_re.state || foe != s_re.foe || fresh) {
         if ((state == PE_RE_PLAYER_HELD || state == PE_RE_PLAYER_STRUCK) && f)   /* one clinging to her has no side */
-            s_re.behind = !on_her(f) && abs(turn_diff(aya->rot_y & 0xFFF, angle_to(ax, az, f->x, f->z, aya->rot_y))) > 0x400;
+            s_re.behind = state == PE_RE_PLAYER_HELD && pe_enemy_pair_has(f) ? pe_enemy_pair_behind() : !on_her(f) && abs(turn_diff(aya->rot_y & 0xFFF, angle_to(ax, az, f->x, f->z, aya->rot_y))) > 0x400;
         if (state == PE_RE_PLAYER_STRUCK || state == PE_RE_PLAYER_HELD) s_re.pin_x = aya->pos_x, s_re.pin_z = aya->pos_z;
         s_re.slide_x = s_re.slide_z = s_re.wall = 0;
         if (state != PE_RE_PLAYER_STRUCK && state != PE_RE_PLAYER_DIED)
@@ -1486,7 +1498,13 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         aya->pos_x = s_re.pin_x, aya->pos_z = s_re.pin_z;
     if (state == PE_RE_PLAYER_LET_GO && s_re.behind && s_re.blow == 16 && s_re.frames == 8)
         aya->rot_y = (short)((aya->rot_y + 0x800) & 0xFFF);   /* Em10_pldm02: she turns to the one at her leg */
-    if (s_re.shown && state == PE_RE_PLAYER_HELD && f && !on_her(f))
+    double at[2];
+    if ((state == PE_RE_PLAYER_HELD || state == PE_RE_PLAYER_DIED_HELD) && f && pe_enemy_pair_her(f, at)) {
+        aya->pos_x = (s32)lround(at[0] * 65536), aya->pos_z = (s32)lround(at[1] * 65536);
+        if (s_re.shown) aya->rot_y = (short)((f->facing + (s_re.behind ? 0 : 0x800)) & 0xFFF);
+    } else if (state == PE_RE_PLAYER_LET_GO && f && s_re.shown && pe_enemy_pair_her_step(f, at)) {
+        aya->pos_x += (s32)lround(at[0] * 65536), aya->pos_z += (s32)lround(at[1] * 65536);
+    } else if (s_re.shown && state == PE_RE_PLAYER_HELD && f && !on_her(f))
         aya->rot_y = (short)((angle_to(ax, az, f->x, f->z, aya->rot_y) + (s_re.behind ? 0x800 : 0)) & 0xFFF);
     if (!s_re.waits || !s_re.frames) s_re.frames++;
     s_re.waits = 0;
@@ -3596,6 +3614,7 @@ static void push_aya(Foe *f, const PeBody *b) {
 /* Its step is put out of her and of the others */
 static void give_way(Foe *f, const PeBody *b) {
     if (b->gives == GIVES_NEVER || f->state == ST_LEAP || f->per <= 0) return;   /* EM_BE_FALLING: a leap */
+    if (f->holding && pe_enemy_pair_has(f)) return;              /* EM_BE_GRAPPLE_OK: its hold's clips place it */
     double aya[3], push[2];
     const int her = bodies_meet(f) && (b->gives == GIVES || f->state == ST_WALK);
     const double hers = aya_per();

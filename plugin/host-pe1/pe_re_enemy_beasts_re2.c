@@ -227,14 +227,14 @@ int pe_enemy_dog_death(Foe *f) {
     return 1;
 }
 
-/* A clip's root at `frame` (x along its facing, z to its side), in RE2 units */
+/* Where a clip has its body on `frame` (ahead, and to its side), in RE2 units (EM_SUB.C get_null_pos) */
 int pe_enemy_clip_root(unsigned kind, const char *set, unsigned move, int frame, double out[2]) {
     char asset[PE_IMP_ID_MAX], id[PE_IMP_ID_MAX], why[120];
     if (pe_imp_enemy_kind_asset("re2", kind, asset, sizeof asset) || snprintf(id, sizeof id, "%s/%s", asset, set) >= (int)sizeof id) return -1;
     const PeImpAnimation *a = pe_re_clips(pe_enemy_import_store(), id, why, sizeof why);
-    if (!a || move >= a->moves || !a->move[move].frames) return -1;
+    if (!a || move >= a->moves || !a->move[move].frames || !a->move[move].speed) return -1;
     const int last = (int)a->move[move].frames - 1;
-    const int16_t *at = a->move[move].data + (size_t)(frame > last ? last : frame) * (3 + 3 * (size_t)a->bones);
+    const int16_t *at = a->move[move].speed + 3 * (size_t)(frame > last ? last : frame < 0 ? 0 : frame);
     out[0] = at[0], out[1] = at[2];
     return 0;
 }
