@@ -733,6 +733,10 @@ static void test_player_struck(void) {
         CHECK(!rules->asset(PE_RE_REACT_FOE_SUB1, 0x30, 0, id, sizeof id) && !strcmp(id, "re2:enemy/em30/sub1"));
         CHECK(pack->moves_stand(id, stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl00w00/moves"));
         CHECK(pack->moves_stand("re2:player/pl01/moves", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
+        /* a room's moves for her: 2-02's go on from her crouch, so their first frame is no standing pose */
+        CHECK(pack->moves_stand("re2:roomanim/202-0-p0", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl00w00/moves"));
+        CHECK(pack->moves_stand("re2:roomanim/202-0-p1", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
+        CHECK(pack->moves_stand("re2:roomanim/202-0", stand, sizeof stand) < 0);
         CHECK(pack->moves_stand("re2:enemy/em30/own", stand, sizeof stand) < 0);
     }
 

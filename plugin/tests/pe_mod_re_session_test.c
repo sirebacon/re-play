@@ -371,6 +371,30 @@ static void test_scripted_clips(const PeReGame *game, unsigned player) {
         }
     }
     CHECK(player_seen && marvin_seen);
+    {   /* The talk itself (proc 2): between her lines she is given Plc_dest 0x14, and stays crouched by him: she
+         * walks nowhere from her first crouch until the end sends her off (Dest -8200, -11500). */
+        static PeReScdRun talk;
+        PeReFlags own = *flags;
+        memset(&talk, 0, sizeof talk);
+        pe_re_scd_run(scene.logic, &own, NULL, &talk);
+        pe_re_scd_exec(scene.logic, &talk, 2, 2);
+        int crouched = 0, holds = 0, was = 0, sent = 0;
+        for (int tick = 0; tick < 6000 && !sent && pe_re_scd_running(&talk, 2); tick++) {
+            pe_re_scd_tick(scene.logic, &own, NULL, &talk);
+            const PeReSceneMotion *pl = &talk.pl_motion[0];
+            if (pl->active && pl->bank == PE_RE_CLIP_OWN && pl->move == 6) crouched = 1;
+            if (talk.player_dest.moving) {
+                if (crouched) {
+                    CHECK(talk.player_dest.x == -8200 && talk.player_dest.z == -11500);
+                    sent = 1;
+                }
+                talk.player_dest.moving = 0, talk.arrived[0] = talk.player_dest.arrival;
+            }
+            if (crouched && talk.actor_stopped[0]) CHECK(pl->active && pl->direct);
+            holds += talk.actor_stopped[0] && !was, was = talk.actor_stopped[0];
+        }
+        CHECK(crouched && sent && holds == 2);
+    }
     {   /* Unstick scene (the testers' way out): the scene's tasks end, she's free, the report names the place */
         char report[600];
         CHECK(pe_re_scd_running(&scene.run, 3));

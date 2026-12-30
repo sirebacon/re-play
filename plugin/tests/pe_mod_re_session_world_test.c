@@ -3,6 +3,21 @@
 #include "pe_mod_re_session_test_helpers.h"
 #include "pe_re_game_re2.h"
 
+/* a host's drawn neck: its place, and the head's own turn in the clip (the root's none) */
+static double s_neck_at[3];
+static int16_t s_neck_clip[3];
+static int sitting_neck(void *ctx, unsigned work, unsigned part, int16_t m[3][3], int32_t t[3]) {
+    (void)ctx;
+    memset(m, 0, sizeof(int16_t[3][3]));
+    for (int k = 0; k < 3; k++) m[k][k] = 4096, t[k] = (int32_t)s_neck_at[k];
+    return work == 2 && part == 8;
+}
+static int sitting_turn(void *ctx, unsigned work, unsigned part, int16_t out[3]) {
+    (void)ctx;
+    for (int k = 0; k < 3; k++) out[k] = part == 8 ? s_neck_clip[k] : 0;
+    return work == 2;
+}
+
 static void test_actor_looks(void) {
     const uint8_t code[] = {
         0x38, 2, 1, 0x38, 3, 0,                                          /* floor records 2 and 3: none here */
@@ -58,22 +73,22 @@ static void test_actor_looks(void) {
         memset(&r->looks.neck[2], 0, sizeof r->looks.neck[2]);
         r->looks.neck[2].set = 1, r->looks.neck[2].flags = 0x80 | 4;   /* Plc_neck COORD */
         r->looks.neck[2].point[0] = 1000, r->looks.neck[2].point[1] = -2600, r->looks.neck[2].point[2] = -1000;
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 0, &yaw, &pitch) && yaw == 512 && pitch == 0);   /* 45 deg left */
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 512, &yaw, &pitch) == 0 && yaw == 0);           /* already facing */
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 0, &yaw, &pitch) && yaw == 512 && pitch == 0);   /* 45 deg left */
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 512, &yaw, &pitch) == 0 && yaw == 0);           /* already facing */
         r->looks.neck[2].point[0] = -1000, r->looks.neck[2].point[2] = 0;                    /* behind: clamped */
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 0, &yaw, &pitch) && (yaw == PE_RE_NECK_YAW_MAX || yaw == -PE_RE_NECK_YAW_MAX));
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 0, &yaw, &pitch) && (yaw == PE_RE_NECK_YAW_MAX || yaw == -PE_RE_NECK_YAW_MAX));
         r->looks.neck[2].point[0] = 1000, r->looks.neck[2].point[1] = 0;                     /* at the feet: down */
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 0, &yaw, &pitch) && yaw == 0 && pitch == PE_RE_NECK_PITCH_MAX);
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 0, &yaw, &pitch) && yaw == 0 && pitch == PE_RE_NECK_PITCH_MAX);
         r->looks.neck[2].flags = 0x80 | 0x10 | 2;                                             /* front */
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 0, &yaw, &pitch) == 0 && yaw == 0 && pitch == 0);
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 0, &yaw, &pitch) == 0 && yaw == 0 && pitch == 0);
         r->looks.neck[2].flags = 0x80 | 4;                                                    /* trace */
         r->looks.neck[2].point[0] = 0, r->looks.neck[2].point[1] = -0x8000, r->looks.neck[2].point[2] = 0;
         r->works[0][PE_RE_MEMBER_POS_X] = 0, r->works[0][PE_RE_MEMBER_POS_Y] = 0, r->works[0][PE_RE_MEMBER_POS_Z] = 2000;
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 0, &yaw, &pitch) && yaw == -PE_RE_NECK_YAW_MAX && pitch == 0);
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 0, &yaw, &pitch) && yaw == -PE_RE_NECK_YAW_MAX && pitch == 0);
         r->looks.neck[2].point[0] = 5;                                                        /* an absent enemy */
         r->works[5][0] = 0;
-        CHECK(pe_re_scd_neck(r, 2, 0, 0, 0, 0, &yaw, &pitch) < 0);                         /* nothing to aim at */
-        CHECK(pe_re_scd_neck(r, 40, 0, 0, 0, 0, &yaw, &pitch) == 0);                        /* not a look actor */
+        CHECK(pe_re_scd_neck(r, NULL, 2, 0, 0, 0, 0, &yaw, &pitch) < 0);                         /* nothing to aim at */
+        CHECK(pe_re_scd_neck(r, NULL, 40, 0, 0, 0, 0, &yaw, &pitch) == 0);                        /* not a look actor */
     }
     {   /* Rot_neck: the head turns toward the aim a step a frame at Plc_neck's speed, within the limits;
          * a nod (mode 3) dips and comes back the record's count of times, then the head rests ahead. */
@@ -106,6 +121,37 @@ static void test_actor_looks(void) {
         }
         CHECK(r->looks.neck[2].flags == (2 | 0x10) && dips == 2 && lowest == PE_RE_NECK_PITCH_MAX && yaw == 0);
         memset(&r->looks.neck[2], 0, sizeof r->looks.neck[2]);
+    }
+    {   /* Rot_neck with the host's drawn parts: somebody sitting looks from where their neck is, and the clip's own turn
+         * of the head counts toward the aim instead of coming on top of it. */
+        int16_t yaw, pitch;
+        PeReScdRun *r = &run;
+        PeReFlags none = {0};
+        PeReScdHost host = {.part_matrix = sitting_neck, .part_angles = sitting_turn};
+        static PeReScdRun kept;
+        kept = *r;
+        r->ran = 1;
+        r->works[2][0] = 1, r->works[2][PE_RE_MEMBER_ID] = 0x4a, r->actor_stopped[2] = 0;
+        memset(&r->looks.neck[2], 0, sizeof r->looks.neck[2]);
+        int x, y, z, dir;
+        CHECK(pe_re_scd_world(r, 2, &x, &y, &z, &dir));
+        s_neck_at[0] = x, s_neck_at[1] = y - 900, s_neck_at[2] = z;
+        const double way = dir * (acos(-1.0) / 2048.0);
+        r->looks.neck[2].set = 1, r->looks.neck[2].flags = 0x80 | 4, r->looks.neck[2].attr = 0x1e3c;
+        r->looks.neck[2].point[0] = (int16_t)lround(x + 2000 * cos(way));
+        r->looks.neck[2].point[1] = (int16_t)(y - 900);                                         /* level with the neck */
+        r->looks.neck[2].point[2] = (int16_t)lround(z - 2000 * sin(way));
+        for (int f = 0; f < 40; f++) pe_re_scd_tick(logic, &none, &host, r);
+        pe_re_scd_neck_turn(r, 2, &yaw, &pitch);
+        CHECK(abs(yaw) <= 1 && abs(pitch) <= 1);                                               /* not down at its limit */
+        s_neck_clip[1] = 100, s_neck_clip[2] = -50;
+        for (int f = 0; f < 40; f++) pe_re_scd_tick(logic, &none, &host, r);
+        pe_re_scd_neck_turn(r, 2, &yaw, &pitch);
+        CHECK(abs(yaw + 100) <= 1 && abs(pitch - 50) <= 1);                                     /* clip + turn = the aim */
+        r->looks.neck[2].flags = 0x80 | 2 | 0x10;                                              /* front: the clip's own */
+        for (int f = 0; f < 40; f++) pe_re_scd_tick(logic, &none, &host, r);
+        CHECK(!pe_re_scd_neck_turn(r, 2, &yaw, &pitch));
+        *r = kept;
     }
     {   /* Parts_set's own fields (SCENARIO.H PARTS_*): 2 Be_flg low half (PARTS_BE_PRESENT draws the
          * part), 4-6 Cdir (angles); 0-1 colour and 3 Be_flg high half are kept, not drawn. */

@@ -181,6 +181,7 @@ typedef struct PeReSession {
     /* Where part `part` of a body is as last drawn (ReHost.part_matrix: work 0 the player, 1 the partner,
      * 2 + n enemy n; rotation r and place t in room units); 1, 2 for the place alone, 0 not known. NULL: none */
     int (*part_matrix)(unsigned work, unsigned part, double r[3][3], double t[3]);
+    int (*part_angles)(unsigned work, unsigned part, int16_t out[3]);   /* ReHost.part_angles; NULL: none */
     /* Weapon_chg: the host equips `item` (0: its own weapon) and keeps progress.equipped_weapon. NULL:
      * the session sets progress.equipped_weapon itself, for a carried weapon or 0. */
     void (*equip_weapon)(uint16_t item);

@@ -209,6 +209,10 @@ static int walking_mode(unsigned mode) {
     return mode == 4 || mode == 5 || mode == 7 || mode == 8 || mode == 9;
 }
 
+/* SPL_SCE.C Spl_sce's empty entries (Spl_sce_none0e to none11, none13, none14): the work does nothing at all, so it
+ * stays as it is, in the frame of its clip it had reached. Scenes give 0x14 to hold a pose, as Plc_stop does. */
+static int holding_mode(unsigned mode) { return (mode >= 0x0E && mode <= 0x11) || mode == 0x13 || mode == 0x14; }
+
 /* RE2's per-actor walk speeds and turn steps, as (speed, turn) per row (SPL_TBL.H Subpl_walk, Subpl_run,
  * Subpl_back, Subpl_ato, Subpl_dir; values studied from bio2-ds). Row: Id - 0x40 for people, Id + 0x10
  * for the players. Units: room units and 4096ths of a turn per 30 Hz tick. */
@@ -772,6 +776,7 @@ static int look_actor(int work) { return work >= 0 && work < PE_RE_LOOK_ACTORS ?
 /* EM_SUB.H NECK_FLG_*, as Plc_neck sets them */
 enum { NECK_LOCK_YAW = 2, NECK_TARGET = 4, NECK_FIXED = 8, NECK_FREEZE_PITCH = 0x10, NECK_NOD = 0x20,
        NECK_SHAKE = 0x40, NECK_SCE = 0x80 };
+#define NECK_PART 8                      /* Neck_no of RE2's human rig */
 #define NECK_EYE_HEIGHT 2600             /* feet to eyes of an RE person (y down), in room units */
 
 /* A new work's neck (Sce_em_set's Neck_flg): nothing kept from the work it replaces; with `held`, the
@@ -1376,6 +1381,14 @@ static void sce_motion(void *ctx, const PeReSceMotion *m) {
     case PE_RE2_OP_PLC_DEST: {                                    /* a walk to Dest_x, Dest_z; Set_flg_no on arrival */
         const int16_t x = w[PE_RE_MEMBER_DEST_X], z = w[PE_RE_MEMBER_DEST_Z];
         const int partner = work == 1;
+        if (holding_mode(mode)) {                                 /* the point isn't gone to, and no flag is set */
+            r->arrived[work] = 0;
+            r->actor_stopped[work] = 1;
+            if (work == 0) r->player_dest.moving = 0;
+            else if (partner) r->partner_dest.moving = 0;
+            else if (enemy_work(work)) r->enemy_dest[work - 2].moving = 0;
+            return;
+        }
         const int scenario_turn = mode == PE_RE_DEST_TURN && (partner ||
             (enemy_work(work) && (uint16_t)w[PE_RE_MEMBER_ID] >= 0x40));
         if (work == 0 || scenario_turn || ((partner || enemy_work(work)) && walking_mode(mode))) {
@@ -4298,6 +4311,8 @@ static void scr_effect_step(const PeReFlags *flags, PeReScdRun *run) {
     run->shake_dy = (int)tbl[idx + 1u];
 }
 
+static void neck_step(PeReScdRun *run, const PeReScdHost *host, int work);
+
 void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run) {
     Vm vm;
     if (!run->ran || !setup(&vm, l, flags, host, run)) return;
@@ -4321,7 +4336,7 @@ void pe_re_scd_tick(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost
     /* STOP_ENEMY_MOVE (bit 29): every enemy's move returns at once, its scripted walk too */
     const int enemies_stopped = pe_re_flag(flags, PE_RE_FG_STOP, 31 - 29);
     if (!enemies_stopped) step_enemy_destinations(run);
-    for (int a = 0; a < PE_RE_LOOK_ACTORS; a++) pe_re_scd_neck_step(run, a);   /* the works' moves turn their heads */
+    for (int a = 0; a < PE_RE_LOOK_ACTORS; a++) neck_step(run, host, a);   /* the works' moves turn their heads */
     for (int w = 0; w < PE_RE_WORKS; w++)                  /* who arrived: again only while no script has run since */
         if (run->arrived[w]) pe_re_flag_set(flags, 5, run->arrived[w] - 1, 1);
     {
@@ -4715,64 +4730,88 @@ static int clamp_angle(int a, int max) {
     return a < -max ? -max : a > max ? max : a;
 }
 
-int pe_re_scd_neck(const PeReScdRun *run, int work, int x, int y, int z, int dir, int16_t *yaw, int16_t *pitch) {
+/* Where work `work`'s neck is (Neck_no 8 of RE2's human rig: the players, the people, the zombies): the part as last
+ * drawn, so a body that sits or lies looks from where its head is. Eyes `NECK_EYE_HEIGHT` over the feet (x, y, z)
+ * for another rig, or when the host can't say. */
+static void neck_place(const PeReScdRun *run, const PeReScdHost *host, int work, int x, int y, int z, double out[3]) {
+    const int id = work >= 1 && work < PE_RE_WORKS ? (uint16_t)run->works[work][PE_RE_MEMBER_ID] : 0;
+    int16_t m[3][3];
+    int32_t t[3];
+    if (host && host->part_matrix && (id < 0x20 || id >= 0x40) &&
+        host->part_matrix(host->ctx, (unsigned)work, NECK_PART, m, t) > 0) {
+        for (int k = 0; k < 3; k++) out[k] = t[k];
+        return;
+    }
+    out[0] = x, out[1] = y - NECK_EYE_HEIGHT, out[2] = z;
+}
+
+int pe_re_scd_neck(const PeReScdRun *run, const PeReScdHost *host, int work, int x, int y, int z, int dir, int16_t *yaw,
+                   int16_t *pitch) {
     *yaw = *pitch = 0;
     const int a = look_actor(work);
     if (!run || a < 0 || !run->looks.neck[a].set) return 0;
     const int16_t *point = run->looks.neck[a].point;
-    int tx, ty, tz;
+    double from[3], to[3];
     if (!(run->looks.neck[a].flags & NECK_TARGET)) return 0;   /* Plc_neck's COORD and TRACE aim at a point */
-    if (point[1] == -0x8000) {                             /* trace a work: its eyes (0x15: its own) */
-        int d;
+    if (point[1] == -0x8000) {                             /* trace a work: its neck (0x15: its own) */
+        int tx, ty, tz, d;
         if (point[0] == work || point[0] == 0x15) return 0;
         if (!pe_re_scd_world(run, point[0], &tx, &ty, &tz, &d) ||
             (point[0] >= 2 && !run->works[point[0]][0])) return -1;  /* an enemy that isn't there */
-        ty -= NECK_EYE_HEIGHT;
+        neck_place(run, host, point[0], tx, ty, tz, to);
     } else {
-        tx = point[0], ty = point[1], tz = point[2];
+        for (int k = 0; k < 3; k++) to[k] = point[k];
     }
-    const double dx = tx - x, dz = tz - z, dy = ty - (y - NECK_EYE_HEIGHT);
+    neck_place(run, host, a, x, y, z, from);
+    const double dx = to[0] - from[0], dz = to[2] - from[2], dy = to[1] - from[1];
     const double flat = sqrt(dx * dx + dz * dz);
     if (flat < 1.0 && fabs(dy) < 1.0) return 0;
     /* facing `dir` points along (cos, -sin) in (x, z): +X forward, as the meshes are drawn */
-    const int to = (int)lround(atan2(-dz, dx) * 2048.0 / acos(-1.0));
-    *yaw = (int16_t)clamp_angle(to - dir, PE_RE_NECK_YAW_MAX);
+    const int way = (int)lround(atan2(-dz, dx) * 2048.0 / acos(-1.0));
+    *yaw = (int16_t)clamp_angle(way - dir, PE_RE_NECK_YAW_MAX);
     *pitch = (int16_t)clamp_angle((int)lround(atan2(dy, flat) * 2048.0 / acos(-1.0)), PE_RE_NECK_PITCH_MAX);
     return *yaw || *pitch;
 }
 
 static int signed12(int a) { a &= 0xFFF; return a >= 0x800 ? a - 0x1000 : a; }
 
-/* EM_SUB.C Rot_neck for look actor `a`, once a frame, with the body's own turn B as Cdir_y (the root
- * part's and the clip's own neck turn taken as 0): the aim as an absolute yaw and a pitch, then each
- * axis turned toward it by Add_dir a frame (Plc_neck's speeds, else 0x60) within L_rot. */
-void pe_re_scd_neck_step(PeReScdRun *run, int work) {
+/* EM_SUB.C Rot_neck for look actor `a`, once a frame: the aim as an absolute yaw and a pitch, then each axis turned
+ * toward it by Add_dir a frame (Plc_neck's speeds, else 0x60) within L_rot. `body` is the way the body faces with the
+ * clip's turn of the root part (Cdir_y + Sin_y); the head's own turn in the clip (part 8's Cdir_y, Cdir_z) counts
+ * toward the aim, so the turn kept is what's left to add to it. Without the host's part_angles both are none. */
+static void neck_step(PeReScdRun *run, const PeReScdHost *host, int work) {
     const int a = look_actor(work);
     if (!run || a < 0) return;
     __typeof__(run->looks.neck[0]) *nk = &run->looks.neck[a];
     int x, y, z, body;
     if (!nk->set || !pe_re_scd_world(run, a, &x, &y, &z, &body)) return;
+    int16_t root[3] = {0}, clip[3] = {0};
+    if (host && host->part_angles && (!host->part_angles(host->ctx, (unsigned)a, 0, root) ||
+                                      !host->part_angles(host->ctx, (unsigned)a, NECK_PART, clip)))
+        memset(root, 0, sizeof root), memset(clip, 0, sizeof clip);
+    body += root[1];
+    const int ahead = body + clip[1], level = signed12(clip[2]);
     const int ly = PE_RE_NECK_YAW_MAX, lz = PE_RE_NECK_PITCH_MAX;
     const int sce = (nk->flags & NECK_SCE) != 0;
     int16_t aim_y = 0, aim_z = 0;
-    int rot_y = body + nk->turn_y, rot_z = nk->turn_z;     /* no aim: hold */
-    if ((nk->flags & NECK_TARGET) && pe_re_scd_neck(run, a, x, y, z, body, &aim_y, &aim_z) >= 0)
+    int rot_y = ahead + nk->turn_y, rot_z = level + nk->turn_z;     /* no aim: hold */
+    if ((nk->flags & NECK_TARGET) && pe_re_scd_neck(run, host, a, x, y, z, body, &aim_y, &aim_z) >= 0)
         rot_y = body + aim_y, rot_z = aim_z;
     if (nk->flags & NECK_FIXED) rot_y = body + nk->point[1], rot_z = nk->point[2];
     if (nk->flags & NECK_SHAKE) {
         if (!nk->point[2]) nk->point[2] = 1, nk->point[1] = (int16_t)(ly + body - 0x80);
         rot_y = nk->point[1];
     }
-    if (nk->flags & NECK_LOCK_YAW) rot_y = body;
-    if (nk->flags & NECK_FREEZE_PITCH) rot_z = 0;
-    if (!sce && !(nk->flags & NECK_TARGET)) rot_y = body, rot_z = 0;   /* auto: a person looks ahead */
+    if (nk->flags & NECK_LOCK_YAW) rot_y = ahead;
+    if (nk->flags & NECK_FREEZE_PITCH) rot_z = level;
+    if (!sce && !(nk->flags & NECK_TARGET)) rot_y = ahead, rot_z = level;   /* auto: a person looks ahead */
     int add = sce ? (nk->attr & 0xFF) : 0x60;
     if (((rot_y - body + ly) & 0xFFF) > ly * 2) rot_y = (rot_y - body) & 0x800 ? body - ly : body + ly;
-    int d = (add + (rot_y - (nk->turn_y + body))) & 0xFFF;
+    int d = (add + (rot_y - (nk->turn_y + ahead))) & 0xFFF;
     int turn = nk->turn_y - add;
     if (!(d & 0x800)) turn += add * 2;
     if (d < add * 2) {
-        turn = rot_y - body;
+        turn = rot_y - ahead;
         if (nk->flags & NECK_SHAKE) {
             if (--nk->point[0] == 0) nk->flags = NECK_LOCK_YAW | NECK_FREEZE_PITCH;
             nk->point[1] = (int16_t)(2 * body + 0x80 - nk->point[1]);   /* the other side */
@@ -4785,11 +4824,11 @@ void pe_re_scd_neck_step(PeReScdRun *run, int work) {
     }
     add = sce ? nk->attr >> 8 : 0x60;
     if (((rot_z + lz) & 0xFFF) > lz * 2) rot_z = rot_z & 0x800 ? -lz : lz;
-    d = (add + (rot_z - nk->turn_z)) & 0xFFF;
+    d = (add + (rot_z - (level + nk->turn_z))) & 0xFFF;
     turn = nk->turn_z - add;
     if (!(d & 0x800)) turn += add * 2;
     if (d < add * 2) {
-        turn = rot_z;
+        turn = rot_z - level;
         if (nk->flags & NECK_NOD) {
             if (rot_z) {
                 if (--nk->point[0] == 0) nk->flags = NECK_LOCK_YAW | NECK_FREEZE_PITCH;
@@ -4800,6 +4839,8 @@ void pe_re_scd_neck_step(PeReScdRun *run, int work) {
     }
     nk->turn_z = (int16_t)signed12(turn);
 }
+
+void pe_re_scd_neck_step(PeReScdRun *run, int work) { neck_step(run, NULL, work); }
 
 int pe_re_scd_neck_turn(const PeReScdRun *run, int work, int16_t *yaw, int16_t *pitch) {
     const int a = look_actor(work);

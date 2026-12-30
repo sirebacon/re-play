@@ -2143,6 +2143,7 @@ static int on_import_published(void *ctx, void *user) {
 
 typedef struct FieldBonePose {
     double r[3][3], t[3];
+    int16_t angle[3];                      /* its own turn in the clip, before a neck's (part_angles) */
 } FieldBonePose;
 
 static struct {
@@ -2181,19 +2182,11 @@ static void field_pose(const PeImpModel *model, const int16_t *frame, const int1
         const PeReActorPartEdit *edit = part_edit(edits, b);
         for (int k = 0; edit && k < 3; k++)
             if (edit->rot_set & (1u << k)) angle[k] = edit->rot[k];
+        memcpy(pose[b].angle, angle, sizeof angle);
+        if (edits && human && b == HUMAN_RIG_HEAD)    /* Plc_neck: Rot_neck adds its turn to the clip's own angles */
+            angle[1] = (int16_t)(angle[1] + edits->neck_yaw), angle[2] = (int16_t)(angle[2] + edits->neck_pitch);
         PeM3 rotation;
         pe_re_stage_source_rotation(angle, rotation);
-        if (edits && human && b == HUMAN_RIG_HEAD && (edits->neck_yaw || edits->neck_pitch)) {
-            /* Plc_neck: the head turned on its own frame (yaw about its up, pitch about its side) */
-            const int16_t neck[3] = {0, edits->neck_yaw, edits->neck_pitch};
-            PeM3 turn, turned;
-            pe_re_stage_source_rotation(neck, turn);
-            for (int r = 0; r < 3; r++)
-                for (int c = 0; c < 3; c++)
-                    turned[r][c] = rotation[r][0] * turn[0][c] + rotation[r][1] * turn[1][c] +
-                                   rotation[r][2] * turn[2][c];
-            memcpy(rotation, turned, sizeof turned);
-        }
         for (int r = 0; r < 3; r++) {
             if (b == 0) {
                 memcpy(pose[b].r[r], rotation[r], sizeof rotation[r]);
@@ -3678,6 +3671,14 @@ int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double
     const unsigned actor = work == 1 ? PARTNER_POSE : work - 2;
     if (actor > PARTNER_POSE || (work >= 2 && actor >= PE_RE_ENEMIES_MAX)) return 0;
     return s_show ? drawn_part(actor, part, r, t) : 0;
+}
+
+int pe_re_stage_part_angles(unsigned work, unsigned part, int16_t out[3]) {
+    const unsigned actor = work == 1 ? PARTNER_POSE : work - 2;
+    if (!s_show || !work || (work >= 2 && actor >= PE_RE_ENEMIES_MAX) || part >= s_effect_pose[actor].bones ||
+        (uint32_t)Psyz_VideoVSync(-1) - s_effect_pose[actor].drawn > 8) return 0;
+    memcpy(out, s_effect_pose[actor].pose[part].angle, sizeof s_effect_pose[actor].pose[part].angle);
+    return 1;
 }
 
 /* `v`, in the space of a posed part, turned into the room by the part and its body's turn */

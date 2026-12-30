@@ -235,7 +235,7 @@ static int scene_locked(void) { return s_ending || s_time_up || s_movie_playing 
 
 /* Aya's pose while a scene has her: a scripted walk's mode, else a scripted clip from her sub bank 0,
  * which holds the walk (move 0), run (1) and idle (2) as Spl_sce04-06 play them (SPL_SCE.C); other
- * clips (the room's, her own) can't be shown on Aya's model, so she stands. */
+ * clips (the room's, her own) are laid on her below (set_player_clip), and she stands where one can't be. */
 static int scene_move_mode(void) {
     const PeReScdRun *r = &s_session.run;
     if (r->actor_stopped[0]) return 0;
@@ -254,12 +254,14 @@ static void sync_scene_controls(void) {
     if (RE_HOST_HAS(host, set_player_clip) && !pe_re_play_battle_reaction_live()) {
         const PeReScdRun *r = &s_session.run;
         const PeReSceneMotion *m = &r->pl_motion[0];
-        if (!r->actor_stopped[0] && !r->player_dest.moving && m->active && m->direct) {
+        if (!r->player_dest.moving && m->active && m->direct) {   /* (stopped, she holds the clip's frame) */
             char asset[PE_IMP_ID_MAX] = "";
             const PeReGamePack *pack = pe_re_session_pack(&s_session);
             const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
             if (m->bank == PE_RE_CLIP_ROOM) {
                 pe_re_session_player_room_move(&s_session, asset, sizeof asset);
+            } else if (m->bank == PE_RE_CLIP_OWN && pack && pack->player_moves) {   /* Spl_sce01's Kan: her own file */
+                pack->player_moves(player, asset, sizeof asset);
             } else if (m->bank == PE_RE_CLIP_SUB0 && m->move > 2 && pack && pack->player_moves) {
                 pack->player_moves(player, asset, sizeof asset);
             } else if (m->bank == PE_RE_CLIP_WEAPON && pack && pack->weapon_moves) {
@@ -2446,6 +2448,7 @@ static int room_frame(void) {
     pe_re_item_renamer(renamed_item);
     s_session.collision = RE_HOST_HAS(re_host(), room_collision) ? re_host()->room_collision : NULL;
     s_session.part_matrix = RE_HOST_HAS(re_host(), part_matrix) ? re_host()->part_matrix : NULL;
+    s_session.part_angles = RE_HOST_HAS(re_host(), part_angles) ? re_host()->part_angles : NULL;
     s_session.equip_weapon = RE_HOST_HAS(re_host(), equip_weapon) ? equip_weapon : NULL;
     s_session.heal = RE_HOST_HAS(re_host(), player_heal) ? re_host()->player_heal : NULL;
     s_session.poisoned = RE_HOST_HAS(re_host(), player_poisoned) ? re_host()->player_poisoned : NULL;

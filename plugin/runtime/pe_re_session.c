@@ -386,6 +386,12 @@ static int session_part_matrix(void *ctx, unsigned work, unsigned part, int16_t 
     return known;
 }
 
+/* PeReScdHost.part_angles: the clip's own turn of that part, as the host last drew it */
+static int session_part_angles(void *ctx, unsigned work, unsigned part, int16_t out[3]) {
+    const PeReSession *s = ctx;
+    return s->part_angles && s->part_angles(work, part, out) == 1;
+}
+
 /* PeReScdHost.exe_tables: RE2's PE_IMP_EXE_TABLES_ID, read once a session */
 static const PeReExeTables *session_exe_tables(void *ctx) {
     PeReSession *s = ctx;
@@ -464,6 +470,7 @@ static PeReScdHost host_of(PeReSession *s) {
     h.clip_speed = session_clip_speed;
     h.bank_tones = bank_tones;
     h.part_matrix = session_part_matrix;
+    h.part_angles = session_part_angles;
     h.exe_tables = session_exe_tables;
     h.camera_view = session_camera_view;
     h.weapon_frames = session_weapon_frames;

@@ -449,6 +449,9 @@ typedef struct ReHost {
      * clips and turn her toward the way she walks by `rule` (pe_re_steer.h; a zero part is left off),
      * NULL for neither. Sent every frame the room runs. */
     void (*set_steer)(const struct PeReSteerRule *rule);
+    /* Optional. Beside part_matrix: the turn of part `part` on the part it hangs from, as the clip now drawn has it
+     * (x, y, z in 4096ths, as the clip stores them), without the turn the scripts give a neck. 1 when known. */
+    int (*part_angles)(unsigned work, unsigned part, int16_t out[3]);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

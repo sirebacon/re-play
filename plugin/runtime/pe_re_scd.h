@@ -755,7 +755,8 @@ int pe_re_scd_world_rot(const PeReScdRun *run, int work, int *x, int *y, int *z,
 /* Plc_neck for `work` standing at (x, y, z) facing `dir`: where its head aims, as a turn from the body
  * within the neck's limits (EM_SUB.C Neck_Dir_ZY). Only Plc_neck's COORD and TRACE (NECK_FLG_CUSTOM_TARGET: a point, or a work's eyes)
  * aim at something; 1 when the aim turns the head. */
-int pe_re_scd_neck(const PeReScdRun *run, int work, int x, int y, int z, int dir, int16_t *yaw, int16_t *pitch);
+int pe_re_scd_neck(const PeReScdRun *run, const PeReScdHost *host, int work, int x, int y, int z, int dir, int16_t *yaw,
+                   int16_t *pitch);
 /* The head's turn now, as EM_SUB.C Rot_neck steps it each frame toward the aim (or the mode's own
  * angles: front, a fixed angle, nodding, shaking) at the record's speed: PeReSceneActor.neck_yaw /
  * neck_pitch. 1 when the head is turned. */
@@ -978,6 +979,10 @@ struct PeReScdHost {
     int (*camera_view)(void *ctx, int32_t eye[3], int32_t target[3]);
     /* How many frames move `move` of the player's moves with weapon `item` has; NULL, or 0: not known. */
     int (*weapon_frames)(void *ctx, unsigned item, unsigned move);
+    /* A body part's own turn in the clip now drawn (RE2's pSin_parts_ptr[part].Cdir_x, y, z, which Joint_move
+     * sets and Rot_neck turns the head from), the works and parts as part_matrix has them. 1 when known;
+     * NULL, or 0: taken as none. */
+    int (*part_angles)(void *ctx, unsigned work, unsigned part, int16_t out[3]);
 };
 
 /* Ask the host again where the body parts that works ride on are (PeReScdHost.part_matrix). Each tick

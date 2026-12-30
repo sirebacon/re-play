@@ -116,7 +116,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | **ESP Visual Effects & Projectiles** (`esp`) | 2 | 116/116 (100%) | **0** | 0 | 116/116 | `pe_enemy_arm_re2.h`, `pe_enemy_blow.h`, `pe_enemy_larva_re2.h`, `pe_enemy_room_re2.h` |
 | **Player, Status & Water** (`player`) | 3 | 64/64 (100%) | **0** | 12 | 34/78 | `pe_enemy_blow.h`, `pe_enemy_g3_re2.h`, `pe_re_enemy_ivy_re2.c`, `pe_re_enemy_rules.c` |
 | **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `main_menu_rows_api.h` |
-| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 181/181 (100%) | **0** | 0 | 53/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
+| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 181/181 (100%) | **0** | 0 | 55/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
 | **Collision, Floors & Pathfinding** (`collision`) | 2 | 45/45 (100%) | **0** | 0 | 28/45 | `pe_enemy_climb_re2.h`, `pe_enemy_crow_re2.c`, `pe_enemy_dog_re2.h`, `pe_enemy_partner_re2.h` |
 | **Sound, BGM & Voice** (`audio`) | 1 | 18/18 (100%) | **0** | 14 | 9/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
 | **Game Flow, Endings & Events** (`flow`) | 9 | 62/62 (100%) | **0** | 69 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
@@ -196,7 +196,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | --- | ---: | ---: | --- |
 | `SPL.C` | 46 | 7 | *(all resolved)* |
 | `SPL_AUTO.C` | 100 | 35 | *(all resolved)* |
-| `SPL_SCE.C` | 32 | 11 | *(all resolved)* |
+| `SPL_SCE.C` | 32 | 13 | *(all resolved)* |
 | `SPL_SP.C` | 3 | 0 | *(all resolved)* |
 
 ### Subsystem: Collision, Floors & Pathfinding (`collision`)

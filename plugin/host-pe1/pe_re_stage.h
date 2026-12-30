@@ -79,6 +79,8 @@ int pe_re_stage_drawn_body(unsigned slot, PeReDrawnBody *out);
 int pe_re_stage_drawn_part(unsigned slot, unsigned part, double r[3][3], double t[3]);
 const PeImpAnimation *pe_re_stage_enemy_moves(int kind);       /* the held room's; NULL without */
 int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double t[3]);
+/* ReHost.part_angles: that part's own turn in the clip drawn, without the scripts' turn of a neck; not known for Aya */
+int pe_re_stage_part_angles(unsigned work, unsigned part, int16_t out[3]);
 /* ReHost.camera_view: the shown camera's eye and look-at point, 0 with none shown */
 int pe_re_stage_camera_view(double eye[3], double target[3]);
 /* A door's transition: the picture's brightness (128 full, 0 black), a black curtain in front of

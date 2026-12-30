@@ -111,6 +111,46 @@ static int grab_clip_speed(void *ctx, unsigned slot, unsigned bank, unsigned mov
     out[0] = (int16_t)(10 * (int)frame), out[1] = 0, out[2] = 0;
     return 1;
 }
+/* Plc_dest with one of Spl_sce's empty entries (0x14, Spl_sce_none14): whoever it's given to stays as they are, in the
+ * frame their clip had reached. It is no walk to 0, 0, sets no arrival flag, and lasts until the next command. */
+static void test_hold_command(void) {
+    const uint8_t code[] = {
+        0x44, 0, 0, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0x08, 0, 0, 0, 0,   /* somebody, slot 0 */
+        0x2e, 1, 0, 0x3f, 0, 8, 0x04,                                  /* the player: a clip, looping */
+        0x2e, 3, 0, 0x3f, 0, 5, 0x04,                                  /* and theirs */
+        0x09, 0x0a, 10, 0,                                                 /* sleep: both play on a while */
+        0x2e, 1, 0, 0x40, 0, 0x14, 7, 0, 0, 0, 0,                      /* hold, naming flag 7 */
+        0x2e, 3, 0, 0x40, 0, 0x14, 7, 0xe8, 0x03, 0, 0,                /* the same with a point */
+        0x09, 0x0a, 20, 0,
+        0x2e, 1, 0, 0x3f, 0, 6, 0x00,                                  /* the next clip lets her go on */
+        0x09, 0x0a, 20, 0
+    };
+    static PeReScdRun run;
+    PeReFlags flags = {0};
+    PeImpRoomLogic *room = script_room(code, sizeof code);
+    CHECK(room);
+    if (!room) return;
+    memset(&run, 0, sizeof run);
+    pe_re_scd_run(room, &flags, NULL, &run);
+    const int16_t was[2] = {run.works[2][PE_RE_MEMBER_POS_X], run.works[2][PE_RE_MEMBER_POS_Z]};
+    int t = 0, held = 0;
+    for (; t < 60 && !run.actor_stopped[0]; t++) pe_re_scd_tick(room, &flags, NULL, &run);
+    CHECK(run.actor_stopped[0] && run.actor_stopped[2]);
+    const unsigned her = run.pl_motion[0].elapsed, their = run.scene[0].elapsed;
+    CHECK(her > 5 && their > 5);
+    for (t = 0; t < 60 && run.actor_stopped[0]; t++, held++) {
+        CHECK(!run.player_dest.moving && !run.enemy_dest[0].moving);
+        CHECK(run.pl_motion[0].active && run.pl_motion[0].move == 8 && run.pl_motion[0].elapsed == her);
+        CHECK(run.scene[0].active && run.scene[0].move == 5 && run.scene[0].elapsed == their);
+        CHECK(run.works[2][PE_RE_MEMBER_POS_X] == was[0] && run.works[2][PE_RE_MEMBER_POS_Z] == was[1]);
+        CHECK(!pe_re_flag(&flags, 5, 7));
+        pe_re_scd_tick(room, &flags, NULL, &run);
+    }
+    CHECK(held >= 15 && held < 30 && run.pl_motion[0].move == 6);
+    free(room);
+    printf("ok: a hold command keeps the pose and the place\n");
+}
+
 static void test_zombie_grab(void) {
     const uint8_t code[] = {
         0x44, 0, 0, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,            /* Kendo, slot 0, at 0 */
@@ -1048,6 +1088,7 @@ static void test_player_neck_and_sub_player(void) {
 int main(void) {
     test_cutscene_turn();
     test_person_walk_clips();
+    test_hold_command();
     test_zombie_grab();
     test_wall_arm();
     test_wall_arm_waits();

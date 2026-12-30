@@ -316,6 +316,12 @@ static int stub_player_zone_hurt(int amount, int kind, int heading) {
 }
 static void stub_set_tank_walk(const struct PeReTankRule *rule) { s.tank_calls++, s.tank_on = rule != NULL; }
 static void stub_set_quick_turn(const struct PeReQuickTurnRule *rule) { s.quick_turn_calls++, s.quick_turn_on = rule != NULL; }
+/* A standing person's: nothing turned by the clip. */
+static int stub_part_angles(unsigned work, unsigned part, int16_t out[3]) {
+    (void)work, (void)part;
+    out[0] = out[1] = out[2] = 0;
+    return 1;
+}
 static void stub_set_steer(const struct PeReSteerRule *rule) {
     s.steer_calls++, s.steer_on = rule != NULL;
     s.steer_nudge = rule ? rule->nudge_tries : 0, s.steer_turn = rule ? rule->turn : 0;
@@ -527,6 +533,7 @@ const ReHost *re_host(void) {
         .items_in_bag = stub_items_in_bag,
         .set_quick_turn = stub_set_quick_turn,
         .set_steer = stub_set_steer,
+        .part_angles = stub_part_angles,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated
