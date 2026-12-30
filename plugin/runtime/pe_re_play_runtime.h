@@ -61,6 +61,8 @@ typedef struct PeRePlayControls {
     int *assist;                       /* help on top of the preset (pe_re_assist.h) */
     int *quick_turn;                   /* with tank controls, back and run turn her round (pe_re_quick_turn.h): 1, or not */
     int *examine_near;                 /* an examine that finds nothing ahead looks a little to each side: 1, or straight only */
+    int *steer_corners;                /* walking by the screen, steer her round edges she clips (pe_re_steer.h): 1, or not */
+    int *smooth_turn;                  /* walking by the screen, she turns toward the way she walks over a few frames: 1, or at once */
 } PeRePlayControls;
 
 int pe_re_play_init(const char *store);

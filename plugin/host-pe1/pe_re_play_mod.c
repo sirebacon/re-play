@@ -173,6 +173,12 @@ static int init(void)
     if (controls->quick_turn)
         pe_menu_register_toggle(CONTROLS, "Quick turn", "With Tank controls: back and the run button together turn Aya round on the spot, as in later fixed-camera games.",
                                 controls->quick_turn, NULL);
+    if (controls->steer_corners)
+        pe_menu_register_toggle(CONTROLS, "Steer round corners", "With Tank controls off: when a corner or a door frame catches Aya, steer her round the edge instead of stopping her. Off walks straight into it, as the imported game does.",
+                                controls->steer_corners, NULL);
+    if (controls->smooth_turn)
+        pe_menu_register_toggle(CONTROLS, "Smooth turning", "With Tank controls off: Aya turns toward the way you push over a few frames, so a camera cut or a sweep of the stick doesn't snap her round. Off faces her that way at once.",
+                                controls->smooth_turn, NULL);
     pe_menu_register_choice(CONTROLS, "Menu style", "Game's own draws the menus in the imported game's look. Plain draws every game's menus as RE-Play's own simple panels, in clearer lettering.",
                             pe_re_menu_style(), pe_re_menu_style_names, PE_RE_MENU_STYLES);
     pe_menu_register_toggle(CONTROLS, "Catalog and Key Items", "Show Parasite Eve's Mod Catalog and Key Items in Aya's menu during an imported game. Off leaves them out: such a game uses neither.",

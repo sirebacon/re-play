@@ -32,6 +32,7 @@
 #include "pe_re_walk_axes.h"
 #include "pe_re_tank.h"
 #include "pe_re_quick_turn.h"
+#include "pe_re_steer.h"
 #include "pe_re_box.h"
 #include "pe_re_depth_pe1.h"
 #include "pe_re_host_sprites.h"
@@ -577,6 +578,19 @@ void pe_re_stage_set_quick_turn(const PeReQuickTurnRule *rule) {
     s_quick_rule = rule;
 }
 
+/* The menu's steering, walking by the screen (pe_re_steer.h): round edges and turning, NULL for neither. */
+static const PeReSteerRule *s_steer_rule;
+void pe_re_stage_set_steer(const PeReSteerRule *rule) { s_steer_rule = rule; }
+
+/* Her walk tried from where she is, kept nowhere (pe_re_steer.h's try). */
+static void try_walk(void *ctx, double dx, double dz, double *moved_x, double *moved_z) {
+    (void)ctx;
+    int floor = s_walk.floor;
+    double x = s_walk.x, y = s_walk.y, z = s_walk.z;
+    pe_imp_re2_walk(&s_walk.collision, &floor, &x, &y, &z, dx, dz, AYA_ROOM_RADIUS);
+    *moved_x = x - s_walk.x, *moved_z = z - s_walk.z;
+}
+
 /* PE's walk step (field_movement.h), the length a step back is a share of. */
 #define WALK_STEP 4.0
 
@@ -661,7 +675,8 @@ static int on_move(void *ctx, void *user) {
             const int yaw = (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0)));
             ask_walk(s_player_running ? PE_RE_TANK_RUN : PE_RE_TANK_WALK, yaw);
             if (s_asked.hold) return 1;
-            s_walk.yaw = yaw;
+            s_walk.yaw = pe_re_steer_face(s_steer_rule, s_walk.yaw, yaw);   /* NULL: at once */
+            if (s_steer_rule && !s_walk.ghost) pe_re_steer_step(s_steer_rule, dx, dz, try_walk, NULL, &dx, &dz);
             walk_step(dx, dz);
         } else if (s_asked.hold && s_asked.last_move != PE_RE_TANK_STAND) {
             s_asked.move = s_asked.last_move;              /* the pad is held, PE took no step this frame */

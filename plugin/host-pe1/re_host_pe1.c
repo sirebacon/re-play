@@ -687,6 +687,7 @@ const ReHost *re_host(void) {
         .ammo_entries = pe_re_ammo_entries,
         .items_in_bag = pe_re_pocket_all_in_bag,
         .set_quick_turn = pe_re_stage_set_quick_turn,
+        .set_steer = pe_re_stage_set_steer,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,
