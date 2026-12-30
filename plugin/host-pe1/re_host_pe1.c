@@ -689,6 +689,7 @@ const ReHost *re_host(void) {
         .set_quick_turn = pe_re_stage_set_quick_turn,
         .set_steer = pe_re_stage_set_steer,
         .part_angles = pe_re_stage_part_angles,
+        .set_player_neck = pe_re_stage_set_player_neck,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

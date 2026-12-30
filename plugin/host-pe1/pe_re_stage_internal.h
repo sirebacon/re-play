@@ -68,10 +68,11 @@ void pe_re_stage_overlays_draw_clock(RenderNativeTag *ordering, int slot);
 int pe_re_stage_overlays_on_menu_bar(void *ctx, void *user);
 
 /* Animation retargeting submodule (pe_re_stage_retarget.c) */
-void pe_re_stage_source_rotation(const int16_t angle[3], PeM3 out);
+#include "pe_re_neck_turn.h"
 int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                              const char *asset, unsigned move_index, unsigned player,
-                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames);
+                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames,
+                             int16_t (**out_look)[6]);   /* or NULL: each frame's own turn of root and head; free it */
 
 /* Movie submodule (pe_re_stage_movie.c) */
 int pe_re_stage_movie_active(void);

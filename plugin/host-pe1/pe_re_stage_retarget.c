@@ -25,18 +25,6 @@ static void climb_source_tree(const PeImpModel *model, int bone, int8_t *command
     commands[(*count)++] = -2;
 }
 
-void pe_re_stage_source_rotation(const int16_t angle[3], PeM3 out) {
-    const double sx = sin(angle[0] * RETARGET_TURN_RADIANS), cx = cos(angle[0] * RETARGET_TURN_RADIANS);
-    const double sy = sin(angle[1] * RETARGET_TURN_RADIANS), cy = cos(angle[1] * RETARGET_TURN_RADIANS);
-    const double sz = sin(angle[2] * RETARGET_TURN_RADIANS), cz = cos(angle[2] * RETARGET_TURN_RADIANS);
-    const double rotation[3][3] = {
-        {cy * cz, -cy * sz, sy},
-        {sx * sy * cz + cx * sz, cx * cz - sx * sy * sz, -sx * cy},
-        {sx * sz - cx * sy * cz, cx * sy * sz + sx * cz, cx * cy}
-    };
-    memcpy(out, rotation, sizeof rotation);
-}
-
 static int wrap_angle12(int d) {
     d &= 0xFFF;
     return d >= 0x800 ? d - 0x1000 : d;
@@ -120,7 +108,8 @@ static void arms_along(PeImpCorr *correction, const PeImpModel *model, const Ren
 
 int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                              const char *asset, unsigned move_index, unsigned player,
-                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames) {
+                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames,
+                             int16_t (**out_look)[6]) {
     if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;
     const RenderObjectEntity *aya = &g_PlayerEntity->render_object;
     RenderAnimationDataHeader *pose = g_PlayerEntity->action_data;
@@ -246,6 +235,12 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};
     ok = !pe_imp_encode_row(nframes, root, packed, parts, hit, out_row);
     if (ok && out_frames) *out_frames = nframes;
+    if (ok && out_look && (*out_look = calloc(nframes, sizeof **out_look)))
+        for (unsigned f = 0; f < nframes; f++) {
+            const int16_t *sample = move->data + f * (3 + 3 * model.bones) + 3;
+            memcpy((*out_look)[f], sample, 3 * sizeof *sample);
+            memcpy((*out_look)[f] + 3, sample + 3 * 8, 3 * sizeof *sample);    /* bone 8: the head (map above) */
+        }
 done:
     free(packed);
     free(root);

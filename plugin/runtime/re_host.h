@@ -452,6 +452,9 @@ typedef struct ReHost {
     /* Optional. Beside part_matrix: the turn of part `part` on the part it hangs from, as the clip now drawn has it
      * (x, y, z in 4096ths, as the clip stores them), without the turn the scripts give a neck. 1 when known. */
     int (*part_angles)(unsigned work, unsigned part, int16_t out[3]);
+    /* Optional. While a scene has the player: how far her head is turned from her pose, as PeReSceneActor.neck_yaw and
+     * neck_pitch turn the others' (4096ths; 0, 0 not at all). Sent every frame the room runs. */
+    void (*set_player_neck)(int yaw, int pitch);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

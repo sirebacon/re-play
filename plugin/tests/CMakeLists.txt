@@ -348,6 +348,11 @@ add_executable(test-re-host-sprites pe_re_host_sprites_test.c ../host-pe1/pe_re_
 target_link_libraries(test-re-host-sprites PRIVATE re-play-core)
 target_include_directories(test-re-host-sprites PRIVATE ../host-pe1)
 add_test(NAME re-host-sprites COMMAND test-re-host-sprites)
+# A script's neck turn on the host's skeleton
+add_executable(test-re-neck-turn pe_re_neck_turn_test.c ../host-pe1/pe_re_neck_turn.c)
+target_link_libraries(test-re-neck-turn PRIVATE re-play-core)
+target_include_directories(test-re-neck-turn PRIVATE ../host-pe1)
+add_test(NAME re-neck-turn COMMAND test-re-neck-turn)
 # The imported game's item pictures in the host's item lists
 add_executable(test-re-row-icon pe_re_row_icon_test.c ../host-pe1/pe_re_row_icon.c)
 target_link_libraries(test-re-row-icon PRIVATE re-play-core)

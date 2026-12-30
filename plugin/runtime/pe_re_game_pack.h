@@ -231,6 +231,9 @@ const PeReGamePack *pe_re_game_pack_at(int index);
 const PeReGamePack *pe_re_session_pack(const PeReSession *s);
 /* The game the title opens: the first compiled pack. */
 const PeReGamePack *pe_re_game_pack_first(void);
+/* The clip set a script means by the player's sub set 0: the moves in the file of weapon `item` in her hand, and with none
+ * (or one there is no such file of) the empty hand's. 0, or -1: neither. */
+int pe_re_game_pack_hand_moves(const PeReGamePack *pack, unsigned player, unsigned item, char *out, size_t size);
 /* Add a pack at run time (a game outside this tree, or a test's made-up game): 0, or -1 for no id, an id
  * already known, or no room. */
 int pe_re_game_pack_register(const PeReGamePack *pack);

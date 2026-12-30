@@ -25,6 +25,13 @@ const PeReGamePack *pe_re_session_pack(const PeReSession *s) {
     return s && s->game ? pe_re_game_pack(s->game->game) : NULL;
 }
 
+int pe_re_game_pack_hand_moves(const PeReGamePack *pack, unsigned player, unsigned item, char *out, size_t size) {
+    char own[64];
+    if (item && pack->weapon_moves && !pack->weapon_moves(player, item, out, size)) return 0;
+    if (!pack->player_moves || !pack->moves_stand || pack->player_moves(player, own, sizeof own)) return -1;
+    return pack->moves_stand(own, out, size) < 0 ? -1 : 0;   /* (she stands with empty arms in the empty hand's) */
+}
+
 const PeReGamePack *pe_re_game_pack_first(void) { return k_compiled[0]; }
 
 int pe_re_game_pack_count(void) {

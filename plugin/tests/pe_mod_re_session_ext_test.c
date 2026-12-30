@@ -738,6 +738,10 @@ static void test_player_struck(void) {
         CHECK(pack->moves_stand("re2:roomanim/202-0-p1", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
         CHECK(pack->moves_stand("re2:roomanim/202-0", stand, sizeof stand) < 0);
         CHECK(pack->moves_stand("re2:enemy/em30/own", stand, sizeof stand) < 0);
+        /* a script's move from her sub set 0 is the gun's in her hand, or the empty hand's */
+        CHECK(!pe_re_game_pack_hand_moves(pack, 0, 2, stand, sizeof stand) && !strcmp(stand, "re2:weapon/pl00w02/moves"));
+        CHECK(!pe_re_game_pack_hand_moves(pack, 0, 0, stand, sizeof stand) && !strcmp(stand, "re2:weapon/pl00w00/moves"));
+        CHECK(!pe_re_game_pack_hand_moves(pack, 1, 0x40, stand, sizeof stand) && !strcmp(stand, "re2:weapon/pl01w00/moves"));
     }
 
     /* G's second form: its swing pushes her, its claws stagger her, its lunge pushes her back from either side; its

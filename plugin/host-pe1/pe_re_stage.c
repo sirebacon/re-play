@@ -402,7 +402,9 @@ static struct {
     unsigned move, player, frames, frame;
     int active, loop, reverse, failed;
     PeImpBuf row;
+    int16_t (*look)[6];              /* the source's root and head angles, each frame; NULL: not known */
 } s_player_clip;
+static int s_player_neck[2];         /* ReHost.set_player_neck */
 
 static int s_scene_locked, s_scene_pose, s_scene_reverse;
 static unsigned s_scene_frame;
@@ -694,6 +696,7 @@ static void clear_climb(void) {
 
 static void clear_player_clip(void) {
     free(s_player_clip.row.b);
+    free(s_player_clip.look);
     memset(&s_player_clip, 0, sizeof s_player_clip);
 }
 
@@ -711,15 +714,16 @@ const char *pe_re_stage_game(void) {
 }
 
 static int retarget_re2_row(const char *asset, unsigned move_index, unsigned player,
-                            unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames) {
+                            unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames,
+                            int16_t (**out_look)[6]) {
     char game[16];
     return pe_re_stage_retarget_row(s_store, room_game(game, sizeof game), s_scale,
-                                    asset, move_index, player, expected_frames, out_row, out_frames);
+                                    asset, move_index, player, expected_frames, out_row, out_frames, out_look);
 }
 
 static int climb_row(const char *asset, unsigned player, unsigned *out_frames) {
     /* The human one-level climb in pl_mv08 uses room move 6 (typically 50 frames, landing at 29). */
-    return retarget_re2_row(asset, 6, player, 0, &s_climb.row, out_frames);
+    return retarget_re2_row(asset, 6, player, 0, &s_climb.row, out_frames, NULL);
 }
 
 static int climb_surface(const PeRe2Collider *c, int floor) {
@@ -824,9 +828,9 @@ static const PeRePlayerMoveRule *move_rule(const char *asset) {
 static int climb_down_to(const char *asset, unsigned player, int dir, double x, double z, int floor) {
     unsigned off = 0, fall = 0, land = 0;
     const PeRePlayerMoveRule *rule = move_rule(asset);
-    if (rule && retarget_re2_row(asset, 7, player, 0, &s_climb.row, &off) && off >= rule->step_off &&
-        retarget_re2_row(asset, 8, player, 0, &s_climb.fall_row, &fall) && fall &&
-        retarget_re2_row(asset, 9, player, 0, &s_climb.land_row, &land) && land > rule->land_from) {
+    if (rule && retarget_re2_row(asset, 7, player, 0, &s_climb.row, &off, NULL) && off >= rule->step_off &&
+        retarget_re2_row(asset, 8, player, 0, &s_climb.fall_row, &fall, NULL) && fall &&
+        retarget_re2_row(asset, 9, player, 0, &s_climb.land_row, &land, NULL) && land > rule->land_from) {
         s_walk.yaw = pe_re_facing_of(dir);
         s_climb.x = x, s_climb.z = z, s_climb.floor = floor;
         s_climb.down = 1;
@@ -945,6 +949,64 @@ static void host_size_back(void) {
 static int s_player_hidden;   /* ReHost.hide_player */
 void pe_re_stage_hide_player(int hide) { s_player_hidden = hide != 0; }
 
+static unsigned player_clip_frame(void) {
+    const unsigned count = ((const RenderAnimationDataHeader *)s_player_clip.row.b)->frame_count;
+    const unsigned frame = s_player_clip.loop ? s_player_clip.frame % count :
+                           s_player_clip.frame < count ? s_player_clip.frame : count - 1;
+    return s_player_clip.reverse ? count - 1 - frame : frame;
+}
+
+/* The source's own angles of her root and head in the clip on her now; PE's own poses count as looking straight ahead */
+static void player_look(int16_t out[6]) {
+    memset(out, 0, 6 * sizeof *out);
+    if (s_climb.row.b || !s_player_clip.active || !s_player_clip.row.b || !s_player_clip.look) return;
+    memcpy(out, s_player_clip.look[player_clip_frame()], 6 * sizeof *out);
+}
+
+static void matrix_of(const RenderMatrix *m, PeM3 out) {
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) out[r][c] = m->rotation[r][c] / 4096.0;
+}
+
+/* Her head turned as a script has it (EM_SUB.C Rot_neck, which PLAYER.C runs for the player in scenes too): the pose is
+ * built again with PE's own override of that joint's angles. */
+static void player_neck(RenderObjectEntity *object, RenderAnimationDataHeader *row, unsigned frame) {
+    const int head = g_pe1_skeleton.bone[PE_JOINT_HEAD];
+    if ((!s_player_neck[0] && !s_player_neck[1]) || head <= 0 || head > row->last_bone_index || !object->active_matrix ||
+        !object->matrix_commands) return;
+    PeM3 at = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, stack[PE_IMP_PARTS_MAX], local, turned;
+    int depth = 0, i = 0;
+    const int n = object->header->matrix_command_bytes;
+    for (; i < n && object->matrix_commands[i] != head; i++) {
+        const int c = object->matrix_commands[i];
+        if (c == -1) {
+            if (depth == PE_IMP_PARTS_MAX) return;
+            memcpy(stack[depth++], at, sizeof at);
+        } else if (c == -2) {
+            if (!depth) return;
+            memcpy(at, stack[--depth], sizeof at);
+        } else if (c >= 0 && c <= row->last_bone_index) {
+            matrix_of(&object->active_matrix[c], local);
+            pe_imp_mm(at, local, at);
+        }
+    }
+    if (i == n) return;
+    int16_t look[6];
+    int angle[3];
+    player_look(look);
+    matrix_of(&object->active_matrix[head], local);
+    pe_re_stage_neck_turned(look, s_player_neck[0], s_player_neck[1], at, local, turned);
+    pe_imp_to_yxz(turned, angle);
+    const RenderRotationOverride was = object->rotation_overrides[1];
+    RenderRotationOverride *o = &object->rotation_overrides[1];
+    o->matrix_index = (__typeof__(o->matrix_index))head;
+    o->flags = 0x08 | 0x10 | 0x20;                              /* x, y and z in place of the pose's */
+    o->x = (int16_t)angle[0], o->y = (int16_t)angle[1], o->z = (int16_t)angle[2];
+    Anim_BuildRotationMatrices(object, row, (int)frame);
+    object->rotation_overrides[1] = was;
+}
+void pe_re_stage_set_player_neck(int yaw, int pitch) { s_player_neck[0] = yaw, s_player_neck[1] = pitch; }
+
 static int on_player_scene_render(void *ctx, void *user) {
     (void)user;
     const PeHookActorDraw *draw = ctx;
@@ -977,9 +1039,7 @@ static int on_player_scene_render(void *ctx, void *user) {
         if (row && frame >= row->frame_count) frame = row->frame_count - 1;
     } else if (clip) {
         row = (RenderAnimationDataHeader *)s_player_clip.row.b;
-        frame = s_player_clip.loop ? s_player_clip.frame % row->frame_count :
-                s_player_clip.frame < row->frame_count ? s_player_clip.frame : row->frame_count - 1;
-        if (s_player_clip.reverse) frame = row->frame_count - 1 - frame;
+        frame = player_clip_frame();
     } else {
         row = g_GameState.bank_rows[0][s_scene_pose];
         if (row && row->frame_count) {
@@ -992,6 +1052,7 @@ static int on_player_scene_render(void *ctx, void *user) {
     uint32_t *view = (uint32_t *)draw->view;
     Render_InitRoomPrimState(object);
     Anim_BuildRotationMatrices(object, row, frame);
+    if (!s_climb.row.b && !s_backdrop.on) player_neck(object, row, frame);
     Render_TransformVertices(object);
     Render_TransformSkinnedVertices(object, view);
     Render_TransformMorphVertices(object, view);
@@ -3675,6 +3736,13 @@ int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double
 
 int pe_re_stage_part_angles(unsigned work, unsigned part, int16_t out[3]) {
     const unsigned actor = work == 1 ? PARTNER_POSE : work - 2;
+    if (s_show && !work) {
+        int16_t look[6];
+        if (part && part != HUMAN_RIG_HEAD) return 0;
+        player_look(look);
+        memcpy(out, look + (part ? 3 : 0), 3 * sizeof *out);
+        return 1;
+    }
     if (!s_show || !work || (work >= 2 && actor >= PE_RE_ENEMIES_MAX) || part >= s_effect_pose[actor].bones ||
         (uint32_t)Psyz_VideoVSync(-1) - s_effect_pose[actor].drawn > 8) return 0;
     memcpy(out, s_effect_pose[actor].pose[part].angle, sizeof s_effect_pose[actor].pose[part].angle);
@@ -4274,7 +4342,8 @@ void pe_re_stage_set_player_clip(const char *asset, unsigned move, unsigned play
         snprintf(s_player_clip.asset, sizeof s_player_clip.asset, "%s", asset);
         s_player_clip.move = move;
         s_player_clip.player = player;
-        if (!retarget_re2_row(asset, move, player, 0, &s_player_clip.row, &s_player_clip.frames)) {
+        if (!retarget_re2_row(asset, move, player, 0, &s_player_clip.row, &s_player_clip.frames,
+                               &s_player_clip.look)) {
             s_player_clip.failed = 1;
             return;
         }

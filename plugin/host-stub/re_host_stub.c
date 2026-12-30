@@ -322,6 +322,7 @@ static int stub_part_angles(unsigned work, unsigned part, int16_t out[3]) {
     out[0] = out[1] = out[2] = 0;
     return 1;
 }
+static void stub_set_player_neck(int yaw, int pitch) { s.neck_calls++, s.neck_yaw = yaw, s.neck_pitch = pitch; }
 static void stub_set_steer(const struct PeReSteerRule *rule) {
     s.steer_calls++, s.steer_on = rule != NULL;
     s.steer_nudge = rule ? rule->nudge_tries : 0, s.steer_turn = rule ? rule->turn : 0;
@@ -534,6 +535,7 @@ const ReHost *re_host(void) {
         .set_quick_turn = stub_set_quick_turn,
         .set_steer = stub_set_steer,
         .part_angles = stub_part_angles,
+        .set_player_neck = stub_set_player_neck,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

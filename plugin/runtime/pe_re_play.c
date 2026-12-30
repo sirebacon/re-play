@@ -251,6 +251,11 @@ static void sync_scene_controls(void) {
         host->scene_controls(scene_locked(), scene_move_mode());
     if (RE_HOST_HAS(host, hide_player)) host->hide_player(s_session.run.player_hidden);
     hand_empty();
+    if (RE_HOST_HAS(host, set_player_neck)) {
+        int16_t yaw, pitch;
+        pe_re_scd_neck_turn(&s_session.run, 0, &yaw, &pitch);
+        host->set_player_neck(yaw, pitch);
+    }
     if (RE_HOST_HAS(host, set_player_clip) && !pe_re_play_battle_reaction_live()) {
         const PeReScdRun *r = &s_session.run;
         const PeReSceneMotion *m = &r->pl_motion[0];
@@ -262,8 +267,8 @@ static void sync_scene_controls(void) {
                 pe_re_session_player_room_move(&s_session, asset, sizeof asset);
             } else if (m->bank == PE_RE_CLIP_OWN && pack && pack->player_moves) {   /* Spl_sce01's Kan: her own file */
                 pack->player_moves(player, asset, sizeof asset);
-            } else if (m->bank == PE_RE_CLIP_SUB0 && m->move > 2 && pack && pack->player_moves) {
-                pack->player_moves(player, asset, sizeof asset);
+            } else if (m->bank == PE_RE_CLIP_SUB0 && m->move > 2 && pack) {
+                pe_re_game_pack_hand_moves(pack, player, s_session.progress.equipped_weapon, asset, sizeof asset);
             } else if (m->bank == PE_RE_CLIP_WEAPON && pack && pack->weapon_moves) {
                 pack->weapon_moves(player, r->scene_weapon ? r->scene_weapon : r->shooting, asset, sizeof asset);
             }
