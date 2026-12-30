@@ -142,7 +142,8 @@ h = hashlib.sha256(f"{p}:{st.st_size}:{int(st.st_mtime)}:{int(bst.st_mtime)}".en
 print(h)
 ' "$disc" "$BUILD_DIR/tests/test-re-session")"
 
-cache_dir="$BUILD_DIR/.disc-cache/$disc_key"
+# a folder deeper: the game keeps its checkpoint beside the store, and two discs are tested at once
+cache_dir="$BUILD_DIR/.disc-cache/$disc_key/store"
 ckpt_dir="$cache_dir/checkpoints"
 
 if [ "$force_rebuild" -eq 1 ] || [ ! -f "$cache_dir/re2/catalog.json" ]; then
