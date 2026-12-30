@@ -83,7 +83,7 @@ static int (*s_looked_update)(MenuWidgetNode *, unsigned int);
 static int (*s_looked_close)(MenuWidgetNode *, unsigned int);
 
 /* Highlighted RE2 item/weapon/ammo in Aya's native PE1 bag (for full-color RE2 TIM preview). */
-static uint16_t s_hover_item;
+static uint16_t s_hover_item, s_hover_made;      /* and what it would make with the one chosen, 0 for nothing */
 static char s_hover_label[64];
 static int s_hover_seen;
 
@@ -929,9 +929,7 @@ static int on_inventory_row(void *ctx, void *user) {
                     snprintf(s_hover_label, sizeof s_hover_label, "%.26s", raw);
                 }
             }
-            const uint16_t made = s_combine_src_slot >= 0 && s_combine_src_slot != row->slot ? made_with(s_combine_src_item, val) : 0;
-            if (made && !pe_re_play_item_name(s_game, made, raw, sizeof raw))    /* what the two would make */
-                item = made, snprintf(s_hover_label, sizeof s_hover_label, "%.26s", raw);
+            s_hover_made = s_combine_src_slot >= 0 && s_combine_src_slot != row->slot ? made_with(s_combine_src_item, val) : 0;
             s_hover_item = item;
             s_hover_seen = 2;
         }
@@ -1057,7 +1055,8 @@ static int on_frame(void *ctx, void *user) {
     look_over(menu_up);
     if (menu_up && !pe_in_battle() && s_hover_seen > 0 && s_hover_item) {
         s_hover_seen--;
-        pe_re_ui_pe1_item_preview(s_game, s_hover_item, s_hover_label);
+        if (s_hover_made && s_combine_src_slot >= 0) pe_re_ui_pe1_recipe_preview(s_game, s_combine_src_item, s_hover_item, s_hover_made);
+        else pe_re_ui_pe1_item_preview(s_game, s_hover_item, s_hover_label);
     } else if (!menu_up || pe_in_battle() || s_hover_seen == 0 || !s_hover_item) {
         s_hover_item = 0;
         s_hover_seen = 0;

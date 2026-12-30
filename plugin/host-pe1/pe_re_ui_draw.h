@@ -47,5 +47,8 @@ typedef struct { const uint8_t *rgba; unsigned w, h; } PeRePic;
  * bottom and *h high. 0 when there is no font, memory or room. */
 int pe_re_ui_draw_item_note(PeSurface *s, const PeRePic *left, const PeRePic *right, const char *text, int win_w, int win_h,
                             int *h, int *up);
+/* What two of them make, in the same place: the one, a plus, the other, an equals sign and the result, `pics` as
+ * left and right halves. Its name is in the host's own line above the list. */
+int pe_re_ui_draw_recipe_note(PeSurface *s, const PeRePic pics[3][2], int win_w, int win_h, int *h, int *up);
 
 #endif

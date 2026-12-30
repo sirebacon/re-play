@@ -76,7 +76,9 @@ int pe_re_play_item_name(const char *game, uint16_t item, char *out, size_t n) {
     else snprintf(out, n, "I%02X", item);
     return 0;
 }
-void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) { (void)game, (void)item, (void)label; }
+static uint16_t s_card[3];                                   /* what the card shows: an item, or two and what they make */
+void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) { (void)game, (void)label, s_card[0] = item, s_card[1] = s_card[2] = 0; }
+void pe_re_ui_pe1_recipe_preview(const char *game, uint16_t a, uint16_t b, uint16_t made) { (void)game, s_card[0] = a, s_card[1] = b, s_card[2] = made; }
 static int s_icon;
 int pe_re_row_icon_draw(const char *game, uint16_t item) { assert(!strcmp(game, "re2")); s_icon = item; return 1; }
 void pe_re_row_icon_forget(void) {}
@@ -413,6 +415,12 @@ static const char *line_at(int slot) {
     raise(PE_HOOK_TEXT_LOOKUP, &line);
     return text;
 }
+/* and the card under it */
+static void card_at(int slot) {
+    line_at(slot), s_ui_menu = 1;
+    raise(PE_HOOK_FRAME, NULL);
+    s_ui_menu = 0;
+}
 static const char *action_name(MenuWidgetNode *list, int row) {
     static void *text;
     text = "PE's";
@@ -442,6 +450,9 @@ static void mixing(void) {
         assert(says(line_at(0), "Combine I26 with?") && s_dimmed);
         assert(says(line_at(1), "Doesn't mix with I26") && s_dimmed);
         assert(says(line_at(2), "Makes I2A") && !s_dimmed);
+        card_at(2), assert(s_card[0] == GREEN && s_card[1] == RED && s_card[2] == MIXED_GR);   /* the two, and that */
+        card_at(1), assert(s_card[0] == 0x38 && !s_card[2]);                                  /* no partner: itself */
+        card_at(0), assert(s_card[0] == GREEN && !s_card[2]);
         popup(1, &panel, &list);                             /* not a partner */
         if (!s_ready) panel.update(&panel, 0);
         assert(p.held == 3 && s_destroyed == 2 && !strcmp(s_toast, "Those don't mix."));
@@ -485,6 +496,7 @@ static void parts(void) {
     char want[24];
     snprintf(want, sizeof want, "Makes I%02X", made);
     assert(says(line_at(4), want) && !s_dimmed);
+    card_at(4), assert(s_card[0] == part && s_card[1] == gun && s_card[2] == made);
     popup(4, &panel, &list);
     assert(s_fitted == part * 0x100 + gun && !strcmp(s_toast, "Made it."));
     s_gun = NULL, s_gun_item = 0x07;

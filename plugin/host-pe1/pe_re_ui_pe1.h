@@ -25,6 +25,8 @@ int pe_re_ui_pe1_covers(void);
 const struct PeReSkin *pe_re_ui_pe1_skin(void);
 void pe_re_ui_pe1_prompt_show(const struct PeReFieldPrompt *prompt);
 void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label);
+/* The same card while two things are being combined: `a` and `b`, and what they make */
+void pe_re_ui_pe1_recipe_preview(const char *game, uint16_t a, uint16_t b, uint16_t made);
 void pe_re_ui_pe1_caption_show(const char *text);
 /* Whom to fight (ReHost.pick_show), in the subtitle's place */
 struct PeRePickView;

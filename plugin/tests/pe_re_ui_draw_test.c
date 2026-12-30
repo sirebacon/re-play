@@ -1301,6 +1301,33 @@ static void test_item_note(void) {
             CHECK(reds > 0);
             if (!i || i == 2) { char f[40]; snprintf(f, sizeof f, "item_note_%d_%d", w, n); keep(&s, f); }
         }
+    /* what two make: herbs, and a part with a long gun, inside the same place and with every picture there */
+    static uint8_t shade[3][40 * 30 * 4];
+    for (int k = 0; k < 3; k++) for (int i = 0; i < 40 * 30; i++) shade[k][4 * i + k] = 255, shade[k][4 * i + 3] = 255;
+    for (int i = 0; i < 6; i++)
+        for (int gun = 0; gun < 2; gun++) {
+            const int w = win[i][0], h = win[i][1];
+            int nh = 0, up = 0, seen[3] = {0}, x0 = w, x1 = -1;
+            PeRePic pics[3][2] = {{{0}}};
+            for (int k = 0; k < 3; k++) pics[k][0] = pics[k][1] = (PeRePic){shade[k], 40, 30};
+            pics[0][1] = none;
+            if (!gun) pics[1][1] = pics[2][1] = none;
+            CHECK(pe_re_ui_draw_recipe_note(&s, (const PeRePic (*)[2])pics, w, h, &nh, &up) && up >= 0 && up + nh <= h);
+            for (int y = 0; y < nh; y++)
+                for (int x = 0; x < s.w; x++) {
+                    const uint8_t *p = s.pixels + 4 * (y * s.w + x);
+                    if (!p[3]) continue;
+                    const int at = (w - s.w) / 2 + x;
+                    x0 = at < x0 ? at : x0, x1 = at > x1 ? at : x1;
+                    for (int k = 0; k < 3; k++) seen[k] += p[k] > 240 && p[(k + 1) % 3] < 10 && p[(k + 2) % 3] < 10;
+                }
+            const double view = w * 3.0 < h * 4.0 ? w : h * 4.0 / 3.0, u = view / 320.0, left = (w - view) / 2;
+            CHECK(x0 >= left + 28 * u - 1 && x1 <= left + 219 * u + 1);
+            CHECK(seen[0] > 0 && seen[1] > seen[0] * (gun ? 1.7 : .8) && seen[2] > seen[0] * (gun ? 1.7 : .8));
+            if (i == 2) keep(&s, gun ? "recipe_gun" : "recipe_herb");
+            pics[2][0] = none;
+            CHECK(!pe_re_ui_draw_recipe_note(&s, (const PeRePic (*)[2])pics, w, h, &nh, &up));
+        }
     int nh, up;
     CHECK(!pe_re_ui_draw_item_note(&s, &none, NULL, "Herb G", 1280, 960, &nh, &up));
     CHECK(!pe_re_ui_draw_item_note(&s, &pic, NULL, "Herb G", 20, 20, &nh, &up));

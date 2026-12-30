@@ -617,14 +617,26 @@ int pe_re_ui_draw_pick(PeSurface *s, const PeRePickView *v, const PeReSkin *skin
 #define NOTE_TOP    197.0f
 #define NOTE_HEIGHT 34.0f
 
-int pe_re_ui_draw_item_note(PeSurface *s, const PeRePic *left, const PeRePic *right, const char *text, int win_w, int win_h,
-                            int *out_h, int *up) {
+/* `count` things, each a cell wide or two, with a sign between them, then the words */
+static int draw_note(PeSurface *s, const PeRePic (*pics)[2], int count, const char *text, int win_w, int win_h,
+                     int *out_h, int *up) {
+    static const char *const k_sign[] = {"+", "="};
     const Look plain = {.c = pe_re_skin_colours(NULL)}, *k = &plain;
     const float view_w = (float)win_w * 3.0f < (float)win_h * 4.0f ? (float)win_w : (float)win_h * 4.0f / 3.0f;
     const float u = view_w / 320.0f, view_x = ((float)win_w - view_w) * 0.5f, view_y = ((float)win_h - 240.0f * u) * 0.5f;
-    if (!left || !left->rgba || !text || win_w < 160 || win_h < 120 || !pe_ui_font_ready()) return 0;
-    const float pad = 4.0f * u, cell_h = (NOTE_HEIGHT - 8.0f) * u, cell_w = cell_h * 4.0f / 3.0f;
-    const float icons = right && right->rgba ? 2.0f * cell_w : cell_w, most = (NOTE_RIGHT - NOTE_LEFT) * u;
+    if (!text || win_w < 160 || win_h < 120 || !pe_ui_font_ready()) return 0;
+    int cells = 0;
+    for (int i = 0; i < count; i++) {
+        if (!pics[i][0].rgba) return 0;
+        cells += pics[i][1].rgba ? 2 : 1;
+    }
+    const float pad = 4.0f * u, most = (NOTE_RIGHT - NOTE_LEFT) * u, sign = 11.0f * u, signs = sign * (float)(count - 1);
+    float cell_h = (NOTE_HEIGHT - 8.0f) * u, cell_w = cell_h * 4.0f / 3.0f;
+    if (cell_w * (float)cells + signs > most - 2.0f * pad) {              /* a part and two long guns: all a little smaller */
+        cell_w = (most - 2.0f * pad - signs) / (float)cells;
+        cell_h = cell_w * 0.75f;
+    }
+    const float icons = cell_w * (float)cells + signs;
     const float gap = text[0] ? 6.0f * u : 0.0f, room = most - 2.0f * pad - icons - gap;
     float em = 10.0f * u, wide = text[0] ? pe_ui_text_width(text, em) : 0.0f;
     if (wide > room) em *= room / wide, wide = room;
@@ -638,11 +650,30 @@ int pe_re_ui_draw_item_note(PeSurface *s, const PeRePic *left, const PeRePic *ri
     const float x = x0 - ((float)win_w - (float)w) * 0.5f, line = u * 0.6f, rad = 3.0f * u;
     pe_ui_fill_round_rect(s, x, 0, pw, (float)h, rad, pe_ui_alpha(C(accent), 0.85f));
     pe_ui_fill_round_rect(s, x + line, line, pw - 2.0f * line, (float)h - 2.0f * line, rad - line, C(prompt));
-    pe_ui_draw_image(s, x + pad, pad, cell_w, cell_h, left->rgba, (int)left->w, (int)left->h);
-    if (right && right->rgba) pe_ui_draw_image(s, x + pad + cell_w, pad, cell_w, cell_h, right->rgba, (int)right->w, (int)right->h);
-    if (text[0]) pe_ui_draw_text(s, x + pad + icons + gap, (float)h * 0.5f + em * 0.35f, em, text, C(text), PE_ALIGN_LEFT);
+    float at = x + pad;
+    const float y = (ph - cell_h) * 0.5f, big = 13.0f * u;
+    for (int i = 0; i < count; i++) {
+        if (i) pe_ui_draw_text(s, at + sign * 0.5f, (float)h * 0.5f + big * 0.35f, big, k_sign[i - 1], C(text), PE_ALIGN_CENTRE), at += sign;
+        for (int half = 0; half < 2; half++) {
+            const PeRePic *p = &pics[i][half];
+            if (p->rgba) pe_ui_draw_image(s, at, y, cell_w, cell_h, p->rgba, (int)p->w, (int)p->h), at += cell_w;
+        }
+    }
+    if (text[0]) pe_ui_draw_text(s, at + gap, (float)h * 0.5f + em * 0.35f, em, text, C(text), PE_ALIGN_LEFT);
     pe_ui_surface_finish(s);
     *out_h = h;
     *up = win_h - (int)(view_y + NOTE_TOP * u) - h;
     return 1;
+}
+
+int pe_re_ui_draw_item_note(PeSurface *s, const PeRePic *left, const PeRePic *right, const char *text, int win_w, int win_h,
+                            int *out_h, int *up) {
+    PeRePic pics[1][2] = {{{0}}};
+    if (left) pics[0][0] = *left;
+    if (right) pics[0][1] = *right;
+    return draw_note(s, (const PeRePic (*)[2])pics, 1, text, win_w, win_h, out_h, up);
+}
+
+int pe_re_ui_draw_recipe_note(PeSurface *s, const PeRePic pics[3][2], int win_w, int win_h, int *out_h, int *up) {
+    return draw_note(s, pics, 3, "", win_w, win_h, out_h, up);
 }

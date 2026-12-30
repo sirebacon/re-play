@@ -80,7 +80,7 @@ static PeSurface s_preview_surf;
 static PeRePics s_preview_pics;
 static int s_preview_visible;
 static const char *s_preview_game;
-static uint16_t s_preview_item;
+static uint16_t s_preview_item, s_preview_with[2];
 static char s_preview_label[64];
 static int s_preview_win_w, s_preview_win_h;
 static PeSurface s_caption_surf;
@@ -327,35 +327,55 @@ static void item_preview_hide(void) {
     pe_re_pics_clear(&s_preview_pics);
 }
 
-/* It shares the subtitles' layer, the one that goes where it is told; a subtitle comes first. */
-void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) {
-    const char *text = label ? label : "";
+/* An item's one or two pictures; 0 when it has none */
+static int preview_pics(const char *game, uint16_t item, PeRePic out[2]) {
     const PeReItemRules *rules = game && *game && item ? pe_re_item_rules(game) : NULL;
-    const int icon0 = rules && rules->icon ? rules->icon(item, 0) : -1, icon1 = icon0 >= 0 ? rules->icon(item, 1) : -1;
+    char asset[64];
+    snprintf(asset, sizeof asset, "%s:items/icons", game ? game : "");
+    for (int half = 0; half < 2; half++) {
+        const int icon = rules && rules->icon ? rules->icon(item, half) : -1;
+        if (icon < 0) return half;
+        out[half].rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon, &out[half].w, &out[half].h);
+        if (!out[half].rgba) return half;
+    }
+    return 1;
+}
+
+/* It shares the subtitles' layer, the one that goes where it is told; a subtitle comes first. `with`: the two that
+ * make the item, or NULL for the item itself. */
+static void preview(const char *game, uint16_t item, const uint16_t *with, const char *text) {
+    const PeReItemRules *rules = game && *game && item ? pe_re_item_rules(game) : NULL;
+    const uint16_t a = with ? with[0] : 0, b = with ? with[1] : 0;
     int w = 0, h = 0, note_h = 0, up = 0;
-    if (icon0 < 0 || s_open || s_caption[0] || pe_re_words_telling() || !pe_ui_gpu_ready() || !pe_ui_gpu_window_size(&w, &h)) {
+    if (!rules || !rules->icon || rules->icon(item, 0) < 0 || s_open || s_caption[0] || pe_re_words_telling() || !pe_ui_gpu_ready() ||
+        !pe_ui_gpu_window_size(&w, &h)) {
         item_preview_hide();
         return;
     }
-    if (s_preview_visible && s_preview_item == item && !strcmp(s_preview_game, game) && !strcmp(s_preview_label, text) &&
-        w == s_preview_win_w && h == s_preview_win_h)
+    if (s_preview_visible && s_preview_item == item && s_preview_with[0] == a && s_preview_with[1] == b &&
+        !strcmp(s_preview_game, game) && !strcmp(s_preview_label, text) && w == s_preview_win_w && h == s_preview_win_h)
         return;
 
-    char asset[64];
-    snprintf(asset, sizeof asset, "%s:items/icons", game);
-    PeRePic left = {0}, right = {0};
-    left.rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon0, &left.w, &left.h);
-    if (icon1 >= 0) right.rgba = pe_re_pics_get(&s_preview_pics, pe_re_stage_store(), asset, icon1, &right.w, &right.h);
-    if (!pe_re_ui_draw_item_note(&s_preview_surf, &left, &right, text, w, h, &note_h, &up) ||
-        !pe_re_layer_low(s_preview_surf.pixels, s_preview_surf.w, note_h, up)) {
+    PeRePic pics[3][2] = {{{0}}};
+    const int drawn = with ? preview_pics(game, a, pics[0]) && preview_pics(game, b, pics[1]) && preview_pics(game, item, pics[2]) &&
+                                 pe_re_ui_draw_recipe_note(&s_preview_surf, (const PeRePic (*)[2])pics, w, h, &note_h, &up)
+                           : preview_pics(game, item, pics[0]) &&
+                                 pe_re_ui_draw_item_note(&s_preview_surf, &pics[0][0], &pics[0][1], text, w, h, &note_h, &up);
+    if (!drawn || !pe_re_layer_low(s_preview_surf.pixels, s_preview_surf.w, note_h, up)) {
         item_preview_hide();
         return;
     }
     s_preview_visible = 1;
     s_preview_game = game;
-    s_preview_item = item;
+    s_preview_item = item, s_preview_with[0] = a, s_preview_with[1] = b;
     s_preview_win_w = w, s_preview_win_h = h;
     snprintf(s_preview_label, sizeof s_preview_label, "%s", text);
+}
+
+void pe_re_ui_pe1_item_preview(const char *game, uint16_t item, const char *label) { preview(game, item, NULL, label ? label : ""); }
+
+void pe_re_ui_pe1_recipe_preview(const char *game, uint16_t a, uint16_t b, uint16_t made) {
+    preview(game, made, (const uint16_t[2]){a, b}, "");
 }
 
 void pe_re_ui_pe1_caption_show(const char *text) {
