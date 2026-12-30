@@ -4,6 +4,7 @@
  * Ink Ribbon x2, Spade Key, etc.), takes real bag slots (with PE1's Key Item Pocket disabled),
  * and supports Use, Move, Discard, and RE2-style 2-step manual Combine directly from Aya's native
  * item popup. */
+#include "pe_re_ammo_types.h"
 #include "pe_re_pocket_pe1.h"
 #include "ammo_types_api.h"
 #include "pe_re_gear.h"
@@ -141,6 +142,7 @@ static void remove_mounted(unsigned i) {
 static void remove_ammo_mounted(unsigned k) {
     ItemDataRecord *r = record_of(s_ammo_mounted[k], KIND_OTHER);
     if (r) drop_record(s_ammo_mounted[k], r);
+    if (s_ammo_mounted[k]) pe_re_ammo_types_own_row(s_ammo_type[k], 0);
     s_ammo_mounted[k] = 0;
     s_ammo_item[k] = 0;
     s_ammo_type[k] = NULL;
@@ -375,10 +377,12 @@ static void sync_ammo(void) {
                             (u16)(rounds > 999 ? 999 : rounds);
                     format_ammo_name(k, item, rounds);
                 }
+                pe_re_ammo_types_own_row(type, 1);
                 continue;
             }
         }
-        mount_ammo_slot(k, item, type, rounds);
+        pe_re_ammo_types_own_row(type, 1);           /* first: PE's stack of the same rounds gives its slot up */
+        if (!mount_ammo_slot(k, item, type, rounds)) pe_re_ammo_types_own_row(type, 0);
     }
 }
 

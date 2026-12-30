@@ -75,6 +75,7 @@ static const char *s_request;
 static const PeAmmoScheme *s_live;          /* in force now */
 static int s_bind[TYPES];                   /* each live type's pool record, or -1: unbound */
 static int s_owner[RECORDS];                /* the live type in each spare record, or -1 */
+static uint8_t s_own_row[TYPES];            /* the live type has a row of its own in the bag: its stack stays out */
 static int s_settle = 1;                    /* a load or New Game: clean the spare records first */
 static int s_fill_due;                      /* fill() asked for while a switch was pending */
 static const PeAmmoScheme *wanted(void);
@@ -98,6 +99,7 @@ static int bag_find(int value) {
     return -1;
 }
 static void stack_show(int record) {
+    if (s_live && s_owner[record] >= 0 && s_own_row[s_owner[record]]) return;
     if (bag_find(0x200 + record) >= 0) return;
     const int free_slot = bag_find(0);
     if (free_slot >= 0) g_AyaInventoryItems[free_slot] = (s16)(0x200 + record);
@@ -234,6 +236,7 @@ static void rebind(void) {
         if (s_bind[want[k]] < 0) ensure_bound(want[k]);
 }
 static void clear_binding(void) {
+    memset(s_own_row, 0, sizeof s_own_row);
     for (int t = 0; t < TYPES; ++t) s_bind[t] = -1;
     for (int r = 0; r < RECORDS; ++r) s_owner[r] = -1;
 }
@@ -242,6 +245,7 @@ static void clear_binding(void) {
 static void unpool(void) {
     unsigned total[POOLS] = {0};
     if (!s_live) return;
+    memset(s_own_row, 0, sizeof s_own_row);          /* the native stacks are the bag's only sign of them again */
     for (int i = 0; i < s_live->count; ++i) {
         s_st.rounds[i] = (uint16_t)count_of(i);
         total[s_live->types[i].native_pool] += s_st.rounds[i];
@@ -459,6 +463,15 @@ static int live_index(const char *type_id) {
     for (int i = 0; s_live && type_id && i < s_live->count; ++i)
         if (!strcmp(s_live->types[i].id, type_id)) return i;
     return -1;
+}
+/* The game adds a pool's stack itself with ammo picked up, so this is asked every frame a row is up. */
+void pe_re_ammo_types_own_row(const char *type_id, int shown) {
+    const int i = live_index(type_id);
+    if (i < 0) return;
+    s_own_row[i] = shown != 0;
+    if (s_bind[i] < 0) return;
+    if (shown) stack_hide(s_bind[i]);
+    else if (count_of(i)) stack_show(s_bind[i]);
 }
 static int api_rounds(const char *type_id) {
     const int i = live_index(type_id);

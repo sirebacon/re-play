@@ -17,6 +17,8 @@
 #include "pe_extension_section.h"
 #include "pe_mod_host.h"
 #include "pe1/aya.h"
+#include "pe1/inventory_state.h"
+#include "pe1/item_ids.h"
 #include "pe1/battle_ailment.h"
 #include "pe1/field_movement.h"
 #include "pe1/akao/spu_voice.h"
@@ -335,6 +337,12 @@ static int show_room(const char *room_id, const PeImpRoomLogic *logic, int camer
     return pe_re_stage_show(room_id, logic, camera, floor, place, x, z, facing, why, n);
 }
 
+/* PE's new game gives her a Medicine 1; an imported game's starts with the next one up. */
+static void better_medicine(void) {
+    for (int i = 0; i < 50; i++)
+        if (g_AyaInventoryItems[i] == ITEM_MEDICINE_1) { g_AyaInventoryItems[i] = ITEM_MEDICINE_2; return; }
+}
+
 static int start_ready(void) {
     const unsigned token = (unsigned)g_SceneDispatchToken;
     if (token == PE_TITLE_SCENE || token == PE_PROLOGUE_SCENE ||
@@ -345,6 +353,7 @@ static int start_ready(void) {
         int target = PE_HOST_FIELD_SCENE, *args[] = {&target};
         g_ScriptVariableBank[PE_STORY_VAR] = PE_HOST_FREE_FIELD_STORY;
         ensure_parasite_energy_unlocked();
+        better_medicine();
         Script_EncodeBarcode(args);
         s_opening_transfer = 0;
         return 0;

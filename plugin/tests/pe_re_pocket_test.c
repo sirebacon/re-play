@@ -21,6 +21,7 @@
 #include "pe1/save_blob.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_pocket_pe1.h"
+#include "pe_re_ammo_types.h"
 #include "pe_re_row_fit.h"
 #include "pe1/textbox.h"
 #include "pe_re_rules.h"
@@ -130,6 +131,17 @@ static int add(const char *id, int n) { s_cap_calls++; return s_types ? s_rounds
 static int take(const char *id, int n) { s_rounds[type_at(id)] -= n; return n; }
 static const PeAmmoTypesApi s_api = {.struct_size = sizeof s_api, .rounds = rounds, .add = add, .take = take};
 const void *pe_service_get(const char *name, int version) { (void)version; return strcmp(name, PE_AMMO_TYPES_SERVICE) ? NULL : &s_api; }
+
+/* PE's own stack of the handgun's rounds (value 0x200), as pe_re_ammo_types.c keeps it */
+static int s_own_row, s_crates;
+static int crate(void) { for (int i = 0; i < SLOTS; i++) if (g_AyaInventoryItems[i] == 0x200) return 1; return 0; }
+void pe_re_ammo_types_own_row(const char *id, int shown) {
+    if (!s_crates || type_at(id)) return;
+    s_own_row = shown;
+    for (int i = 0; shown && i < SLOTS; i++) if (g_AyaInventoryItems[i] == 0x200) g_AyaInventoryItems[i] = 0;
+    for (int i = 0; !shown && s_rounds[0] && !crate() && i < SLOTS; i++)
+        if (!g_AyaInventoryItems[i]) { g_AyaInventoryItems[i] = 0x200; break; }
+}
 
 /* Aya's health, of 200 */
 static int s_hp, s_poison;
@@ -622,6 +634,37 @@ static void ammo(void) {
     assert(!pe_re_ammo_withdraw("re2", HANDGUN_AMMO, 30, say, sizeof say) && say[0]);
 }
 
+static int boxes(void) { int n = 0; for (int i = 0; i < SLOTS; i++) n += g_AyaInventoryItems[i] >= 0x100 && g_AyaInventoryItems[i] < 0x180; return n; }
+/* The same rounds aren't in the bag twice: PE's stack is out while the game's own box is in, takes no slot from it in
+ * a full bag, and is what a save or a return to PE keeps. */
+static void one_row_of_ammo(void) {
+    start();
+    s_crates = 1;
+    s_rounds[0] = 24;
+    for (int i = 0; i < SLOTS - 1; i++) g_AyaInventoryItems[i] = 1;
+    g_AyaInventoryItems[SLOTS - 1] = 0x200;
+    field();
+    assert(!crate() && s_own_row && boxes() == 1);
+    g_AyaInventoryItems[0] = 0x200;                 /* PE puts it back with ammo picked up */
+    field();
+    assert(!crate() && boxes() == 1);
+    int phase = 0;
+    raise(PE_HOOK_SAVE_INVENTORY, &phase);
+    assert(crate() && !boxes());
+    phase = 1;
+    raise(PE_HOOK_SAVE_INVENTORY, &phase);
+    field();
+    assert(!crate() && boxes() == 1);
+    s_rounds[0] = 0;                                /* all fired */
+    field();
+    assert(!crate() && !boxes());
+    s_rounds[0] = 6;
+    field();
+    pe_re_pocket_unload(0);
+    assert(crate() && !boxes());
+    s_crates = 0;
+}
+
 /* The row PE has just drawn the icon of: the game's picture for what is the game's, nothing for PE's own */
 static int icon_of(const ItemDataRecord *r) {
     PeHookEquipRow row = {r, NULL};
@@ -669,6 +712,7 @@ int main(void) {
     checked();
     all_in();
     ammo();
+    one_row_of_ammo();
     icons();
     puts("pe_re_pocket_test: passed");
     return 0;
