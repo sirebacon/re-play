@@ -600,6 +600,54 @@ static void test_quick_turn(void) {
     CHECK(!pe_re_quick_turn_step(&q, &none, 1, 1, &turn));
 }
 
+/* Steering round corners and turning (pe_re_steer.h), against a made-up wall: a box from x 0 to 1000, z 0 to
+ * 1000, that stops a body at its edge and lets it slide along its faces. */
+static void box_try(void *ctx, double dx, double dz, double *mx, double *mz) {
+    const double *at = ctx, r = 100;                       /* her place, and her radius */
+    double x = at[0] + dx, z = at[1] + dz;
+    if (x > -r && x < 1000 + r && z > -r && z < 1000 + r) {   /* in the box: out by its nearest face */
+        const double out[4] = {x + r, 1000 + r - x, z + r, 1000 + r - z};
+        int k = 0;
+        for (int i = 1; i < 4; i++) if (out[i] < out[k]) k = i;
+        if (k == 0) x = -r; else if (k == 1) x = 1000 + r; else if (k == 2) z = -r; else z = 1000 + r;
+    }
+    *mx = x - at[0], *mz = z - at[1];
+}
+static void test_steer(void) {
+    const PeReSteerRule *r = pe_re_steer_rule();
+    CHECK(r && r->nudge_tries > 0 && r->turn > 0);
+    double ox, oz;
+    double open_at[2] = {-500, -500};                      /* nothing in the way: the asked step */
+    pe_re_steer_step(r, 30, 0, box_try, open_at, &ox, &oz);
+    CHECK(ox == 30 && oz == 0);
+    double wall_at[2] = {500, -100};                       /* straight at the wall's face: nothing helps */
+    pe_re_steer_step(r, 0, 30, box_try, wall_at, &ox, &oz);
+    double mx, mz;
+    box_try(wall_at, ox, oz, &mx, &mz);
+    CHECK(fabs(mz) < 1e-9);
+    double corner_at[2] = {1060, -100};                    /* clipping the corner: steered past it */
+    box_try(corner_at, 0, 30, &mx, &mz);
+    const double straight = mz;
+    pe_re_steer_step(r, 0, 30, box_try, corner_at, &ox, &oz);
+    box_try(corner_at, ox, oz, &mx, &mz);
+    CHECK(straight < 1 && mz > 0.4 * 30 && ox > 0);        /* round the edge, away from the box */
+    CHECK(hypot(ox, oz) > 29.9 && hypot(ox, oz) < 30.1);   /* the step's own length, turned */
+    const PeReSteerRule off = {0, 0.26, 0.4, 0.85, 0};
+    pe_re_steer_step(&off, 0, 30, box_try, corner_at, &ox, &oz);
+    CHECK(ox == 0 && oz == 30);
+    pe_re_steer_step(NULL, 0, 30, box_try, corner_at, &ox, &oz);
+    CHECK(ox == 0 && oz == 30);
+    /* turning: at most r->turn a frame, the short way, and exactly there at the end */
+    CHECK(pe_re_steer_face(r, 0, 100) == 100);
+    CHECK(pe_re_steer_face(r, 0, 2000) == r->turn);
+    CHECK(pe_re_steer_face(r, 100, 3000) == ((100 - r->turn) & 4095));   /* through 0, not round */
+    CHECK(pe_re_steer_face(r, 100, 4000) == 4000);                       /* close: there at once */
+    int f = 0, frames = 0;
+    while (f != 2048 && frames < 100) f = pe_re_steer_face(r, f, 2048), frames++;
+    CHECK(f == 2048 && frames == (2048 + r->turn - 1) / r->turn);
+    CHECK(pe_re_steer_face(NULL, 0, 2048) == 2048 && pe_re_steer_face(&off, 0, 2048) == 2048);
+}
+
 static void test_reach_rules(void) {
     static const char *games[] = {"re2"};
     for (size_t g = 0; g < sizeof games / sizeof *games; g++) {
@@ -1011,6 +1059,7 @@ int main(void) {
     test_tank_rule();
     test_walk_axes_through_cut();
     test_quick_turn();
+    test_steer();
     test_reach_rules();
     test_borrowed_moves();
     test_partner_walk();

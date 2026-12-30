@@ -19,10 +19,12 @@ int pe_re_stage_show(const char *room_id, const PeImpRoomLogic *logic, int camer
                      double z, int facing, char *why, size_t n);
 struct PeReTankRule;
 struct PeReQuickTurnRule;
+struct PeReSteerRule;
 const char *pe_re_stage_store(void);         /* the import folder */
 void pe_re_stage_set_height(double y);   /* her height until she walks or is placed again */
 void pe_re_stage_set_tank_walk(const struct PeReTankRule *rule);   /* tank controls by the rule's numbers, NULL off */
 void pe_re_stage_set_quick_turn(const struct PeReQuickTurnRule *rule);   /* with tank walk: back and run turn her round, NULL off */
+void pe_re_stage_set_steer(const struct PeReSteerRule *rule);   /* walking by the screen: round edges and turning, NULL off */
 void pe_re_stage_set_player_water(int water);     /* RE2 G.Player.Water: wading slows her a third */
 int pe_re_stage_player_running(void);               /* her last step was a run, by the length PE gave it */
 const char *pe_re_stage_game(void);                /* the game of the last room shown, "" before any */

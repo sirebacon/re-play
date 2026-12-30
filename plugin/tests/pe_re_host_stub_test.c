@@ -225,9 +225,21 @@ static void test_full_stub_host(const char *store) {
     /* The quick turn: on at first, but only sent with tank controls; its switch off sends none. */
     CHECK(st->quick_turn_calls > 0 && !st->quick_turn_on && ctl->quick_turn && *ctl->quick_turn == 1);
     CHECK(ctl->examine_near && *ctl->examine_near == 1);   /* Examine nearby: on at first */
+    /* Steering, walking by the screen: both parts on at first; each switch takes its own part out */
+    CHECK(st->steer_calls > 0 && st->steer_on && st->steer_nudge > 0 && st->steer_turn > 0);
+    *ctl->steer_corners = 0;
+    pump_frames(st, 1, 0);
+    CHECK(st->steer_on && st->steer_nudge == 0 && st->steer_turn > 0);
+    *ctl->smooth_turn = 0;
+    pump_frames(st, 1, 0);
+    CHECK(!st->steer_on);
+    *ctl->steer_corners = 1;
+    pump_frames(st, 1, 0);
+    CHECK(st->steer_on && st->steer_nudge > 0 && st->steer_turn == 0);
+    *ctl->smooth_turn = 1;
     *ctl->tank = 1;
     pump_frames(st, 1, 0);
-    CHECK(st->tank_on && st->quick_turn_on);
+    CHECK(st->tank_on && st->quick_turn_on && !st->steer_on);   /* tank controls walk by the game's own rules */
     *ctl->quick_turn = 0;
     pump_frames(st, 1, 0);
     CHECK(st->tank_on && !st->quick_turn_on);
@@ -534,7 +546,7 @@ static const struct { size_t at, size; const char *name; } k_tail[] = {
     TAIL_MEMBER(open_native_menu), TAIL_MEMBER(player_zone_hurt), TAIL_MEMBER(set_tank_walk),
     TAIL_MEMBER(set_player_height), TAIL_MEMBER(caption_show), TAIL_MEMBER(add_points),
     TAIL_MEMBER(player_level), TAIL_MEMBER(ammo_carried), TAIL_MEMBER(give_drop),
-    TAIL_MEMBER(weapon_upgrade), TAIL_MEMBER(set_quick_turn),
+    TAIL_MEMBER(weapon_upgrade), TAIL_MEMBER(set_quick_turn), TAIL_MEMBER(set_steer),
 };
 
 static void put_text(const char *t) {
@@ -651,6 +663,7 @@ static void sweep_one(const char *store, size_t cut) {
     bad |= !CUT_HAS(cut, player_zone_hurt) && st->zone_hurt_calls;
     bad |= CUT_HAS(cut, set_tank_walk) ? st->tank_calls == 0 : st->tank_calls != 0;
     bad |= CUT_HAS(cut, set_quick_turn) ? st->quick_turn_calls == 0 : st->quick_turn_calls != 0;
+    bad |= CUT_HAS(cut, set_steer) ? st->steer_calls == 0 : st->steer_calls != 0;
     bad |= !CUT_HAS(cut, set_player_height) && st->height_calls;
     if (bad) {
         fprintf(stderr, "FAIL host stub sweep: cut at %zu bytes: active %d, menu shown %d/%d hidden %d, text pause %d, "

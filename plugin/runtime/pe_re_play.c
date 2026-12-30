@@ -47,6 +47,7 @@
 #include "pe_re_pad.h"
 #include "pe_re_tank.h"
 #include "pe_re_quick_turn.h"
+#include "pe_re_steer.h"
 #include "pe_re_music.h"
 #include "pe_re_movie.h"
 #include "pe_re_save.h"
@@ -1063,6 +1064,19 @@ static int s_door_skip;      /* the menu's door skip: doors cut straight to the 
 static int s_tank;           /* the menu's tank controls: the source game's own walk (pe_re_tank.h) */
 static int s_quick_turn = 1; /* the menu's quick turn, with tank controls (pe_re_quick_turn.h) */
 static int s_examine_near = 1; /* the menu's "Examine nearby": look a little to each side (pe_re_zone.h) */
+static int s_steer_corners = 1; /* the menu's "Steer round corners", walking by the screen (pe_re_steer.h) */
+static int s_smooth_turn = 1;   /* the menu's "Smooth turning", walking by the screen (pe_re_steer.h) */
+
+/* The steering sent to the host: the shared numbers with the parts the menu has off taken out, NULL for none
+ * (and with tank controls, which walk by the source game's own rules). */
+static const PeReSteerRule *steer_rule(void) {
+    static PeReSteerRule rule;
+    if (s_tank || (!s_steer_corners && !s_smooth_turn)) return NULL;
+    rule = *pe_re_steer_rule();
+    if (!s_steer_corners) rule.nudge_tries = 0;
+    if (!s_smooth_turn) rule.turn = 0;
+    return &rule;
+}
 static int s_melee_look = 1;   /* the source game's melee weapon shown too (menu); off keeps the host's */
 static int s_hand_hidden;   /* the host draws no weapon: a script's Weapon_chg 0 emptied the hand */
 
@@ -2636,6 +2650,7 @@ static int room_frame(void) {
         re_host()->set_tank_walk(s_tank ? pe_re_tank_rule(s_session.game->game) : NULL);
     if (RE_HOST_HAS(re_host(), set_quick_turn))
         re_host()->set_quick_turn(s_tank && s_quick_turn ? pe_re_quick_turn_rule() : NULL);
+    if (RE_HOST_HAS(re_host(), set_steer)) re_host()->set_steer(steer_rule());
     switch (step) {
     case PE_RE_CAMERA: show_room(1); break;
     case PE_RE_ROOM: through_door(); break;
@@ -2861,6 +2876,8 @@ const PeRePlayControls *pe_re_play_controls(void)
     controls.assist = pe_re_assist_level();
     controls.quick_turn = &s_quick_turn;
     controls.examine_near = &s_examine_near;
+    controls.steer_corners = &s_steer_corners;
+    controls.smooth_turn = &s_smooth_turn;
     controls.story = pe_re_story_switch();
     return &controls;
 }
