@@ -47,8 +47,9 @@ The simulator's stage 3 has one of Aya's fights fewer for it: the corridor 3-05.
 - The cockroach tunnels Ada and Sherry go through (run past).
 - The bag's slots: herbs are carried without a limit. PE starts full in every fight.
 - BP per kill: the payouts in `runtime/pe_re_game_re2.c` are guesses (disc row "BP per kill").
-- The BP Overhaul (`mods/pe_bp` in the kit, a preview build only) is counted with Heal and Energy Shot at its
-  own prices (read from the kit when `PE_SOURCE` names one); its other lines (Resistance, Fortitude, Barrier, Scan, Slow, Haste, Confuse, Preraise and the
-  rest) are not, and its prices don't follow the presets.
+- The BP Overhaul (`mods/pe_bp` in the kit, a preview build only) is counted with Heal and Energy Shot at each
+  preset's price (`upgrade_price` in the tuning, times the Overhaul's own, read from the kit when `PE_SOURCE` names
+  one); its other lines (Resistance, Fortitude, Barrier, Scan, Slow, Haste, Confuse, Preraise and the rest) are not.
+- Item Capacity steps aren't bought by any plan; `re2_bp_check.py` prints what the whole bag costs per preset.
 - RE2's poison (spider spit, poison ivy) and whether the Overhaul's Resistance or Detox reach it.
 - Item Capacity, gun Range and Bullets bought with BP, and the Active Time Aya's stats give.

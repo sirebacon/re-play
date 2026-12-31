@@ -7,7 +7,7 @@
 set -eu
 dest=${1:?usage: pe_kit_checkout.sh <folder>}
 repo=${PE_REPO:-https://github.com/sirebacon/parasite-eve-pc.git}
-kit=${PE_KIT:-4a1a3dc78bceec3e9ebc4a1c848e7dcde4cfe996}   # feat/weapon-shot-0.18: 0.18 + model HD pictures + the weapon shot hook
+kit=${PE_KIT:-3e53c53d02cd15b8178264d6b00e8ab7cfe8931b}   # feat/bp-price-scale-0.18: feat/weapon-shot-0.18 + a mod's own BP Overhaul prices
 git init -q "$dest"
 cd "$dest"
 git fetch -q --depth 1 "$repo" "$kit"

@@ -4,8 +4,9 @@
 Kills pay the pack's points (runtime/pe_re_game_re2.c re2_kill_points), a gun point costs the preset's price
 (pe_re_tuning_re2.c bp_gun_attack), a baton point its own (bp_melee_attack), and every gun keeps its own points
 (PE's Bonus Point screen raises one weapon). PE's BP Overhaul (mods/pe_bp, a preview build only) is counted for the
-two lines this model plays, Heal and Energy Shot, at the Overhaul's own prices: RE-Play's preset prices don't reach
-its screens, so Survival Hard pays for them what RPG pays.
+two lines this model plays, Heal and Energy Shot, at each preset's price (pe_re_tuning_re2.c upgrade_price, times the
+Overhaul's own; RE-Play hands it to the kit's bp service). The whole bag's cost at the preset's Item Capacity prices
+(bp_capacity, rising bp_capacity_rise a step) is printed first; this model doesn't buy bag steps.
 
 Three play styles, as re2_design_check.py: "fight" clears every room with guns, "melee" takes small zombie groups
 with the baton, "avoid" fights only bosses and rooms that block the way.
@@ -17,7 +18,7 @@ with the baton, "avoid" fights only bosses and rooms that block the way.
   --rooms           the rooms each plan loses most
   --held            the points a player who spends on the gun in hand holds at each stage's end, set beside
                     re2_design_check.py BP_HELD (which sets the enemy life cut): rerun after the disc row "BP per kill"
-  --overhaul-scale  try other Overhaul prices per preset
+  --overhaul-scale  try other Overhaul prices per preset, in place of upgrade_price
   --no-recovery     the old model: every fight at full life and no herbs
 
 Aya's life carries from room to room and she spends the herbs and sprays she finds (re2_design_check.py
@@ -85,11 +86,29 @@ def overhaul_prices() -> tuple[dict, str]:
 OVERHAUL_SCALE: dict = {}          # preset name -> price multiplier (--overhaul-scale), a design to try
 
 
+def scale_of(preset: str, key: str) -> float:
+    """The preset's price for an Overhaul line, times the Overhaul's: --overhaul-scale, else RE-Play's own
+    (PeReCombatTuning.upgrade_price, which pe_re_shop_pe1.c hands the kit's bp service)."""
+    if preset in OVERHAUL_SCALE:
+        return OVERHAUL_SCALE[preset]
+    return tables()[3].get(preset, {}).get(key, 100) / 100
+
+
 def lines(preset: str) -> tuple:
-    """(key, ((price, gives), ...)) for the Overhaul's two lines this model plays, at the preset's scale."""
-    prices, scale = overhaul_prices()[0], OVERHAUL_SCALE.get(preset, 1.0)
-    return tuple((key, tuple((round(c * scale), g) for c, g in zip(prices[src], gives)))
+    """(key, ((price, gives), ...)) for the Overhaul's two lines this model plays, at the preset's prices."""
+    prices = overhaul_prices()[0]
+    return tuple((key, tuple((round(c * scale_of(preset, src)), g) for c, g in zip(prices[src], gives)))
                  for key, src, gives in (("heal", "heal", HEAL_GIVES), ("shot", "energy_shot", SHOT_GIVES)))
+
+
+BAG_START = 10                     # PE's New Game bag (Inv_InitNewGameInventory), one place a bought step
+
+
+def bag_cost(preset: str) -> tuple:
+    """(steps, BP) to grow the bag from its New Game size to the preset's cap at its Item Capacity prices."""
+    first, rise, cap = tables()[4].get(preset, (0, 0, 0))
+    steps = max(cap - BAG_START, 0) if first else 0
+    return steps, sum(first + rise * n for n in range(steps))
 
 PLANS = {
     "none": "nothing spent",
@@ -113,14 +132,18 @@ def tables() -> tuple:
     pays = {int(k, 16): int(v) for k, v in re.findall(r"case (0x\w+): return (\d+);", body)}
     zombie = int(re.search(r"0x1F\) return (\d+);", body)[1])
     pays.update({k: zombie for k in range(0x10, 0x20)})
-    tuning, prices, melee = pc.TUNING_C.read_text(encoding="utf-8"), {}, {}
+    tuning, prices, melee, upgrades, bag = pc.TUNING_C.read_text(encoding="utf-8"), {}, {}, {}, {}
     for block in re.split(r"(?=\.preset = )", tuning)[1:]:
         name = re.match(r'\.preset = "([^"]+)"', block)[1]
         price = re.search(r"\.bp_gun_attack = (\d+)", block)
         baton = re.search(r"\.bp_melee_attack = (\d+)", block)
         prices[name] = int(price[1]) if price else 0
         melee[name] = int(baton[1]) if baton else 0
-    return pays, prices, melee
+        upgrades[name] = {k: int(v) for k, v in re.findall(r'\{"(\w+)", (\d+)\}', block.split(".upgrade_price", 1)[-1][:200])
+                          } if ".upgrade_price" in block else {}
+        num = lambda f: int(m[1]) if (m := re.search(r"\.%s = (\d+)" % f, block)) else 0
+        bag[name] = (num("bp_capacity"), num("bp_capacity_rise"), num("bag_cap"))
+    return pays, prices, melee, upgrades, bag
 
 
 class Wallet:
@@ -269,7 +292,12 @@ def main() -> None:
     for part in filter(None, args.overhaul_scale.split(",")):
         key, val = part.split("=")
         OVERHAUL_SCALE.update({p.name: float(val) for p in presets if key in p.name})
-    print(f"Overhaul prices {overhaul_prices()[1]}" + (f", scaled {OVERHAUL_SCALE}" if OVERHAUL_SCALE else ""))
+    print(f"Overhaul prices {overhaul_prices()[1]}" + (f", scaled {OVERHAUL_SCALE}" if OVERHAUL_SCALE
+                                                      else ", at each preset's upgrade_price"))
+    for p in presets:
+        steps, cost = bag_cost(p.name)
+        heal = ", ".join(str(c) for c, _ in dict(lines(p.name))["heal"])
+        print(f"  {p.name}: Heal {heal}; the whole bag ({steps} steps to {BAG_START + steps}) {cost:,} BP")
     print("Life carries between rooms and found herbs and sprays are spent (counts from the disc scan, "
           "--find-rate share found)" if not args.no_recovery else "Every fight at full life, no herbs")
     jobs = {}

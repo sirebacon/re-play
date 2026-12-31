@@ -38,6 +38,14 @@ typedef struct PeReHeadshotRule {
     uint8_t decap_chance_pct;       /* % chance to decapitate on a qualifying headshot */
 } PeReHeadshotRule;
 
+/* One of the host's other BP upgrades, priced by RE-Play (on PE1: a BP Overhaul line or track, by its stable key,
+ * "heal"). percent of the host's own price; 0 ends the list. */
+#define PE_RE_UPGRADE_PRICES 4
+typedef struct PeReUpgradePrice {
+    const char *key;
+    uint16_t percent;
+} PeReUpgradePrice;
+
 typedef struct PeReCombatTuning {
     const char *preset;
     float hp_scale[PE_RE_TUNING_STAGES];        /* regular enemy HP multiplier per 0-based stage */
@@ -59,8 +67,11 @@ typedef struct PeReCombatTuning {
      * A profile with every price 0 has no shop (RE2's Classic). */
     uint16_t bp_gun_attack;                     /* a gun's Attack, a point */
     uint16_t bp_melee_attack;                   /* the melee weapon's Attack, a point */
-    uint16_t bp_capacity;                       /* an Item Capacity step (a bigger bag) */
+    uint16_t bp_capacity;                       /* the first Item Capacity step (a bigger bag) */
+    uint16_t bp_capacity_rise;                  /* added to each later step, for every step already bought */
     uint16_t bp_other;                          /* Range, Bullets, armor and the player's other stats */
+    /* The host's other BP upgrades at RE-Play's price (pe_re_shop_upgrade_price); any left out keep the host's. */
+    PeReUpgradePrice upgrade_price[PE_RE_UPGRADE_PRICES];
     /* Item Capacity may grow the bag to this many slots, no further (0: the host's own limit). */
     uint8_t bag_cap;
     /* 1 lets the host's level-ups grow the bag as the host does (on PE1: 10 Item Capacity a level). 0, every

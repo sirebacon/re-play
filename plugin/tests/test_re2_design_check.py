@@ -190,9 +190,17 @@ class Wallet(unittest.TestCase):
     """re2_bp_check.py's BP: earned kill by kill, spent by a plan at the preset's prices."""
 
     def test_prices_come_from_the_presets(self):
-        _, gun, baton = bc.tables()
+        _, gun, baton, upgrades, bag = bc.tables()
         self.assertEqual((gun["Classic RE2"], gun["RPG Balanced"], gun["Survival Hard"]), (0, 100, 150))
         self.assertEqual((baton["Classic RE2"], baton["RPG Balanced"], baton["Survival Hard"]), (0, 50, 75))
+        self.assertEqual((upgrades["Classic RE2"], upgrades["RPG Balanced"], upgrades["Survival Hard"]),
+                         ({}, {"heal": 200}, {"heal": 300}))
+        self.assertEqual((bag["RPG Balanced"], bag["Survival Hard"]), ((300, 100, 20), (450, 150, 16)))
+
+    def test_the_bag_costs_more_each_step(self):
+        # 300 + 400 + ... + 1,200 on RPG; 450 + 600 + ... + 1,200 on Hard; Classic has no shop
+        self.assertEqual((bc.bag_cost("RPG Balanced"), bc.bag_cost("Survival Hard"), bc.bag_cost("Classic RE2")),
+                         ((10, 7500), (6, 4950), (0, 0)))
 
     def test_baton_points_cost_the_melee_price(self):
         w = bc.Wallet("baton", "RPG Balanced")
@@ -224,8 +232,8 @@ class Wallet(unittest.TestCase):
 
     def test_spread_plans_buy_what_they_say(self):
         heal = bc.Wallet("heal", "RPG Balanced")
-        heal.earn((0x10,) * 100, "handgun")                 # 1,200 BP: Heal's three ranks cost 750
-        self.assertEqual((heal.ranks, heal.points("handgun"), heal.bp), ({"heal": 3, "shot": 0}, 0, 450))
+        heal.earn((0x10,) * 100, "handgun")                 # 1,200 BP: Heal costs 300 and 500 at RPG's 200%
+        self.assertEqual((heal.ranks, heal.points("handgun"), heal.bp), ({"heal": 2, "shot": 0}, 0, 400))
         mix = bc.Wallet("mix", "RPG Balanced")
         mix.earn((0x10,) * 100, "handgun")
         self.assertTrue(mix.ranks["heal"] and mix.ranks["shot"] and mix.points("handgun"))
@@ -237,6 +245,9 @@ class Wallet(unittest.TestCase):
             self.assertEqual(w.offers("handgun")["heal"], 2 * bc.overhaul_prices()[0]["heal"][0])
         finally:
             bc.OVERHAUL_SCALE.clear()
+        # with no --overhaul-scale, each preset's own upgrade_price: Heal three times on Hard, Energy Shot as is
+        self.assertEqual(bc.Wallet("heal", "Survival Hard").offers("handgun")["heal"], 3 * bc.overhaul_prices()[0]["heal"][0])
+        self.assertEqual(bc.Wallet("shot", "Survival Hard").offers("handgun")["shot"], bc.overhaul_prices()[0]["energy_shot"][0])
 
     def test_the_copied_overhaul_prices_match_the_kit(self):
         prices, where = bc.overhaul_prices()

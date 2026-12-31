@@ -4,6 +4,9 @@
 #include "pe_re_tuning.h"
 
 #include <stddef.h>
+#include <string.h>
+
+#define PRICE_LIMIT 99999     /* no step costs more than a player can hold */
 
 static const PeReCombatTuning *active(const char *game) { return game ? pe_re_tuning_active(game) : NULL; }
 
@@ -17,6 +20,21 @@ int pe_re_shop_price(const char *game, int buy) {
     case PE_RE_BUY_OTHER: return t->bp_other;
     default: return 0;
     }
+}
+
+int pe_re_shop_step_price(const char *game, int buy, int bought) {
+    const PeReCombatTuning *t = active(game);
+    long price = pe_re_shop_price(game, buy);
+    if (price > 0 && buy == PE_RE_BUY_CAPACITY && bought > 0) price += (long)t->bp_capacity_rise * bought;
+    return price > PRICE_LIMIT ? PRICE_LIMIT : (int)price;
+}
+
+int pe_re_shop_upgrade_price(const char *game, const char *key) {
+    const PeReCombatTuning *t = active(game);
+    if (!t || !key || !pe_re_shop_open(game)) return 100;
+    for (int i = 0; i < PE_RE_UPGRADE_PRICES && t->upgrade_price[i].key; i++)
+        if (!strcmp(t->upgrade_price[i].key, key)) return t->upgrade_price[i].percent ? t->upgrade_price[i].percent : 100;
+    return 100;
 }
 
 int pe_re_shop_open(const char *game) {

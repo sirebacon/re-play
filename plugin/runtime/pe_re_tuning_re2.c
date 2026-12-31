@@ -64,8 +64,16 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .starter_attack = STARTER_ATTACK,
         .bp_gun_attack = 100,                   /* PE's own price (doc 13.3) */
         .bp_melee_attack = 50,                  /* half: melee decides no deaths, cheap melee saves bullets */
-        .bp_capacity = 100,
+        /* The bag is the one buy that saves every later fight, so each step costs more than the last:
+         * 300, 400, 500 ... 10 steps to the cap, 7,500 BP, about a run and a half of fighting
+         * (tools/sims/re2_bp_check.py). */
+        .bp_capacity = 300,
+        .bp_capacity_rise = 100,
         .bp_other = 100,
+        /* Heal at twice the Overhaul's price, so it isn't the cheap answer. It still saves the most on RPG
+         * (deaths 0.04 a run against 0.10 for a gun, tools/sims/re2_bp_check.py), as guns hardly change RPG's
+         * deaths at all, and up to three times that stays so. */
+        .upgrade_price = {{"heal", 200}},
         .bag_cap = 20,                          /* RE-Play's guess: leaves a choice of what to carry late on */
         /* HP times this for PE's gun upgrades RE-Play leaves out, the part BP doesn't buy back (doc 13.4;
          * tools/sims/re2_design_check.py game_hp_cut: BP_HELD, the 2,5,7,10,12,12,12 points the gun in hand holds,
@@ -101,8 +109,10 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .starter_attack = STARTER_ATTACK,
         .bp_gun_attack = 150,                   /* the same BP buys about 21 gun points, not 32 (doc 13.3) */
         .bp_melee_attack = 75,
-        .bp_capacity = 150,
+        .bp_capacity = 450,                     /* 450, 600, 750 ...: 6 steps to the cap, 4,950 BP */
+        .bp_capacity_rise = 150,
         .bp_other = 150,
+        .upgrade_price = {{"heal", 300}},       /* three times: then Heal, a gun and a mix of both save about as many */
         .bag_cap = 16,                          /* a smaller cap than RPG's */
         /* HP times this for PE's gun upgrades RE-Play leaves out, Hard's own (tools/sims/re2_design_check.py
          * game_hp_cut: BP_HELD 2,4,7,10,13,17,20), half way between what BP holds at Hard's price and the old cut,

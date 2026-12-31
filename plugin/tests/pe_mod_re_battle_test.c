@@ -1297,11 +1297,21 @@ static void test_bp_shop(void) {
     const int saved = pe_re_tuning_get_preset();
     static const int gun[PE_RE_TUNING_PRESETS] = {0, 100, 150}, melee[PE_RE_TUNING_PRESETS] = {0, 50, 75};
     static const int cap[PE_RE_TUNING_PRESETS] = {0, 20, 16};
+    static const int bag[PE_RE_TUNING_PRESETS] = {0, 300, 450}, rise[PE_RE_TUNING_PRESETS] = {0, 100, 150};
+    static const int heal[PE_RE_TUNING_PRESETS] = {100, 200, 300};
     for (int p = 0; p < PE_RE_TUNING_PRESETS; p++) {
         pe_re_tuning_set_preset(p);
         CHECK(pe_re_shop_price("re2", PE_RE_BUY_GUN_ATTACK) == gun[p]);
         CHECK(pe_re_shop_price("re2", PE_RE_BUY_MELEE_ATTACK) == melee[p]);
-        CHECK(pe_re_shop_price("re2", PE_RE_BUY_CAPACITY) == gun[p]);    /* bag steps cost what gun points do */
+        /* the bag's first step costs three gun points, and each later step more than the last */
+        CHECK(pe_re_shop_price("re2", PE_RE_BUY_CAPACITY) == bag[p]);
+        CHECK(pe_re_shop_step_price("re2", PE_RE_BUY_CAPACITY, 0) == bag[p]);
+        CHECK(pe_re_shop_step_price("re2", PE_RE_BUY_CAPACITY, 4) == (p ? bag[p] + 4 * rise[p] : 0));
+        CHECK(pe_re_shop_step_price("re2", PE_RE_BUY_GUN_ATTACK, 9) == gun[p]);   /* only the bag rises */
+        CHECK(pe_re_shop_step_price("re2", PE_RE_BUY_MELEE_ATTACK, 9) == melee[p]);
+        /* the host's own upgrades: Heal at RE-Play's price, the rest at the host's; Classic has no shop */
+        CHECK(pe_re_shop_upgrade_price("re2", "heal") == heal[p]);
+        CHECK(pe_re_shop_upgrade_price("re2", "energy_shot") == 100 && pe_re_shop_upgrade_price("re2", "poison") == 100);
         CHECK(pe_re_shop_price("re2", PE_RE_BUY_OTHER) == gun[p]);
         CHECK(pe_re_shop_open("re2") == (p != PE_RE_TUNING_CLASSIC));
         CHECK(pe_re_tuning_for("re2", p)->bag_cap == cap[p]);
@@ -1315,6 +1325,14 @@ static void test_bp_shop(void) {
     }
     pe_re_tuning_set_preset(PE_RE_TUNING_PE_RPG);
     CHECK(pe_re_shop_price("re2", PE_RE_BUY_KINDS) == 0 && pe_re_shop_price("re2", -1) == 0);
+    CHECK(pe_re_shop_step_price("re2", PE_RE_BUY_CAPACITY, 100000) == 99999);   /* never past what she can hold */
+    CHECK(pe_re_shop_upgrade_price("re2", NULL) == 100 && pe_re_shop_upgrade_price("re3", "heal") == 100);
+    /* the whole bag on RPG, 10 to its cap of 20: 300 + 400 + ... + 1,200 */
+    {
+        int whole = 0;
+        for (int step = 0; step < 10; step++) whole += pe_re_shop_step_price("re2", PE_RE_BUY_CAPACITY, step);
+        CHECK(whole == 7500);
+    }
     CHECK(pe_re_kill_points("re2", 0x35) == 0 && pe_re_kill_points("re2", -1) == 0);   /* a part: no kill */
     /* a game with no pack has no shop and pays nothing */
     CHECK(!pe_re_shop_open("re3") && pe_re_shop_price("re3", PE_RE_BUY_GUN_ATTACK) == 0);

@@ -16,8 +16,15 @@ enum {
 };
 
 /* What one step of `buy` costs in the active preset, or 0: not for sale (no shop, an unknown kind, a game
- * with no pack). */
+ * with no pack). For Item Capacity, the first step. */
 int pe_re_shop_price(const char *game, int buy);
+/* What the next step of `buy` costs when `bought` steps of it are already bought (Item Capacity rises by
+ * bp_capacity_rise each; the others don't). Asked with the same `bought` for a step taken back, it is what that
+ * step cost. 0: not for sale. */
+int pe_re_shop_step_price(const char *game, int buy, int bought);
+/* The host's other BP upgrade `key` ("heal") at RE-Play's price, as a percent of the host's own: 100 when the
+ * active preset leaves it (or there is no shop). */
+int pe_re_shop_upgrade_price(const char *game, const char *key);
 /* 1 when the active preset has a shop at all (some price above 0). */
 int pe_re_shop_open(const char *game);
 /* 1 when an Item Capacity step may make the bag `slots_after` slots: no shop says no, a cap of 0 leaves it to
