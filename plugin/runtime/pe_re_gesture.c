@@ -69,6 +69,7 @@ void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces
     for (unsigned n = 0; n < bones; n++) {
         PeReTurn up;
         if (parent[n] < 0) memcpy(own[n], was[n], sizeof own[n]);
+        else if (g->stays >> n & 1) memcpy(own[n], was[n], sizeof own[n]);      /* (in the room, not on its parent) */
         else back(was[parent[n]], up), times(up, was[n], own[n]);
     }
     for (unsigned i = 0; i < g->turns; i++) {
@@ -78,14 +79,18 @@ void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces
         memcpy(left, own[n], sizeof left), memcpy(right, own[n], sizeof right);
         if (a) of_angles(a->turn[i].turn, left);
         if (b) of_angles(b->turn[i].turn, right);
-        if (a && parent[n] < 0) times(faces, left, left);
-        if (b && parent[n] < 0) times(faces, right, right);
+        const int room = parent[n] < 0 || (g->stays >> n & 1);
+        if (a && room) times(faces, left, left);
+        if (b && room) times(faces, right, right);
         between(left, right, k, own[n]);
     }
+    const double ahead = (a ? a->ahead : 0) * (1 - k) + (b ? b->ahead : 0) * k, stood = t[0][1];
+    for (int c = 0; c < 3; c++) t[0][c] += faces[c][0] * ahead;
+    t[0][1] = (a && a->height ? -a->height : stood) * (1 - k) + (b && b->height ? -b->height : stood) * k;
     for (unsigned n = 0; n < bones; n++) {      /* (a part's parent comes before it) */
         const int p = parent[n];
         if (p < 0) { memcpy(r[n], own[n], sizeof r[n]); continue; }
-        if (g->stays >> n & 1) memcpy(r[n], was[n], sizeof r[n]);
+        if (g->stays >> n & 1) memcpy(r[n], own[n], sizeof r[n]);
         else times(r[p], own[n], r[n]);
         for (int c = 0; c < 3; c++) t[n][c] = t[p][c] + r[p][c][0] * rel[n][0] + r[p][c][1] * rel[n][1] + r[p][c][2] * rel[n][2];
     }

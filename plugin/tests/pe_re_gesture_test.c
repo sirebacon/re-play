@@ -15,7 +15,7 @@ const ReHost *re_host(void) { static const ReHost k_none = {0}; return &k_none; 
 enum { BONES = 4 };
 static const int16_t k_parent[BONES] = {-1, 0, 0, 2};               /* chest, hips, arm, hand */
 static const int32_t k_rel[BONES][3] = {{0, 0, 0}, {0, 100, 0}, {0, -400, -200}, {0, 300, 0}};
-static const PeReGesturePose k_poses[] = {{10, {{0, {0, 1024, 0}}, {2, {0, 0, -1024}}}}, {20, {{0, {0, 0, 0}}, {2, {0, 0, -2048}}}}};
+static const PeReGesturePose k_poses[] = {{10, 0, 0, {{0, {0, 1024, 0}}, {2, {0, 0, -1024}}}}, {20, 0, 0, {{0, {0, 0, 0}}, {2, {0, 0, -2048}}}}};
 static const PeReGesture k_wave = {.frames = 30, .poses = 2, .turns = 2, .pose = k_poses, .stays = 1u << 1, .ahead = 100, .up = 20, .gravity = 10};
 static const PeReTurn k_same = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
 
@@ -52,6 +52,11 @@ int main(void) {
     const PeReTurn behind = {{-1, 0, 0}, {0, 1, 0}, {0, 0, -1}};
     stand(r, t), pe_re_gesture_pose(&k_wave, 20, behind, BONES, k_parent, k_rel, r, t);
     assert(near(r[0][0][0], -1) && near(r[0][2][2], -1));
+    /* a step: her first part goes ahead and down, and the hips, which stay, turn on the way she faces */
+    static const PeReGesturePose k_down = {10, 50, 1000, {{1, {0, 1024, 0}}}};
+    static const PeReGesture k_step = {.frames = 20, .poses = 1, .turns = 1, .pose = &k_down, .stays = 1u << 1};
+    stand(r, t), pe_re_gesture_pose(&k_step, 10, behind, BONES, k_parent, k_rel, r, t);
+    assert(near(t[0][0], -50) && near(t[0][1], -1000) && near(t[1][1], -900) && near(r[1][0][2], -1) && near(r[0][0][0], 1));
     /* every frame is a turn, and none jumps from the one before */
     PeReTurn was[BONES];
     memcpy(was, r0, sizeof was);

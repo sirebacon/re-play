@@ -7,11 +7,12 @@
 enum { PE_RE_GESTURE_PARTS = 16 };
 typedef struct {
     uint8_t part;
-    int16_t turn[3];                            /* on its parent, as a clip has it (4096 a turn, X * Y * Z); part 0: on the way she faces */
+    int16_t turn[3];                            /* on its parent, as a clip has it (4096 a turn, X * Y * Z); part 0: on the way she faces, as one that `stays` */
 } PeReGestureTurn;
 typedef struct {
     uint8_t frame;
-    PeReGestureTurn turn[8];                    /* the first `turns` of a pose: the same parts in each */
+    int16_t ahead, height;                      /* her first part: that far ahead of its place, and so high over the floor; 0 high: as it was */
+    PeReGestureTurn turn[PE_RE_GESTURE_PARTS];  /* the first `turns` of a pose: the same parts in each */
 } PeReGesturePose;
 typedef struct PeReGesture {
     unsigned frames;                            /* 30 a second; over the first and last pose she comes out of her own, and goes back */
@@ -28,7 +29,7 @@ typedef struct PeReGesture {
 
 typedef double PeReTurn[3][3];
 /* She stands with her `bones` turned `r` (in the room) and at `t`: as she is in `frame` instead. `faces`: the way she faces,
- * her own ahead (+X) in the room. Her first part stays where it is, the others follow. */
+ * her own ahead (+X) in the room. The others follow her first part. */
 void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces, unsigned bones, const int16_t *parent,
                         const int32_t (*rel)[3], PeReTurn *r, double (*t)[3]);
 /* What has left her hand at `from`, `frames` later: 1 and where, or 0 once it lies on the floor (y `floor`, down) */
