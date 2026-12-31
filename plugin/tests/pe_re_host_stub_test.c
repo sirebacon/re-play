@@ -667,6 +667,7 @@ static void sweep_one(const char *store, size_t cut) {
     bad |= CUT_HAS(cut, set_player_neck) ? st->neck_calls == 0 : st->neck_calls != 0;
     bad |= CUT_HAS(cut, set_stand_in) ? st->stand_in_calls == 0 : st->stand_in_calls != 0;
     bad |= CUT_HAS(cut, stand_in_look) ? st->look_calls == 0 : st->look_calls != 0;
+    bad |= CUT_HAS(cut, stand_in_armor) ? st->armor_calls == 0 : st->armor_calls != 0;
     bad |= !CUT_HAS(cut, set_player_height) && st->height_calls;
     if (bad) {
         fprintf(stderr, "FAIL host stub sweep: cut at %zu bytes: active %d, menu shown %d/%d hidden %d, text pause %d, "

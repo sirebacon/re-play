@@ -132,6 +132,8 @@ typedef struct ReHostStubState {
     unsigned stand_in_body, stand_in_id, stand_in_main, stand_in_traits;
     int look_calls;                          /* stand_in_look, and the last one */
     char look_name[16], look_picture[64];
+    int armor_calls;                         /* stand_in_armor, and the last one */
+    char armor_name[24];
     int part_calls, part_known;              /* battle_player_part: calls, and whether it answers */
     double part_x, part_z, part_up;          /* where it says her part is */
     int points_calls;                        /* add_points: kills paid */

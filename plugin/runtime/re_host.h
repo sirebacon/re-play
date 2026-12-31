@@ -474,6 +474,9 @@ typedef struct ReHost {
     /* Optional. How the host's own menus are to show who is played, sent with set_stand_in: her name, and her portrait:
      * the first picture of the imported record `picture`, `at`: which of its palettes, then u, v, w, h. All NULL: the player is herself. */
     void (*stand_in_look)(const char *name, const char *picture, const uint8_t at[5]);
+    /* Optional. What somebody else who has only her own things (RE_STAND_IN_OWN_THINGS) wears in the host's fights: as good as
+     * the plainest armour the host has, by this name and with this line on it. Both NULL: nothing. Sent with set_stand_in. */
+    void (*stand_in_armor)(const char *name, const char *about);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

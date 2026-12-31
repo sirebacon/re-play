@@ -11,6 +11,8 @@ void pe_re_own_things_check(void);
 /* The game stops or the other's gear has just been taken off. `replaced`: a load brought its own bag. */
 void pe_re_own_things_leave(int replaced);
 int pe_re_own_things_away(void);
+/* ReHost.stand_in_armor: what she wears meanwhile, a PE armour record of her own by this name. Before pe_re_own_things_play. */
+void pe_re_own_things_armor(const char *name, const char *about);
 void pe_re_own_things_hooks(void);
 
 #endif

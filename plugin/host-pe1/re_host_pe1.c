@@ -732,6 +732,7 @@ const ReHost *re_host(void) {
         .set_stand_in = set_stand_in,
         .battle_player_part = pe_re_stage_battle_player_part,
         .stand_in_look = pe_re_status_page_look,
+        .stand_in_armor = pe_re_own_things_armor,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

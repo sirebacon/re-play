@@ -54,15 +54,17 @@ static int re2_is_extra_run(const PeReFlags *f) { return pe_re_flag(f, PE_RE_FG_
  * handgun; EM41 and EM45 are the two as others see them. */
 static const PeReHeld k_ada[] = {{0x14, 45}, {0x23, 1}, {0x57, 15}}, k_sherry[] = {{0x23, 1}, {0x31, 1}};
 /* neither has Aya's powers, and both slip away from what is after them (RE-Play's own rule: RE2 has no such fights).
- * Ada has only her own things. Sherry has no weapon and PE has no fight without one, so she keeps Aya's for now */
+ * Ada has only her own things. Sherry has no weapon and PE has no fight without one, so she keeps Aya's for now.
+ * Ada's vest is RE-Play's own too: nobody wears armour in RE2, and PE's fights count on it */
 #define RE2_OTHERS (RE_STAND_IN_NO_POWERS | RE_STAND_IN_SLIPS_AWAY)
 /* ST_SUB04.C St_init_disp_face: the second face of the status screen, Ada's on one disc and Sherry's on the other. Its
  * Face_subchar_tbl has the face itself in one piece, below the plate with the name; St_disp_face draws the two
  * in CLUT row 0x1E6, the picture's third. */
 #define OTHERS_FACE {2, 44, 214, 39, 40}
 static const PeReSubPlayer k_sub_players[] = {
-    {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st0", OTHERS_FACE},
-    {0x0F, "Sherry", "player/sherry", 0x45, {0}, k_sherry, 2, 8, RE2_OTHERS, "status/st1", OTHERS_FACE},
+    {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st0", OTHERS_FACE,
+     "Silk Vest", "Thin Armor Hidden by Her Dress"},
+    {0x0F, "Sherry", "player/sherry", 0x45, {0}, k_sherry, 2, 8, RE2_OTHERS, "status/st1", OTHERS_FACE, NULL, NULL},
 };
 /* EM50 to EM5F are Leon (even) and Claire (odd), dressed for each scene; the one who isn't played is really there */
 static int re2_player_kind(unsigned player, unsigned kind) { return kind >= 0x50 && kind <= 0x5F && (kind & 1) == (player & 1); }
