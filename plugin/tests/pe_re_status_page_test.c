@@ -2,6 +2,7 @@
  * panels beside them go or become hers, and everything else stays, in its order. */
 #undef NDEBUG
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pe1/render_packets.h"
@@ -33,6 +34,13 @@ int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod) 
     return 0;
 }
 const void *pe_service_get(const char *name, int version) { (void)name, (void)version; return 0; }
+
+/* an HD pack's picture of a sheet is asked for by the palette it is in */
+static int hd_sheet(const char *asset, int index, int palette, uint8_t **rgba, unsigned *w, unsigned *h) {
+    if (strcmp(asset, "re2:status/st1") || index || palette != 2) return 0;
+    *rgba = calloc(1, 4), *w = *h = 1;
+    return 1;
+}
 
 typedef union { RenderNativeTag tag; RenderSpritePacket sprite; RenderTexturedQuad quad; uint8_t room[96]; } Packet;
 static Packet s_p[32];
@@ -122,5 +130,13 @@ int main(void) {
     s_row(&gun, 0), s_row(&hands, 0), s_row(&hands, 0);
     assert(s_asked == 3 && !s_swaps);
     pe_re_status_page_leave();
+
+    uint8_t *rgba = NULL;
+    unsigned w = 0, h = 0;
+    assert(!pe_re_pics_hd("re2:status/st1", 0, 2, &rgba, &w, &h));
+    pe_re_pics_set_hd(hd_sheet);
+    assert(!pe_re_pics_hd("re2:status/st1", 0, -1, &rgba, &w, &h) && !rgba);
+    assert(pe_re_pics_hd("re2:status/st1", 0, 2, &rgba, &w, &h) && rgba && w == 1);
+    free(rgba);
     return 0;
 }

@@ -39,6 +39,10 @@ A folder with `hd-pack.json`:
 Kinds: `background`, `texture`, `model_texture`, `picture`, `icon`, `font`, `movie`. A key is the game's own name
 for a thing: `room/100/camera-00`, `enemy/em10/strip-0`.
 
+A menu picture is `picture`, its key the picture's name and number: `status/st1/0`. One that has several palettes has
+`-palette-<n>` after it for the whole picture in that palette. The portraits of Ada and Sherry, and the icon cut from Sherry's, are in
+`status/st0/0-palette-2` and `status/st1/0-palette-2`: the whole sheet, a whole number of times its own size.
+
 A line of `map.tsv` is `kind <tab> key <tab> path under base <tab> size`. The size is optional, and only chooses
 between two folders that have the same files. Paths can't leave the base. `tools/hd` makes maps.
 

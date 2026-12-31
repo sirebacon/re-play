@@ -2,6 +2,7 @@
 #include "pe_re_status_page.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pe1/render_packets.h"
@@ -158,19 +159,15 @@ static void drop(void) {
     s_tried = 0;
 }
 
-/* The square of `side` at u, v of her sheet, `size` texels wide: each the average of what it covers. */
-static void cut(int k, const PeReTexture *sheet, int u, int v, int side, int size) {
-    static uint8_t rgba[256 * 256 * 4];
+/* Her sheet in her palette, the game's own or an HD pack's, `scale` times as large */
+typedef struct { uint8_t *rgba; unsigned w, h, scale; } Sheet;
+
+/* The square of `side` at u, v of the game's sheet, `size` texels wide: each the average of what it covers. */
+static void cut(int k, const Sheet *sheet, int u, int v, int side, int size) {
     uint16_t texels[FACE * FACE];
-    if (side <= 0 || side > 256 || (unsigned)(u + side) > sheet->w || (unsigned)(v + side) > sheet->h) return;
-    for (int y = 0; y < side; y++)
-        for (int x = 0; x < side; x++) {
-            const uint8_t *c = sheet->palette + 2 * sheet->pixels[(size_t)(v + y) * sheet->stride + u + x];
-            const unsigned colour = c[0] | c[1] << 8;
-            uint8_t *to = rgba + 4 * (size_t)(y * side + x);
-            for (int i = 0; i < 3; i++) { const unsigned five = colour >> 5 * i & 31; to[i] = (uint8_t)(five << 3 | five >> 2); }
-            to[3] = 255;
-        }
+    if (side <= 0 || (unsigned)(u + side) * sheet->scale > sheet->w || (unsigned)(v + side) * sheet->scale > sheet->h) return;
+    u *= (int)sheet->scale, v *= (int)sheet->scale, side *= (int)sheet->scale;
+    const uint8_t *from = sheet->rgba + 4 * ((size_t)v * sheet->w + (size_t)u);
     for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++) {
             const int x0 = x * side / size, y0 = y * side / size;
@@ -178,7 +175,7 @@ static void cut(int k, const PeReTexture *sheet, int u, int v, int side, int siz
             unsigned sum[3] = {0}, n = 0;
             for (int j = y0; j < y1; j++)
                 for (int i = x0; i < x1; i++, n++)
-                    for (int q = 0; q < 3; q++) sum[q] += rgba[4 * (j * side + i) + q];
+                    for (int q = 0; q < 3; q++) sum[q] += from[4 * ((size_t)j * sheet->w + (size_t)i) + (size_t)q];
             n *= 8;                                                     /* 8 bits to 5 */
             texels[y * size + x] = (uint16_t)(0x8000 | sum[0] / n | sum[1] / n << 5 | sum[2] / n << 10);
         }
@@ -189,21 +186,44 @@ static void cut(int k, const PeReTexture *sheet, int u, int v, int side, int siz
     if (!pe_tex_hold(&s_cut[k].hold, &request)) return;
     const PeTexPlacement *to = &s_cut[k].hold.at;
     s_cut[k].pic = (PeReFacePic){to->tpage, (uint8_t)to->u_offset, (uint8_t)to->v_offset, (uint8_t)size, (uint8_t)size};
-    const PeTexHd hd = {.struct_size = sizeof hd, .w = size, .h = size, .rgba = rgba, .width = side, .height = side, .pitch = side * 4};
+    const PeTexHd hd = {.struct_size = sizeof hd, .w = size, .h = size, .rgba = from, .width = side, .height = side, .pitch = (int)sheet->w * 4};
     pe_tex_hd(&s_cut[k].hold, &hd);
+}
+
+static uint8_t *decoded(const PeReTexture *t) {
+    uint8_t *rgba = malloc((size_t)t->w * t->h * 4);
+    for (size_t at = 0; rgba && at < (size_t)t->w * t->h; at++) {
+        const uint8_t *c = t->palette + 2 * t->pixels[at / t->w * t->stride + at % t->w];
+        const unsigned colour = c[0] | c[1] << 8;
+        for (int i = 0; i < 3; i++) { const unsigned five = colour >> 5 * i & 31; rgba[4 * at + (size_t)i] = (uint8_t)(five << 3 | five >> 2); }
+        rgba[4 * at + 3] = 255;
+    }
+    return rgba;
 }
 
 /* The square top of the portrait, in PE's place for one; and that without the hair around it. */
 static void hold(void) {
     PeRePics pics = {0};
-    PeReTexture sheet;
+    PeReTexture own;
     uint32_t size = 0;
     const uint8_t *tim = pe_re_pics_tim(&pics, pe_re_stage_store(), s_picture, 0, &size);
     const int side = s_at[3] < s_at[4] ? s_at[3] : s_at[4];
     s_tried = 1;
-    if (tim && pe_re_texture(&sheet, tim, size, s_at[0]) && sheet.bits == 8) {
-        cut(PORTRAIT, &sheet, s_at[1], s_at[2], side, FACE);
-        cut(ICON, &sheet, s_at[1] + ICON_OFF, s_at[2] + ICON_OFF, side - 2 * ICON_OFF, ICON_SIZE);
+    if (tim && pe_re_texture(&own, tim, size, s_at[0]) && own.bits == 8 && own.w && own.h) {
+        Sheet sheet = {0};
+        if (pe_re_pics_hd(s_picture, 0, s_at[0], &sheet.rgba, &sheet.w, &sheet.h)) {
+            sheet.scale = sheet.w / own.w;
+            if (!sheet.scale || sheet.w != own.w * sheet.scale || sheet.h != own.h * sheet.scale) {
+                pe_mod_log("pe_re_play", "status page: the HD %s is %u x %u, not a whole number of times %u x %u", s_picture, sheet.w, sheet.h, own.w, own.h);
+                free(sheet.rgba), sheet.rgba = NULL;
+            }
+        }
+        if (!sheet.rgba) sheet = (Sheet){decoded(&own), own.w, own.h, 1};
+        if (sheet.rgba) {
+            cut(PORTRAIT, &sheet, s_at[1], s_at[2], side, FACE);
+            cut(ICON, &sheet, s_at[1] + ICON_OFF, s_at[2] + ICON_OFF, side - 2 * ICON_OFF, ICON_SIZE);
+        }
+        free(sheet.rgba);
     }
     if (!s_cut[PORTRAIT].pic.w) pe_mod_log("pe_re_play", "status page: no picture of %s (%s)", s_name, s_picture);
     pe_re_pics_clear(&pics);

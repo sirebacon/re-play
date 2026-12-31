@@ -80,7 +80,7 @@ static int decode_webp(const uint8_t *data, size_t size, PeImage *out) {
 }
 
 /* HD replacement for decoded menu pictures (item icons, files, UI sheets) via pe_re_pics_set_hd. */
-static int hd_menu_pic(const char *asset, int index, uint8_t **rgba, unsigned *w, unsigned *h) {
+static int hd_menu_pic(const char *asset, int index, int palette, uint8_t **rgba, unsigned *w, unsigned *h) {
     char game[32], key[PE_HD_KEY_MAX];
     const char *colon = asset ? strchr(asset, ':') : NULL;
     if (!colon || colon == asset || (size_t)(colon - asset) >= sizeof game || !colon[1] || index < 0) return 0;
@@ -88,7 +88,8 @@ static int hd_menu_pic(const char *asset, int index, uint8_t **rgba, unsigned *w
     game[colon - asset] = 0;
     const char *rest = colon + 1;
     const PeHdKind kind = !strncmp(rest, "items/", 6) || strstr(rest, "icon") ? PE_HD_ICON : PE_HD_PICTURE;
-    const int n = snprintf(key, sizeof key, "%s/%d", rest, index);
+    const int n = palette < 0 ? snprintf(key, sizeof key, "%s/%d", rest, index)
+                              : snprintf(key, sizeof key, "%s/%d-palette-%d", rest, index, palette);
     if (n <= 0 || (size_t)n >= sizeof key || !pe_hd_key_ok(key)) return 0;
     PeImage im = {0};
     if (!pe_hd_host_picture(game, kind, key, &im) || !im.rgba) return 0;

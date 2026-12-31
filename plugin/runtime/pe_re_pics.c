@@ -11,6 +11,11 @@ static PeRePicsHd s_pics_hd;
 
 void pe_re_pics_set_hd(PeRePicsHd fn) { s_pics_hd = fn; }
 
+int pe_re_pics_hd(const char *asset, int index, int palette, uint8_t **rgba, unsigned *w, unsigned *h) {
+    *rgba = NULL;
+    return s_pics_hd && s_pics_hd(asset, index, palette, rgba, w, h) && *rgba;
+}
+
 void pe_re_pics_clear(PeRePics *p) {
     for (int i = 0; i < PE_RE_PICS_MAX; i++) free(p->pic[i].rgba);
     free(p->record);
@@ -42,7 +47,7 @@ const uint8_t *pe_re_pics_get(PeRePics *p, const char *store, const char *asset,
     if (!p->pic[index].rgba) {
         unsigned pw = 0, ph = 0;
         uint8_t *rgba = NULL;
-        if (!s_pics_hd || !s_pics_hd(asset, index, &rgba, &pw, &ph) || !rgba) {
+        if (!pe_re_pics_hd(asset, index, -1, &rgba, &pw, &ph)) {
             uint32_t size = 0;
             const uint8_t *tim = pe_imp_picture_tim(p->record, (uint32_t)index, &size);
             rgba = tim ? pe_imp_tim_decode(tim, size, &pw, &ph) : NULL;
