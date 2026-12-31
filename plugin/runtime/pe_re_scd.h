@@ -303,6 +303,7 @@ typedef struct PeReSceneActor {
     uint32_t part_hidden;
     /* parts that turn into their twins (pe_re_twins.h): what is drawn in each part's place now */
     PeReTwinLook twins;
+    uint8_t wears;                   /* what hangs on them shows (pe_re_spare.h) */
     uint8_t nedits;
     PeReActorPartEdit edit[PE_RE_ACTOR_EDITS];
 } PeReSceneActor;

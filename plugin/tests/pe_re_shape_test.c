@@ -12,6 +12,7 @@
 
 #include "pe_enemy_build.h"
 #include "pe_enemy_stump_re2.h"
+#include "pe_re_spare.h"
 #include "pe_re_shape_re2.h"
 #include "pe_re_bend_re2.h"
 #include "pe_re_game_re2.h"
@@ -972,7 +973,73 @@ static void test_bend_points(void) {
     assert(!pe_re_bend_of("re2", 0x45) && !pe_re_bend_of("other", 0x41));
 }
 
+/* Another hand, a pendant and a ponytail (pe_re_spare.h) */
+static void test_spares(void) {
+    const PeReSpares *ada = pe_re_spares_of("re2", 0x41), *claire = pe_re_spares_of("re2", 0x51), *sherry = pe_re_spares_of("re2", 0x45);
+    assert(ada && claire && sherry && !pe_re_spares_of("re2", 0x50) && !pe_re_spares_of("other", 0x41));
+    assert(pe_re_spare_mesh(ada, 0x800, 11) == 15 && pe_re_spare_mesh(ada, 0x400, 11) == 15);      /* Spl_in41, Spl_mv41 */
+    assert(pe_re_spare_mesh(ada, 0x300, 11) == 11 && pe_re_spare_mesh(ada, 0x800, 14) == 14 && pe_re_spare_mesh(NULL, 0x800, 11) == 11);
+    static const unsigned hands[] = {0x40, 0x42, 0x47, 0x49};                                      /* Spl_in40, Spl_in42, Spl_in47 */
+    for (unsigned i = 0; i < 4; i++) {
+        const PeReSpares *s = pe_re_spares_of("re2", hands[i]);
+        assert(s && !s->parts && pe_re_spare_mesh(s, 0x800, 11) == 15 && pe_re_spare_mesh(s, 0x400, 11) == 11);
+    }
+    assert(pe_re_spare_mesh(pe_re_spares_of("re2", 0x4A), 0x800, 11) == 0x17);                      /* Spl_in4a */
+    assert(pe_re_spare_mesh(sherry, 0x800, 11) == 11 && pe_re_spare_mesh(claire, 0x800, 11) == 11);
+    assert(claire->parts == 4 && !claire->needs_flag && sherry->needs_flag && sherry->flag == 0xFF && ada->flag == 0x50);
+    assert(sherry->part[0].mesh == 15 && sherry->part[0].at[1] == -0x1AD && sherry->part[0].swing);      /* Spl_in45, Spl_mv45 */
+    assert(ada->part[0].mesh == 16 && !ada->part[0].swing);                                         /* Spl_in41: it rides on her */
+    assert(claire->part[0].on == 8 && claire->part[3].mesh == 18 && claire->part[3].swing);         /* Spl_in51, Spl_mv51 */
+    PeReSwung tail[4] = {0};                                            /* Op_PartsSort05: she runs, and it streams behind her */
+    double end[3] = {0};
+    for (int k = 0; k < 60; k++) {
+        double by[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, to[3] = {200.0 * k, -2500, 0};
+        for (unsigned n = 0; n < 4; n++) {
+            pe_re_swing_step(&claire->part[n], &tail[n], by, to, 0, 0);
+            pe_re_swing_turn(&tail[n], by);
+            memcpy(to, tail[n].t, sizeof to);
+        }
+        memcpy(end, to, sizeof end);
+    }
+    assert(end[0] < 200 * 59 - 200);
+    for (unsigned n = 1; n < claire->parts; n++) assert(claire->part[n].on == claire->part[n - 1].mesh);
+
+    /* Op_PartsSort06, Kami_rot05: at rest it hangs straight; its owner runs along x and it trails behind; stopped, it settles */
+    const PeReSparePart *part = &sherry->part[0];
+    double flat[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, at[3] = {0, 0, 0}, turn[3][3], most = 0;
+    PeReSwung s = {0};
+    for (int k = 0; k < 60; k++) pe_re_swing_step(part, &s, flat, at, 0, 0);
+    assert(s.on && s.t[0] == 8 && s.t[1] == -0x1AD && abs(s.z) < 8 && abs(s.x) < 8);
+    for (int k = 0; k < 30; k++) {
+        at[0] += 150;
+        pe_re_swing_step(part, &s, flat, at, 0, 0);
+        pe_re_swing_turn(&s, turn);
+        most = fmin(most, turn[0][1]);                                  /* where its lower end is along x */
+        assert(abs(s.z) < 1024);
+    }
+    assert(most < -.1);
+    for (int k = 0; k < 200; k++) pe_re_swing_step(part, &s, flat, at, 0, 0);
+    assert(abs(s.z) < 40 && abs(s.x) < 40);
+    at[2] += 20;                                                        /* sideways it sways about x */
+    pe_re_swing_step(part, &s, flat, at, 0, 0);
+    pe_re_swing_turn(&s, turn);
+    assert(turn[2][1] < -.05);
+    PeReSwung slow = {0}, quick = {0};                                  /* no faster than its game's run */
+    double a[3] = {0}, b[3] = {0};
+    for (int k = 0; k < 40; k++) {
+        a[0] += sherry->runs, b[0] += 3 * sherry->runs;
+        pe_re_swing_step(part, &slow, flat, a, 0, 0), pe_re_swing_step(part, &quick, flat, b, 0, sherry->runs);
+    }
+    assert(sherry->runs == 0x78 && slow.z > 100 && abs(slow.z - quick.z) <= 1 && quick.t[0] == b[0] + 8);
+    PeReSparePart stiff = *part;
+    stiff.swing = NULL;
+    const PeReSwung was = s;
+    pe_re_swing_step(&stiff, &s, flat, at, 0, 0);
+    assert(!memcmp(&was, &s, sizeof s));
+}
+
 int main(void) {
+    test_spares();
     test_bend_points();
     setvbuf(stdout, NULL, _IONBF, 0);
     test_blend();
