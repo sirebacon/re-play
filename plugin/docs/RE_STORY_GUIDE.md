@@ -189,8 +189,22 @@ line. **Check the packs** also writes all of them to `check.txt` in `re_story`.
 
 ## 6. Write with others, in a spreadsheet
 
-People who don't want to touch `pack.txt` can write in a spreadsheet. The tool `tools/story/sheet_to_pack.py` turns the
-filled-in sheets into a pack. It needs Python 3 and nothing else:
+People who don't want to touch `pack.txt` can write in a spreadsheet. Two tools do it, and both need Python 3 and
+nothing else.
+
+First make the blank workbooks from your list of names (part 2), into a folder of your own:
+
+```
+python3 list_to_sheets.py "<your re_story folder>/names_re2.txt" --out "<a folder of your own>"
+```
+
+It makes one workbook for each player, `RE2 Leon.xlsx` and `RE2 Claire.xlsx`. Each has a sheet of spoken lines and a
+sheet of messages, a row for each, with the original words beside it where the disc has them, and yellow columns for
+the new words in A and in B. The US discs have no words for most spoken lines: those rows say to listen in the game.
+The workbooks hold the game's own text, like the list, so keep them to yourself. A workbook that is already there is
+never written over.
+
+Then `tools/story/sheet_to_pack.py` turns the filled-in workbooks into a pack, with only your new words in it:
 
 ```
 python3 sheet_to_pack.py "Leon A.xlsx" "Claire B.xlsx" --name "Our script" --author "Us" --out "<your re_story folder>"
