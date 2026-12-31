@@ -94,7 +94,7 @@ say = Sherry's still back there!
 
 [voice claire/3/0]
 play = off
-subtitle = Irons: Well. The New York observer who walked out of those woods. You got further than my own officers. I made sure of that.
+subtitle = Irons: Well. Officer Brea, back from the woods. You got further than my own officers. I made sure of that.
 time = read
 
 [voice leon/3/0]
@@ -184,7 +184,7 @@ time = read
 
 [voice claire/3/12]
 play = off
-subtitle = Aya: You buried our report, too.
+subtitle = Aya: Like you buried our report. And my letters.
 
 [voice leon/3/12]
 play = off
@@ -282,7 +282,7 @@ time = read
 
 [voice leon/3/25]
 play = off
-subtitle = Ben: It's the chief. Irons. Umbrella's been paying him all along. He's why nobody believed S.T.A.R.S.
+subtitle = Ben: It's the chief. Irons. Umbrella's been paying him all along. He's why nobody believed you or S.T.A.R.S.
 time = read
 
 [voice claire/3/26]

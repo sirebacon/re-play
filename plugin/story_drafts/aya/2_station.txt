@@ -348,7 +348,7 @@ time = read
 [voice leon/2/2]
 scenario = a
 play = off
-subtitle = Marvin: You're not the new guy. ...Brea? From the mansion report?
+subtitle = Marvin: You're not the new guy.
 time = read
 
 [voice claire/2/3]
@@ -360,7 +360,7 @@ time = read
 [voice leon/2/3]
 scenario = a
 play = off
-subtitle = Aya: Oh, no... Officer!
+subtitle = Aya: Marvin, it's me. Aya Brea. Oh, no... you're hurt.
 
 [voice claire/2/4]
 scenario = a
@@ -370,12 +370,12 @@ subtitle = Aya: I came back for what's left of S.T.A.R.S.
 [voice leon/2/4]
 scenario = a
 play = off
-subtitle = Marvin: We had a welcome party all planned for him. Streamers and everything. You could have had his cake, but... sorry. Looks like the party's been cancelled.
+subtitle = Marvin: Brea. We had a welcome party all planned for the rookie. Streamers and everything. You could have had his cake, but... looks like the party's been cancelled.
 
 [voice claire/2/5]
 scenario = a
 play = off
-subtitle = Marvin: Brea. You're in the mansion report. You're a month late. They're gone.
+subtitle = Marvin: Brea. I typed your name into that report myself. You're too late. They're gone.
 
 [voice claire/2/6]
 scenario = a
@@ -391,22 +391,22 @@ subtitle = Aya: Who did this?
 [voice claire/2/7]
 scenario = a
 play = off
-subtitle = Aya: About what we found out there?
+subtitle = Aya: We told you what we found out there.
 
 [voice leon/2/7]
 scenario = a
 play = off
-subtitle = Marvin: Two months back you came out of that mansion with S.T.A.R.S. What was left of them. You all said the dead got up and walked.
+subtitle = Marvin: The same thing you found in those woods. Two months back, you and S.T.A.R.S. came out of that mansion and said the dead got up and walked.
 
 [voice claire/2/8]
 scenario = a
 play = off
-subtitle = Marvin: Zombies in the woods, and Umbrella behind it. I read every word. You nearly died getting that story home. Even after New York, we called you all crazy.
+subtitle = Marvin: Zombies in the woods, and Umbrella behind it. I read every word. You nearly died getting that story home. Even after New York, we called you crazy.
 
 [voice leon/2/8]
 scenario = a
 play = off
-subtitle = Marvin: You all said Umbrella was behind it. I typed up that report myself. Then I filed it with the prank calls.
+subtitle = Marvin: You said Umbrella was behind it. I typed up your report myself. Then I filed it with the prank calls.
 time = read
 
 [voice claire/2/9]
@@ -417,7 +417,7 @@ subtitle = Marvin: Then people got sick. Then they got hungry. You tried to warn
 [voice leon/2/9]
 scenario = a
 play = off
-subtitle = Marvin: After New York, we should have known better.
+subtitle = Marvin: You'd already lived through New York. We should have listened to you.
 
 [voice claire/2/10]
 scenario = a
@@ -428,7 +428,7 @@ time = read
 [voice leon/2/10]
 scenario = a
 play = off
-subtitle = Marvin: We all laughed. I laughed the loudest. ...You're not laughing.
+subtitle = Marvin: We all laughed. I laughed the loudest. You never did.
 
 [voice claire/2/11]
 scenario = a
@@ -439,7 +439,7 @@ time = read
 [voice leon/2/11]
 scenario = a
 play = off
-subtitle = Aya: I believed them. I've met the dead before.
+subtitle = Aya: I walked out of that house, Marvin. I know what a bite does.
 time = read
 
 [voice claire/2/12]
