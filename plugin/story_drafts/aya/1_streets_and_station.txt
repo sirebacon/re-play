@@ -570,7 +570,7 @@ subtitle = Aya: Umbrella? And they left you here by yourself?
 [voice leon/1/23]
 scenario = a
 play = off
-subtitle = Aya: You made it. I was starting to worry.
+subtitle = Aya: Traffic was murder. ...I'm glad you're alive.
 time = read
 
 [voice claire/1/24]

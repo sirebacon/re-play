@@ -307,7 +307,8 @@ subtitle = Aya: Carries them?
 
 [voice leon/4/25]
 play = off
-subtitle = Ada: Inside people... God.
+subtitle = Ada: Inside people? While they live?
+time = read
 
 [voice claire/4/26]
 scenario = a

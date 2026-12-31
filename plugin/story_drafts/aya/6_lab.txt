@@ -261,7 +261,8 @@ subtitle = Aya: Claire? Claire! ...The security office. Hang on, Sherry. I'm not
 [voice claire/6/17]
 scenario = a
 play = off
-subtitle = Aya: Keep it. It's been lucky for me.
+subtitle = Aya: Keep it. My little sister always took my things, too.
+time = read
 
 [voice leon/6/17]
 scenario = b
@@ -408,7 +409,7 @@ subtitle = Aya: Listen, it's Sherry. I had to leave her behind, in the security 
 [voice leon/6/34]
 scenario = a
 play = off
-subtitle = Ada: It isn't safe, being near me. You ought to know that. I've known you for one night, and I keep wishing it was longer.
+subtitle = Ada: It isn't safe, being near me. I've known you for one night, Aya. I ought to want it to be over. I don't.
 
 [voice claire/6/35]
 scenario = b
@@ -519,7 +520,7 @@ subtitle = Annette: This is G. The last of it. William put his whole life into t
 [voice leon/6/45]
 scenario = a
 play = off
-subtitle = Aya: Annette warned me about you. I didn't want it to be true.
+subtitle = Aya: Annette warned me about you. I already knew. I came back anyway.
 
 [voice claire/6/46]
 scenario = a

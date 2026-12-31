@@ -117,7 +117,7 @@ time = read
 [voice claire/5/9]
 scenario = b
 play = off
-subtitle = Aya: Don't worry. Stay put, and I'll go and see.
+subtitle = Aya: Stay put. If it's something ugly, I'll handle it.
 
 [voice leon/5/9]
 scenario = b
@@ -144,7 +144,7 @@ time = read
 [voice leon/5/12]
 scenario = b
 play = off
-subtitle = Ada: It isn't safe, being near me. You ought to know that. I've known you for one night, and I keep wishing it was longer.
+subtitle = Ada: It isn't safe, being near me. I've known you for one night, Aya. I ought to want it to be over. I don't.
 
 [voice claire/5/13]
 scenario = b
@@ -159,7 +159,8 @@ subtitle = Aya: Ada, I...
 [voice claire/5/14]
 scenario = b
 play = off
-subtitle = Aya: Keep it. It's been lucky for me.
+subtitle = Aya: Keep it. My little sister always took my things, too.
+time = read
 
 [voice leon/5/14]
 scenario = b

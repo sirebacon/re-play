@@ -263,7 +263,7 @@ subtitle = Ben: The biggest story of my life... and I'm going to miss the deadli
 
 [voice claire/3/23]
 play = off
-subtitle = Aya: What is it? Did I do something wrong?
+subtitle = Aya: What is it? You can tell me.
 
 [voice leon/3/23]
 play = off

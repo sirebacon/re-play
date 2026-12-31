@@ -439,7 +439,7 @@ time = read
 [voice leon/2/11]
 scenario = a
 play = off
-subtitle = Aya: I believed them. I was in New York.
+subtitle = Aya: I believed them. I've met the dead before.
 time = read
 
 [voice claire/2/12]
@@ -560,7 +560,7 @@ subtitle = Aya: Sherry!
 
 [voice leon/2/30]
 play = off
-subtitle = Ada: I'm fine.
+subtitle = Ada: Still in one piece.
 
 [voice claire/2/31]
 play = off
