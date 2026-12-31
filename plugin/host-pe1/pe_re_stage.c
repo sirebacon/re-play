@@ -4108,6 +4108,16 @@ int pe_re_stage_battle_aya_part(unsigned part, double room[3]) {
     room[0] += at[0] - s_walk.x, room[1] += at[1] - s_walk.y, room[2] += at[2] - s_walk.z;
     return 1;
 }
+/* Her part in the room, `up` over her feet as the battle's effects count it (pe_re_play_battle.c effect_place) */
+int pe_re_stage_battle_player_part(unsigned part, double *x, double *z, double *up) {
+    const FieldActor *aya = g_PlayerEntity;
+    double at[3], feet[3];
+    if (!aya || !x || !z || !up || !pe_re_stage_battle_aya_part(part, at) ||
+        pe_re_stage_battle_place((const double[3]){aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0}, feet))
+        return 0;
+    *x = at[0], *z = at[2], *up = feet[1] - at[1];
+    return 1;
+}
 double pe_re_stage_units_scale(void) { return s_scale; }
 int pe_re_stage_trace_scene(void) { return s_trace_scene; }
 int pe_re_stage_aya_joint_room(int joint, double out[3]) { return aya_joint_room(joint, out); }

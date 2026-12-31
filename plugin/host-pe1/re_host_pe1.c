@@ -713,6 +713,7 @@ const ReHost *re_host(void) {
         .player_life = pe1_player_life,
         .set_player_life = pe1_set_player_life,
         .set_stand_in = set_stand_in,
+        .battle_player_part = pe_re_stage_battle_player_part,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

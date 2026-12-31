@@ -49,7 +49,11 @@
 #define VF(when, state, lo, hi, blow, time, from, to, delay) \
     {state, lo, hi, blow, when, 0, PE_RE_CUE_SHAKE, 0, PE_RE_MOTOR_LARGE, time, from, to, delay}
 #define SE(when, state, lo, hi, blow, bank, se) {state, lo, hi, blow, when, 0, PE_RE_CUE_SOUND, bank, se, 0, 0, 0, 0}
-#define BLOOD(when, state, lo, hi, blow, bit, up) {state, lo, hi, blow, when, 0, PE_RE_CUE_BLOOD, 0, bit, up, 0, 0, 0}
+/* part: RE2's player part the blood is on (PLAYER.C: 0 chest, 8 the neck Neck_no), -1 none. RE2 puts it at a
+ * height over her feet (`up`); the part is the one at that height on its own player, so on Aya, built and posed
+ * her own way, the blood stays on her body and goes down with her. */
+#define BLOOD(when, state, lo, hi, blow, bit, up, part) \
+    {state, lo, hi, blow, when, 0, PE_RE_CUE_BLOOD, 0, bit, up, (part) + 1, 0, 0}
 #define ON PE_RE_CUE_START
 #define STOP(state, lo, blow) {state, lo, lo, blow, PE_RE_CUE_START, 0, PE_RE_CUE_STOP, 0, 0, 0, 0, 0, 0}
 #define DIED PE_RE_PLAYER_DIED
@@ -77,7 +81,7 @@ static const PeReCue k_re2[] = {
     V1(HIT, HELD, 0x10, 0x1F, -1, 4, 250, 15),
     V0(HIT, HELD, 0x10, 0x1F, -1, 4, 13),
     V1(ON, PE_RE_PLAYER_LET_GO, 0x10, 0x1F, -1, 4, 250, 10),
-    BLOOD(ON, PE_RE_PLAYER_DIED_HELD, 0x10, 0x1F, -1, 0x1000, 1500),
+    BLOOD(ON, PE_RE_PLAYER_DIED_HELD, 0x10, 0x1F, -1, 0x1000, 1500, 8),
     V0(ON, STRUCK, 0x22, 0x22, 7, 3, 0), V0(ON, STRUCK, 0x24, 0x24, 7, 3, 0),
     VF(ON, STRUCK, 0x22, 0x22, 7, 4, 255, 50, 2), VF(ON, STRUCK, 0x24, 0x24, 7, 4, 255, 50, 2),
     VF(ON, STRUCK, 0x22, 0x22, 7, 10, 140, 50, 2), VF(ON, STRUCK, 0x24, 0x24, 7, 10, 140, 50, 2),
@@ -85,7 +89,7 @@ static const PeReCue k_re2[] = {
     V0(ON, STRUCK, 0x22, 0x22, 32, 10, 0), V0(ON, STRUCK, 0x24, 0x24, 32, 10, 0),
     VF(ON, STRUCK, 0x22, 0x22, 32, 22, 255, 50, 3), VF(ON, STRUCK, 0x24, 0x24, 32, 22, 255, 50, 3),
     VF(ON, STRUCK, 0x22, 0x22, 32, 12, 55, 40, 22), VF(ON, STRUCK, 0x24, 0x24, 32, 12, 55, 40, 22),
-    BLOOD(ON, STRUCK, 0x22, 0x22, 21, 0x2400, 1100), BLOOD(ON, STRUCK, 0x24, 0x24, 15, 0x2400, 1100),
+    BLOOD(ON, STRUCK, 0x22, 0x22, 21, 0x2400, 1100, 0), BLOOD(ON, STRUCK, 0x24, 0x24, 15, 0x2400, 1100, 0),
     V0(ON, STRUCK, 0x22, 0x22, 21, 5, 0), V0(ON, STRUCK, 0x24, 0x24, 15, 5, 0),
     VF(ON, STRUCK, 0x22, 0x22, 21, 11, 200, 40, 3), VF(ON, STRUCK, 0x24, 0x24, 15, 11, 200, 40, 3),
     SE(ON, STRUCK, 0x2A, 0x2A, 12, 12, 2),

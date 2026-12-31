@@ -464,6 +464,8 @@ int pe_re_session_room_sound(PeReSession *s, uint32_t code, const int16_t pos[3]
 /* The room's effect pool while a battle holds the room (pe_re_scd_effect_start, pe_re_scd_effects_step);
  * the start gives 0, or -1 */
 int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
+/* The same, and the pool slot it started in (pe_re_ride.h carries it with a part of her), or -1. */
+int pe_re_session_effect_slot(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
 int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir);
 int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise);
 int pe_re_session_gun_effect(PeReSession *s, const PeReGunEffect *e, const PeReEspMatrix *hand);

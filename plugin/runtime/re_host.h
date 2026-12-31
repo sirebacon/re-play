@@ -466,6 +466,11 @@ typedef struct ReHost {
      * game's own player `main`, if a scene has that person in it. `body` 0: the player is herself. `traits`: how
      * being that person differs in the host's own fights (RE_STAND_IN_*). */
     void (*set_stand_in)(unsigned body, unsigned id, unsigned main, unsigned traits);
+    /* Optional. In a battle: where part `part` of the game's own player (its numbering, as pe_re_scd_human_joint reads
+     * it) is on the host's player as she is drawn now: `x` and `z` in the room, `up` over her feet in the room's units.
+     * 1, or 0 with no battle or no joint of hers for it. Blood a blow starts on her goes there and moves with it
+     * (pe_re_ride.h); without it, at the game's own height over her feet. */
+    int (*battle_player_part)(unsigned part, double *x, double *z, double *up);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

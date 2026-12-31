@@ -1062,13 +1062,13 @@ static void test_battle_feedback(void) {
     CHECK(n == 1 && due[0]->e == 10);
     st.state = PE_RE_PLAYER_DIED_HELD;
     n = pe_re_cues_due("re2", &st, 0x10, &memo, due, 16);
-    CHECK(n == 1 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x1000);
+    CHECK(n == 1 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x1000 && due[0]->c == 8 + 1);   /* on her neck */
     st.state = PE_RE_PLAYER_STRUCK, st.blow = 32;
     n = pe_re_cues_due("re2", &st, 0x24, &memo, due, 16);
     CHECK(n == 4 && due[0]->what == PE_RE_CUE_SOUND && due[0]->bank == 9 && due[0]->a == 10);
     st.blow = 15, st.hits = 2;                              /* a claw on EM24: blood and shakes */
     n = pe_re_cues_due("re2", &st, 0x24, &memo, due, 16);
-    CHECK(n == 3 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x2400);
+    CHECK(n == 3 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x2400 && due[0]->c == 0 + 1);   /* on her chest */
     st.blow = 12;
     n = pe_re_cues_due("re2", &st, 0x2A, &memo, due, 16);
     CHECK(n == 1 && due[0]->bank == 12 && due[0]->a == 2);

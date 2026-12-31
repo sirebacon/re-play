@@ -22,8 +22,10 @@ enum { PE_RE_MOTOR_SMALL, PE_RE_MOTOR_LARGE };
 
 /* One cue. SOUND: sound effect `a` of the enemy's bank (`bank`, the game's own number for the set its
  * kind sounds from). SHAKE: motor `a` for `b` frames after a delay of `e`, from strength `c` to `d`
- * (0 to 255; the small motor is on or off). BLOOD: the game's effect `a` at `b` game units above her
- * feet. ROOM_SOUND: the room's own sound of code `a`, where she is. */
+ * (0 to 255; the small motor is on or off). BLOOD: the game's effect `a` on part `c` - 1 of her body (the
+ * game's own numbering of its player's parts; 0 names none), moving with it as she falls (pe_re_ride.h); with
+ * no part, or no host that knows where it is, at `b` game units above her feet. ROOM_SOUND: the room's own
+ * sound of code `a`, where she is. */
 typedef struct PeReCue {
     int state;                              /* PE_RE_PLAYER_* */
     uint8_t lo, hi;                         /* the enemy's kinds; 0..0xFF any */

@@ -327,6 +327,13 @@ static void stub_set_player_life(int life, int poisoned) { s.life = life, s.is_p
 static void stub_set_stand_in(unsigned body, unsigned id, unsigned main, unsigned traits) {
     s.stand_in_calls++, s.stand_in_body = body, s.stand_in_id = id, s.stand_in_main = main, s.stand_in_traits = traits;
 }
+static int stub_battle_player_part(unsigned part, double *x, double *z, double *up) {
+    (void)part;
+    s.part_calls++;
+    if (!s.part_known) return 0;
+    *x = s.part_x, *z = s.part_z, *up = s.part_up;
+    return 1;
+}
 static void stub_set_player_neck(int yaw, int pitch) { s.neck_calls++, s.neck_yaw = yaw, s.neck_pitch = pitch; }
 static void stub_set_steer(const struct PeReSteerRule *rule) {
     s.steer_calls++, s.steer_on = rule != NULL;
@@ -544,6 +551,7 @@ const ReHost *re_host(void) {
         .player_life = stub_player_life,
         .set_player_life = stub_set_player_life,
         .set_stand_in = stub_set_stand_in,
+        .battle_player_part = stub_battle_player_part,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

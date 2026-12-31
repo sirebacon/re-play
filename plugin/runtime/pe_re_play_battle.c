@@ -22,6 +22,7 @@
 #include "pe_re_item_rules.h"
 #include "pe_re_music.h"
 #include "pe_re_reaction.h"
+#include "pe_re_ride.h"
 #include "pe_re_rules.h"
 #include "pe_re_tuning.h"
 #include "pe_re_walls.h"
@@ -65,6 +66,8 @@ static int s_reaction_live;   /* a battle shows Aya in a clip of her own (api_ba
 static PeReReactMemo s_react_memo;
 static PeRePlayerClip s_react_clip;      /* the clip shown now, with its slide (battle_player_slide) */
 static PeReCueMemo s_cue_memo;
+static PeReRiders s_riders;      /* blood a blow started on her, moving with the part of her it is on */
+static int her_part_room(void *ctx, unsigned part, int32_t out[3]);
 static PeReRumble s_battle_rumble;
 static int s_react_state = -1, s_battle_rumbling;
 static unsigned s_react_frames;
@@ -302,6 +305,7 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
     if (s_battle_paused && time_runs) {   /* the room's effects (an enemy's blood) run with the battle's clock */
         s_session.run.em_spit_her.on = 1;
         s_session.run.em_spit_her.x = (int16_t)lround(aya_x), s_session.run.em_spit_her.z = (int16_t)lround(aya_z);
+        pe_re_riders_step(&s_riders, &s_session.run.esp, her_part_room, NULL);   /* her blood goes where she went */
         pe_re_session_effects_step(&s_session);
         s_session.run.em_spit_her.on = 0;
         report_effects();
@@ -374,6 +378,34 @@ static int api_battle_effect(double x, double z, double up, uint32_t bit, int di
     int16_t pos[3];
     if (effect_place(x, z, up, pos)) return -1;
     return pe_re_session_effect_start(&s_session, bit, (uint32_t)dir & 4095u, pos);
+}
+
+/* Where part `part` of the game's player is on the host's player now, in the held room (pe_re_ride.h's PeReRideAt):
+ * the host's battle_player_part taken to the room as effect_place takes a point */
+static int her_part_room(void *ctx, unsigned part, int32_t out[3]) {
+    (void)ctx;
+    const ReHost *host = re_host();
+    double x, z, up, rx, rz;
+    if (!RE_HOST_HAS(host, battle_player_part) || !host->battle_player_part(part, &x, &z, &up) ||
+        api_battle_point(1, x, z, &rx, &rz))
+        return 0;
+    out[0] = (int32_t)lround(rx), out[1] = (int32_t)lround(s_session.run.works[0][PE_RE_MEMBER_POS_Y] - up),
+    out[2] = (int32_t)lround(rz);
+    return 1;
+}
+/* A game's blood on her: on part `part` of her body (-1 none) when the host knows where that is, carried with it
+ * from then on; else at `up` over her feet, where she stands */
+static int her_blood(int part, double up, uint32_t bit) {
+    int32_t at[3];
+    if (part >= 0 && battle_current() && s_battle_paused && her_part_room(NULL, (unsigned)part, at)) {
+        const int16_t pos[3] = {(int16_t)fmax(-32768, fmin(32767, at[0])), (int16_t)fmax(-32768, fmin(32767, at[1])),
+                                (int16_t)fmax(-32768, fmin(32767, at[2]))};
+        const int slot = pe_re_session_effect_slot(&s_session, bit, 0, pos);
+        if (slot < 0) return -1;
+        pe_re_riders_add(&s_riders, &s_session.run.esp, (unsigned)slot, (unsigned)part, at);
+        return 0;
+    }
+    return api_battle_effect(s_aya_x, s_aya_z, up, bit, 0);
 }
 
 static int api_battle_effect_on(uint8_t slot, unsigned part, uint32_t bit, int dir) {
@@ -545,6 +577,7 @@ void pe_re_play_battle_cues_off(void) {
     pe_re_rumble_clear(&s_battle_rumble);
     s_battle_rumbling = 0, s_react_state = -1, s_react_frames = 0;
     memset(&s_cue_memo, 0, sizeof s_cue_memo);
+    pe_re_riders_clear(&s_riders);
     memset(&s_react_memo, 0, sizeof s_react_memo);
     s_react_memo.lie_step = -1;
 }
@@ -685,7 +718,7 @@ static CueCount battle_cues(const PeRePlayerState *st, int kind) {
             int16_t at[3];
             ++*(effect_place(s_aya_x, s_aya_z, 0, at) || pe_re_session_room_sound(&s_session, (uint32_t)c->a, at) ? &count.silent : &count.sounds);
         } else if (c->what == PE_RE_CUE_BLOOD) {
-            api_battle_effect(s_aya_x, s_aya_z, c->b, (uint32_t)c->a, 0);
+            her_blood((int)c->c - 1, c->b, (uint32_t)c->a);
             ++count.blood;
         }
     }

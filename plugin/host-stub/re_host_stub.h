@@ -130,6 +130,8 @@ typedef struct ReHostStubState {
     int life;                                /* player_life, as set_player_life leaves it */
     int stand_in_calls;                      /* set_stand_in, and the last one */
     unsigned stand_in_body, stand_in_id, stand_in_main, stand_in_traits;
+    int part_calls, part_known;              /* battle_player_part: calls, and whether it answers */
+    double part_x, part_z, part_up;          /* where it says her part is */
     int points_calls;                        /* add_points: kills paid */
     unsigned points;                         /* BP added in all */
     int level;                               /* player_level answers this */
