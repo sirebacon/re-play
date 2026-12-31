@@ -3257,108 +3257,124 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
     const PeReBent *bent_mesh = s_field_mesh[p->kind].bent;
     const PeReBend *skin = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
     int emitted = 0;
+    const PeReTwinLook *twins = scene && scene->twins.n ? &scene->twins : NULL;
     for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
         if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
-        uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
-        if (shape && b < PE_RE_SHAPE_PARTS && (shape->tinted >> b & 1))      /* the part's own colour (Poly_rgb) */
-            for (int c = 0; c < 3; c++) own[c] = (uint8_t)(own[c] * shape->rgb[b][c] / 128);
-        const PeImpPart *part = &model->part[b];
-        const PeReBend *bend = !skin || !skin->points || (bent_mesh && b == skin->mesh) ? skin : NULL;
-        static const int32_t zero[3] = {0};
-        for (int quad = 0; quad < 2; quad++) {
-            const PeImpFace *faces = quad ? part->quad : part->tri;
-            const uint32_t count = quad ? part->quads : part->tris;
-            const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) ? zero : model->pos[b];
-            for (uint32_t j = 0; j < count && emitted < FIELD_MESH_TRIANGLES; j++) {
-                const PeImpFace *f = &faces[j];
-                double screen[4][3];
-                int visible = 0;
-                FieldBonePose bent[4];
-                for (int k = 0; k < 3 + quad; k++) {
-                    const FieldBonePose *at = &pose[b];
-                    if (bend) {
-                        bend_pose(bend, bend->points ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL, model, pose, b,
-                                  f->v[k][0], &bent[k]);
-                        at = &bent[k];
+        if (twins && b < 32 && (twins->twins >> b & 1)) continue;          /* a twin: drawn only in its part's place */
+        const PeReTwinPart *twin = pe_re_twin_at(twins, b);
+        for (int layer = 0; layer < (twin ? 2 : 1); layer++) {
+            /* the part's mesh, or with a twin the one drawn whole there, then the one laid over it see-through */
+            uint32_t mesh = b;
+            unsigned level = 128;
+            const int ghost = layer == 1;
+            if (twin && !ghost && twin->solid < model->parts) mesh = twin->solid, level = twin->solid_level;
+            if (ghost) {
+                if (!twin->ghost || twin->ghost - 1u >= model->parts || !twin->ghost_level) break;
+                mesh = twin->ghost - 1u, level = twin->ghost_level;
+            }
+            uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
+            if (shape && b < PE_RE_SHAPE_PARTS && (shape->tinted >> b & 1))      /* the part's own colour (Poly_rgb) */
+                for (int c = 0; c < 3; c++) own[c] = (uint8_t)(own[c] * shape->rgb[b][c] / 128);
+            if (level != 128) for (int c = 0; c < 3; c++) own[c] = (uint8_t)(own[c] * level / 128);   /* its light */
+            const PeImpPart *part = &model->part[mesh];
+            const PeReBend *bend = mesh != b ? NULL : !skin || !skin->points || (bent_mesh && b == skin->mesh) ? skin : NULL;
+            static const int32_t zero[3] = {0};
+            for (int quad = 0; quad < 2; quad++) {
+                const PeImpFace *faces = quad ? part->quad : part->tri;
+                const uint32_t count = quad ? part->quads : part->tris;
+                const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) ? zero : model->pos[b];
+                for (uint32_t j = 0; j < count && emitted < FIELD_MESH_TRIANGLES; j++) {
+                    const PeImpFace *f = &faces[j];
+                    double screen[4][3];
+                    int visible = 0;
+                    FieldBonePose bent[4];
+                    for (int k = 0; k < 3 + quad; k++) {
+                        const FieldBonePose *at = &pose[b];
+                        if (bend) {
+                            bend_pose(bend, bend->points ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL, model, pose, b,
+                                      f->v[k][0], &bent[k]);
+                            at = &bent[k];
+                        }
+                        double mesh[3];
+                        for (int a = 0; a < 3; a++)
+                            mesh[a] = animated ? at->t[a] + at->r[a][0] * f->v[k][0] +
+                                      at->r[a][1] * f->v[k][1] + at->r[a][2] * f->v[k][2] :
+                                      (double)f->v[k][a] + offset[a];
+                        const double rx = rm[0][0] * mesh[0] + rm[0][1] * mesh[1] + rm[0][2] * mesh[2];
+                        const double ry = rm[1][0] * mesh[0] + rm[1][1] * mesh[1] + rm[1][2] * mesh[2];
+                        const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
+                        if (project_field_point(at_room[0] + rx, at_room[1] + ry, at_room[2] + rz, screen[k])) visible |= 1 << k;
                     }
-                    double mesh[3];
-                    for (int a = 0; a < 3; a++)
-                        mesh[a] = animated ? at->t[a] + at->r[a][0] * f->v[k][0] +
-                                  at->r[a][1] * f->v[k][1] + at->r[a][2] * f->v[k][2] :
-                                  (double)f->v[k][a] + offset[a];
-                    const double rx = rm[0][0] * mesh[0] + rm[0][1] * mesh[1] + rm[0][2] * mesh[2];
-                    const double ry = rm[1][0] * mesh[0] + rm[1][1] * mesh[1] + rm[1][2] * mesh[2];
-                    const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
-                    if (project_field_point(at_room[0] + rx, at_room[1] + ry, at_room[2] + rz, screen[k])) visible |= 1 << k;
-                }
-                u8 lit[4][3];
-                const PeReBend *meets = bent_mesh && !bend && skin && pe_re_bend_joint(skin, b, NULL) ? skin : NULL;
-                for (int k = 0; visible && (bend || meets) && k < 3 + quad; k++) {   /* a bent corner's normal bends with it */
-                    u8 one[4][3];
-                    FieldBonePose turn = bend ? bent[k] : pose[b];
-                    PeImpFace face = *f;
-                    const PeReBendJoint *joint = !bent_mesh ? NULL :
-                        pe_re_bend_joint(skin, b, bend ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL);
-                    if (joint) joint_light(joint, model, pose, b, f, k, &turn, &face);
-                    light_face(&light, &face, 3 + quad, rm, &turn, own, one);
-                    memcpy(lit[k], one[k], sizeof one[k]);
-                }
-                if (visible && !bend && !meets) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
-                for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
-                    const int *v = split[t];
-                    if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
-                    const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
-                    if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
-                        (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-                    const int depth = (int)((a[2] + d[2] + c[2]) / 3);
-                    const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
-                    unsigned clut;
-                    FieldFacePlace place;
-                    const unsigned first_page = s_field_mesh[p->kind].first_page;
-                    const unsigned first_palette = s_field_mesh[p->kind].first_palette;
-                    const FieldTexture *texture = field_texture_of(s_texture_by_kind[p->kind]);
-                    unsigned u_shift = 0;
-                    if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place,
-                                                      kendo_alternate_part(p, b), &u_shift)) {
-                        const unsigned u_offset = place.u, v_offset = place.v;
-                        FieldTexturedTriangle *packet = &s_tex_packets[slot][row][emitted++];
-                        *packet = (FieldTexturedTriangle){
-                            CORNER_COLOURS(lit, v, 0x34),
+                    u8 lit[4][3];
+                    const PeReBend *meets = bent_mesh && !bend && skin && pe_re_bend_joint(skin, b, NULL) ? skin : NULL;
+                    for (int k = 0; visible && (bend || meets) && k < 3 + quad; k++) {   /* a bent corner's normal bends with it */
+                        u8 one[4][3];
+                        FieldBonePose turn = bend ? bent[k] : pose[b];
+                        PeImpFace face = *f;
+                        const PeReBendJoint *joint = !bent_mesh ? NULL :
+                            pe_re_bend_joint(skin, b, bend ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL);
+                        if (joint) joint_light(joint, model, pose, b, f, k, &turn, &face);
+                        light_face(&light, &face, 3 + quad, rm, &turn, own, one);
+                        memcpy(lit[k], one[k], sizeof one[k]);
+                    }
+                    if (visible && !bend && !meets) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
+                    for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
+                        const int *v = split[t];
+                        if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
+                        const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
+                        if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
+                            (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
+                        const int depth = (int)((a[2] + d[2] + c[2]) / 3);
+                        /* the see-through layer goes over what is whole at its depth */
+                    const int bucket = depth - ghost <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth - ghost;
+                        unsigned clut;
+                        FieldFacePlace place;
+                        const unsigned first_page = s_field_mesh[p->kind].first_page;
+                        const unsigned first_palette = s_field_mesh[p->kind].first_palette;
+                        const FieldTexture *texture = field_texture_of(s_texture_by_kind[p->kind]);
+                        unsigned u_shift = 0;
+                        if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place,
+                                                          kendo_alternate_part(p, mesh), &u_shift)) {
+                            const unsigned u_offset = place.u, v_offset = place.v;
+                            FieldTexturedTriangle *packet = &s_tex_packets[slot][row][emitted++];
+                            *packet = (FieldTexturedTriangle){
+                                CORNER_COLOURS(lit, v, (u8)(ghost ? 0x36 : 0x34)),
+                                .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
+                                .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
+                                .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
+                                .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
+                                .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
+                                .page = (uint16_t)(place.page | (ghost ? twins->blend & 0x60u : 0u)),
+                                .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
+                            };
+                            packet->tag.length = 9;
+                            packet->tag.address = ordering[bucket].address;
+                            ordering[bucket].address = (uintptr_t)packet;
+                            continue;
+                        }
+                        if (texture) {
+                            static uint8_t warned_untex[FIELD_MESH_KINDS];
+                            if (!warned_untex[p->kind]) {
+                                warned_untex[p->kind] = 1;
+                                pe_mod_log("pe_re_play", "EM%02x part %u face fell back to untextured (page %u clut %u)",
+                                           p->kind, b, f->page & 15u, f->clut >> 6);
+                            }
+                        }
+                        const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
+                        if (!rgb) continue;
+                        unsigned mean[3];
+                        mean_light(lit, v, mean);
+                        RenderColorTrianglePacket *packet = &s_mesh_packets[slot][row][emitted++];
+                        *packet = (RenderColorTrianglePacket){
+                            .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), (u8)(ghost ? 0x22 : 0x20)},
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
                             .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
-                            .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1]),
-                            .u0 = u_offset + f->uv[v[0]][0] - u_shift, .v0 = v_offset + f->uv[v[0]][1], .clut = clut,
-                            .u1 = u_offset + f->uv[v[1]][0] - u_shift, .v1 = v_offset + f->uv[v[1]][1],
-                            .page = (uint16_t)place.page,
-                            .u2 = u_offset + f->uv[v[2]][0] - u_shift, .v2 = v_offset + f->uv[v[2]][1]
+                            .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
                         };
-                        packet->tag.length = 9;
+                        packet->tag.length = 4;
                         packet->tag.address = ordering[bucket].address;
                         ordering[bucket].address = (uintptr_t)packet;
-                        continue;
                     }
-                    if (texture) {
-                        static uint8_t warned_untex[FIELD_MESH_KINDS];
-                        if (!warned_untex[p->kind]) {
-                            warned_untex[p->kind] = 1;
-                            pe_mod_log("pe_re_play", "EM%02x part %u face fell back to untextured (page %u clut %u)",
-                                       p->kind, b, f->page & 15u, f->clut >> 6);
-                        }
-                    }
-                    const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
-                    if (!rgb) continue;
-                    unsigned mean[3];
-                    mean_light(lit, v, mean);
-                    RenderColorTrianglePacket *packet = &s_mesh_packets[slot][row][emitted++];
-                    *packet = (RenderColorTrianglePacket){
-                        .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), 0x20},
-                        .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
-                        .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
-                        .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
-                    };
-                    packet->tag.length = 4;
-                    packet->tag.address = ordering[bucket].address;
-                    ordering[bucket].address = (uintptr_t)packet;
                 }
             }
         }

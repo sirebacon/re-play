@@ -58,6 +58,7 @@
 #include "pe_re_run_guard.h"
 #include "pe_re_blast_re2.h"
 #include "pe_re_shape_re2.h"
+#include "pe_re_twins.h"
 
 #define PE_RE_FLAG_GROUPS 40                   /* SCE1.C Flg_addr: groups 0-39 */
 #define PE_RE_FG_EX0 36                        /* ExData0-3 (36-39): the Dual Shock disc's Item_aot_set2 and
@@ -300,6 +301,8 @@ typedef struct PeReSceneActor {
      * angles. The colour fields and Be_flg's high half are kept, not drawn. RE2's Parts_set has no
      * position fields, so it never sets an edit's pos. */
     uint32_t part_hidden;
+    /* parts that turn into their twins (pe_re_twins.h): what is drawn in each part's place now */
+    PeReTwinLook twins;
     uint8_t nedits;
     PeReActorPartEdit edit[PE_RE_ACTOR_EDITS];
 } PeReSceneActor;
@@ -671,6 +674,7 @@ typedef struct {
     uint16_t em_hidden;
     uint16_t em_half[16];   /* half a body's width where an enemy has changed its own (EM21.C Em21_atd_set); 0: the usual */
     uint32_t em_part_hidden[16];
+    PeReTwins em_twins[16];                    /* the people whose parts turn into twins (pe_re_twins.h) */
     int16_t em_flower[16];                     /* the plant's: how far open it holds its petals, 0 as its clip has them */
     struct { int16_t x, z, dir; uint8_t out_before; } em_home[16];
     uint8_t em_reach[16];

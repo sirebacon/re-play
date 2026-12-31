@@ -97,6 +97,8 @@ int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomC
 int pe_re2_field_climber(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                          const PeReFieldSight *sight);
 void pe_re2_petals(const PeReScdRun *run, int slot, PeReSceneActor *actor);
+/* the people whose parts turn into twins (pe_re_twins_re2.c): Marvin */
+const PeReTwinRule *pe_re2_twins(unsigned kind);
 int pe_re2_scene_climber(PeReScdRun *run, const PeReScdHost *host, int slot);
 int pe_re2_aloft(unsigned kind, unsigned type);
 /* ... and the tentacles in holes in the walls (pe_re_holes_re2.c) */

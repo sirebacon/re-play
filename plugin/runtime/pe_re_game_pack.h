@@ -182,6 +182,8 @@ typedef struct PeReGamePack {
      * in `slot` is such an enemy, 0 when it is not */
     int (*enemy_change)(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host, int slot,
                         const PeReShapeHost *h);
+    /* the parts of a person of `kind` that turn into twins, and how (pe_re_twins.h), or NULL */
+    const struct PeReTwinRule *(*twins)(unsigned kind);
     /* an enemy as the room lists it (work: its script's, or NULL): 0 leaves it out; it may change its
      * behaviour bits */
     int (*list_enemy)(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work);

@@ -1232,6 +1232,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
     r->em_half[slot - 2] = 0;
     r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0, r->em_flower[slot - 2] = 0;
+    pe_re_twins_reset(&r->em_twins[slot - 2], NULL);   /* its game's rule is found on its first frame */
     if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
     r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
     r->em_alerted[slot - 2] = 0;
@@ -3694,9 +3695,19 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
         if (!(run->em_prone >> n & 1)) clip_step(motion);
         /* an enemy routine's clip (start_enemy_routine) plays on: one frame a tick, wrapping as it loops */
         if (motion->active && motion->routine && !motion->direct && motion->elapsed < UINT16_MAX) motion->elapsed++;
-        /* a person (0x40 up, e.g. Marvin 0x4A in 2-02) given a scripted move with Type bit 0x200 set: the bit
-         * clears once the move has played (about two seconds), which the scene waits for */
-        if (w[0] && w[PE_RE_MEMBER_ID] >= 0x40 && (w[PE_RE_MEMBER_TYPE] & 0x200) && motion->direct && motion->active &&
+        /* a person whose parts turn into twins (its game's PeReGamePack.twins): placed turned, or fading while its
+         * Type bit is set, which clears as the fade ends and the scene waits for */
+        PeReTwins *twins = &run->em_twins[n];
+        if (w[0] && !twins->placed && !twins->rule && pack && pack->twins)
+            pe_re_twins_reset(twins, pack->twins((unsigned)(uint8_t)w[PE_RE_MEMBER_ID]));
+        if (w[0] && twins->rule) {
+            uint16_t type = (uint16_t)w[PE_RE_MEMBER_TYPE];
+            pe_re_twins_step(twins, &type);
+            w[PE_RE_MEMBER_TYPE] = (int16_t)type;
+        }
+        /* any other person (0x40 up) given a scripted move with Type bit 0x200 set: the bit clears once the move
+         * has played (about two seconds), which the scene waits for */
+        else if (w[0] && w[PE_RE_MEMBER_ID] >= 0x40 && (w[PE_RE_MEMBER_TYPE] & 0x200) && motion->direct && motion->active &&
             !motion->routine &&
             motion->ticks >= 60) {
             w[PE_RE_MEMBER_TYPE] &= ~0x200;
@@ -4916,6 +4927,7 @@ int pe_re_scd_player_neck(PeReScdRun *run, const PeRe2RoomCollision *room) {
 
 void pe_re_scd_part_edits(const PeReScdRun *run, int work, PeReSceneActor *actor) {
     actor->part_hidden = 0, actor->nedits = 0;
+    memset(&actor->twins, 0, sizeof actor->twins);
     if (!run || work < 0) return;
     for (int i = 0; i < run->looks.nparts; i++) {
         const PeRePartEdit *e = &run->looks.part_edit[i];
@@ -4943,6 +4955,7 @@ void pe_re_scd_part_edits(const PeReScdRun *run, int work, PeReSceneActor *actor
             if (parts[p].action != PE_RE_PART_ATTACHED) actor->part_hidden |= 1u << p;
     }
     if (run->blast.on && work == 2 + run->blast.slot) actor->part_hidden = ~0u;   /* blown apart: drawn a part at a time */
+    if (work >= 2 && work < 18 && run->works[work][0]) pe_re_twins_look(&run->em_twins[work - 2], &actor->twins);
 }
 
 static PeRePartFx part_fx_of(const PeReScdRun *run, int work, unsigned part, const PeRePartCommand *cmd) {

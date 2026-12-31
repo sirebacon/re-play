@@ -402,7 +402,7 @@ partners	Spl_mv44	todo	repaints them wounded, from the second page of their pict
 partners	Spl_mv45	todo	the vest swings as Sherry moves (Op_PartsSort06)
 partners	Spl_mv47	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11
 partners	Spl_mv49	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14
-partners	Spl_mv4a	todo	Marvin's Spl_chenge00 and Spl_chenge01
+partners	Spl_mv4a	done	Marvin's turn (pe_re_twins, RE2 rule in pe_re_twins_re2.c), test re-twins
 partners	Spl_mv4b	na	empty in RE2
 partners	Spl_mv50	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Leon as the other player (0x50), 4-04
 partners	Spl_mv51	todo	Claire's ponytail swings (Op_PartsSort05)
@@ -414,15 +414,15 @@ partners	Spl_in44	todo	Ben's part 15 is his chest, which swells
 partners	Spl_in45	todo	Sherry's part 15 is the vest she is given (Common_flg 0xFF); ours draws no part past the 15 bones
 partners	Spl_in47	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Annette)
 partners	Spl_in48	na	empty in RE2
-partners	Spl_in4a	todo	Marvin's seven zombie parts, faded or in place from the start
+partners	Spl_in4a	done	Marvin placed turned with 0x100 or 0x200 (placed_turned); the 0x800 hand is item 21, test re-twins
 partners	Spl_in4b	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_in50	na	empty in RE2
 partners	Spl_in_jelly_hair	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_in51	todo	Claire's ponytail, four parts past the 15 bones, as the other player
 partners	Spl_in00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_set	psx-only	fills the task table with Spl
-partners	Spl_chenge00	todo	fades seven parts of Marvin one into its zombie twin when Type has 0x200, 2-02
-partners	Spl_chenge01	todo	keeps Marvin's seven zombie parts where his own are
+partners	Spl_chenge00	done	the seven pairs fade together 127 frames, bit clears at the end (pe_re_twins_step), test re-twins and re-session-world
+partners	Spl_chenge01	done	twins drawn on their part's bone (draw_posed_body), test re-session-world
 partners	Spl_chenge03	na	nothing in RE2 calls it
 partners	Spl_kizu00	na	nothing in RE2 calls it
 partners	Spl_chenge04	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons

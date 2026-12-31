@@ -153,6 +153,46 @@ static void test_actor_looks(void) {
         CHECK(!pe_re_scd_neck_turn(r, 2, &yaw, &pitch));
         *r = kept;
     }
+    {   /* Marvin's turn (SPL.C Spl_mv4a: Spl_chenge00, and Spl_chenge01 keeping the twins on his bones): Type 0x200
+         * fades his seven parts into their zombie twins together, 127 frames, the bit clearing as it ends; placed with
+         * 0x200 (Spl_in4a) he is turned already. */
+        PeReScdRun *r = &run;
+        PeReFlags none = {0};
+        static PeReScdRun kept;
+        kept = *r;
+        r->ran = 1, r->looks.nparts = 0;
+        memset(r->em_twins, 0, sizeof r->em_twins);
+        r->works[2][0] = 1, r->works[2][PE_RE_MEMBER_ID] = 0x4a, r->actor_stopped[2] = 0;
+        r->works[2][PE_RE_MEMBER_TYPE] = 0;
+        pe_re_scd_tick(logic, &none, NULL, r);                              /* placed as himself */
+        PeReSceneActor a = {0};
+        pe_re_scd_part_edits(r, 2, &a);
+        CHECK(a.twins.n == 7 && a.twins.at[0].part == 0x08 && a.twins.at[0].solid == 0x08 && !a.twins.at[0].ghost);
+        r->works[2][PE_RE_MEMBER_TYPE] = 0x200;
+        int ticks = 0;
+        while ((r->works[2][PE_RE_MEMBER_TYPE] & 0x200) && ticks < 200) {
+            pe_re_scd_tick(logic, &none, NULL, r), ticks++;
+            if (ticks == 32) {
+                pe_re_scd_part_edits(r, 2, &a);
+                CHECK(a.twins.at[6].solid == 0x0B && a.twins.at[6].ghost == 0x16 + 1 && a.twins.at[6].ghost_level == 32);
+            }
+        }
+        CHECK(ticks == 127);
+        pe_re_scd_part_edits(r, 2, &a);
+        CHECK(a.twins.at[2].solid == 0x0F && a.twins.at[2].solid_level == 0x80 && !a.twins.at[2].ghost &&
+              (a.twins.twins >> 0x16 & 1));
+        memset(r->em_twins, 0, sizeof r->em_twins);                         /* back in the room after he turned */
+        r->works[2][PE_RE_MEMBER_TYPE] = 0x200;
+        pe_re_scd_tick(logic, &none, NULL, r);
+        pe_re_scd_part_edits(r, 2, &a);
+        CHECK(!(r->works[2][PE_RE_MEMBER_TYPE] & 0x300) && a.twins.at[0].solid == 0x11 && !a.twins.at[0].ghost);
+        r->works[2][PE_RE_MEMBER_ID] = 0x40;                                /* another person: no twins */
+        memset(r->em_twins, 0, sizeof r->em_twins);
+        pe_re_scd_tick(logic, &none, NULL, r);
+        pe_re_scd_part_edits(r, 2, &a);
+        CHECK(!a.twins.n);
+        *r = kept;
+    }
     {   /* Parts_set's own fields (SCENARIO.H PARTS_*): 2 Be_flg low half (PARTS_BE_PRESENT draws the
          * part), 4-6 Cdir (angles); 0-1 colour and 3 Be_flg high half are kept, not drawn. */
         PeReScdRun *r = &run;
