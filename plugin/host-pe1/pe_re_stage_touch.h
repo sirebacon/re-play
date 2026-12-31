@@ -23,8 +23,12 @@ typedef struct {
     int head;
     double face[3], face_to[3];                 /* in the head's own frame; in the model */
     int limbs;
-    /* the point `mid` of the limb's end (a hand's middle, in its own frame; 0: the joint) goes to `to` */
-    struct { int part[3]; double to[3], mid[3]; } limb[4];
+    /* the point `mid` of the limb's end (a hand's middle, in its own frame; 0: the joint) goes to `to`; `turned`: with
+     * the end turned to `turn` in the model, not as it was */
+    struct { int part[3]; double to[3], mid[3]; int turned; PeM3 turn; } limb[4];
 } PeReTouch;
+/* The turn of her left hand that points its fingers along `fingers` and its palm, as near as that lets it, along `palm`;
+ * 0: no such turn. In its own frame the fingers lie down -z and the palm faces -x. */
+int pe_re_touch_left_hand(const int fingers[3], const int palm[3], PeM3 out);
 void pe_re_touch(const PeReTouch *t, const PeImpMd *md, int parts, double root[3], int (*angle)[3]);
 #endif

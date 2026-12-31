@@ -71,8 +71,9 @@ typedef struct PeReGameOption {
 } PeReGameOption;
 
 /* How her hands differ from the source's person's where they touch someone, in her units: both drawn `back` along
- * themselves, where that person's sink into who they hold; her left one moved by `left`, in her model */
-typedef struct { int back, left[3]; } PeReSceneHold;
+ * themselves, where that person's sink into who they hold; her left one moved by `left`, its fingers along
+ * `fingers` and its palm to `palm` (0: turned as that person's), in her model */
+typedef struct { int back, left[3], fingers[3], palm[3]; } PeReSceneHold;
 typedef struct PeReGamePack {
     const char *game;                              /* the store's game id: "re2" */
 

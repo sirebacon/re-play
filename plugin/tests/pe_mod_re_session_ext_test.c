@@ -742,8 +742,8 @@ static void test_player_struck(void) {
         CHECK(!pack->scene_touch("re2:roomanim/604-0-p0", 0x11, &hold) && !pack->scene_touch("re2:roomanim/604-0-p1", 0x1D, &hold));
         CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1D, &hold) && hold.back == 12 && hold.left[1] < 0);
         const int kiss = hold.left[0];
-        CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1C, &hold) && hold.left[1] < 0 && hold.left[0] < kiss);
-        CHECK(pack->scene_touch("re2:roomanim/611-0-p0", 0x15, &hold) && !hold.back && !hold.left[0] && !hold.left[1] && !hold.left[2]);
+        CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1C, &hold) && hold.left[1] < 0 && hold.left[0] < kiss && hold.palm[1] > 0);
+        CHECK(pack->scene_touch("re2:roomanim/611-0-p0", 0x15, &hold) && !hold.back && !hold.left[0] && !hold.left[1] && !hold.left[2] && !hold.fingers[0] && !hold.palm[1]);
         static const struct { const char *asset; int first, last; } held[] = {
             {"re2:roomanim/611-0-p0", 0x15, 0x16}, {"re2:roomanim/611-0-p0", 0x1C, 0x1C}, {"re2:roomanim/505-0-p0", 0x15, 0x16},
             {"re2:roomanim/10e-0-p1", 0x0E, 0x13}, {"re2:roomanim/21b-0-p1", 0x1E, 0x23}, {"re2:roomanim/21b-0-p1", 0x12, 0x12},

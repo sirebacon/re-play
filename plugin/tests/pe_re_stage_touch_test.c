@@ -75,6 +75,22 @@ int main(void) {
     pe_re_touch(&t, &md, 6, root, angle);
     pe_re_touch_pose(&md, angle, 6, root, &is);
 
+    /* her left hand turned on purpose: fingers (-z) and palm (-x) where they are told, its middle still in place */
+    m.limb[0].turned = pe_re_touch_left_hand((const int[3]){-100, 0, 0}, (const int[3]){30, 100, 0}, m.limb[0].turn);
+    CHECK(m.limb[0].turned);
+    memcpy(angle, k_bent, sizeof angle);
+    pe_re_touch(&m, &md, 6, root, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    CHECK(is.turn[4][0][2] > 0.99 && is.turn[4][1][0] < -0.99 && is.turn[4][2][1] < -0.99);
+    pe_imp_mv(is.turn[4], m.limb[0].mid, mid);
+    for (int k = 0; k < 3; k++) mid[k] += is.at[4][k];
+    CHECK(apart(mid, m.limb[0].to) < 1);
+    CHECK(!pe_re_touch_left_hand((const int[3]){0}, (const int[3]){0, 1, 0}, m.limb[0].turn));
+    CHECK(!pe_re_touch_left_hand((const int[3]){0, 2, 0}, (const int[3]){0, 1, 0}, m.limb[0].turn));
+    memcpy(angle, k_bent, sizeof angle);
+    pe_re_touch(&t, &md, 6, root, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+
     /* already there: nothing moves */
     int same[6][3];
     double still[3];

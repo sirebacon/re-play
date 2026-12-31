@@ -322,6 +322,8 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     const int touching = pack->scene_touch && pack->scene_touch(asset, move_index, &hold) && source_nose(&model, nose) &&
                          aya_nose(aya, touch.head, touch.face);
     for (int i = 0; i < touch.limbs; i++) if (touch.limb[i].mid[2] != 0) touch.limb[i].mid[2] += copysign(hold.back, touch.limb[i].mid[2]);
+    const int left_hand = touch.limbs && touch_end[0] == first[0] + 2;
+    if (left_hand) touch.limb[0].turned = pe_re_touch_left_hand(hold.fingers, hold.palm, touch.limb[0].turn);
     for (unsigned f = 0; f < nframes; f++) {
         const int16_t *sample = move->data + f * (3 + 3 * model.bones);
         climb_source_angles(sample, model.bones, input);
@@ -340,7 +342,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
             double at[PE_IMP_PARTS_MAX][3];
             source_places(&model, sample, scale, nose, source_mid, at, touch.face_to);
             for (int i = 0; i < touch.limbs; i++) memcpy(touch.limb[i].to, at[touch_end[i]], sizeof touch.limb[i].to);
-            if (touch.limbs && touch_end[0] == first[0] + 2)
+            if (left_hand)
                 for (int k = 0; k < 3; k++) touch.limb[0].to[k] += hold.left[k];
             pe_re_touch(&touch, &to, parts, root[f], packed + f * parts);
         }

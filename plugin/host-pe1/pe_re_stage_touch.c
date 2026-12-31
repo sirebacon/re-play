@@ -62,6 +62,24 @@ void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const 
     own_turn(pose, upper, angle[upper]), own_turn(pose, lower, angle[lower]), own_turn(pose, end, angle[end]);
 }
 
+int pe_re_touch_left_hand(const int fingers[3], const int palm[3], PeM3 out) {
+    double z[3], x[3];
+    for (int k = 0; k < 3; k++) z[k] = -fingers[k], x[k] = -palm[k];
+    const double size = sqrt(dot(z, z));
+    if (size < 1e-6) return 0;
+    for (int k = 0; k < 3; k++) z[k] /= size;
+    const double along = dot(x, z);
+    for (int k = 0; k < 3; k++) x[k] -= along * z[k];
+    const double off = sqrt(dot(x, x));
+    if (off < 1e-6) return 0;
+    for (int k = 0; k < 3; k++) out[k][0] = x[k] / off, out[k][2] = z[k];
+    for (int k = 0; k < 3; k++) {
+        const int a = (k + 1) % 3, b = (k + 2) % 3;
+        out[k][1] = out[a][2] * out[b][0] - out[b][2] * out[a][0];
+    }
+    return 1;
+}
+
 void pe_re_touch(const PeReTouch *t, const PeImpMd *md, int parts, double root[3], int (*angle)[3]) {
     PeReTouchPose pose;
     double face[3];
@@ -73,7 +91,8 @@ void pe_re_touch(const PeReTouch *t, const PeImpMd *md, int parts, double root[3
     for (int i = 0; i < t->limbs; i++) {
         const int end = t->limb[i].part[2];
         double mid[3], to[3];
-        pe_imp_mv(pose.turn[end], t->limb[i].mid, mid);      /* the end keeps its turn */
+        if (t->limb[i].turned) memcpy(pose.turn[end], t->limb[i].turn, sizeof pose.turn[end]);
+        pe_imp_mv(pose.turn[end], t->limb[i].mid, mid);
         for (int k = 0; k < 3; k++) to[k] = t->limb[i].to[k] - mid[k];
         pe_re_touch_limb(&pose, t->limb[i].part[0], t->limb[i].part[1], end, to, angle);
     }
