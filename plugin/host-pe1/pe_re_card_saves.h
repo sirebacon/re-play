@@ -18,5 +18,8 @@ int pe_re_card_open_load(void);
 /* A card save written up to v0.3.1, whose section the game won't load: 1 and its progress in today's
  * layout. `block` is the card file being loaded. */
 int pe_re_card_recover(const unsigned char *block, uint8_t out[PE_RE_SAVE_SIZE]);
+/* The same for one written up to v0.7.0, whose bought points had a section of their own: 1, and `beside` whole. */
+struct PeReBeside;
+int pe_re_card_recover_plus(const unsigned char *block, struct PeReBeside *beside);
 int pe_re_card_select(void);                              /* before PE_TITLE_LOAD_IMPORTED */
 #endif

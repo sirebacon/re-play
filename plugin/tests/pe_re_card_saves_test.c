@@ -6,12 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "pe_re_beside.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_save.h"
 #include "pe_re_save_fixtures.h"
 
 typedef struct { const char *path, *key; unsigned link, version, min_reader, size; const uint8_t *bytes; } File;
-static File s_file[4];
+static File s_file[5];
 static int s_files;
 static const PeImportedSaveProvider *s_provider;
 
@@ -21,7 +22,10 @@ static int peek(const char *path, const unsigned char *block, const char *key, u
         const File *f = &s_file[i];
         if (strcmp(f->path, path)) continue;
         if (f->link != block[0]) return -1;
-        if (strcmp(f->key, key)) return 0;
+        if (strcmp(f->key, key)) {
+            if (i + 1 < s_files && !strcmp(f[1].path, path)) continue;   /* the file's next section */
+            return 0;
+        }
         if (f->min_reader > reader || f->size > capacity) return -1;
         memcpy(out, f->bytes, f->size);
         *version = f->version, *size = f->size;
@@ -88,6 +92,22 @@ int main(void) {
         assert(!pe_re_card_recover(block, out) && !out[0]);
     }
     assert(!pe_re_card_recover(NULL, out));
+    /* v0.7.0's bought points, from the section they had: once, and never over a whole one. */
+    static uint8_t plus[PE_RE_PLUS_SIZE];
+    static PeReBeside beside;
+    memset(plus, 5, sizeof plus);
+    s_file[3] = (File){"card/v070", PE_RE_SAVE_KEY, 5, 7, PE_RE_SAVE_READER, PE_RE_SAVE_SIZE, now};
+    s_file[4] = (File){"card/v070", PE_RE_PLUS_KEY, 5, 1, 1, PE_RE_PLUS_SIZE, plus};
+    s_files = 5, block[0] = 5;
+    assert(!pe_re_card_recover_plus(block, &beside) && !beside.whole);      /* not listed yet */
+    assert(s_provider->describe("card/v070", block, &save));
+    block[0] = 1;
+    assert(!pe_re_card_recover_plus(block, &beside) && !beside.whole);      /* another save */
+    block[0] = 5;
+    assert(pe_re_card_recover_plus(block, &beside) && beside.whole && !memcmp(beside.plus, plus, sizeof plus));
+    memset(beside.plus, 1, sizeof beside.plus);
+    assert(!pe_re_card_recover_plus(block, &beside) && beside.plus[0] == 1);
+    s_files = 3;
     /* Dormant progress (Stop, then a save) isn't listed as an RE2 save. */
     now[1] &= (uint8_t)~1u;
     block[0] = 1;

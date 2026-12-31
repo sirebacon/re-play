@@ -35,14 +35,11 @@ int pe_re_aside_back(PeReProgress *p);
 /* The host's part of either, once it can be asked. 1 when it was due. */
 int pe_re_aside_host(PeReProgress *p, const char *game, const struct ReHost *host);
 
-/* Kept with the save in a section of its own (pe_re_save.h's has no room left) and at the end of a room checkpoint.
+/* Kept with the save (pe_re_beside.h) and at the end of a room checkpoint.
  * Little-endian: u8 1, u8 on | due << 1 | poisoned << 3, u16 equipped, s32 life, u8 slots, 3 x 0, then
  * 32 x (u16 item, u16 count) the pocket, 24 x (u16 item, u16 loaded, u16 ammo_item, 3 x s16 plus) the guns (bit 15
  * of ammo_item: from the item box),
  * 16 x (u16 item, u16 rounds) the reserve. All zero: nothing aside. */
-#define PE_RE_ASIDE_KEY "pe_re_play/aside"
-#define PE_RE_ASIDE_VERSION 1
-#define PE_RE_ASIDE_READER 1
 #define PE_RE_ASIDE_SIZE (12 + 4 * PE_RE_ASIDE_ITEMS + 12 * PE_RE_OWNED_WEAPONS + 4 * PE_RE_ASIDE_AMMO)
 void pe_re_aside_encode(const PeReProgress *p, uint8_t out[PE_RE_ASIDE_SIZE]);
 void pe_re_aside_decode(const uint8_t in[PE_RE_ASIDE_SIZE], PeReProgress *p);

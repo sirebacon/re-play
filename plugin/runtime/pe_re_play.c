@@ -64,6 +64,7 @@
 #include "pe_re_clock.h"
 #include "pe_re_check.h"
 #include "pe_re_aside.h"
+#include "pe_re_beside.h"
 #include "pe_re_plus.h"
 #include "pe_re_run.h"
 #include "pe_re_results.h"
@@ -85,16 +86,12 @@ static PeReSession s_session;
  * encoded while playing, and on Stop (so Continue picks it up). Loading a save that was in a game
  * resumes there once the field is free. */
 static uint8_t s_saved[PE_RE_SAVE_SIZE];
-static uint8_t s_saved_run[PE_RE_RUN_SIZE];    /* beside it: what the run is ranked by (pe_re_run.h) */
-static uint8_t s_saved_plus[PE_RE_PLUS_SIZE];  /* and the points bought for the weapons (pe_re_plus.h) */
-static uint8_t s_saved_aside[PE_RE_ASIDE_SIZE];   /* and what waits while somebody else is played (pe_re_aside.h) */
+static PeReBeside s_beside;                    /* and what its section has no room for (pe_re_beside.h) */
 static PeReRunTimer s_run_timer;
 static unsigned s_held_room;                   /* the room load whose weapon in hand was looked at */
 static void encode_saved(int playing) {
     pe_re_save_encode(&s_session, playing, s_saved);
-    pe_re_run_encode(&s_session.progress, s_saved_run);
-    pe_re_plus_encode(&s_session.progress, s_saved_plus);
-    pe_re_aside_encode(&s_session.progress, s_saved_aside);
+    pe_re_beside_encode(&s_session.progress, &s_beside);
 }
 /* Each frame's: not in the middle of a scene (pe_re_save_keep) */
 static PeReSaveKeep s_keep;
@@ -102,13 +99,11 @@ static void keep_saved(void) {
     int entry;
     if (!pe_re_save_keep(&s_keep, &s_session, s_saved, &entry)) return;
     const PeReProgress *p = entry ? &s_session.entry : &s_session.progress;
-    pe_re_run_encode(p, s_saved_run);
-    pe_re_plus_encode(p, s_saved_plus);
-    pe_re_aside_encode(p, s_saved_aside);
+    pe_re_beside_encode(p, &s_beside);
     if (entry) {                               /* the points are paid for already: hers now, not the entry's */
         uint8_t now[PE_RE_PLUS_SIZE];
         pe_re_plus_encode(&s_session.progress, now);
-        pe_re_plus_merge(s_saved_plus, now);
+        pe_re_plus_merge(s_beside.plus, now);
     }
 }
 static uint32_t vblanks(void) { return RE_HOST_HAS(re_host(), vblanks) ? re_host()->vblanks() : 0; }
@@ -120,14 +115,10 @@ static void load_settings(void) { pe_re_play_load_settings(s_store, &s_settings)
 static void save_settings(void) { pe_re_play_save_settings(s_store, &s_settings); }
 static PeReRewards load_rewards(const char *game) { return pe_re_play_load_rewards(s_store, game); }
 static void save_rewards(const char *game, const PeReRewards *kept) { pe_re_play_save_rewards(s_store, game, kept); }
-static const ReHostProgress s_aside_progress = {PE_RE_ASIDE_KEY, PE_RE_ASIDE_VERSION, PE_RE_ASIDE_READER,
-                                                sizeof s_saved_aside, s_saved_aside, NULL, NULL};
-static const ReHostProgress s_plus_progress = {PE_RE_PLUS_KEY, PE_RE_PLUS_VERSION, PE_RE_PLUS_READER,
-                                               sizeof s_saved_plus, s_saved_plus, NULL, &s_aside_progress};
-static const ReHostProgress s_run_progress = {PE_RE_RUN_KEY, PE_RE_RUN_VERSION, PE_RE_RUN_READER,
-                                              sizeof s_saved_run, s_saved_run, NULL, &s_plus_progress};
+static const ReHostProgress s_beside_progress = {.key = PE_RE_BESIDE_KEY, .version = PE_RE_BESIDE_VERSION,
+    .min_reader = PE_RE_BESIDE_READER, .size = sizeof s_beside, .bytes = &s_beside, .upgrade = pe_re_beside_upgrade};
 static const ReHostProgress s_progress = {PE_RE_SAVE_KEY, PE_RE_SAVE_VERSION, PE_RE_SAVE_READER,
-                                          sizeof s_saved, s_saved, pe_re_save_upgrade, &s_run_progress};
+                                          sizeof s_saved, s_saved, pe_re_save_upgrade, &s_beside_progress};
 static int s_registered, s_enabled, s_resume;
 static int s_checkpoint_key = -1;              /* the room last written (below), so a room is written once a visit */
 static int s_playing, s_cross_held, s_square_held, s_reshown, s_start_pending;
@@ -1539,10 +1530,11 @@ static int load_checkpoint(void) {
     if (got == sizeof bytes || got == CHECKPOINT_ASIDE || got == CHECKPOINT_PLUS) got = PE_RE_SAVE_SIZE;
     if (!complete || pe_re_save_decode_checkpoint(bytes, got, &saved) || saved.game != title_game() || !saved.playing) return -1;
     memcpy(s_saved, bytes, sizeof s_saved);
-    memcpy(s_saved_run, bytes + PE_RE_SAVE_SIZE, sizeof s_saved_run);
-    pe_re_plus_merge(bytes + CHECKPOINT_PLUS, s_saved_plus);     /* and those bought since */
-    memcpy(s_saved_plus, bytes + CHECKPOINT_PLUS, sizeof s_saved_plus);
-    memcpy(s_saved_aside, bytes + CHECKPOINT_ASIDE, sizeof s_saved_aside);
+    memcpy(s_beside.run, bytes + PE_RE_SAVE_SIZE, sizeof s_beside.run);
+    pe_re_plus_merge(bytes + CHECKPOINT_PLUS, s_beside.plus);     /* and those bought since */
+    memcpy(s_beside.plus, bytes + CHECKPOINT_PLUS, sizeof s_beside.plus);
+    memcpy(s_beside.aside, bytes + CHECKPOINT_ASIDE, sizeof s_beside.aside);
+    s_beside.whole = 1;
     return 0;
 }
 
@@ -1667,9 +1659,7 @@ static void resume(void) {
         snprintf(s_status, sizeof s_status, "Nothing to continue in this save.");
         return;
     }
-    pe_re_run_decode(s_saved_run, &saved.progress);
-    pe_re_plus_decode(s_saved_plus, &saved.progress);
-    pe_re_aside_decode(s_saved_aside, &saved.progress);
+    pe_re_beside_decode(&s_beside, &saved.progress);
     if (!pe_re_imported(s_store, saved.game)) {
         snprintf(s_status, sizeof s_status, "This save is in %s, which isn't imported here.", saved.game->title);
         return;
@@ -1921,9 +1911,7 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
     if (RE_HOST_HAS(re_host(), weapon_unload)) re_host()->weapon_unload(1);
     if (!s_start_pending && s_title != TITLE_WAIT_FIELD) stop();
     memset(s_saved, 0, sizeof s_saved);
-    memset(s_saved_run, 0, sizeof s_saved_run);
-    memset(s_saved_plus, 0, sizeof s_saved_plus);
-    memset(s_saved_aside, 0, sizeof s_saved_aside);
+    memset(&s_beside, 0, sizeof s_beside);
     s_resume = 0;
     s_enabled = 0;
     return 0;
@@ -2277,7 +2265,7 @@ static void tick_run(void) {
         s_held_room = s_session.room_loads;
         pe_re_run_held(&s_session.progress, active_item_rules());
     }
-    if (s_typing == TYPE_SCREEN && s_enabled) pe_re_run_encode(&s_session.progress, s_saved_run);   /* as it's written */
+    if (s_typing == TYPE_SCREEN && s_enabled) pe_re_run_encode(&s_session.progress, s_beside.run);   /* as it's written */
 }
 
 /* Climbing, a frame: onto a thing of the room's or a ledge, or down off either. 1 while she's at it, 2 the

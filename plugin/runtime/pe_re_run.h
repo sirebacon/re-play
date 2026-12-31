@@ -14,8 +14,6 @@
 #include "pe_re_rules.h"
 
 #define PE_RE_RUN_KEY "pe_re_play/run"
-#define PE_RE_RUN_VERSION 1
-#define PE_RE_RUN_READER 1
 #define PE_RE_RUN_SIZE 16
 #define PE_RE_STAT_INF_AMMO 8                   /* Status_flg 1 << 23: an endless weapon was held */
 

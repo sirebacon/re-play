@@ -2,13 +2,13 @@
 #define PE_RE_PLUS_H
 /* The points the player bought for each owned weapon (PeReOwnedWeapon.plus: what the host's shop adds to a gun, the
  * host's three weapon stats in its own order). The host's copy of a gun is made anew each time it is mounted, so they
- * stay with the owned weapon: through a part, the item box, a stop and a save. Kept in a save section of its own, as
- * pe_re_save.h's has no room left, and at the end of a room checkpoint. */
+ * stay with the owned weapon: through a part, the item box, a stop and a save. Kept with the save (pe_re_beside.h) and at
+ * the end of a room checkpoint. */
 #include <stdint.h>
 
 #include "pe_re_rules.h"
 
-#define PE_RE_PLUS_KEY "pe_re_play/plus"
+#define PE_RE_PLUS_KEY "pe_re_play/plus"        /* the section of its own it had: read, not written */
 #define PE_RE_PLUS_VERSION 1
 #define PE_RE_PLUS_READER 1
 #define PE_RE_PLUS_MAX 999                      /* PE's own limit for a bought stat */

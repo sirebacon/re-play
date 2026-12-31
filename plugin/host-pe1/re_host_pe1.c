@@ -1,5 +1,6 @@
 #include "pe1/memcard.h"
 #include "re_host.h"
+#include "pe_re_beside.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_box.h"
 #include "pe_re_director.h"
@@ -394,6 +395,9 @@ static int on_save_read(void *ctx, void *user) {
     uint8_t *bytes = s_progress.data;
     if (bytes && !bytes[0] && pe_re_card_recover(ctx, bytes))
         pe_mod_log("pe_re_play", "save: progress read from the section of an older RE-Play");
+    for (int i = 0; i < s_nalso; i++)
+        if (!strcmp(s_also[i].key, PE_RE_BESIDE_KEY) && pe_re_card_recover_plus(ctx, s_also[i].data))
+            pe_mod_log("pe_re_play", "save: bought points read from the section of an older RE-Play");
     return s_save_read ? s_save_read(ctx, user) : 0;
 }
 

@@ -7,6 +7,7 @@
 #include "pe_imported_saves.h"
 #include "pe_mod_api.h"
 #include "pe_re2_room_names.h"
+#include "pe_re_beside.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_save.h"
 
@@ -15,7 +16,7 @@ static const PeImportedSavesApi *saves(void) {
     return a && a->struct_size >= offsetof(PeImportedSavesApi, peek) + sizeof a->peek && a->peek ? a : NULL;
 }
 
-/* The card files that hold only the section RE-Play wrote up to v0.3.1, by path: the game says where a
+/* The card files with a section only an older RE-Play wrote (all of it up to v0.3.1, the points up to v0.7.0), by path: the game says where a
  * save is when it lists a card, not when it loads one. */
 enum { OLD_SAVES = 30 };                          /* two cards of 15 */
 static char s_old_path[OLD_SAVES][4096];
@@ -50,6 +51,19 @@ int pe_re_card_recover(const unsigned char *block, uint8_t out[PE_RE_SAVE_SIZE])
     return 0;
 }
 
+int pe_re_card_recover_plus(const unsigned char *block, PeReBeside *beside) {
+    const PeImportedSavesApi *a = saves();
+    uint8_t plus[PE_RE_PLUS_SIZE];
+    unsigned version = 0, size = 0;
+    for (int i = 0; a && block && !beside->whole && i < OLD_SAVES; i++)
+        if (s_old_path[i][0] && a->peek(s_old_path[i], block, PE_RE_PLUS_KEY, PE_RE_PLUS_READER, &version, plus, sizeof plus, &size) == 1 &&
+            version == PE_RE_PLUS_VERSION && size == sizeof plus) {
+            memcpy(beside->plus, plus, sizeof plus);
+            return beside->whole = 1;
+        }
+    return 0;
+}
+
 /* Byte 1's bit 0 tells an active imported save from dormant Continue progress. */
 static int describe(const char *path, const unsigned char *block, PeImportedSave *out) {
     uint8_t progress[PE_RE_SAVE_SIZE];
@@ -57,6 +71,10 @@ static int describe(const char *path, const unsigned char *block, PeImportedSave
     if (!read_section(path, block, PE_RE_SAVE_KEY, PE_RE_SAVE_READER, progress, &version)) {
         if (!read_section(path, block, PE_RE_SAVE_KEY_OLD, PE_RE_SAVE_VERSION, progress, &version)) return 0;
         remember_old(path);
+    } else {
+        uint8_t plus[PE_RE_PLUS_SIZE];
+        unsigned v = 0, size = 0;
+        if (saves()->peek(path, block, PE_RE_PLUS_KEY, PE_RE_PLUS_READER, &v, plus, sizeof plus, &size) == 1) remember_old(path);
     }
     if (progress[0] != 2 || !(progress[1] & 1)) return 0;
     out->fields[RE_CARD_PLAYER] = progress[2];

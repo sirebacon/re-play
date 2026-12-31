@@ -452,9 +452,10 @@ static int state_upgrade(void *data, const uint8_t *old, unsigned size, unsigned
     for (int p = 0; p < POOLS; ++p) st->overflow[p] = v1.overflow[p], st->merged[p] = v1.merged[p];
     return 0;
 }
-static const PeSaveRecord s_record_desc = {
+/* The host reads the record in place, and newer ones have more fields at its end (0.18.1's `expendable`): zeros follow it. */
+static const struct { PeSaveRecord record; void *later[8]; } s_record_desc = {{
     "pe_ammo_types.state" /* its name on the old branch: those saves keep their split */, 2, &s_st, sizeof s_st, state_check, state_upgrade, NULL, NULL
-};
+}, {NULL}};
 
 /* ---- the service ---- */
 static void api_request(const char *id) { s_request = id; }
@@ -542,7 +543,7 @@ static void text_rounds(char *out, unsigned size) {
 void pe_re_ammo_types_install(void) {
     clear_binding();
     pe_service_publish(PE_AMMO_TYPES_SERVICE, PE_AMMO_TYPES_SERVICE_VERSION, &s_api, MOD_ID);
-    re_pe_host->save_register(&s_record_desc);
+    re_pe_host->save_register(&s_record_desc.record);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_EARLY, MOD_ID);
     pe_hook_add(PE_HOOK_AMMO_POOL, on_ammo_pool, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_SAVE_WRITE, on_save_write, NULL, PE_PRIORITY_NORMAL, MOD_ID);

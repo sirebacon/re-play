@@ -9,6 +9,7 @@
 #include "pe_re_door.h"
 #include "pe_re_save.h"
 #include "pe_re_story.h"
+#include "pe_re_beside.h"
 #include "pe_re_run.h"
 #include "pe_imp_enemy.h"
 #include "pe_imp_room.h"
@@ -314,7 +315,7 @@ static void frames(unsigned count, uint16_t held) {
 static int test_run_kept(void) {
     const ReHostProgress *run = s.progress->also;
     PeReSaved saved;
-    EXPECT(run && !strcmp(run->key, PE_RE_RUN_KEY) && run->size == PE_RE_RUN_SIZE && run->min_reader == 1);
+    EXPECT(run && !strcmp(run->key, PE_RE_BESIDE_KEY) && run->size == sizeof(PeReBeside) && run->size <= 2048 && run->min_reader == 1);
     EXPECT(!pe_re_save_decode(s.progress->bytes, &saved) && saved.progress.save_count == 1);
     pe_re_run_decode(run->bytes, &saved.progress);
     EXPECT(saved.progress.run.known && saved.progress.run.time > 0);
