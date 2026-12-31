@@ -5,7 +5,12 @@
  * read; beside them go turned_off.txt (the packs switched off), check.txt (what a check found) and the lists of
  * names (names_<game>.txt). */
 #include "pe_imp.h"
+#include "pe_re_story_builtin.h"
 
+/* The packs that come with the plugin (pe_re_story_builtin.h), read before those in re_story so that a player's own
+ * pack wins over them. Each shows on the menu's page as "(built in) <folder>" and can be turned off like the others.
+ * Before the first load; NULL or 0: none. */
+void pe_re_story_files_builtin(const PeReStoryBuiltin *packs, int count);
 /* Reads them all again. */
 void pe_re_story_files_load(void);
 /* What the last read found, for the menu. */

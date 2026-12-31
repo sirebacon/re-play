@@ -1,0 +1,207 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 5-00/1]
+player = claire
+say = We're moving. There's no getting off now.
+
+[text 5-00/1]
+player = leon
+say = We're moving. There's no getting off now.
+
+[text 5-01/4]
+player = claire
+say = If only somebody would see that flare...
+
+[text 5-01/4]
+player = leon
+say = If only somebody would see that flare...
+
+[text 5-03/2]
+player = leon
+scenario = b
+say = Ada's working the controls. She's done this before.
+
+[text 5-05/0]
+player = claire
+scenario = a
+say = She won't wake up...
+
+[text 5-05/0]
+player = leon
+say = She won't wake up...
+
+[text 5-05/1]
+player = claire
+say = She won't wake up...
+
+[text 5-05/1]
+player = leon
+say = She won't wake up...
+
+[voice leon/5/0]
+scenario = b
+play = off
+subtitle = Ada: So this is where it all leads. ...Something's in here with us.
+time = read
+
+[voice claire/5/1]
+scenario = b
+play = off
+subtitle = Aya: Stay here, Sherry. I'll take a look first.
+time = read
+
+[voice leon/5/1]
+play = off
+subtitle = Aya: Let's move.
+
+[voice claire/5/2]
+scenario = b
+play = off
+subtitle = Sherry: Back soon? ...Really soon, or Mom soon?
+time = read
+
+[voice claire/5/3]
+play = off
+subtitle = Aya: All right, Sherry. Come on.
+time = read
+
+[voice leon/5/3]
+play = off
+subtitle = Aya: Ada! Hey!
+
+[voice leon/5/4]
+play = off
+subtitle = Aya: Come on, open your eyes. Talk to me.
+
+[voice claire/5/5]
+scenario = a
+play = off
+subtitle = Aya: She's burning up.
+
+[voice leon/5/5]
+scenario = a
+play = off
+subtitle = Aya: Don't you dare, Ada.
+
+[voice claire/5/6]
+scenario = a
+play = off
+subtitle = Aya: Hang on, Sherry. I'm getting that thing out of you before it wakes up.
+time = read
+
+[voice leon/5/6]
+scenario = a
+play = off
+subtitle = Aya: You don't get to leave first. Not this time. Wake up!
+time = read
+
+[voice leon/5/7]
+scenario = b
+play = off
+subtitle = Aya: Easy now.
+
+[voice claire/5/8]
+scenario = b
+play = off
+subtitle = Sherry: Aya! What was that noise?
+time = read
+
+[voice leon/5/8]
+scenario = b
+play = off
+subtitle = Aya: This is Umbrella's lab.
+time = read
+
+[voice claire/5/9]
+scenario = b
+play = off
+subtitle = Aya: Stay put. If it's something ugly, I'll handle it.
+
+[voice leon/5/9]
+scenario = b
+play = off
+subtitle = Aya: That wound needs treating. I'll find something for it. You stay here, and for once I mean it.
+
+[voice leon/5/10]
+scenario = b
+play = off
+subtitle = Ada: I'd only slow you down like this. Go on without me. You're good at surviving.
+
+[voice leon/5/11]
+scenario = b
+play = off
+subtitle = Aya: Am I talking to myself, or does nobody ever listen to a word I say? I'm looking out for you. That's the job.
+time = read
+
+[voice claire/5/12]
+scenario = b
+play = off
+subtitle = Aya: Rest here, okay? I'm going to go and find your mom.
+time = read
+
+[voice leon/5/12]
+scenario = b
+play = off
+subtitle = Ada: It isn't safe, being near me. I've known you for one night, Aya. I ought to want it to be over. I don't.
+
+[voice claire/5/13]
+scenario = b
+play = off
+subtitle = Sherry: Is this yours?
+
+[voice leon/5/13]
+scenario = b
+play = off
+subtitle = Aya: Ada, I...
+
+[voice claire/5/14]
+scenario = b
+play = off
+subtitle = Aya: Keep it. My sister always took my things, too.
+time = read
+
+[voice leon/5/14]
+scenario = b
+play = off
+subtitle = Ada: Don't say it. I don't get attached. It's bad for business. ...And I'm scared of losing you.
+
+[voice claire/5/15]
+scenario = b
+play = off
+subtitle = Sherry: Thanks, Aya.
+
+[voice leon/5/15]
+scenario = b
+play = off
+subtitle = Aya: Then don't. We walk out of here together.
+
+[voice claire/5/16]
+scenario = b
+play = off
+subtitle = Sherry: Mom and Dad were always at work. I got used to eating dinner by myself.
+
+[voice leon/5/16]
+scenario = b
+play = off
+subtitle = Aya: Wait for me. I won't be long.
+
+[voice claire/5/17]
+scenario = b
+play = off
+subtitle = Sherry: But you always come back. It's like having a big sister.
+
+[voice leon/5/17]
+scenario = b
+play = off
+subtitle = Aya: There you are.
+
+[voice claire/5/18]
+play = off
+subtitle = Aya: Sherry...
+
+[voice claire/5/19]
+scenario = b
+play = off
+subtitle = Aya: Sherry? Where did she go?

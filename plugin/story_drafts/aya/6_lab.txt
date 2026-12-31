@@ -1,0 +1,658 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 6-01/5]
+player = claire
+say = Sherry's still back there!
+
+[text 6-01/5]
+player = leon
+say = Sherry's still back there!
+
+[text 6-01/6]
+player = claire
+say = I'm not leaving Sherry.
+
+[text 6-01/6]
+player = leon
+say = I'm not leaving Sherry.
+
+[text 6-04/18]
+player = leon
+say = Sherry's not here.
+
+[text 6-07/19]
+player = leon
+scenario = a
+say = Ada's gone. Of course she is.
+
+[text 6-08/2]
+player = claire
+scenario = b
+say = The fever's gone. She's only sleeping now.
+
+[text 6-08/2]
+player = leon
+say = The fever's gone. She's only sleeping now.
+
+[text 6-08/3]
+player = claire
+scenario = b
+say = A gun, and it's empty.
+
+[text 6-08/3]
+player = leon
+say = A gun, and it's empty.
+
+[text 6-09/0]
+player = claire
+say = The plant wrecked everything in here.
+
+[text 6-09/0]
+player = leon
+say = The plant wrecked everything in here.
+
+[text 6-0A/0]
+player = claire
+say = A tidy desk. Somebody thought they were coming back.
+
+[text 6-0A/0]
+player = leon
+say = A tidy desk. Somebody thought they were coming back.
+
+[text 6-0A/1]
+player = claire
+say = One of the researchers. He poured oil on everything. He meant to burn it all.
+
+[text 6-0A/1]
+player = leon
+say = One of the researchers. He poured oil on everything. He meant to burn it all.
+
+[text 6-0A/2]
+player = claire
+say = They slept down here, next to what they made.
+
+[text 6-0A/2]
+player = leon
+say = They slept down here, next to what they made.
+
+[text 6-0E/0]
+player = claire
+say = That plant's taken over the whole room.
+
+[text 6-0E/0]
+player = leon
+say = That plant's taken over the whole room.
+
+[text 6-0F/1]
+player = claire
+say = Something they made, and then gave up on.
+
+[text 6-0F/1]
+player = leon
+say = Something they made, and then gave up on.
+
+[text 6-0F/2]
+player = claire
+say = Something opened him up.
+
+[text 6-0F/2]
+player = leon
+say = Something opened him up.
+
+[text 6-11/2]
+player = leon
+scenario = a
+say = You could have just asked me, Ada.
+
+[text 6-11/3]
+player = leon
+scenario = a
+say = Ada's gun. It was empty the whole time.
+
+[text 6-14/16]
+player = claire
+say = An egg. A huge one.
+
+[text 6-14/16]
+player = leon
+say = An egg. A huge one.
+
+[text 6-15/2]
+player = claire
+say = Chemicals. I don't want to know what they were for.
+
+[text 6-15/2]
+player = leon
+say = Chemicals. I don't want to know what they were for.
+
+[text 6-16/4]
+player = claire
+scenario = a
+say = It isn't finished! Sherry needs that vaccine!
+
+[voice claire/6/1]
+scenario = b
+play = off
+subtitle = Aya: Sherry? Sherry, answer me!
+
+[voice claire/6/2]
+scenario = b
+play = off
+subtitle = Aya: She's gone.
+
+[voice claire/6/3]
+scenario = b
+play = off
+subtitle = Aya: Sherry!
+
+[voice claire/6/4]
+scenario = b
+play = off
+subtitle = Sherry: Aya! Help!
+
+[voice leon/6/4]
+play = off
+subtitle = Aya: You mean Ada.
+
+[voice claire/6/5]
+scenario = b
+play = off
+subtitle = Aya: It wants your pendant! Toss it over here!
+time = read
+
+[voice leon/6/5]
+play = off
+subtitle = Annette: So you knew, and you followed her anyway? Some cop. Her agency sent her for the G-Virus. Everything she's told you tonight was to get it.
+
+[voice claire/6/6]
+scenario = b
+play = off
+subtitle = Aya: Good! Now run!
+
+[voice leon/6/6]
+play = off
+subtitle = Aya: Not everything.
+
+[voice claire/6/7]
+scenario = b
+play = off
+subtitle = Aya: Hey! Over here! You want this? Come and get it!
+
+[voice leon/6/7]
+play = off
+subtitle = Annette: I looked into her. She picked John because he worked for Umbrella. She made him love her, and she took what she needed. What do you think you are?
+time = read
+
+[voice claire/6/8]
+scenario = b
+play = off
+subtitle = Aya: That's right. It's right here.
+time = read
+
+[voice leon/6/8]
+play = off
+subtitle = Aya: I've known she was lying since she said my name. She still came back for me.
+time = read
+
+[voice claire/6/9]
+scenario = b
+play = off
+subtitle = Aya: You want it? Then go get it!
+time = read
+
+[voice leon/6/9]
+play = off
+subtitle = Annette: Believe what you like. You won't live long enough to regret it. ...What was that?
+time = read
+
+[voice claire/6/10]
+scenario = b
+play = off
+subtitle = Aya: So long, sucker!
+
+[voice leon/6/11]
+scenario = b
+play = off
+subtitle = Claire: Aya! You're still standing!
+time = read
+
+[voice leon/6/12]
+scenario = b
+play = off
+subtitle = Aya: Claire! Tell me you're all right.
+
+[voice leon/6/13]
+scenario = b
+play = off
+subtitle = Claire: You're on my monitor. Listen. Sherry's in the security office. I promised her I'd come back, and I can't. Please, get her out.
+
+[voice claire/6/14]
+play = off
+subtitle = Sherry: Aya? Did I miss something?
+
+[voice leon/6/14]
+scenario = b
+play = off
+subtitle = Aya: Hold on. What are you going to do?
+time = read
+
+[voice claire/6/15]
+play = off
+subtitle = Aya: Nothing good, sleepyhead.
+time = read
+
+[voice leon/6/15]
+scenario = b
+play = off
+subtitle = Claire: Something I have to finish. I found her, like you asked. Now you bring her home.
+time = read
+
+[voice claire/6/16]
+play = off
+subtitle = Sherry: Is this yours?
+
+[voice leon/6/16]
+scenario = b
+play = off
+subtitle = Aya: Claire? Claire! ...The security office. Hang on, Sherry. I'm not losing this one.
+
+[voice claire/6/17]
+scenario = a
+play = off
+subtitle = Aya: Keep it. My sister always took my things, too.
+time = read
+
+[voice leon/6/17]
+scenario = b
+play = off
+subtitle = Ada: Aya, run!
+
+[voice claire/6/18]
+scenario = a
+play = off
+subtitle = Sherry: Thanks, Aya.
+
+[voice leon/6/18]
+scenario = b
+play = off
+subtitle = Aya: Ada!
+
+[voice claire/6/19]
+scenario = a
+play = off
+subtitle = Sherry: Mom and Dad were always at work. I got used to eating dinner by myself.
+
+[voice leon/6/19]
+scenario = b
+play = off
+subtitle = Aya: Ada, no!
+
+[voice claire/6/20]
+scenario = a
+play = off
+subtitle = Sherry: But you always come back. It's like having a big sister.
+
+[voice leon/6/20]
+scenario = b
+play = off
+subtitle = Ada: Go, Aya. Please. While you still can.
+
+[voice claire/6/21]
+scenario = a
+play = off
+subtitle = Aya: Start counting. I'll be back with your vaccine.
+
+[voice leon/6/21]
+scenario = b
+play = off
+subtitle = Aya: No. We're partners. I don't leave partners behind.
+
+[voice claire/6/22]
+scenario = a
+play = off
+subtitle = Aya: Rest now, Sherry.
+
+[voice leon/6/22]
+scenario = b
+play = off
+subtitle = Ada: I had your blood on my hands, and I washed it off. ...I'm just a woman who fell for you. That's all.
+
+[voice leon/6/23]
+scenario = b
+play = off
+subtitle = Aya: Ada... no...
+
+[voice leon/6/24]
+scenario = b
+play = off
+subtitle = Aya: ADAAAAAAAAAA!
+
+[voice claire/6/25]
+scenario = b
+play = off
+subtitle = Annette: Sherry... I always said I'd be home soon, and I was always late. I'm so sorry. I love you. Go with her now. Run.
+
+[voice leon/6/26]
+scenario = b
+play = off
+subtitle = Aya: You always leave first. ...Goodbye, Ada.
+
+[voice claire/6/27]
+scenario = b
+play = off
+subtitle = Aya: Take my hand, Sherry.
+time = read
+
+[voice claire/6/29]
+scenario = a
+play = off
+subtitle = Aya: Leon! It's Aya!
+
+[voice leon/6/29]
+scenario = a
+play = off
+subtitle = Aya: Easy now.
+
+[voice claire/6/30]
+scenario = a
+play = off
+subtitle = Leon: Aya! Where are you? I've been calling and calling.
+time = read
+
+[voice leon/6/30]
+scenario = a
+play = off
+subtitle = Aya: This is Umbrella's lab.
+time = read
+
+[voice claire/6/31]
+scenario = a
+play = off
+subtitle = Aya: You're on my monitor.
+time = read
+
+[voice leon/6/31]
+scenario = a
+play = off
+subtitle = Aya: That wound needs treating. I'll find something for it. You stay here, and for once I mean it.
+
+[voice claire/6/32]
+scenario = a
+play = off
+subtitle = Leon: Wait. I'm supposed to get us a way out, remember? Us.
+time = read
+
+[voice leon/6/32]
+scenario = a
+play = off
+subtitle = Ada: I'd only slow you down like this. Go on without me. You're good at surviving.
+
+[voice claire/6/33]
+scenario = a
+play = off
+subtitle = Aya: I'll catch up. Look after her for me, partner.
+time = read
+
+[voice leon/6/33]
+scenario = a
+play = off
+subtitle = Aya: I told you. Looking out for you is the job.
+time = read
+
+[voice claire/6/34]
+scenario = a
+play = off
+subtitle = Aya: Listen, it's Sherry. I had to leave her behind, in the security office. Go back for her. Please.
+
+[voice leon/6/34]
+scenario = a
+play = off
+subtitle = Ada: It isn't safe, being near me. I've known you for one night, Aya. I ought to want it to be over. I don't.
+
+[voice claire/6/35]
+scenario = b
+play = off
+subtitle = Aya: Is Sherry with you?
+time = read
+
+[voice leon/6/35]
+scenario = a
+play = off
+subtitle = Aya: Ada, I...
+
+[voice claire/6/36]
+scenario = b
+play = off
+subtitle = Aya: I asked her. She's never heard of the G-Virus.
+time = read
+
+[voice leon/6/36]
+scenario = a
+play = off
+subtitle = Ada: Don't say it. I don't get attached. It's bad for business. ...And I'm scared of losing you.
+
+[voice claire/6/37]
+scenario = b
+play = off
+subtitle = Annette: Which room? Where is she?
+time = read
+
+[voice leon/6/37]
+scenario = a
+play = off
+subtitle = Aya: Then don't. We walk out of here together. Wait for me.
+time = read
+
+[voice claire/6/38]
+scenario = b
+play = off
+subtitle = Annette: Sherry!
+
+[voice claire/6/39]
+scenario = b
+play = off
+subtitle = Aya: Annette, wait!
+
+[voice leon/6/39]
+play = off
+subtitle = Aya: Sherry, it's okay. I'm Aya. Claire sent me to find you.
+time = read
+
+[voice claire/6/40]
+scenario = b
+play = off
+subtitle = Annette: In her pendant! I hung it around her neck myself. What have I done?
+time = read
+
+[voice leon/6/40]
+play = off
+subtitle = Sherry: She didn't forget?
+time = read
+
+[voice claire/6/41]
+scenario = b
+play = off
+subtitle = Aya: Annette!
+
+[voice leon/6/41]
+scenario = a
+play = off
+subtitle = Aya: There you are.
+
+[voice claire/6/42]
+scenario = a
+play = off
+subtitle = Aya: Annette!
+
+[voice leon/6/42]
+scenario = a
+play = off
+subtitle = Ada: I was hoping you'd be late.
+time = read
+
+[voice claire/6/43]
+scenario = a
+play = off
+subtitle = Annette: You killed William. You don't get to say my name.
+time = read
+
+[voice leon/6/43]
+scenario = a
+play = off
+subtitle = Aya: Ada, what is this?
+
+[voice claire/6/44]
+scenario = a
+play = off
+subtitle = Aya: Listen to me!
+time = read
+
+[voice leon/6/44]
+scenario = a
+play = off
+subtitle = Ada: It's what I came for. The G-Virus. Give it to me.
+
+[voice claire/6/45]
+scenario = a
+play = off
+subtitle = Annette: This is G. The last of it. William put his whole life into this, and it's all I have left of him. You won't take it, too.
+
+[voice leon/6/45]
+scenario = a
+play = off
+subtitle = Aya: Annette warned me about you. I already knew. I came back anyway.
+
+[voice claire/6/46]
+scenario = a
+play = off
+subtitle = Aya: It's not all you have. Sherry's dying, Annette. William put one of those things inside her, and it's going to wake up.
+
+[voice leon/6/46]
+scenario = a
+play = off
+subtitle = Ada: I told you to go on without me. You never listen.
+time = read
+
+[voice claire/6/47]
+scenario = a
+play = off
+subtitle = Annette: Sherry?
+time = read
+
+[voice leon/6/47]
+scenario = a
+play = off
+subtitle = Ada: Hand it over, Aya. Don't make me do this.
+time = read
+
+[voice claire/6/48]
+scenario = a
+play = off
+subtitle = Annette: ...William?
+
+[voice leon/6/48]
+scenario = a
+play = off
+subtitle = Aya: Just the G? Not my blood?
+time = read
+
+[voice claire/6/49]
+scenario = a
+play = off
+subtitle = Annette: It's you... You've come back to me.
+
+[voice claire/6/50]
+scenario = a
+play = off
+subtitle = Annette: Look at him.
+
+[voice leon/6/50]
+scenario = a
+play = off
+subtitle = Aya: Ada, hold on!
+
+[voice leon/6/51]
+scenario = a
+play = off
+subtitle = Annette: The G... it belongs to us...
+time = read
+
+[voice claire/6/52]
+scenario = a
+play = off
+subtitle = Annette: He gets stronger every time he sheds his skin. Even now. ...Oh, God. Sherry.
+
+[voice leon/6/52]
+scenario = a
+play = off
+subtitle = Aya: I've got you. Don't you dare let go.
+
+[voice claire/6/53]
+scenario = a
+play = off
+subtitle = Aya: Annette! How do I save her?
+
+[voice leon/6/53]
+scenario = a
+play = off
+subtitle = Ada: You noticed. I had your blood on my hands, and I washed it off. ...Let me fall, Aya.
+
+[voice claire/6/54]
+scenario = a
+play = off
+subtitle = Annette: Take these notes. They tell you how to make the vaccine. Even blood like yours can't stop G. This can.
+time = read
+
+[voice leon/6/54]
+scenario = a
+play = off
+subtitle = Aya: Quiet! You're not leaving first!
+time = read
+
+[voice leon/6/55]
+scenario = a
+play = off
+subtitle = Ada: I always do. We both know how this ends.
+
+[voice claire/6/56]
+scenario = a
+play = off
+subtitle = Annette: Save my little girl. Tell her... tell her I was on my way.
+
+[voice leon/6/56]
+scenario = a
+play = off
+subtitle = Aya: No! I said we'd walk out of here together. So climb! Help me!
+
+[voice claire/6/57]
+scenario = a
+play = off
+subtitle = Aya: Annette!
+
+[voice leon/6/58]
+scenario = a
+play = off
+subtitle = Aya: ADAAAAAAAA! No...
+
+[voice leon/6/59]
+scenario = a
+play = off
+subtitle = Aya: Not one more.
+
+[voice leon/6/60]
+scenario = a
+play = off
+subtitle = Ada: I wanted to. With you. ...Goodbye, Aya.
+time = read
+
+[voice leon/6/61]
+scenario = a
+play = off
+subtitle = Aya: So... THIS is what everyone's dying for.
+
+[voice leon/6/62]
+scenario = a
+play = off
+subtitle = Ada: Aya!

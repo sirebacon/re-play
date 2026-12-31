@@ -43,6 +43,9 @@ page = Don't wait for me.
   or two, at most two minutes. The scene waits for it as it did for the original. Some scenes go on to the next line at
   a set time and would cut a long one off, so stay near the original's length (`re-story-list --lengths` gives it).
   A recording that can't be played leaves the original.
+  `time` is how long the scripts wait for the line: seconds (`4.5`, at most 120) or `read`, until its subtitle has been up
+  long enough. The scripts' question whether the voice still plays is answered with it (`pe_re_caption_tick`, at 30 a
+  second), so a scene that goes on at a set time isn't changed. It never cuts a voice that sounds.
 - `text`: the room, then the message's number. At most 199 characters. A question keeps its own answers.
 - `note`: the name from the list, or the item's number. `title` (at most 47 characters) is its name everywhere the game
   shows it. `page` starts a page and `line` goes on under it; an empty one leaves a gap. A page holds 12 lines and
@@ -66,7 +69,17 @@ and writes the list of names. **Story packs**, on the page above it, turns them 
 **[RE_STORY_GUIDE.md](RE_STORY_GUIDE.md)**. A whole example is in
 [re_story_example/barry_at_kendos](re_story_example/barry_at_kendos/pack.txt).
 
-**From spreadsheets.** `tools/story/sheet_to_pack.py` makes a pack from writers' `.xlsx` sheets (the guide, part 6).
+**From spreadsheets.** `tools/story/list_to_sheets.py` makes the writers' blank `.xlsx` workbooks from the list of names, and `tools/story/sheet_to_pack.py` makes a pack from the filled-in ones (the guide, part 6).
+
+**Built into the mod.** RE-Play's own story, the lines Aya says in place of Leon's and Claire's, comes inside the
+plugin: every folder in `plugin/story` is a pack, and every `.txt` right in it is one of its files
+(`plugin/tools/gen_story_builtin.py` turns them into `pe_re_story_builtin.c` when the plugin builds). They are read
+before the packs in `re_story`, so a player's own pack wins over them. Each shows on the menu's page as
+`(built in) <folder>` under its `name`, and can be turned off and checked like the others; a folder in `re_story` named
+so is left out. Writers make it from the workbooks, as any pack:
+`python3 tools/story/sheet_to_pack.py "RE2 Leon.xlsx" "RE2 Claire.xlsx" --name "RE-Play" --split --out plugin/story`.
+Only the project's own words go in it, never a line of the game's. A built-in pack has text and `play = off` only, no
+recordings yet: a recording is read from the pack's folder in `re_story`, and a built-in pack has none.
 
 ## Rules
 

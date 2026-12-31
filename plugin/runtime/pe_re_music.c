@@ -196,12 +196,13 @@ static void script_audio(PeReSession *session, const PeFieldAudioApi *audio, con
         char id[40];
         snprintf(id, sizeof id, "%s:voice/%u/%u/%u", game_of(session), session->player,
                  run->voice_mode ? 0 : session->stage + 1, run->voice_track);
-        s_voice = assets->acquire_song(id);
-        PeReStoryVoice told = {0, "", NULL};
+        PeReStoryVoice told = {0, "", NULL, 0};
         const int changed = !pe_re_story_voice(id, pe_re_story_scenario(session), &told);
+        /* a silenced line with a time of its own waits for that alone, so it can be shorter than the voice too */
+        s_voice = told.mute && told.hold > 0 ? 0 : assets->acquire_song(id);
         s_voice_mute = told.mute;
         snprintf(s_recording, sizeof s_recording, "%s", told.recording ? told.recording : "");
-        pe_re_caption_start(&session->caption, told.subtitle);
+        pe_re_caption_start(&session->caption, told.subtitle, told.hold);
         pe_mod_log("pe_re_play", "script voice cue %s%s", id, changed ? ", changed by a story pack" : "");
     }
     if (s_recording[0]) {                         /* one that can't be played leaves the line as it was */
@@ -231,7 +232,7 @@ static void script_audio(PeReSession *session, const PeFieldAudioApi *audio, con
         if (run->voice_busy && (run->voice_volume_set || s_voice_mute))
             audio->set_song_gain(VOICE_SLOT, s_voice_mute ? 0.0f : run->voice_volume / 127.0f);
     } else run->voice_busy = s_voice != 0;
-    pe_re_caption_tick(&session->caption, run->voice_busy);
+    run->voice_busy = (uint8_t)pe_re_caption_tick(&session->caption, run->voice_busy);   /* a pack can hold the scene longer */
     play_effects(session, audio, assets);
 }
 

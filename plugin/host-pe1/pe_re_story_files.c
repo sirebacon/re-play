@@ -15,6 +15,7 @@ enum { STORY_FILE_MAX = 1 << 20,                   /* a pack file is text: this 
 #define TURNED_OFF "turned_off.txt"
 #define CHECKED "check.txt"
 #define NAMES "names_"
+#define BUILT_IN "(built in) "                    /* before a built-in pack's folder: no folder in re_story starts so */
 
 typedef struct {
     char folder[128], name[64], author[48];
@@ -25,6 +26,13 @@ static Pack s_pack[PACKS_MAX];
 static int s_packs, s_problems, s_chosen;
 static int (*s_drawable)(const PeImpModel *);
 static char s_root[1100], s_store[1100];
+static const PeReStoryBuiltin *s_builtin;
+static int s_builtins;
+
+void pe_re_story_files_builtin(const PeReStoryBuiltin *packs, int count) {
+    s_builtin = packs;
+    s_builtins = packs && count > 0 ? count : 0;
+}
 
 typedef struct { char *text; size_t size, cap; } Text;
 static Text s_found;                               /* every problem, a line each, for check.txt */
@@ -107,6 +115,19 @@ static void read_pack(Pack *pack) {
     if (!texts && !pack->off) problem(NULL, shown, 0, "there is no .txt file right in this folder, so it changes nothing");
 }
 
+/* A built-in pack: entries `from` to `to` of s_builtin, its files, as read_pack reads a folder's */
+static void read_builtin(Pack *pack, int from, int to) {
+    char shown[300], name[64], author[48];
+    for (int f = from; f < to; f++) {
+        const PeReStoryBuiltin *b = &s_builtin[f];
+        snprintf(shown, sizeof shown, "%s/%s", pack->folder, b->file);
+        pe_re_story_about((const char *)b->text, b->size, name, sizeof name, author, sizeof author);
+        if (name[0] && !strcmp(pack->name, pack->folder)) snprintf(pack->name, sizeof pack->name, "%s", name);
+        if (author[0] && !pack->author[0]) snprintf(pack->author, sizeof pack->author, "%s", author);
+        if (!pack->off) pe_re_story_add(pack->folder, shown, (const char *)b->text, b->size, problem, NULL);
+    }
+}
+
 void pe_re_story_files_load(void) {
     char path[1700];
     int names = 0, used = 0;
@@ -118,10 +139,22 @@ void pe_re_story_files_load(void) {
     pe_re_story_folder(s_root);
     snprintf(path, sizeof path, "%s/" TURNED_OFF, s_root);
     char *off = SDL_LoadFile(path, NULL), **name = list(s_root, "*", &names);
+    for (int i = 0, j; i < s_builtins; i = j) {    /* first, so that the player's own win */
+        for (j = i + 1; j < s_builtins && !strcmp(s_builtin[j].folder, s_builtin[i].folder); j++) {}
+        if (s_packs == PACKS_MAX) break;
+        Pack *p = &s_pack[s_packs++];
+        memset(p, 0, sizeof *p);
+        snprintf(p->folder, sizeof p->folder, BUILT_IN "%.100s", s_builtin[i].folder);
+        snprintf(p->name, sizeof p->name, "%s", p->folder);
+        p->off = listed(off, p->folder);
+        used += !p->off;
+        read_builtin(p, i, j);
+    }
     for (int i = 0; i < names; i++) {
         SDL_PathInfo info;
         const size_t n = strlen(name[i]);
         if (strchr(name[i], '/') || name[i][0] == '.') continue;
+        if (!strncmp(name[i], BUILT_IN, sizeof BUILT_IN - 1)) { problem(NULL, name[i], 0, "a folder named so is taken for one the plugin brings, so it is left out"); continue; }
         snprintf(path, sizeof path, "%s/%s", s_root, name[i]);
         if (!SDL_GetPathInfo(path, &info)) continue;
         if (info.type != SDL_PATHTYPE_DIRECTORY) {
@@ -168,6 +201,7 @@ int pe_re_story_files_use(int on) {
     p->off = !on;
     append(&text, "");
     for (int i = 0; i < s_packs; i++) if (s_pack[i].off) append(&text, s_pack[i].folder), append(&text, "\n");
+    SDL_CreateDirectory(s_root);                   /* a built-in pack can be turned off before there is one */
     snprintf(path, sizeof path, "%s/" TURNED_OFF, s_root);
     if (!text.text || !SDL_SaveFile(path, text.text, text.size)) {
         p->off = on;

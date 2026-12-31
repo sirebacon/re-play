@@ -1,0 +1,507 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 4-04/8]
+player = claire
+say = He passed out from the shock. The wound won't kill him.
+
+[text 4-04/8]
+player = leon
+say = He passed out from the shock. The wound won't kill him.
+
+[text 4-04/9]
+player = claire
+say = That woman's not getting away!
+
+[text 4-04/9]
+player = leon
+say = That woman's not getting away!
+
+[text 4-05/0]
+player = claire
+say = That woman's not getting away!
+
+[text 4-05/0]
+player = leon
+say = That woman's not getting away!
+
+[text 4-05/4]
+player = claire
+say = Bullet holes. A lot of them.
+
+[text 4-05/4]
+player = leon
+say = Bullet holes. A lot of them.
+
+[text 4-05/5]
+player = claire
+say = Blood. Somebody was hurt here.
+
+[text 4-05/5]
+player = leon
+say = Blood. Somebody was hurt here.
+
+[text 4-05/6]
+player = claire
+say = Something sharp did this.
+
+[text 4-05/6]
+player = leon
+say = Something sharp did this.
+
+[text 4-05/7]
+player = claire
+say = There's an Umbrella logo on the mask. So they sent soldiers.
+
+[text 4-05/7]
+player = leon
+say = There's an Umbrella logo on the mask. So they sent soldiers.
+
+[text 4-08/41]
+player = claire
+say = Annette's out cold.
+
+[text 4-08/41]
+player = leon
+say = Annette's out cold.
+
+[text 4-09/34]
+player = claire
+say = A sewer worker. He was only doing his job.
+
+[text 4-09/34]
+player = leon
+say = A sewer worker. He was only doing his job.
+
+[text 4-0A/6]
+player = claire
+say = It's dead. I hope.
+
+[text 4-0A/6]
+player = leon
+say = It's dead. I hope.
+
+[text 4-10/13]
+player = claire
+say = All of the city ends up down here, sooner or later.
+
+[text 4-10/13]
+player = leon
+say = All of the city ends up down here, sooner or later.
+
+[voice claire/4/0]
+play = off
+subtitle = Aya: Sherry? Where did you go?
+time = read
+
+[voice claire/4/1]
+scenario = a
+play = off
+subtitle = Sherry: Aya! I'm over here!
+
+[voice leon/4/1]
+play = off
+subtitle = Aya: Ada? Are you hurt?
+time = read
+
+[voice leon/4/2]
+play = off
+subtitle = Ada: Aya! Stay down. That woman... I have to catch her.
+time = read
+
+[voice claire/4/4]
+play = off
+subtitle = Aya: Sherry!
+
+[voice leon/4/4]
+play = off
+subtitle = Annette: Hands up.
+
+[voice claire/4/5]
+scenario = b
+play = off
+subtitle = Aya: Leon! You're bleeding.
+time = read
+
+[voice leon/4/5]
+play = off
+subtitle = Ada: My name's Ada Wong.
+
+[voice claire/4/6]
+scenario = b
+play = off
+subtitle = Leon: There was a woman. Ada. We were looking for a way out, and somebody started shooting.
+
+[voice leon/4/6]
+play = off
+subtitle = Annette: Ada... I know that name.
+time = read
+
+[voice claire/4/7]
+scenario = b
+play = off
+subtitle = Leon: I got in front of her. I didn't even think about it. Then she went after the shooter on her own. ...She knew your name, Aya. I never told her.
+
+[voice leon/4/7]
+play = off
+subtitle = Annette: John, from the Chicago office. He came to help with the T-Virus. Your name was his password. He must have trusted you.
+
+[voice claire/4/8]
+scenario = b
+play = off
+subtitle = Leon: I swore I'd protect people, and I can't even stand up. Find her. Please.
+time = read
+
+[voice leon/4/8]
+play = off
+subtitle = Ada: You knew John? Who are you?
+time = read
+
+[voice claire/4/9]
+scenario = b
+play = off
+subtitle = Aya: You need a doctor.
+
+[voice leon/4/9]
+play = off
+subtitle = Annette: Annette Birkin. The T-Virus was my husband's work. William Birkin.
+
+[voice claire/4/10]
+scenario = b
+play = off
+subtitle = Leon: What I need is to save one person today. Go on.
+
+[voice leon/4/10]
+play = off
+subtitle = Ada: Birkin?
+
+[voice claire/4/11]
+scenario = a
+play = off
+subtitle = Annette: Who's there?
+
+[voice leon/4/11]
+play = off
+subtitle = Annette: John is dead. He ended up like all the others out there.
+time = read
+
+[voice leon/4/12]
+play = off
+subtitle = Annette: I'm sorry. I really am. But you're after the G-Virus, and nobody is taking it from me. You'll be with him soon.
+
+[voice claire/4/13]
+scenario = a
+play = off
+subtitle = Aya: Your husband... You're Annette.
+time = read
+
+[voice leon/4/13]
+play = off
+subtitle = Ada: The G-Virus?
+
+[voice leon/4/14]
+play = off
+subtitle = Annette: It rebuilds a body, cell by cell. Your friend's cells already do that, and she's still human. William would have killed for one drop of her blood.
+time = read
+
+[voice claire/4/15]
+scenario = a
+play = off
+subtitle = Annette: Who sent you?
+time = read
+
+[voice leon/4/15]
+play = off
+subtitle = Ada: Then that thing in the police station...
+
+[voice claire/4/16]
+scenario = a
+play = off
+subtitle = Aya: Your daughter's down here, alone. Help me find her.
+
+[voice leon/4/16]
+play = off
+subtitle = Annette: That thing is my husband.
+
+[voice claire/4/17]
+scenario = a
+play = off
+subtitle = Annette: No. She's at the police station. I phoned her. She's safe there. If she's down here, William will find her!
+time = read
+
+[voice leon/4/17]
+play = off
+subtitle = Annette: Umbrella tried to take his work from him. This is what it cost.
+
+[voice claire/4/18]
+scenario = a
+play = off
+subtitle = Aya: Your husband?
+
+[voice leon/4/18]
+play = off
+subtitle = Annette: You're with the woman I shot. The one from New York. Who are you?
+time = read
+
+[voice claire/4/19]
+scenario = a
+play = off
+subtitle = Annette: That thing out there, killing everyone. He used to hum while he worked. That's my husband.
+time = read
+
+[voice leon/4/19]
+scenario = a
+play = off
+subtitle = Ada: He used it on himself?
+
+[voice claire/4/20]
+scenario = a
+play = off
+subtitle = Aya: He used it on himself?
+
+[voice leon/4/20]
+scenario = a
+play = off
+subtitle = Annette: He was dying, and G brought him back. It never stops healing him. It never stops changing him.
+
+[voice claire/4/21]
+scenario = a
+play = off
+subtitle = Annette: He was dying, and G brought him back. It never stops healing him. It never stops changing him.
+
+[voice leon/4/21]
+scenario = a
+play = off
+subtitle = Ada: And the city? Rats got into the spill, and carried it up through the sewers?
+
+[voice claire/4/22]
+scenario = a
+play = off
+subtitle = Aya: And the rats carried the virus up to the city?
+time = read
+
+[voice leon/4/22]
+scenario = a
+play = off
+subtitle = Annette: William doesn't even know me now.
+time = read
+
+[voice claire/4/23]
+scenario = a
+play = off
+subtitle = Annette: Yes.
+
+[voice leon/4/23]
+play = off
+subtitle = Annette: G needs to spread. It will put its young inside anyone it can catch. Most of them die of it.
+time = read
+
+[voice claire/4/24]
+scenario = a
+play = off
+subtitle = Annette: There's nothing left in there that remembers us. I've tried calling to him. All G wants now is to make more of itself, and it's picky about who carries them.
+
+[voice claire/4/25]
+scenario = a
+play = off
+subtitle = Aya: Carries them?
+
+[voice leon/4/25]
+play = off
+subtitle = Ada: Inside people? While they live?
+time = read
+
+[voice claire/4/26]
+scenario = a
+play = off
+subtitle = Annette: It puts an embryo inside a living body. Most bodies fight it, and die.
+time = read
+
+[voice leon/4/26]
+play = off
+subtitle = Ada: One drop...
+
+[voice claire/4/27]
+scenario = a
+play = off
+subtitle = Annette: But a child of his wouldn't fight it. He can smell Sherry from here. I did that research myself, and I never once thought of her.
+time = read
+
+[voice leon/4/27]
+scenario = b
+play = off
+subtitle = Annette: That pendant. Where did you find it? I gave that to my daughter!
+time = read
+
+[voice claire/4/28]
+scenario = a
+play = off
+subtitle = Aya: So she'd live through it?
+time = read
+
+[voice leon/4/28]
+scenario = b
+play = off
+subtitle = Ada: On the floor. I was going to give it back to her.
+time = read
+
+[voice claire/4/29]
+scenario = a
+play = off
+subtitle = Annette: Only for a while.
+time = read
+
+[voice leon/4/29]
+scenario = b
+play = off
+subtitle = Annette: You're lying! Hand it over!
+time = read
+
+[voice claire/4/30]
+scenario = a
+play = off
+subtitle = Aya: That's her! Split up!
+time = read
+
+[voice claire/4/31]
+scenario = b
+play = off
+subtitle = Aya: Hey. What happened to you?
+time = read
+
+[voice claire/4/32]
+scenario = b
+play = off
+subtitle = Annette: Stay back! You're here for my husband's G sample, like all the rest. It's the only thing I saved. You can't have it!
+time = read
+
+[voice leon/4/32]
+play = off
+subtitle = Aya: Ada!
+
+[voice claire/4/33]
+scenario = b
+play = off
+subtitle = Aya: Your husband's? Then you're Annette.
+
+[voice leon/4/33]
+play = off
+subtitle = Ada: Aya.
+
+[voice claire/4/34]
+scenario = b
+play = off
+subtitle = Annette: How do you know my name?
+time = read
+
+[voice claire/4/35]
+scenario = b
+play = off
+subtitle = Aya: Never mind that.
+
+[voice leon/4/35]
+play = off
+subtitle = Aya: It went right through. I've had worse Christmases.
+time = read
+
+[voice claire/4/36]
+scenario = b
+play = off
+subtitle = Aya: Sherry's lost in these sewers. Help me find her.
+time = read
+
+[voice leon/4/36]
+play = off
+subtitle = Ada: Do you know what you're worth?
+time = read
+
+[voice claire/4/37]
+scenario = b
+play = off
+subtitle = Annette: Here? I sent her to the police station!
+
+[voice leon/4/37]
+play = off
+subtitle = Aya: Do you?
+
+[voice claire/4/38]
+scenario = b
+play = off
+subtitle = Annette: Then G is in danger. And so is she. No, no, no...
+
+[voice leon/4/38]
+play = off
+subtitle = Ada: ...She told me about John. He's gone.
+time = read
+
+[voice claire/4/39]
+scenario = b
+play = off
+subtitle = Aya: She said G first, and then her daughter. ...Does Sherry have the sample?
+time = read
+
+[voice leon/4/39]
+play = off
+subtitle = Aya: I'm sorry.
+
+[voice claire/4/40]
+scenario = a
+play = off
+subtitle = Aya: Sherry!
+
+[voice leon/4/40]
+play = off
+subtitle = Ada: Don't be. Come on, before I change my mind.
+
+[voice leon/4/41]
+play = off
+subtitle = Ada: Hold still. I've got your blood all over my hands.
+time = read
+
+[voice claire/4/43]
+scenario = b
+play = off
+subtitle = Aya: Sherry, have you heard of the G-Virus? Did your mom hand you a vial, maybe, or a little glass tube?
+time = read
+
+[voice claire/4/44]
+scenario = b
+play = off
+subtitle = Sherry: No. Mom doesn't talk to me about work. Is it bad?
+time = read
+
+[voice claire/4/45]
+scenario = b
+play = off
+subtitle = Aya: It's very bad. But you're not in trouble. If you have it, I can keep it safe for you.
+time = read
+
+[voice claire/4/46]
+scenario = b
+play = off
+subtitle = Sherry: I don't have anything. I'd tell you.
+time = read
+
+[voice claire/4/47]
+scenario = b
+play = off
+subtitle = Sherry: You're the only one I'd tell.
+time = read
+
+[voice claire/4/48]
+scenario = b
+play = off
+subtitle = Aya: Sherry! You're all right!
+
+[voice claire/4/49]
+scenario = a
+play = off
+subtitle = Aya: Sherry. Sherry, open your eyes.
+time = read
+
+[voice claire/4/52]
+scenario = a
+play = off
+subtitle = Aya: I know. Hold on to me. We're going.
+time = read
