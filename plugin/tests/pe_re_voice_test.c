@@ -280,6 +280,32 @@ static void test_music(void) {
     CHECK(!fake_audio_slot(MAIN)->id[0] && !fake_audio_native_muted() && !fake_audio_held() && !fake_audio_mistakes());
 }
 
+/* The option screen's MONAURAL: the player is told, songs fold there, and an effect placed to one side plays from the middle
+ * at its louder side's share. A player too old for set_mono isn't asked. */
+static void test_mono(void) {
+    fake_audio_reset(FAKE_FULL);
+    fake_audio_add("re2:sound/room1000/wave03", 20, 0);
+    memset(&s_session, 0, sizeof s_session);
+    s_session.game = pe_re_game_named("re2"), s_session.room_loads = ++s_loads;
+    pe_re_music_set_mono(1);
+    s_session.run.sound_cues[0] = 3, s_session.run.sound_left[0] = 127, s_session.run.sound_right[0] = 32, s_session.run.sound_count = 1;
+    music(1);
+    float left = 0, right = 0;
+    fake_audio_voice_sides(&left, &right);
+    CHECK(fake_audio_mono() == 1 && fake_audio_started("re2:sound/room1000/wave03") == 1 && left == right && left > 0.0f);
+    pe_re_music_set_mono(0);                       /* back to stereo: the sides as placed */
+    s_session.run.sound_cues[0] = 3, s_session.run.sound_left[0] = 127, s_session.run.sound_right[0] = 32, s_session.run.sound_count = 1;
+    music(1);
+    fake_audio_voice_sides(&left, &right);
+    CHECK(fake_audio_mono() == 0 && fake_audio_started("re2:sound/room1000/wave03") == 2 && right > 0.0f && right < left * 0.3f);
+    fake_audio_reset(FAKE_NO_FILES);               /* an older player: no set_mono, and nothing asks it */
+    pe_re_music_set_mono(1);
+    music(1);
+    CHECK(fake_audio_mono() == -1);
+    pe_re_music_set_mono(0);
+    pe_re_music_stop();
+}
+
 int main(void) {
     test_waiting();
     test_times();
@@ -289,6 +315,7 @@ int main(void) {
     test_fixed_scene();
     test_interrupted();
     test_music();
+    test_mono();
     pe_re_story_begin();
     printf("%s\n", s_failed ? "FAILED" : "spoken lines and music: passed");
     return s_failed;

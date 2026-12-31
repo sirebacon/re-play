@@ -156,6 +156,18 @@ static const PeAssetsApi k_assets = {
     .acquire_song = acquire_song, .song_view = song_view,
 };
 
+/* The option screen's mono (PeFieldAudioApi.set_mono): songs and files are folded to one side's sum over two. */
+static SDL_AtomicInt s_mono;
+
+static void set_field_mono(int mono) { SDL_SetAtomicInt(&s_mono, !!mono); }
+
+/* Each stereo pair of `pcm` (`frames` of them) as their middle, when the option screen asks for mono. */
+static void fold_mono(int16_t *pcm, unsigned frames)
+{
+    if (!SDL_GetAtomicInt(&s_mono)) return;
+    for (unsigned i = 0; i < frames; i++) pcm[2u * i] = pcm[2u * i + 1u] = (int16_t)(((int)pcm[2u * i] + pcm[2u * i + 1u]) / 2);
+}
+
 /* ---- effects: a few voices, each its own stream on the default device (SDL mixes them) ---- */
 #define VOICES 12
 static struct { SDL_AudioStream *stream; uint32_t rate, started; } s_voice[VOICES];
@@ -197,8 +209,9 @@ static int play_voice(const int16_t *pcm, uint32_t frames, uint32_t rate, float 
     if (pitch > 16.0f) pitch = 16.0f;
     s_voice[v].started = ++s_effects;
 
-    const float l = left < 0 ? 1.0f : (left > 1.0f ? 1.0f : left);
-    const float r = left < 0 ? 1.0f : (right < 0 ? 0.0f : (right > 1.0f ? 1.0f : right));
+    float l = left < 0 ? 1.0f : (left > 1.0f ? 1.0f : left);
+    float r = left < 0 ? 1.0f : (right < 0 ? 0.0f : (right > 1.0f ? 1.0f : right));
+    if (SDL_GetAtomicInt(&s_mono)) l = r = l > r ? l : r;     /* as the runtime's own mono: the louder side's share */
     const uint32_t pad = 256u;
     const uint32_t total = frames + pad;
     int16_t *stereo = calloc((size_t)total * 2u, sizeof *stereo);
@@ -260,6 +273,7 @@ static void SDLCALL feed_field_song(void *user, SDL_AudioStream *stream, int add
     while (frames > 0) {
         const unsigned want = frames > 1024 ? 1024u : (unsigned)frames;
         const unsigned got = song->pcm ? render_file(song, pcm, want) : song->xa ? pe_imp_xa_render(song->xa, pcm, want) : pe_imp_seq_render(song->player, pcm, want);
+        fold_mono(pcm, got);
         if (got) SDL_PutAudioStreamData(stream, pcm, (int)(got * 4));
         if (got < want) {
             SDL_SetAtomicInt(&song->done, 1);
@@ -414,6 +428,7 @@ static const PeFieldAudioApi k_field_audio = {
     .play_song_at = play_field_song_at,
     .play_file = play_field_file,
     .play_clip_voice = play_field_clip_voice,
+    .set_mono = set_field_mono,
 };
 
 int pe_re_field_audio_install(void)

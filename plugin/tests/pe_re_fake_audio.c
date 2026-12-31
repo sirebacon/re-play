@@ -17,10 +17,12 @@ static struct {
     int sounds;
     struct { int sound, loads, open; } handle[HANDLES];    /* handle n is [n - 1]; sound -1: there is none */
     int handles, held, mistakes, paused, muted;
+    int mono;                                              /* set_mono's last word, -1: never said */
+    float voice_left, voice_right;                         /* the last voice's two sides */
     FakeSlot slot[PE_FIELD_AUDIO_SLOTS];
 } s;
 
-void fake_audio_reset(FakePlayer player) { memset(&s, 0, sizeof s), s.player = player; }
+void fake_audio_reset(FakePlayer player) { memset(&s, 0, sizeof s), s.player = player, s.mono = -1; }
 
 void fake_audio_add(const char *id, int frames, int loads) {
     if (s.sounds == SOUNDS) { s.mistakes++, printf("fake audio: too many sounds\n"); return; }
@@ -93,12 +95,20 @@ static void pause_songs(int paused) { s.paused = paused; }
 static int song_active(unsigned slot) { return slot < PE_FIELD_AUDIO_SLOTS && s.slot[slot].left > 0; }
 static void set_song_gain(unsigned slot, float gain) { if (slot < PE_FIELD_AUDIO_SLOTS) s.slot[slot].gain = gain; }
 static int play_clip(PeAssetHandle h, float gain) {
-    (void)gain;
     const int ready = status(h);
+    s.voice_left = s.voice_right = gain;
     if (ready == 1) s.sound[s.handle[h - 1].sound].started++;
     return ready;
 }
-static int play_clip_voice(PeAssetHandle h, float left, float right, float pitch) { (void)right, (void)pitch; return play_clip(h, left); }
+static int play_clip_voice(PeAssetHandle h, float left, float right, float pitch) {
+    (void)pitch;
+    const int ready = play_clip(h, left);
+    s.voice_left = left, s.voice_right = right;
+    return ready;
+}
+static void set_mono(int mono) { s.mono = mono; }
+int fake_audio_mono(void) { return s.mono; }
+void fake_audio_voice_sides(float *left, float *right) { *left = s.voice_left, *right = s.voice_right; }
 
 /* ---- the mod framework and the host, as far as the music player asks ---- */
 const void *pe_service_get(const char *name, int version) {
@@ -108,7 +118,8 @@ const void *pe_service_get(const char *name, int version) {
     if (!strcmp(name, RE_ASSETS_SERVICE)) return &assets;
     if (strcmp(name, PE_FIELD_AUDIO_SERVICE)) return NULL;
     audio = (PeFieldAudioApi){.play_song = play_song, .stop_song = stop_song, .pause_songs = pause_songs, .play_clip = play_clip,
-        .song_active = song_active, .set_song_gain = set_song_gain, .play_clip_voice = play_clip_voice, .play_song_at = play_song_at, .play_file = play_file};
+        .song_active = song_active, .set_song_gain = set_song_gain, .play_clip_voice = play_clip_voice, .play_song_at = play_song_at, .play_file = play_file,
+        .set_mono = set_mono};
     audio.struct_size = (uint32_t)(s.player == FAKE_NO_VOLUME ? offsetof(PeFieldAudioApi, set_song_gain) :
                                    s.player == FAKE_NO_FILES ? offsetof(PeFieldAudioApi, play_file) : sizeof audio);
     return &audio;

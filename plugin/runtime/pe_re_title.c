@@ -981,6 +981,7 @@ static void config_input(PeReTitle *t, const ReHost *host, unsigned btn) {
         unsigned sfx = 0;
         const int r = pe_re_config_frame(t->cfg, btn, &sfx);
         pe_re_music_set_volumes(t->cfg->set.bgm, t->cfg->set.se);
+        pe_re_music_set_mono(t->cfg->set.mono);
         if (t->cfg->set.bgm != bgm_was) pe_re_music_title_gain(1.0f);
         if (sfx & PE_RE_CFG_SFX_CANCEL) play_sfx(t, host, RE_TITLE_SFX_CANCEL);
         else if (sfx & PE_RE_CFG_SFX_CONFIRM) play_sfx(t, host, RE_TITLE_SFX_CONFIRM);

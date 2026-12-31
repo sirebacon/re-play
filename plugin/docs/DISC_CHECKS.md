@@ -252,6 +252,7 @@ door sounds.
 | [ ] | Pushing and climbing with somebody there | Push a crate, and climb on one, with the partner or an enemy standing in the way | It doesn't go through them; she doesn't climb onto a spot somebody stands on. Bodies RE2 lets her walk through don't stop her | `OM.C`, `OMA.C`, `OBA.C` |
 | [ ] | Footsteps by floor | Walk and run across concrete, puddles, metal grates and stairs | Each floor plays its own step, a different one running | old page, "Footstep sounds by floor" |
 | [ ] | Sound turned down in scenes | Scenes that turn the effects down | They dip and come back | old page, "Weapon change and effects volume" |
+| [ ] | MONAURAL on the option screen | On RE-Play's option screen pick MONAURAL, then walk the station street with zombies to her left and right, go through a door and let a room's music play; pick STEREO again; restart the game with MONAURAL kept | With MONAURAL every sound and song comes from both speakers alike, a sound from one side as loud as it was on that side; STEREO puts them back where they were; the choice is kept after the restart. Before this change MONAURAL did nothing | `pe_re_music.c` sides and pe_re_music_set_mono, host `pe_re_field_audio.c` set_field_mono |
 
 ## Menus, the map and files
 

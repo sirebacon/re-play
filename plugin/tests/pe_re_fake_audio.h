@@ -30,6 +30,8 @@ int fake_audio_paused(void);
 int fake_audio_native_muted(void);
 int fake_audio_started(const char *id);            /* how often it was started, in any slot or as an effect */
 int fake_audio_held(void);                         /* handles taken and not given back: 0 once all is quiet */
-int fake_audio_mistakes(void);                     /* a handle released twice or used after; also printed */
+int fake_audio_mistakes(void);
+int fake_audio_mono(void);                        /* what the player was last told of mono (set_mono), -1: never */
+void fake_audio_voice_sides(float *left, float *right);   /* the last effect played to its own sides */                     /* a handle released twice or used after; also printed */
 
 #endif

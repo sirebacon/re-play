@@ -34,6 +34,9 @@ typedef struct PeFieldAudioApi {
     /* A WAV file of any rate, once, in a slot like a song: 1 once started, -1 when it can't be read or is over
      * PE_FIELD_FILE_SECONDS long. Check struct_size. */
     int (*play_file)(unsigned slot, const char *path, float gain);
+    /* 1: every song, file and effect from now on plays from the middle (an option screen's mono), 0: as mixed.
+     * Check struct_size. */
+    void (*set_mono)(int mono);
 } PeFieldAudioApi;
 
 #endif

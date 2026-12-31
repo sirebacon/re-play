@@ -31,6 +31,8 @@ void pe_re_music_sfx_tone(const char *sound_id, float gain, int semis);
 /* The option screen's BGM and SE volumes, 0-100 each (100: full, as RE2 starts). */
 void pe_re_music_set_volumes(int bgm, int se);
 void pe_re_music_volumes(int *bgm, int *se);
+/* The option screen's MONAURAL: 1 plays every sound and song from the middle. Kept until changed. */
+void pe_re_music_set_mono(int mono);
 /* An effect's gain at the SE volume. */
 float pe_re_music_se_gain(float gain);
 /* The end of a run, every frame: `song` without the game's prefix, NULL for silence; `pair`: a sub bank, its two

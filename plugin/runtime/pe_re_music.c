@@ -21,11 +21,22 @@ static int s_voice_mute;                          /* a story pack silences the l
 static char s_recording[1500];                    /* or has this file for it, still to start; "" none */
 /* The option screen's volumes, 0-100 (CONFIG.C Volume_Bgm and Volume_Se; MAIN.C starts both at 100). */
 static int s_vol_bgm = 100, s_vol_se = 100;
+/* The option screen's MONAURAL (CONFIG.C's Cnf_mono, the SPU set to mono): 1 plays every sound from the middle. */
+static int s_mono, s_mono_told = -1;
 
 void pe_re_music_set_volumes(int bgm, int se)
 {
     s_vol_bgm = bgm < 0 ? 0 : bgm > 100 ? 100 : bgm;
     s_vol_se = se < 0 ? 0 : se > 100 ? 100 : se;
+}
+
+void pe_re_music_set_mono(int mono) { s_mono = !!mono; }
+
+/* A sound's two sides as the option screen has them: in mono both get the louder side's share, so a sound placed
+ * to one side is as loud as it was there, from the middle (RE-Play's own choice: the SPU's mono sum isn't known). */
+static void sides(float *left, float *right)
+{
+    if (s_mono) *left = *right = *left > *right ? *left : *right;
 }
 
 void pe_re_music_volumes(int *bgm, int *se)
@@ -84,8 +95,14 @@ static int s_selected, s_muted, s_suspended, s_results;
 static const PeFieldAudioApi *audio_api(void)
 {
     const PeFieldAudioApi *audio = pe_service_get(PE_FIELD_AUDIO_SERVICE, PE_FIELD_AUDIO_VERSION);
-    return audio && audio->struct_size >= offsetof(PeFieldAudioApi, pause_songs) + sizeof audio->pause_songs &&
-        audio->play_song && audio->stop_song && audio->pause_songs ? audio : NULL;
+    if (!audio || audio->struct_size < offsetof(PeFieldAudioApi, pause_songs) + sizeof audio->pause_songs ||
+        !audio->play_song || !audio->stop_song || !audio->pause_songs) return NULL;
+    if (s_mono != s_mono_told && audio->struct_size >= offsetof(PeFieldAudioApi, set_mono) + sizeof audio->set_mono &&
+        audio->set_mono) {                         /* songs come mixed in stereo: the host folds them */
+        audio->set_mono(s_mono);
+        s_mono_told = s_mono;
+    }
+    return audio;
 }
 
 static void mute_native(int muted)
@@ -169,7 +186,8 @@ static void play_effects(PeReSession *session, const PeFieldAudioApi *audio, con
         for (unsigned i = 0; i < PENDING_EFFECTS; ++i) {
             if (!s_effects[i]) continue;
             const float gain = pe_re_music_se_gain(pe_re_scd_effect_gain(run));
-            const float left = s_effect_left[i], right = s_effect_right[i];
+            float left = s_effect_left[i], right = s_effect_right[i];
+            sides(&left, &right);
             const int voice = audio->struct_size >= offsetof(PeFieldAudioApi, play_clip_voice) +
                               sizeof audio->play_clip_voice && audio->play_clip_voice;
             const int status = voice && (left != right || s_effect_semis[i])
@@ -379,7 +397,8 @@ static void play_title_effects(const PeFieldAudioApi *audio, const PeAssetsApi *
                       sizeof audio->play_clip_voice && audio->play_clip_voice;
     for (unsigned i = 0; i < PENDING_EFFECTS; ++i) {
         if (!s_effects[i]) continue;
-        const float left = s_effect_left[i], right = s_effect_right[i];
+        float left = s_effect_left[i], right = s_effect_right[i];
+        sides(&left, &right);
         const float gain = pe_re_music_se_gain(1.0f);
         const int status = voice && (left != right || s_effect_semis[i])
             ? audio->play_clip_voice(s_effects[i], gain * left, gain * right, powf(2.0f, s_effect_semis[i] / 12.0f))

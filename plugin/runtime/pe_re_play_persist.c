@@ -30,6 +30,7 @@ void pe_re_play_load_settings(const char *store, PeReConfigSettings *settings) {
         }
     }
     pe_re_music_set_volumes(settings->bgm, settings->se);
+    pe_re_music_set_mono(settings->mono);
 }
 
 void pe_re_play_save_settings(const char *store, const PeReConfigSettings *settings) {
