@@ -20,6 +20,7 @@ typedef struct PeRePlayControls {
     int *placement_meshes;
     int *placement_idle;
     void (*to_door)(void);
+    void (*throw_now)(void);
     void (*to_pickup)(void);
     void (*to_ramp)(void);
     void (*to_ledge)(void);

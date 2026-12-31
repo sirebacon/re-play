@@ -734,6 +734,7 @@ const ReHost *re_host(void) {
         .stand_in_look = pe_re_status_page_look,
         .stand_in_armor = pe_re_own_things_armor,
         .stand_in_hands = pe_re_own_things_hands,
+        .stand_in_gesture = pe_re_stage_stand_in_gesture,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

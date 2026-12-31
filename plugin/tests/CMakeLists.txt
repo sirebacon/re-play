@@ -385,6 +385,10 @@ target_include_directories(test-re-row-icon PRIVATE ../host-pe1)
 target_compile_definitions(test-re-row-icon PRIVATE pe_re_pics_get=test_pics_get pe_re_pics_keep=test_pics_keep
     pe_re_pics_clear=test_pics_clear)   # its own pictures
 add_test(NAME re-row-icon COMMAND test-re-row-icon)
+# A movement made by hand laid over a pose, and Sherry's throw
+add_executable(test-re-gesture pe_re_gesture_test.c)
+target_link_libraries(test-re-gesture PRIVATE re-play-core)
+add_test(NAME re-gesture COMMAND test-re-gesture)
 # Her hand with fingers, where a scene shows it close
 add_executable(test-re-aya-hand pe_re_aya_hand_test.c ../host-pe1/pe_re_aya_hand.c)
 target_link_libraries(test-re-aya-hand PRIVATE re-play-core)

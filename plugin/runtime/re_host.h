@@ -49,6 +49,7 @@ enum {
 enum { RE_STAND_IN_NO_POWERS = 1, RE_STAND_IN_SLIPS_AWAY = 2, RE_STAND_IN_OWN_THINGS = 4 };
 enum { RE_TITLE_SFX_MOVE = 0, RE_TITLE_SFX_CONFIRM = 1, RE_TITLE_SFX_CANCEL = 2 };
 
+struct PeReGesture;
 typedef struct ReHostTitleEvent {
     int stage;            /* 0 = pre-intro, 1 = input/tick, 2 = RGB24 render */
     int menu_ready;       /* 1 when native title menu rows are interactive */
@@ -480,6 +481,8 @@ typedef struct ReHost {
     /* Optional. And what one with no weapon has in its place, where the host has no fight without one: it can't attack, and her
      * hand is empty. Both NULL: she has a weapon. Sent with set_stand_in. */
     void (*stand_in_hands)(const char *name, const char *about);
+    /* Optional. Whoever is played does `gesture` now (pe_re_gesture.h), over whatever she is doing. 1, or 0 when she can't. */
+    int (*stand_in_gesture)(const struct PeReGesture *gesture);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

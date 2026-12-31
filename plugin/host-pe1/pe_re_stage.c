@@ -37,6 +37,7 @@
 #include "pe_re_steer.h"
 #include "pe_re_box.h"
 #include "pe_re_depth_pe1.h"
+#include "pe_re_gesture.h"
 #include "pe_re_host_sprites.h"
 #include "pe_re_hd.h"
 #include "pe_re_shapes.h"
@@ -290,6 +291,7 @@ typedef struct FieldModelSlot {
 static FieldModelSlot s_door_mesh[PE_RE_DOOR_MODELS];
 /* The room's scene objects (ReHost.set_scene_objects): each drawn from its catalog model, kept per key */
 #define OBJECT_TRIANGLES 6144
+#define THING_TRIANGLES 128                     /* and after them, those of what is in somebody's hand (drawn before the room's) */
 static FieldModelSlot s_object_mesh[PE_RE_SCENE_OBJECTS_MAX];
 static PeReSceneObject s_objects[PE_RE_SCENE_OBJECTS_MAX];
 static int s_object_count;
@@ -304,8 +306,8 @@ static FieldTexturedTriangle s_door_tex_packets[2][PE_RE_DOOR_MODELS][DOOR_TRIAN
 #define DOOR_DIV_PIECES 4096
 static FieldTexturedTriangle s_door_div_packets[2][DOOR_DIV_PIECES];
 static RenderColorTrianglePacket s_door_packets[2][PE_RE_DOOR_MODELS][DOOR_TRIANGLES];
-static FieldTexturedTriangle s_object_tex_packets[2][OBJECT_TRIANGLES];
-static RenderColorTrianglePacket s_object_packets[2][OBJECT_TRIANGLES];
+static FieldTexturedTriangle s_object_tex_packets[2][OBJECT_TRIANGLES + THING_TRIANGLES];
+static RenderColorTrianglePacket s_object_packets[2][OBJECT_TRIANGLES + THING_TRIANGLES];
 enum { PART_FX_TRIANGLES = PE_RE_STAGE_PART_TRIANGLES, PART_BURST_SHARDS = 12, PART_BURST_TICKS = 24 };
 typedef struct {
     uint32_t seq;
@@ -2731,12 +2733,12 @@ static void object_point(const PeReSceneObject *o, const double v[3], double out
 
 /* One triangle of an object, its corners already on screen: textured from the model's page, else in
  * the face's colour; half see-through in the face's own page blend with `blend`. 1 when linked. */
-static int object_triangle(RenderNativeTag *ordering, int slot, int *used, FieldModelSlot *m, const PeImpFace *f,
+static int object_triangle(RenderNativeTag *ordering, int slot, int *used, int most, FieldModelSlot *m, const PeImpFace *f,
                            const int v[3], double screen[][3], const u8 lit[4][3], int blend, int index, int clut_row) {
     const double *a = screen[v[0]], *e = screen[v[1]], *c = screen[v[2]];
     if ((a[0] < 0 && e[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && e[0] >= PIC_W && c[0] >= PIC_W) ||
         (a[1] < 0 && e[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && e[1] >= FIELD_H && c[1] >= FIELD_H)) return 0;
-    if (*used >= OBJECT_TRIANGLES) return 0;
+    if (*used >= most) return 0;
     const int depth = (int)((a[2] + e[2] + c[2]) / 3);
     int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
     if (bucket >= ROOM_BACKGROUND_OT) bucket = ROOM_BACKGROUND_OT - 1;
@@ -2800,61 +2802,64 @@ static int object_swap_texels(const FieldModelSlot *m, const PeReSceneObject *o,
     return 1;
 }
 
-static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned shade) {
+/* `o`, into s_object_packets from `*used` on, below `most` */
+static void draw_object(RenderNativeTag *ordering, int slot, unsigned shade, const PeReSceneObject *o, FieldModelSlot *m,
+                        int *used, int most) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
-    int used = 0;
-    for (int i = 0; i < s_object_count; i++) {
-        const PeReSceneObject *o = &s_objects[i];
-        FieldModelSlot *m = object_slot(o, i);
-        if (!m->loaded) continue;
-        PeReModelLight light = {0};
-        if (!(o->flags & PE_RE_SOBJ_UNLIT))
-            pe_re_light_model(&s_room_light, o->light_at[0], o->light_at[1], o->light_at[2], &light);
-        double turn[3][3];
-        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) turn[r][c] = o->rot[r][c] / 4096.0;
-        uint8_t own[3];
-        const int burst = (o->flags & PE_RE_SOBJ_BURST) != 0;   /* breaking apart: at its burst colour */
-        for (int k = 0; k < 3; k++) {
-            const unsigned t = shade * (burst ? o->burst_rgb[k] : o->rgb[k]) / 128u;
-            own[k] = (uint8_t)(t > 255 ? 255 : t);
-        }
-        const int blend = (o->flags & PE_RE_SOBJ_BLEND) != 0;
-        const int clut_row = (o->flags & PE_RE_SOBJ_SWAP_COLOURS) ? model_slot_swap_row(m, o, o->swap_block) : -1;
-        const PeImpModel *model = &m->model;
-        uint32_t face = 0;
-        for (uint32_t b = 0; b < model->parts; b++) {
-            const PeImpPart *part = &model->part[b];
-            static const int32_t zero[3] = {0};
-            for (int quad = 0; quad < 2; quad++) {
-                const PeImpFace *faces = quad ? part->quad : part->tri;
-                const uint32_t count = quad ? part->quads : part->tris;
-                const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) || b >= model->bones ? zero : model->pos[b];
-                for (uint32_t j = 0; j < count; j++, face++) {
-                    if (pe_re_scene_face_hidden(o, face)) continue;
-                    const PeImpFace *f = &faces[j];
-                    PeImpFace swapped;
-                    if ((o->flags & PE_RE_SOBJ_SWAP_TEXELS) && object_swap_texels(m, o, f, 3 + quad, &swapped)) f = &swapped;
-                    double screen[4][3];
-                    int visible = 0;
-                    double off[3] = {offset[0], offset[1], offset[2]};
-                    if (burst)                             /* the face flies off along its own normal */
-                        for (int a = 0; a < 3; a++) off[a] += (double)(f->n[0][a] >> 10) * o->burst_push;
-                    for (int k = 0; k < 3 + quad; k++) {
-                        const double local[3] = {(double)f->v[k][0] + off[0], (double)f->v[k][1] + off[1],
-                                                 (double)f->v[k][2] + off[2]};
-                        double world[3];
-                        object_point(o, local, world);
-                        if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
-                    }
-                    u8 lit[4][3];
-                    if (visible) light_face(&light, f, 3 + quad, turn, NULL, own, lit);
-                    for (int t = 0; t <= quad; t++)
-                        if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                            object_triangle(ordering, slot, &used, m, f, split[t], screen, lit, blend, (int)o->key, clut_row);
+    if (!m->loaded) return;
+    PeReModelLight light = {0};
+    if (!(o->flags & PE_RE_SOBJ_UNLIT))
+        pe_re_light_model(&s_room_light, o->light_at[0], o->light_at[1], o->light_at[2], &light);
+    double turn[3][3];
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) turn[r][c] = o->rot[r][c] / 4096.0;
+    uint8_t own[3];
+    const int burst = (o->flags & PE_RE_SOBJ_BURST) != 0;   /* breaking apart: at its burst colour */
+    for (int k = 0; k < 3; k++) {
+        const unsigned t = shade * (burst ? o->burst_rgb[k] : o->rgb[k]) / 128u;
+        own[k] = (uint8_t)(t > 255 ? 255 : t);
+    }
+    const int blend = (o->flags & PE_RE_SOBJ_BLEND) != 0;
+    const int clut_row = (o->flags & PE_RE_SOBJ_SWAP_COLOURS) ? model_slot_swap_row(m, o, o->swap_block) : -1;
+    const PeImpModel *model = &m->model;
+    uint32_t face = 0;
+    for (uint32_t b = 0; b < model->parts; b++) {
+        const PeImpPart *part = &model->part[b];
+        static const int32_t zero[3] = {0};
+        for (int quad = 0; quad < 2; quad++) {
+            const PeImpFace *faces = quad ? part->quad : part->tri;
+            const uint32_t count = quad ? part->quads : part->tris;
+            const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) || b >= model->bones ? zero : model->pos[b];
+            for (uint32_t j = 0; j < count; j++, face++) {
+                if (pe_re_scene_face_hidden(o, face)) continue;
+                const PeImpFace *f = &faces[j];
+                PeImpFace swapped;
+                if ((o->flags & PE_RE_SOBJ_SWAP_TEXELS) && object_swap_texels(m, o, f, 3 + quad, &swapped)) f = &swapped;
+                double screen[4][3];
+                int visible = 0;
+                double off[3] = {offset[0], offset[1], offset[2]};
+                if (burst)                             /* the face flies off along its own normal */
+                    for (int a = 0; a < 3; a++) off[a] += (double)(f->n[0][a] >> 10) * o->burst_push;
+                for (int k = 0; k < 3 + quad; k++) {
+                    const double local[3] = {(double)f->v[k][0] + off[0], (double)f->v[k][1] + off[1],
+                                             (double)f->v[k][2] + off[2]};
+                    double world[3];
+                    object_point(o, local, world);
+                    if (project_field_point(world[0], world[1], world[2], screen[k])) visible |= 1 << k;
                 }
+                u8 lit[4][3];
+                if (visible) light_face(&light, f, 3 + quad, turn, NULL, own, lit);
+                for (int t = 0; t <= quad; t++)
+                    if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
+                        object_triangle(ordering, slot, used, most, m, f, split[t], screen, lit, blend, (int)o->key, clut_row);
             }
         }
     }
+}
+static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned shade) {
+    static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
+    int used = 0;
+    for (int i = 0; i < s_object_count; i++) draw_object(ordering, slot, shade, &s_objects[i], object_slot(&s_objects[i], i),
+                                                           &used, OBJECT_TRIANGLES);
     for (int i = 0; i < s_object_piece_count; i++) {
         const PeReSurfacePiece *p = &s_object_pieces[i];
         if (p->object >= s_object_count) continue;
@@ -2878,7 +2883,7 @@ static void draw_scene_objects(RenderNativeTag *ordering, int slot, unsigned sha
         for (int k = 0; k < 4; k++) for (int c = 0; c < 3; c++) lit[k][c] = (u8)((unsigned)shade * p->rgb[c] / 128u);
         for (int t = 0; t < 2; t++)
             if ((visible & (t ? 14 : 7)) == (t ? 14 : 7))
-                object_triangle(ordering, slot, &used, m, &f, split[t], screen, lit, p->blend, (int)o->key, -1);
+                object_triangle(ordering, slot, &used, OBJECT_TRIANGLES, m, &f, split[t], screen, lit, p->blend, (int)o->key, -1);
     }
 }
 
@@ -3358,6 +3363,16 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
         }
     }
 }
+/* A movement made by hand laid over her pose (pe_re_gesture.h), and what flies from her hand in it */
+static struct {
+    const PeReGesture *is;
+    unsigned frame;                            /* of it; past its end what she let go of may still fly */
+    int thrown;
+    PeReTurn faces;
+    double from[3];
+} s_gesture;
+static FieldModelSlot s_thing_mesh;
+
 /* Somebody else is played (ReHost.set_stand_in): her own body goes where Aya is and moves as Aya is posed, in the room, in a
  * scene and in a fight alike. Aya herself takes the part of the game's own player, wherever a scene has that person. */
 static struct {
@@ -3387,6 +3402,7 @@ void pe_re_stage_set_stand_in(unsigned body, unsigned id, unsigned main) {
     if (body >= FIELD_MESH_KINDS) body = 0;
     if (s_stand_in.body == body && s_stand_in.id == id && s_stand_in.main == main) return;
     memset(&s_stand_in, 0, sizeof s_stand_in);
+    s_gesture.is = NULL;
     s_stand_in.body = body, s_stand_in.id = id, s_stand_in.main = main;
     clear_aya_part();
     if (s_show) load_field_meshes();
@@ -3468,6 +3484,68 @@ static int aya_part_draw(RenderObjectEntity *object, uint32_t *view, FieldActor 
     return 1;
 }
 
+int pe_re_stage_stand_in_gesture(const PeReGesture *gesture) {
+    s_gesture.is = NULL;
+    if (!gesture || s_stand_in.ready <= 0 || !stand_in_on() || s_player_clip.active) return 0;
+    if (gesture->thing) {
+        char game[16], asset[PE_IMP_ID_MAX];
+        snprintf(asset, sizeof asset, "%s:%s", room_game(game, sizeof game), gesture->thing);
+        load_model_slot(&s_thing_mesh, asset, "Thing in her hand", 0);
+    }
+    s_gesture.is = gesture, s_gesture.frame = 0, s_gesture.thrown = 0;
+    return 1;
+}
+static void gesture_posed(const PeImpModel *model, FieldBonePose *pose) {
+    const PeReGesture *g = s_gesture.is;
+    if (!g || model->bones > PE_RE_GESTURE_PARTS) return;
+    if (!s_gesture.thrown) {                       /* she may turn till it is out of her hand */
+        const int battle = pe_re_stage_battle_facing();
+        const double angle = ((battle < 0 ? s_walk.yaw : battle) + 1024) * FIELD_TURN_RADIANS;
+        const PeReTurn faces = {{cos(angle), 0, sin(angle)}, {0, 1, 0}, {-sin(angle), 0, cos(angle)}};
+        memcpy(s_gesture.faces, faces, sizeof faces);
+    }
+    PeReTurn turn[PE_RE_GESTURE_PARTS];
+    double at[PE_RE_GESTURE_PARTS][3];
+    for (uint32_t b = 0; b < model->bones; b++) memcpy(turn[b], pose[b].r, sizeof turn[b]), memcpy(at[b], pose[b].t, sizeof at[b]);
+    pe_re_gesture_pose(g, s_gesture.frame, s_gesture.faces, model->bones, model->parent, model->rel, turn, at);
+    for (uint32_t b = 0; b < model->bones; b++) memcpy(pose[b].r, turn[b], sizeof turn[b]), memcpy(pose[b].t, at[b], sizeof at[b]);
+}
+/* What she throws, in her hand or on its way, and the movement a frame on */
+static void gesture_drawn(RenderNativeTag *ordering, int slot, unsigned shade) {
+    const PeReGesture *g = s_gesture.is;
+    if (!g) return;
+    int flying = 0;
+    if (g->thing && s_thing_mesh.loaded && g->hand < s_field_mesh[s_stand_in.body].model.bones) {
+        const FieldBonePose *hand = &s_stand_in.pose[g->hand];
+        PeReSceneObject o = {.rgb = {128, 128, 128}};
+        double at[3];
+        if (s_gesture.frame < g->leaves) {
+            for (int r = 0; r < 3; r++) {
+                at[r] = s_stand_in.at[r] + hand->t[r];
+                for (int c = 0; c < 3; c++) at[r] += hand->r[r][c] * g->grip[c];
+                for (int c = 0; c < 3; c++) o.rot[r][c] = (__typeof__(o.rot[0][0]))lround(hand->r[r][c] * 4096);
+            }
+            memcpy(s_gesture.from, at, sizeof at);
+            flying = 1;
+        } else {
+            s_gesture.thrown = 1;
+            const double since = s_gesture.frame - g->leaves + 1, over = since * 0.5;      /* it turns end over end */
+            const PeReTurn tumble = {{cos(over), -sin(over), 0}, {sin(over), cos(over), 0}, {0, 0, 1}};
+            flying = pe_re_gesture_flies(g, since, s_gesture.from, s_gesture.faces, s_stand_in.at[1], at);
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++) {
+                    double v = 0;
+                    for (int k = 0; k < 3; k++) v += s_gesture.faces[r][k] * tumble[k][c];
+                    o.rot[r][c] = (__typeof__(o.rot[0][0]))lround(v * 4096);
+                }
+        }
+        for (int c = 0; c < 3; c++) o.pos[c] = (__typeof__(o.pos[0]))lround(at[c]), o.light_at[c] = (__typeof__(o.light_at[0]))lround(at[c]);
+        int used = OBJECT_TRIANGLES;
+        if (flying) draw_object(ordering, slot, shade, &o, &s_thing_mesh, &used, OBJECT_TRIANGLES + THING_TRIANGLES);
+    }
+    if (++s_gesture.frame >= g->frames && !flying) s_gesture.is = NULL;
+}
+
 /* Aya has been posed as the player: the body that stands in for her takes the pose. In a clip of the game's own it plays
  * that clip as it is; what hangs on Aya's joints then finds them where the body's are. */
 static void stand_in_posed(RenderObjectEntity *object, int clip) {
@@ -3481,6 +3559,7 @@ static void stand_in_posed(RenderObjectEntity *object, int clip) {
         pe_mod_log("pe_re_play", "EM%02x stands in for Aya%s", s_stand_in.body, s_stand_in.ready < 0 ? ": it can't follow her" : "");
     }
     if (s_stand_in.ready < 0) return;
+    if (clip && !s_gesture.thrown) s_gesture.is = NULL;      /* a scene, or a blow, has her */
     const PeReStandIn *rig = &s_stand_in.rig;
     const double k = RE_UNITS_PER_PE_UNIT, feet[3] = {aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0};
     FieldBonePose *pose = s_stand_in.pose;
@@ -3528,6 +3607,7 @@ static void stand_in_posed(RenderObjectEntity *object, int clip) {
                     for (int c = 0; c < 3; c++) pose[b].t[r] += pose[parent].r[r][c] * model->rel[b][c];
                 }
         }
+        if (!clip) gesture_posed(model, pose);
     }
     for (int b = 0; b < rig->bones; b++) {
         if (rig->part[b] < 0) continue;
@@ -3569,6 +3649,7 @@ static int on_foreground(void *ctx, void *user) {
     const unsigned shade = s_backdrop.on ? 128 : (unsigned)(s_shade < 0 ? 0 : s_shade > 128 ? 128 : s_shade);
     draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, NULL, &s_field_mesh[kind].model, s_stand_in.at,
                     s_stand_in.rm, s_stand_in.pose, 1);
+    gesture_drawn(f->ordering, f->slot, shade);
     return 0;
 }
 
@@ -4792,6 +4873,8 @@ void pe_re_stage_shutdown(void) {
     pe_re_stage_title_movie_stop();
     clear_actor_banks();
     s_show = s_walk.active = 0;
+    s_gesture.is = NULL;
+    free_model_slot(&s_thing_mesh);
     clear_climb();
     s_shadow_count = 0;
     free_door_meshes();

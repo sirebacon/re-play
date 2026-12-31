@@ -2755,6 +2755,13 @@ static void to_zone(uint32_t tag, int kind, const char *what, int pick_door) {
     pe_re_play_debug_to_zone(&c, tag, kind, what, pick_door);
 }
 static void to_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door", -1); }
+/* Testing: whoever is played throws, if she can */
+static void throw_now(void) {
+    const ReHost *host = re_host();
+    const PeReSubPlayer *sub = s_playing ? pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id) : NULL;
+    const int done = sub && sub->throws && RE_HOST_HAS(host, stand_in_gesture) && host->stand_in_gesture(sub->throws);
+    pe_mod_log(MOD_ID, "throw: %s", done ? "she throws" : "nobody here can");
+}
 static void to_that_door(void) { to_zone(PE_IMP_LOGIC_DOOR, 0, "door", s_door_pick); }
 static void next_round(void) {
     PeReMenuRound rounds[8];
@@ -2870,6 +2877,7 @@ const PeRePlayControls *pe_re_play_controls(void)
         .placement_meshes = &s_placement_meshes,
         .placement_idle = &s_placement_idle,
         .to_door = to_door,
+        .throw_now = throw_now,
         .to_pickup = to_pickup,
         .to_ramp = to_ramp,
         .to_ledge = to_ledge,

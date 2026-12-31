@@ -1,0 +1,36 @@
+#ifndef PE_RE_GESTURE_H
+#define PE_RE_GESTURE_H
+/* pe_re_gesture.h - a movement made by hand, for one whose game has no clip for it: a few poses of some of her parts, laid
+ * over whatever she is doing, and what she lets go of in it. The rest of her goes on as it was. */
+#include <stdint.h>
+
+enum { PE_RE_GESTURE_PARTS = 16 };
+typedef struct {
+    uint8_t part;
+    int16_t turn[3];                            /* on its parent, as a clip has it (4096 a turn, X * Y * Z); part 0: on the way she faces */
+} PeReGestureTurn;
+typedef struct {
+    uint8_t frame;
+    PeReGestureTurn turn[8];                    /* the first `turns` of a pose: the same parts in each */
+} PeReGesturePose;
+typedef struct PeReGesture {
+    unsigned frames;                            /* 30 a second; over the first and last pose she comes out of her own, and goes back */
+    unsigned poses, turns;
+    const PeReGesturePose *pose;
+    uint32_t stays;                             /* parts that keep their own way round whatever their parent does (bit n: part n) */
+    /* What she has in her hand till frame `leaves`, and that then flies the way she faces. NULL: nothing */
+    const char *thing;                          /* its model, without the game's prefix */
+    uint8_t hand;
+    int16_t grip[3];                            /* its middle, in the hand's own frame */
+    unsigned leaves;
+    double ahead, up, gravity;                  /* the room's units a frame */
+} PeReGesture;
+
+typedef double PeReTurn[3][3];
+/* She stands with her `bones` turned `r` (in the room) and at `t`: as she is in `frame` instead. `faces`: the way she faces,
+ * her own ahead (+X) in the room. Her first part stays where it is, the others follow. */
+void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces, unsigned bones, const int16_t *parent,
+                        const int32_t (*rel)[3], PeReTurn *r, double (*t)[3]);
+/* What has left her hand at `from`, `frames` later: 1 and where, or 0 once it lies on the floor (y `floor`, down) */
+int pe_re_gesture_flies(const PeReGesture *g, double frames, const double from[3], const PeReTurn faces, double floor, double at[3]);
+#endif

@@ -63,9 +63,9 @@ static const PeReHeld k_ada[] = {{0x14, 45}, {0x23, 1}, {0x57, 15}}, k_sherry[] 
 #define OTHERS_FACE {2, 44, 214, 39, 40}
 static const PeReSubPlayer k_sub_players[] = {
     {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st0", OTHERS_FACE,
-     "Silk Vest", "Thin Armor Hidden by Her Dress", NULL, NULL},
+     "Silk Vest", "Thin Armor Hidden by Her Dress", NULL, NULL, NULL},
     {0x0F, "Sherry", "player/sherry", 0x45, {0}, k_sherry, 2, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st1", OTHERS_FACE,
-     "School Uniform", "Not Made for This", "Brave Face", "All She Has Right Now"},
+     "School Uniform", "Not Made for This", "Brave Face", "All She Has Right Now", &k_re2_sherry_throw},
 };
 /* EM50 to EM5F are Leon (even) and Claire (odd), dressed for each scene; the one who isn't played is really there */
 static int re2_player_kind(unsigned player, unsigned kind) { return kind >= 0x50 && kind <= 0x5F && (kind & 1) == (player & 1); }

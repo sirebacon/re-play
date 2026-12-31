@@ -28,6 +28,7 @@ typedef struct PeReSubPlayer {
     uint8_t face_at[5];                         /* and where in it: the palette, u, v, w, h */
     const char *armor, *armor_about;            /* what she wears in the host's fights, and the host's line on it; NULL: nothing */
     const char *hands, *hands_about;            /* one with no weapon: what she has in its place there, which can't attack */
+    const struct PeReGesture *throws;           /* how she throws something (pe_re_gesture.h); NULL: she doesn't */
 } PeReSubPlayer;
 
 enum { PE_RE_ASIDE_DONE, PE_RE_ASIDE_TAKE, PE_RE_ASIDE_BACK };   /* PeReAside.due */

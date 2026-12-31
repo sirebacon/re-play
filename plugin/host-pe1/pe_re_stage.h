@@ -130,6 +130,8 @@ const PeImpRoomLogic *pe_re_stage_battle_room(void);
 void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts);
 void pe_re_stage_battle_onlookers(uint32_t slots);
 int pe_re_stage_battle_facing(void);
+struct PeReGesture;
+int pe_re_stage_stand_in_gesture(const struct PeReGesture *gesture);      /* ReHost.stand_in_gesture */
 #define PE_RE_STAGE_MARKS 8
 #ifndef PE_RE_MARK_TARGET
 #define PE_RE_MARK_TARGET 1   /* the chosen target: an edge arrow while it is off the picture (D10) */
