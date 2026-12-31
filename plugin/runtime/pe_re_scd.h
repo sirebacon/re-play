@@ -303,6 +303,7 @@ typedef struct PeReSceneActor {
     uint32_t part_hidden;
     /* parts that turn into their twins (pe_re_twins.h): what is drawn in each part's place now */
     PeReTwinLook twins;
+    uint16_t painted;                /* the marks it is repainted for (PeReGamePack.repaint) */
     uint8_t nedits;
     PeReActorPartEdit edit[PE_RE_ACTOR_EDITS];
 } PeReSceneActor;
@@ -675,6 +676,7 @@ typedef struct {
     uint16_t em_half[16];   /* half a body's width where an enemy has changed its own (EM21.C Em21_atd_set); 0: the usual */
     uint32_t em_part_hidden[16];
     PeReTwins em_twins[16];                    /* the people whose parts turn into twins (pe_re_twins.h) */
+    uint16_t em_painted[16];                   /* the marks each body has been repainted for (pe_re_repaint.h) */
     int16_t em_flower[16];                     /* the plant's: how far open it holds its petals, 0 as its clip has them */
     struct { int16_t x, z, dir; uint8_t out_before; } em_home[16];
     uint8_t em_reach[16];

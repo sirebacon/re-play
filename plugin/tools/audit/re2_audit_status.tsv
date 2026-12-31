@@ -396,19 +396,19 @@ flow	Scr_rasta	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or
 flow	Line_work_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
 partners	Spl	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_mv40	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv42	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons
-partners	Spl_mv41	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada)
-partners	Spl_mv44	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ben, 3-01
+partners	Spl_mv42	na	only Irons as 0x42, and no room of either disc places him so
+partners	Spl_mv41	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada); her wounds are Spl_chenge09 and 10
+partners	Spl_mv44	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 3-01, Ben
 partners	Spl_mv45	todo	the vest swings as Sherry moves (Op_PartsSort06)
-partners	Spl_mv47	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11
-partners	Spl_mv49	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14
+partners	Spl_mv47	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: her body stood in for Ben in 3-01, Annette; 6-08 and 6-11 bring her in mid-scene
+partners	Spl_mv49	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: her body stood in for Ben in 3-01, Annette; 6-14 brings her in mid-scene
 partners	Spl_mv4a	done	Marvin's turn (pe_re_twins, RE2 rule in pe_re_twins_re2.c), test re-twins
 partners	Spl_mv4b	na	empty in RE2
-partners	Spl_mv50	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Leon as the other player (0x50), 4-04
+partners	Spl_mv50	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 4-04, Leon as the other player
 partners	Spl_mv51	todo	Claire's ponytail swings (Op_PartsSort05)
 partners	Spl_mv00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_in40	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons); part 16 is his chest, which swells
-partners	Spl_in42	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons)
+partners	Spl_in42	na	only Irons as 0x42, and no room of either disc places him so
 partners	Spl_in41	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada)
 partners	Spl_in44	todo	Ben's part 15 is his chest, which swells
 partners	Spl_in45	todo	Sherry's part 15 is the vest she is given (Common_flg 0xFF); ours draws no part past the 15 bones
@@ -425,13 +425,13 @@ partners	Spl_chenge00	done	the seven pairs fade together 127 frames, bit clears 
 partners	Spl_chenge01	done	twins drawn on their part's bone (draw_posed_body), test re-session-world
 partners	Spl_chenge03	na	nothing in RE2 calls it
 partners	Spl_kizu00	na	nothing in RE2 calls it
-partners	Spl_chenge04	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons
-partners	Spl_chenge05	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ben, 3-01
-partners	Spl_chenge06	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11
-partners	Spl_chenge07	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14
-partners	Spl_chenge08	todo	Irons starts out burst (his Type at Spl_in40): the same repainting as Spl_sp40_00
-partners	Spl_chenge09	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ada
-partners	Spl_chenge10	todo	repaints Ada wounded when Type has 0x200: 6-04 and 7-02
+partners	Spl_chenge04	na	only Irons as 0x42, and no room of either disc places him so
+partners	Spl_chenge05	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 3-01, Ben
+partners	Spl_chenge06	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: her body stood in for Ben in 3-01, Annette
+partners	Spl_chenge07	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: her body stood in for Ben in 3-01, Annette
+partners	Spl_chenge08	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 3-00, Irons bloodied from the start; his burst chest is Spl_in40's part 16
+partners	Spl_chenge09	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); small, on her chest and face; no room sets it on her as placed
+partners	Spl_chenge10	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 6-04, Ada
 partners	Spl_chenge_null	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Aida	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Aida_Move_type00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
@@ -604,8 +604,8 @@ menus	Get_card_event	psx-only	the memory card: saves are the host's, with pe_re_
 menus	Get_card_event2	psx-only	the memory card: saves are the host's, with pe_re_card.c
 menus	Card_clear	psx-only	the memory card: saves are the host's, with pe_re_card.c
 system	Card_event_set	psx-only	the memory card's events
-partners	Spl_chenge02	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Kendo, 1-01
-partners	Spl_mv48	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Kendo, 1-01
+partners	Spl_chenge02	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint): Kendo, 1-01
+partners	Spl_mv48	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint): Kendo, 1-01
 bodies	Op_PartsSort05	todo	swings Claire's ponytail a part at a time
 bodies	Op_PartsSort06	todo	swings Sherry's vest
 bodies	Kami_rot05	todo	how far one part of the hair or vest lags its owner's turn

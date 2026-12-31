@@ -19,6 +19,7 @@
 #include "pe_re_objects.h"
 #include "pe_re_question.h"
 #include "pe_re_reach.h"
+#include "pe_re_repaint_re2.h"
 #include "pe_re_reaction.h"
 #include "pe_re_rules.h"
 #include "pe_re_scd.h"
@@ -480,6 +481,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .room_fire = pe_re2_holes_fired,
     .enemy_parts = pe_re2_petals,
     .swarm = pe_re2_roach_swarm,
+    .repaint = pe_re2_repaint, .repaint_waits = pe_re2_repaint_waits,
     .field_striker = pe_re2_field_striker,
     .enemy_change = pe_re2_enemy_change,
     .twins = pe_re2_twins,

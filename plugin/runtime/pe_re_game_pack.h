@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "pe_re_repaint.h"
 #include "pe_re_session.h"
 
 /* What a field enemy knows of the player: how far she is, on its floor or not, whether she runs, and whether it just
@@ -173,6 +174,9 @@ typedef struct PeReGamePack {
     int (*scene_enemy)(PeReScdRun *run, const PeReScdHost *host, int slot);
     /* the parts of the enemy in `slot` its own code turns as it is drawn, or NULL */
     void (*enemy_parts)(const PeReScdRun *run, int slot, PeReSceneActor *actor);
+    /* how a body of `kind` with these marks (Type bits) is repainted, or NULL; repaint_waits: 1 while the game holds it back */
+    const PeReRepaint *(*repaint)(unsigned kind, unsigned marks);
+    int (*repaint_waits)(const PeReFlags *flags, unsigned kind);
     /* 1 when this field enemy strikes at the player by itself while PeReSession.strikes is on (by field_enemy) */
     int (*field_striker)(const PeReSession *s, const PeReEnemyPlacement *e);
     /* what the room shows beside its enemies (a swarm's rest, in slots from PE_RE_ENEMIES_MAX): how many, `max` at most;

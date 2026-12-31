@@ -2350,12 +2350,22 @@ static unsigned face_colour(const PeImpModel *model, const PeImpFace *face, cons
     return 0x10000u | (sum[0] / pixels) | (sum[1] / pixels) << 5 | (sum[2] / pixels) << 10;
 }
 
-/* Kendo's routine (SPL.C Spl_mv48 -> Spl_chenge02): once his Type has bit 0x100, these parts take the
- * texture page two on from his first and the palette row two on (his third atlas column and palette). */
-static int kendo_alternate_part(const PeReEnemyPlacement *p, unsigned part) {
-    static const uint16_t parts = 1u << 0 | 1u << 1 | 1u << 2 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 9 | 1u << 10 |
-                                  1u << 12 | 1u << 13;
-    return p->kind == PE_RE_KENDO && !s_field_mesh[p->kind].legs && (p->behaviour & 0x100) && part < 16 && (parts >> part & 1);
+/* A body its game repaints (pe_re_repaint.h): `f` as it is painted now, in `as`, or `f` itself. A model worn in its
+ * place (own legs) has no such page. */
+static const PeReGamePack *room_pack(void);
+static const PeReRepaint *repaint_of(const PeReEnemyPlacement *p, const PeReSceneActor *scene) {
+    const PeReGamePack *pack = scene && scene->painted && !s_field_mesh[p->kind].legs ? room_pack() : NULL;
+    return pack && pack->repaint ? pack->repaint(p->kind, scene->painted) : NULL;
+}
+static const PeImpFace *repainted(const PeReRepaint *paint, unsigned kind, unsigned part, int quad, unsigned face, const PeImpFace *f,
+                                  PeImpFace *as) {
+    uint8_t du, dv;
+    if (!paint || !pe_re_repaint_face(paint, part, quad, face, &du, &dv)) return f;
+    *as = *f;
+    as->page = (uint16_t)((f->page & ~15u) | ((s_field_mesh[kind].first_page + paint->page) & 15u));
+    as->clut = (uint16_t)((s_field_mesh[kind].first_palette + paint->palette) << 6);
+    for (int k = 0; k < 3 + quad; k++) as->uv[k][0] = (uint8_t)(f->uv[k][0] + du), as->uv[k][1] = (uint8_t)(f->uv[k][1] + dv);
+    return as;
 }
 
 /* Where a face's texels are: its page word, and what to add to its u and v. */
@@ -2365,10 +2375,9 @@ typedef struct {
 
 static int field_face_texture(const PeImpModel *model, const PeImpFace *face, const int corners[3],
                               unsigned first_page, unsigned first_palette, const FieldTexture *texture, unsigned *clut,
-                              FieldFacePlace *place, int alternate, unsigned *u_shift_out) {
+                              FieldFacePlace *place, unsigned *u_shift_out) {
     unsigned column = (face->page & 15u) - first_page;
     unsigned palette = (face->clut >> 6) - first_palette;
-    if (alternate && texture->columns > 2 && model->pal_rows > 2) column = 2, palette = 2;
     /* Support 8-bit 256-pixel pages whose U coordinates spill into the adjacent 128px column (e.g. EM36). */
     unsigned u_shift = 0;
     unsigned max_u = 128;
@@ -2651,7 +2660,7 @@ static void draw_door_models(RenderNativeTag *ordering, int slot, unsigned shade
                         unsigned clut, u_shift = 0;
                         FieldFacePlace place;
                         if (texture && field_face_texture(model, f, v, s_door_mesh[i].first_page, s_door_mesh[i].first_palette,
-                                                          texture, &clut, &place, 0, &u_shift)) {
+                                                          texture, &clut, &place, &u_shift)) {
                             const unsigned u_offset = place.u, v_offset = place.v;
                             FieldTexturedTriangle *packet = &s_door_tex_packets[slot][i][emitted++];
                             *packet = (FieldTexturedTriangle){
@@ -2747,7 +2756,7 @@ static int object_triangle(RenderNativeTag *ordering, int slot, int *used, int m
     unsigned clut, u_shift = 0;
     FieldFacePlace place;
     const FieldTexture *texture = model_slot_texture(m, "Scene object", index);
-    if (texture && field_face_texture(&m->model, f, v, m->first_page, m->first_palette, texture, &clut, &place, 0,
+    if (texture && field_face_texture(&m->model, f, v, m->first_page, m->first_palette, texture, &clut, &place,
                                       &u_shift)) {
         if (clut_row >= 0) clut = pe_tex_face_clut(&texture->hold.at, clut_row, 0);
         FieldTexturedTriangle *packet = &s_object_tex_packets[slot][(*used)++];
@@ -2993,7 +3002,7 @@ static void draw_door_scene(RenderNativeTag *ordering, int slot) {
             unsigned clut, u_shift = 0;
             FieldFacePlace place;
             if (texture && field_face_texture(model, f, corner, s_door_mesh[i].first_page, s_door_mesh[i].first_palette,
-                                              texture, &clut, &place, 0, &u_shift)) {
+                                              texture, &clut, &place, &u_shift)) {
                 const unsigned u_offset = place.u, v_offset = place.v;
                 if (door->attr2 & 0x20) {                 /* DivideGT3: the grid, each piece at the face's depth */
                     double grid[DOOR_DIV + 1][DOOR_DIV + 1][3], uv[DOOR_DIV + 1][DOOR_DIV + 1][2];
@@ -3254,6 +3263,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
     pe_re_light_model(&s_room_light, at_room[0] + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
                       at_room[1] + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
                       at_room[2] + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
+    const PeReRepaint *paint = repaint_of(p, scene);
     const PeReBent *bent_mesh = s_field_mesh[p->kind].bent;
     const PeReBend *skin = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
     int emitted = 0;
@@ -3284,7 +3294,8 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                 const uint32_t count = quad ? part->quads : part->tris;
                 const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) ? zero : model->pos[b];
                 for (uint32_t j = 0; j < count && emitted < FIELD_MESH_TRIANGLES; j++) {
-                    const PeImpFace *f = &faces[j];
+                    PeImpFace as;
+                    const PeImpFace *f = repainted(paint, p->kind, mesh, quad, j, &faces[j], &as);
                     double screen[4][3];
                     int visible = 0;
                     FieldBonePose bent[4];
@@ -3334,7 +3345,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                         const FieldTexture *texture = field_texture_of(s_texture_by_kind[p->kind]);
                         unsigned u_shift = 0;
                         if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place,
-                                                          kendo_alternate_part(p, mesh), &u_shift)) {
+                                                          &u_shift)) {
                             const unsigned u_offset = place.u, v_offset = place.v;
                             FieldTexturedTriangle *packet = &s_tex_packets[slot][row][emitted++];
                             *packet = (FieldTexturedTriangle){
@@ -3893,7 +3904,7 @@ static int draw_loose_part(RenderNativeTag *ordering, unsigned kind, unsigned n,
                 const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
                 unsigned clut, u_shift = 0;
                 FieldFacePlace place;
-                if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place, 0, &u_shift)) {
+                if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place, &u_shift)) {
                     const unsigned u_offset = place.u, v_offset = place.v;
                     FieldTexturedTriangle *pkt = &textured[emitted++];
                     *pkt = (FieldTexturedTriangle){
@@ -4642,7 +4653,8 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
                 const PeImpFace *faces = quad ? part->quad : part->tri;
                 const uint32_t count = quad ? part->quads : part->tris;
                 for (uint32_t j = 0; j < count && emitted < MIRROR_TRIANGLES; j++) {
-                    const PeImpFace *f = &faces[j];
+                    PeImpFace as;
+                    const PeImpFace *f = repainted(repaint_of(p, scene), p->kind, b, quad, j, &faces[j], &as);
                     double screen[4][3];
                     int visible = 0;
                     for (int k = 0; k < 3 + quad; k++) {

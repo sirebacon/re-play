@@ -1231,6 +1231,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_shape[slot - 2].on = 0;
     r->em_hidden = (uint16_t)(r->em_hidden & ~(1u << (slot - 2)));
     r->em_half[slot - 2] = 0;
+    r->em_painted[slot - 2] = 0;
     r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0, r->em_flower[slot - 2] = 0;
     pe_re_twins_reset(&r->em_twins[slot - 2], NULL);   /* its game's rule is found on its first frame */
     if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
@@ -1740,7 +1741,7 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
             .own_from_player = (run->em_model_type[slot] & 0x40) != 0,
             .x = (int16_t)wx, .y = (int16_t)wy, .z = (int16_t)wz,
             .dir = (int16_t)wry, .dir_x = (int16_t)wrx, .dir_z = (int16_t)wrz,
-            .field_pose = field_pose, .ease = motion->ease, .eased = motion->eased
+            .field_pose = field_pose, .ease = motion->ease, .eased = motion->eased, .painted = run->em_painted[slot]
         };
         pe_re_scd_neck_turn(run, 2 + (int)slot, &actor->neck_yaw, &actor->neck_pitch);
         pe_re_scd_part_edits(run, 2 + (int)slot, actor);
@@ -3699,6 +3700,12 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
         PeReSceneMotion *motion = &run->scene[n];
         if (run->actor_stopped[2 + n]) continue;
         if (!(run->em_prone >> n & 1)) clip_step(motion);
+        const PeReRepaint *paint = w[0] && pack && pack->repaint ?
+            pack->repaint((unsigned)w[PE_RE_MEMBER_ID], (uint16_t)w[PE_RE_MEMBER_TYPE]) : NULL;
+        if (paint && !(pack->repaint_waits && pack->repaint_waits(flags, (unsigned)w[PE_RE_MEMBER_ID]))) {
+            run->em_painted[n] |= paint->mark;
+            if (!paint->keeps) w[PE_RE_MEMBER_TYPE] = (int16_t)(w[PE_RE_MEMBER_TYPE] & ~paint->mark);
+        }
         /* an enemy routine's clip (start_enemy_routine) plays on: one frame a tick, wrapping as it loops */
         if (motion->active && motion->routine && !motion->direct && motion->elapsed < UINT16_MAX) motion->elapsed++;
         /* a person whose parts turn into twins (its game's PeReGamePack.twins): placed turned, or fading while its
