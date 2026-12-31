@@ -776,6 +776,19 @@ int pe_re_session_take_camera(PeReSession *s, int camera) {
     return 1;
 }
 
+/* A script put her somewhere (or turned her): `height` is the one she had before it ran. */
+static void script_places(PeReSession *s, int height) {
+    if (!s->run.player_set) return;
+    const int16_t *me = s->run.works[0];
+    s->x = me[PE_RE_MEMBER_POS_X], s->z = me[PE_RE_MEMBER_POS_Z];
+    s->floor = pe_re_floor_of(me[PE_RE_MEMBER_POS_Y]);   /* pos_set sets her height too: a lift's other floor */
+    /* Add_speed carries her a little a frame (6-05's lift): kept, or she'd never leave her floor */
+    if (me[PE_RE_MEMBER_POS_Y] != height) s->raised = 1, s->height = me[PE_RE_MEMBER_POS_Y];
+    s->facing = pe_re_facing_of(me[PE_RE_MEMBER_CDIR_Y]);
+    s->cdir_y = me[PE_RE_MEMBER_CDIR_Y];
+    s->moved = 1;
+}
+
 int pe_re_session_enter(PeReSession *s, const char *store, uint32_t stage, uint32_t room, int camera, double x,
                         double z, int facing, char *why, size_t n) {
     if (!s->game) { snprintf(why, n, "no session"); return -1; }
@@ -786,10 +799,16 @@ int pe_re_session_enter(PeReSession *s, const char *store, uint32_t stage, uint3
         memset(s->progress.flags.bits[5], 0, 4);          /* Room_flg[0]: each room's own (SCE0.C Sce_work_clr_set) */
     }
     w[PE_RE_WORK_CUT] = (int16_t)camera;
+    int16_t *me = s->run.works[0];                         /* she's there before the room's scripts start */
+    const int height = -1800 * s->floor;
+    me[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), me[PE_RE_MEMBER_POS_Y] = (int16_t)height;
+    me[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z), me[PE_RE_MEMBER_CDIR_Y] = (int16_t)((facing + 1024) & 4095);
     if (load(s, store, stage, room, why, n)) return -1;
     s->camera = s->run.ran ? s->run.camera : camera;
     s->run.picture_kept = s->picture_held = 0;             /* GAME.C draws the room's cut afresh (Bg_chg_flg 1) */
     pe_re_session_place(s, x, z, facing);
+    script_places(s, height);                              /* and theirs is the last word: 4-04's lift takes her up first */
+    s->put = s->moved;
     return 0;
 }
 
@@ -922,12 +941,14 @@ static PeReChange take_door(PeReSession *s, const char *store, const PeImpDoor *
         return PE_RE_SAID;
     }
     const uint32_t stage = d->stage == PE_RE_STAGE_HERE ? s->stage : d->stage;
+    const int left = s->floor;
+    s->floor = pe_re_floor_of(d->next_y);
     if (!pe_re_session_enter(s, store, stage, d->room, d->camera, d->next_x, d->next_z, pe_re_facing_of(d->next_dir), why, n)) {
-        s->floor = pe_re_floor_of(d->next_y);
         s->door = *d;
         s->doors_taken++;
         return PE_RE_ROOM;
     }
+    s->floor = left;
     return s->said[0] ? PE_RE_SAID : PE_RE_STAY;
 }
 
@@ -1732,16 +1753,7 @@ PeReChange pe_re_session_tick(PeReSession *s) {
         vm_message_closed(s);
     vm_tick(s, &host);
     const PeReChange fixture = fixtures_frame(s);
-    if (s->run.player_set) {                               /* a script put her somewhere */
-        const int16_t *me = s->run.works[0];
-        s->x = me[PE_RE_MEMBER_POS_X], s->z = me[PE_RE_MEMBER_POS_Z];
-        s->floor = pe_re_floor_of(me[PE_RE_MEMBER_POS_Y]);   /* pos_set sets her height too: a lift's other floor */
-        /* Add_speed carries her a little a frame (6-05's lift): kept, or she'd never leave her floor */
-        if (me[PE_RE_MEMBER_POS_Y] != height) s->raised = 1, s->height = me[PE_RE_MEMBER_POS_Y];
-        s->facing = pe_re_facing_of(me[PE_RE_MEMBER_CDIR_Y]);
-        s->cdir_y = me[PE_RE_MEMBER_CDIR_Y];
-        s->moved = 1;
-    }
+    script_places(s, height);
     step_player_destination(s);
     s->put = s->moved;
     pe_re_solid_fall(&s->run, &s->progress.flags, s->collision ? s->collision() : NULL);

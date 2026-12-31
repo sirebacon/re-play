@@ -853,6 +853,40 @@ static void test_lift_carries_player(const PeReGame *game, unsigned player) {
     printf("ok: 6-05's lift carries her from %d down to the floor in %d steps\n", top, steps);
 }
 
+/* 4-04's opening script takes whoever comes from 4-03 to the top of its lift (Pos_set, then Add_speed down):
+ * through the door, and again when a save made in the room is loaded. */
+static void test_lift_from_the_top(const PeReGame *game, unsigned player) {
+    static PeReSession s;
+    static uint8_t bytes[PE_RE_SAVE_SIZE];
+    PeReSaved saved;
+    char why[100];
+    CHECK(!pe_re_session_start(&s, s_store, game, player, why, sizeof why));
+    if (!s.game) return;
+    for (int resumed = 0; resumed < 2; resumed++) {
+        if (resumed) {
+            s.x = -12533, s.z = -13848, s.floor = 0, s.raised = 0;
+            pe_re_save_encode(&s, 1, bytes);
+            pe_re_session_end(&s);
+            CHECK(!pe_re_save_decode(bytes, &saved) && !pe_re_session_resume(&s, s_store, &saved, why, sizeof why));
+            if (!s.game) return;
+        } else if (pe_re_session_enter(&s, s_store, 3, 3, 0, 0, 0, 0, why, sizeof why) ||
+                   pe_re_session_enter(&s, s_store, 3, 4, 0, -12455, 355, 0, why, sizeof why)) {
+            CHECK(0);
+            break;
+        }
+        int top = pe_re_session_height(&s), low = top;
+        CHECK(top <= -2300 && fabs(s.x + 12455) < 1 && fabs(s.z - 355) < 1);
+        for (int tick = 0; tick < 200; tick++) {
+            pe_re_session_tick(&s);
+            s.moved = 0;
+            if (pe_re_session_height(&s) > low) low = pe_re_session_height(&s);
+        }
+        CHECK(low > -100 && low <= 100 && s.floor == 0);   /* on the floor, not through it */
+        printf("ok: 4-04's lift takes her from %d to %d%s\n", top, low, resumed ? " from a save" : "");
+    }
+    pe_re_session_end(&s);
+}
+
 static void test_kendo_common_effects(const PeReGame *game, unsigned player) {
     if (player) return;                         /* this common muzzle cue is in Leon's procedure 31 */
     PeReSession s;
@@ -1276,6 +1310,7 @@ int main(int argc, char **argv) {
     test_kendo_common_effects(g, scenario);
     test_room_starts_unstopped(g, scenario);
     test_lift_carries_player(g, scenario);
+    test_lift_from_the_top(g, scenario);
     test_mr_x(g, scenario);
     test_licker(g, scenario);
     test_licker_variants(g, scenario);

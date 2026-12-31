@@ -725,6 +725,31 @@ static void test_start_poses(void) {
     free(logic);
 }
 
+/* The player is in the room before its scripts start: a lift's Speed_set / Add_speed (SCE1.C) moves them from
+ * where they came in, and nothing else of the last room's work is kept. */
+static void test_scripts_find_the_player(void) {
+    const uint8_t rdt[] = {
+        [8 + 17 * 4] = 100,
+        [100] = 2, 0,
+        0x2e, 1, 0, 0x2f, 1, 40, 0, 0x30,                             /* the player, 40 down */
+        1, 0
+    };
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 0, 1);
+    if (!builder) { CHECK(0); return; }
+    CHECK(!pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
+    if (!logic) { CHECK(0); return; }
+    static PeReScdRun run;
+    PeReFlags flags = {0};
+    int16_t *me = run.works[0];
+    me[PE_RE_MEMBER_POS_X] = -500, me[PE_RE_MEMBER_POS_Y] = -1800, me[PE_RE_MEMBER_POS_Z] = 700;
+    me[PE_RE_MEMBER_CDIR_Y] = 1024, me[PE_RE_MEMBER_ROUTINE0] = 4;
+    pe_re_scd_run(logic, &flags, NULL, &run);
+    CHECK(run.player_set && me[PE_RE_MEMBER_POS_X] == -500 && me[PE_RE_MEMBER_POS_Y] == -1760);
+    CHECK(me[PE_RE_MEMBER_POS_Z] == 700 && me[PE_RE_MEMBER_CDIR_Y] == 1024 && !me[PE_RE_MEMBER_ROUTINE0]);
+    free(logic);
+}
+
 /* T0-18: a script's burst or drop reaches any work with parts (the player here), a scene object's burst
  * breaks it apart and takes it away after 30 frames (a wall broken through), its drop shows nothing, a
  * burst on a door is skipped with its reason, and every skip reason is named in the game's list. */
@@ -1446,6 +1471,7 @@ int main(void) {
     test_ex_data_groups();
     test_part_commands();
     test_start_poses();
+    test_scripts_find_the_player();
     test_parts_any_work();
     test_enemy_routines();
     test_entrance_routines();

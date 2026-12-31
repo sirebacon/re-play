@@ -1596,7 +1596,13 @@ static void start_poses(Vm *vm) {
 
 void pe_re_scd_run(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *out) {
     Vm vm;
+    /* Where the player comes in is known before the room's scripts start, so one that turns or lifts them
+     * starts from it: the caller has it in works[0], and nothing else of the last room is kept. */
+    const int16_t *me = out->works[0];
+    const int16_t in[4] = {me[PE_RE_MEMBER_POS_X], me[PE_RE_MEMBER_POS_Y], me[PE_RE_MEMBER_POS_Z], me[PE_RE_MEMBER_CDIR_Y]};
     memset(out, 0, sizeof *out);
+    out->works[0][PE_RE_MEMBER_POS_X] = in[0], out->works[0][PE_RE_MEMBER_POS_Y] = in[1];
+    out->works[0][PE_RE_MEMBER_POS_Z] = in[2], out->works[0][PE_RE_MEMBER_CDIR_Y] = in[3];
     pe_re_esp_init(&out->esp);
     out->esp.random = s_g_random;
     out->message = -1;
