@@ -111,7 +111,8 @@ subtitle = Aya: Easy, Chief. Talk to me.
 
 [voice leon/3/2]
 play = off
-subtitle = Aya: This is him?
+subtitle = Aya: This is your reporter?
+time = read
 
 [voice claire/3/3]
 play = off
@@ -187,7 +188,8 @@ subtitle = Aya: You looked the other way with S.T.A.R.S., too.
 
 [voice leon/3/12]
 play = off
-subtitle = Aya: Where's the key?
+subtitle = Aya: So who's got the key?
+time = read
 
 [voice claire/3/13]
 scenario = b

@@ -261,7 +261,7 @@ subtitle = Aya: Claire? Claire! ...The security office. Hang on, Sherry. I'm not
 [voice claire/6/17]
 scenario = a
 play = off
-subtitle = Aya: Keep it. My little sister always took my things, too.
+subtitle = Aya: Keep it. My sister always took my things, too.
 time = read
 
 [voice leon/6/17]
@@ -302,7 +302,7 @@ subtitle = Ada: Go, Aya. Please. While you still can.
 [voice claire/6/21]
 scenario = a
 play = off
-subtitle = Aya: Start counting. I'll be back with your antidote.
+subtitle = Aya: Start counting. I'll be back with your vaccine.
 
 [voice leon/6/21]
 scenario = b
@@ -602,7 +602,7 @@ subtitle = Ada: You noticed. I had your blood on my hands, and I washed it off. 
 [voice claire/6/54]
 scenario = a
 play = off
-subtitle = Annette: Take these notes. They tell you how to make the antidote. Even blood like yours can't stop G. This can.
+subtitle = Annette: Take these notes. They tell you how to make the vaccine. Even blood like yours can't stop G. This can.
 time = read
 
 [voice leon/6/54]

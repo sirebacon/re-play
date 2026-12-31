@@ -661,7 +661,7 @@ subtitle = Aya: I don't know.
 [voice claire/1/37]
 scenario = a
 play = off
-subtitle = Aya: But I had a little sister once. I'm going after her. You get us a way out.
+subtitle = Aya: But I had a sister once. I'm going after her. You get us a way out.
 
 [voice claire/1/38]
 scenario = a

@@ -208,7 +208,7 @@ time = read
 [voice claire/4/15]
 scenario = a
 play = off
-subtitle = Annette: You what?
+subtitle = Annette: Who sent you?
 time = read
 
 [voice leon/4/15]
@@ -432,7 +432,7 @@ subtitle = Annette: Then G is in danger. And so is she. No, no, no...
 
 [voice leon/4/38]
 play = off
-subtitle = Ada: ...They told me about John. He's gone.
+subtitle = Ada: ...She told me about John. He's gone.
 time = read
 
 [voice claire/4/39]
