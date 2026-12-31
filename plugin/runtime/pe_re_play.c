@@ -301,7 +301,8 @@ static void sync_scene_controls(void) {
             return;
         }
         int loop;
-        if (pe_re_session_held_clip(&s_session, asset, sizeof asset, &move, &frame, &loop)) {
+        if (pe_re_session_hit_clip(&s_session, asset, sizeof asset, &move, &frame, &loop) ||
+            pe_re_session_held_clip(&s_session, asset, sizeof asset, &move, &frame, &loop)) {
             host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player, frame, loop, 0);
             return;
         }
@@ -1968,7 +1969,7 @@ static void tick_time_up(void) {
         if (rules) rules->cut(&nobody, &cut, &delay);
         pe_re_diedemo_start(&demo, rules, &cut, 0, 0);
         s_time_up = 2;
-        const int died = pe_re_session_held(&s_session) && s_session.held.died, by_clock = !died && !pe_re_play_partner_died();
+        const int died = (pe_re_session_held(&s_session) && s_session.held.died) || pe_re_session_dead(&s_session), by_clock = !died && !pe_re_play_partner_died();
         if (by_clock && RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
         show_caption(0);
         pe_re_music_stop();
@@ -1978,7 +1979,7 @@ static void tick_time_up(void) {
         host->forget_dialogue();
         s_pick = PICK_NONE;
         sync_scene_controls();
-        pe_mod_log(MOD_ID, "%s in room %u-%02X", by_clock ? "clock: time ran out" : died ? "the player: dead of what held her" : "partner: dead", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
+        pe_mod_log(MOD_ID, "%s in room %u-%02X", by_clock ? "clock: time ran out" : pe_re_session_dead(&s_session) ? "the player: dead of a damage zone" : died ? "the player: dead of what held her" : "partner: dead", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
         snprintf(s_status, sizeof s_status, "%s", s_lost);
     }
     if (pe_re_session_held(&s_session)) {                  /* what killed her goes on */
@@ -2589,7 +2590,7 @@ static int room_frame(void) {
                           s_movie_playing || s_session.run.movie_request;
         const int was_on = s_clock.was_on;
         const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : clock_takes(2, 0), 0);
-        const int died = pe_re_session_held(&s_session) && s_session.held.died;
+        const int died = (pe_re_session_held(&s_session) && s_session.held.died) || pe_re_session_dead(&s_session);
         if (clock == PE_RE_CLOCK_OUT || pe_re_play_partner_died() || died) {
             s_lost = clock == PE_RE_CLOCK_OUT ? "Time ran out." : died ? "You died." : "Your partner is dead.";
             s_time_up = 1;

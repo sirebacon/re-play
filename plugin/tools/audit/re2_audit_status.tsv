@@ -168,7 +168,7 @@ player	Lim_dir_ck	na	PSX tank-control auto-aim cone; PE1 uses Aya ATB targeting
 player	Pl_after	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	Pl_before	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	Pl_dead	na	her death without an enemy's own move, and the pool under her: the host's own Game Over
-player	pl_die00	na	her death without an enemy's own move, and the pool under her: the host's own Game Over
+player	pl_die00	covered	a damage zone's death: her own move 2 and its three pad requests (pe_re_session.c hurts, pe_re_reaction_re2.c); in a fight and the pool under her, the host's own Game Over
 player	Pl_Em_damage	covered	pe_re_reaction_re2.c struck and kill moves
 player	Pl_Em_die	covered	pe_re_reaction_re2.c struck and kill moves
 player	Pl_init	na	Aya walks by the host's own movement, or pe_re_tank.c

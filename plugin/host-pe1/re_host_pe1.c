@@ -534,6 +534,21 @@ static void pe1_player_lose_life(void) {
     g_AyaSaveState.current_hp = aya->curHP;
 }
 
+/* RE2's Sce_Damage on Aya: `amount` of RE2's 200 life is that share of her max HP, and she dies only when it
+ * takes her below none (RE2's Life < 0); what is left of a point stays a point. Not in a fight (zones are the
+ * field's). Her life left in thousandths of her most, 0 when she dies. */
+static int pe1_player_zone_hurt(int amount, int kind, int heading) {
+    (void)kind, (void)heading;
+    Combatant *aya = pe_aya_core();
+    if (!aya || pe_in_battle() || !aya->maxHP) return -1;
+    if (amount < 0) amount = 0;
+    const long left = (long)aya->curHP * 200 - (long)amount * aya->maxHP;   /* in 200ths of a point */
+    if (left < 0) aya->curHP = 0;
+    else aya->curHP = (s16)(left / 200 > 0 ? left / 200 : 1);
+    g_AyaSaveState.current_hp = aya->curHP;
+    return aya->curHP ? (int)((long)aya->curHP * 1000 / aya->maxHP) : 0;
+}
+
 /* re_host weapon_loadout / weapon_unload, each frame a game is played and once it isn't: Aya's gear for the
  * game, PE's key pocket set aside while a game that keeps its keys in the bag is played, and the rows of
  * Aya's menu it has no use for left out, the one it needs put in. */
@@ -682,6 +697,7 @@ const ReHost *re_host(void) {
         .player_poisoned = pe1_player_poisoned,
         .player_cure_poison = pe1_player_cure_poison,
         .player_lose_life = pe1_player_lose_life,
+        .player_zone_hurt = pe1_player_zone_hurt,
         .set_hidden_actors = pe_re_stage_set_hidden_actors,
         .weapon_item = pe_re_weapon_item,
         .set_player_water = pe_re_stage_set_player_water,

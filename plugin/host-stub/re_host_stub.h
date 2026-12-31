@@ -122,7 +122,7 @@ typedef struct ReHostStubState {
     int recover_calls, last_recover_pct, last_recover_cure, last_recover_battle;
     int native_menu_calls, last_native_menu;
     int native_menu_up;                         /* set: the host's own menu is open */
-    int zone_hurt_calls, zone_hurt_frames;   /* player_zone_hurt: calls, and the frames it answers */
+    int zone_hurt_calls, zone_hurt_life;     /* player_zone_hurt: calls, and the life left it answers (thousandths, -1: none) */
     int tank_calls, tank_on;                 /* set_tank_walk: calls, and whether the last one had a rule */
     int quick_turn_calls, quick_turn_on;     /* set_quick_turn: calls, and whether the last one had a rule */
     int steer_calls, steer_on, steer_nudge, steer_turn;   /* set_steer: calls, a rule last, its tries and turn */

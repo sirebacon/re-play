@@ -33,6 +33,7 @@ void re_host_stub_reset(int mode) {
     memset(&s, 0, sizeof s);
     s.reset_serial = ++serial;
     s.next_choice = -1;
+    s.zone_hurt_life = -1;                  /* -1: the host takes no life, so the session's own loss is used */
     for (int i = 0; i < 4; i++) s.fades[i].blend = -1;
     s_mode = mode;
 }
@@ -312,7 +313,7 @@ static int stub_open_native_menu(int kind) { s.native_menu_calls++, s.last_nativ
 static int stub_player_zone_hurt(int amount, int kind, int heading) {
     s.zone_hurt_calls++;
     s.last_zone_hurt_amount = amount, s.last_zone_hurt_kind = kind, s.last_zone_hurt_heading = heading;
-    return s.zone_hurt_frames;
+    return s.zone_hurt_life;
 }
 static void stub_set_tank_walk(const struct PeReTankRule *rule) { s.tank_calls++, s.tank_on = rule != NULL; }
 static void stub_set_quick_turn(const struct PeReQuickTurnRule *rule) { s.quick_turn_calls++, s.quick_turn_on = rule != NULL; }

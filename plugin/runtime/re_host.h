@@ -344,9 +344,11 @@ typedef struct ReHost {
     int (*open_native_menu)(int kind);
     /* Optional. A damage zone hurt the player in the field (RE2 Sce_Damage): `amount` of the source
      * game's life (RE2: of 200, a host with another scale takes the same share of its maximum), `kind`
-     * the game's hit for it (RE2: the player's damage routine), `heading` the way to push her (away
-     * from the zone's middle; 0 faces -z, 1024 -x, of 4096). How many frames she is hurt, or 0 when
-     * the host can't (the session then takes the life by player_lose_life). */
+     * the game's hit for it (RE2: the player's damage routine), `heading` the way she is pushed (away
+     * from the zone's middle; 0 faces -z, 1024 -x, of 4096). The host takes the life, which may leave her
+     * none (RE2: only less than none kills); the session plays her hit or her death and pushes her. Her
+     * life left, in thousandths of her most (0: she dies), or -1 when the host can't (the session then
+     * takes the life by player_lose_life). */
     int (*player_zone_hurt)(int amount, int kind, int heading);
     /* Optional. Walk the player by the source game's tank controls (pe_re_tank.h: up the way she faces,
      * down back, left and right turn her) with `rule`'s numbers, or by the host's own controls when NULL.

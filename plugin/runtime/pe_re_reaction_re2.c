@@ -118,6 +118,8 @@
 #define KILL(kind, blow, ...) {PE_RE_PLAYER_DIED, kind, kind, 0, 0, blow, SUB1, {{__VA_ARGS__}, {__VA_ARGS__}}, \
                                PE_RE_REACT_END_HOLD, {0, 0}}
 #define ANY PE_RE_REACT_ANY_BLOW
+#define ZONE(kind, step) {PE_RE_PLAYER_STRUCK, 0x00, 0xFF, 0, 0, PE_RE_BLOW_ZONE + (kind), OWN, {{step, E}, {step, E}}, \
+                          PE_RE_REACT_END_NONE, {0, 0}}
 /* a slide (PeReReactSlide): its speed, early change for early_frames, late change, the steps it lasts,
  * and the frames she moves (0: all of them); SLF along the striking foe's facing */
 #define SL(v, a, b, n, steps, frames) {v, a, b, n, steps, frames, 0}
@@ -206,7 +208,16 @@ static const PeReReactRule k_re2[] = {
     STAGGER(0x2A, 0x2A, 12), MR_X(6), MR_X(7), MR_X(3), MR_X(2),
     STAGGER(0x2B, 0x2B, 2), STAGGER(0x2B, 0x2B, 9), TYRANT(4), TYRANT(8),
     KNOCKED(0x30, ANY),
+    /* a damage zone in the field (SCE_AT.C Sce_Damage, Routine_1 for PLAYER.C Pl_dm): 0 and 1 her own 5 in place (pl_dm00),
+     * 2 her own 3 sliding 200 back and 3 her own 4 sliding 200 ahead while it blends in (pl_dm01, Hokan 3). Not
+     * carried: 4 and 5 (pl_dm02 and pl_dm03 play from her second sub set, which isn't imported); killed, her own death below. */
+    ZONE(0, S(5)), ZONE(1, S(5)),
+    {PE_RE_PLAYER_STRUCK, 0x00, 0xFF, 0, 0, PE_RE_BLOW_ZONE + 2, OWN, {{S(3), E}, {S(3), E}}, PE_RE_REACT_END_NONE, {0, 0},
+     {SL(-200, 0, 0, 0, 1, 3), SL(-200, 0, 0, 0, 1, 3)}},
+    {PE_RE_PLAYER_STRUCK, 0x00, 0xFF, 0, 0, PE_RE_BLOW_ZONE + 3, OWN, {{S(4), E}, {S(4), E}}, PE_RE_REACT_END_NONE, {0, 0},
+     {SL(200, 0, 0, 0, 1, 3), SL(200, 0, 0, 0, 1, 3)}},
 };
+#undef ZONE
 #undef KNOCKED
 #undef MR_X
 #undef SLX

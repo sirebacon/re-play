@@ -617,6 +617,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     if (s->entry_bgm_overridden) s->entry_bgm = s->bgm_override[bgm_index];
     ++s->room_loads;
     s->fixture = (PeReFixture){0}, s->box_open = 0, s->kneel = (PeReKneel){0};
+    memset(&s->hit, 0, sizeof s->hit), s->hurt_left = 0, s->hurt_skip = 0;
     s->progress.item_group = stage >= 4 ? PE_RE_FG_ITEM2 : PE_RE_FG_ITEM;   /* Item_flg2 from stage 5 on */
     /* The room she leaves takes its message, its question and every stop with it: Stop_flg is cleared on a
      * room swap (GAME.C ROOM_SWAP), after the message, whose closing puts back the stops from before it. A
@@ -808,7 +809,7 @@ int pe_re_floor_of(int y) {
 int pe_re_facing_of(int game_dir) { return (game_dir - 1024) & 4095; }
 
 int pe_re_session_controls_locked(const PeReSession *s) {
-    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step || pe_re_session_held(s) ||
+    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step || pe_re_session_held(s) || s->hit.on ||
            pe_re_flag(&s->progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK);
 }
 
@@ -1327,19 +1328,103 @@ static void step_objects(PeReSession *s, double old_x, double old_z) {
 
 static int16_t zone_word(const uint8_t *d) { return (int16_t)(d[0] | d[1] << 8); }
 
+/* ---- a damage zone's hit (RE2 Sce_Damage, PLAYER.C Pl_damage and Pl_die): the game's rules for her clips ---- */
+static int hit_length_store(void *ctx, const char *asset, unsigned move) { return pe_re_session_asset_frames(ctx, asset, move); }
+
+/* Her clip at frame `f` of the hit, as the game's rules have it: 1 with *out, 0 once its steps are over (or none) */
+static int hit_at(PeReSession *s, unsigned f, PeReReactMemo *memo, PeRePlayerClip *out) {
+    PeRePlayerState st = {sizeof st, s->hit.state, -1, 0, f, s->hit.blow, 0, 1000, 0, 0};
+    const unsigned player = s->player_id ? (unsigned)s->player_id : s->player;
+    return pe_re_player_reaction_ex(s->game->game, &st, NULL, player, s->hit_length ? s->hit_length : hit_length_store, s,
+                                    memo, out);
+}
+
+/* How many frames it lasts: to the end of its steps, or a death's to its last frame, which it then holds */
+#define PE_RE_HIT_MOST 600
+static unsigned hit_frames(PeReSession *s) {
+    PeReReactMemo memo = {.lie_step = -1};
+    PeRePlayerClip was, now;
+    unsigned f = 0;
+    for (; f < PE_RE_HIT_MOST && hit_at(s, f, &memo, &now); f++) {
+        if (f && !now.loop && now.move == was.move && now.frame == was.frame && !strcmp(now.asset, was.asset)) break;
+        was = now;
+    }
+    return f;
+}
+
+/* One frame of it: the clip, and how far it moves her along her facing (RE2's Add_speedXZ(pEm, 0)), not
+ * through a wall. Over, she is free; a death stays on its last frame. */
+static void step_hit(PeReSession *s) {
+    if (!s->hit.on || s->hit.dead) return;
+    if (s->hit.frame >= s->hit.frames) {
+        if (s->hit.state == PE_RE_PLAYER_DIED) { s->hit.dead = 1; return; }
+        s->hit.on = s->hit.shows = 0;
+        return;
+    }
+    s->hit.shows = hit_at(s, s->hit.frame, &s->hit.memo, &s->hit.clip);
+    if (s->hit.shows && s->hit.clip.slide != 0 && !s->hit.clip.slide_by_foe) {
+        const double a = s->facing * (acos(-1.0) / 2048.0), v = s->hit.clip.slide;
+        const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
+        const PeRePushRule *rule = push_rule(s);
+        double x = s->x, z = s->z;
+        if (walls) pe_imp_re2_slide_on(walls, (unsigned)s->floor, &x, &z, -sin(a) * v, -cos(a) * v, rule ? rule->half : 0);
+        else x += -sin(a) * v, z += -cos(a) * v;
+        s->x = x, s->z = z, s->moved = 1;
+    }
+    s->hit.frame++;
+}
+
+static void begin_hit(PeReSession *s, int state, int blow) {
+    memset(&s->hit, 0, sizeof s->hit);
+    s->hit.on = 1, s->hit.state = state, s->hit.blow = blow, s->hit.memo.lie_step = -1;
+    s->hit.frames = hit_frames(s);
+    if (state == PE_RE_PLAYER_DIED && !s->hit.frames) s->hit.frames = PE_RE_HURT_FRAMES;   /* (no clip: she still dies) */
+    step_hit(s);
+}
+
+int pe_re_session_dying(const PeReSession *s) { return s->hit.on && s->hit.state == PE_RE_PLAYER_DIED; }
+int pe_re_session_dead(const PeReSession *s) { return s->hit.on && s->hit.dead; }
+int pe_re_session_hit_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *loop) {
+    if (!s->hit.on || !s->hit.shows || strlen(s->hit.clip.asset) >= size) return 0;
+    memcpy(asset, s->hit.clip.asset, strlen(s->hit.clip.asset) + 1);
+    *move = s->hit.clip.move, *frame = s->hit.clip.frame, *loop = s->hit.clip.loop;
+    return 1;
+}
+
 /* Sce_Damage: once while she isn't hurt already, and not on the frame after a hurt ended; she loses the
- * zone's amount, the host plays its hit and pushes her away from the zone's middle. */
+ * zone's amount. Left with less than none she dies (pl_die00, its own pad shakes); else she is pushed 200
+ * away from the zone's middle (Spd_x 200, Add_speedXZ by Direction_ck), plays the zone's hit routine
+ * (Routine_1: Pl_dm) and the pad shakes. With no rules for the hit (or its clips not imported) she is hurt
+ * PE_RE_HURT_FRAMES. */
 static void hurts(PeReSession *s, int life, int kind, double from_x, double from_z) {
+    if (pe_re_session_dying(s)) return;
     const int amount = pe_re_assist_hurt(life);
     const double dx = s->x - from_x, dz = s->z - from_z;
     const int heading = dx == 0.0 && dz == 0.0 ? s->facing
                         : (int)lround(atan2(-dx, -dz) * (2048.0 / acos(-1.0))) & 4095;
-    int frames = s->zone_hurt ? s->zone_hurt(amount, kind, heading) : 0;
-    if (frames <= 0) {
+    const int left = s->zone_hurt ? s->zone_hurt(amount, kind, heading) : -1;
+    if (left < 0)
         for (int i = 0; i < amount && s->lose_life; i++) s->lose_life();
-        frames = PE_RE_HURT_FRAMES;
+    if (left == 0) {
+        begin_hit(s, PE_RE_PLAYER_DIED, PE_RE_BLOW_ZONE + kind);
+        s->hurt_left = (int)s->hit.frames;
+        pe_re_scd_vibrate(&s->run, 0, 3, 1);                   /* pl_die00's three pad requests */
+        pe_re_scd_vibrate(&s->run, 1, 8, 200);
+        pe_re_scd_vibrate_fade(&s->run, 90, 200, 0, 8);
+        return;
     }
-    s->hurt_left = frames;
+    {
+        const double a = heading * (acos(-1.0) / 2048.0);
+        const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
+        const PeRePushRule *rule = push_rule(s);
+        double x = s->x, z = s->z;
+        if (walls) pe_imp_re2_slide_on(walls, (unsigned)s->floor, &x, &z, -sin(a) * 200, -cos(a) * 200, rule ? rule->half : 0);
+        else x += -sin(a) * 200, z += -cos(a) * 200;
+        s->x = x, s->z = z, s->moved = 1;
+    }
+    begin_hit(s, PE_RE_PLAYER_STRUCK, PE_RE_BLOW_ZONE + kind);
+    s->hurt_left = s->hit.frames ? (int)s->hit.frames : PE_RE_HURT_FRAMES;
+    if (!s->hit.frames) s->hit.on = 0;
     pe_re_scd_vibrate(&s->run, 0, 4, 1);                  /* Sce_Damage's two pad requests */
     pe_re_scd_vibrate(&s->run, 1, 10, 0x96);
 }
@@ -1404,6 +1489,7 @@ PeReChange pe_re_session_step(PeReSession *s, const char *store, double x, doubl
     if (s->hurt_left > 0 && --s->hurt_left == 0) s->hurt_skip = 1;   /* her hit clip ended (pl_dm*'s last step) */
     const double old_x = s->x, old_z = s->z;
     s->x = x, s->z = z;
+    step_hit(s);                                           /* a zone's hit plays on, and may move her */
     step_objects(s, old_x, old_z);
     x = s->x, z = s->z;
     {

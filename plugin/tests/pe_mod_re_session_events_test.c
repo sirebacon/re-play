@@ -506,14 +506,21 @@ static void test_room_computers(void) {
 }
 
 /* Move and damage zones (RE2 Sce_Move, Sce_Damage): a move zone carries her by its data each frame; a
- * damage zone hurts her once, pushes her away from its middle, and not again until her hit is over
- * and one more frame has passed. Every kind the game has is handled. */
-static int s_hurt_amount, s_hurt_kind, s_hurt_heading, s_hurt_calls, s_zone_lost;
+ * damage zone hurts her once, pushes her 200 away from its middle and plays the hit its kind names (her own
+ * move 5 for kinds 0 and 1, pl_dm00), and not again until her hit is over and one more frame has passed. Left
+ * with no life she plays her own death (move 2), the pad shakes as pl_die00's, and then the session says she
+ * is dead. Every kind the game has is handled. */
+static int s_hurt_amount, s_hurt_kind, s_hurt_heading, s_hurt_calls, s_zone_lost, s_life_left;
 static int fake_zone_hurt(int amount, int kind, int heading) {
     s_hurt_amount = amount, s_hurt_kind = kind, s_hurt_heading = heading, s_hurt_calls++;
-    return 3;
+    return s_life_left;
 }
 static void fake_lose_life(void) { s_zone_lost++; }
+static int fake_move_length(void *ctx, const char *asset, unsigned move) {
+    (void)ctx;
+    if (strcmp(asset, "re2:player/pl00/moves")) return 0;
+    return move == 5 ? 20 : move == 3 || move == 4 ? 12 : move == 2 ? 40 : 0;
+}
 static void test_zone_move_damage(void) {
     for (unsigned k = 0; k < 15; k++) CHECK(pe_re_zone_kind_name(k) && pe_re_zone_kind_handled(k));
     CHECK(!pe_re_zone_kind_name(15) && !pe_re_zone_kind_handled(15) && !strcmp(pe_re_zone_kind_name(11), "damage"));
@@ -539,23 +546,57 @@ static void test_zone_move_damage(void) {
     s.moved = 0;
     CHECK(pe_re_session_step(&s, NULL, 1500, 500, 0, why, sizeof why) == PE_RE_STAY && s.x == 1500 && !s.moved);
 
-    s.zone_hurt = fake_zone_hurt;
+    s.zone_hurt = fake_zone_hurt, s.hit_length = fake_move_length, s_life_left = 500;
     pe_re_session_step(&s, NULL, 2500, 100, 0, why, sizeof why);     /* below its middle: pushed toward -z */
     CHECK(s_hurt_calls == 1 && s_hurt_amount == 5 && s_hurt_kind == 1 && s_hurt_heading == 0 && s.zone_hurts == 1);
+    CHECK(fabs(s.x - 2500) < 0.01 && fabs(s.z - -100) < 0.01 && s.moved);   /* Spd_x 200, once */
     CHECK(s.run.looks.vib[0][0].on && s.run.looks.vib[1][0].on && s.run.looks.vib[1][0].pow == 0x96 &&
           s.run.looks.vib[1][0].time == 10);                    /* the pad shakes as in RE2 */
-    for (int f = 0; f < 3; f++) pe_re_session_step(&s, NULL, 2500, 100, 0, why, sizeof why);
-    CHECK(s_hurt_calls == 1);                                     /* hurt for 3 frames, then one frame passes */
+    char asset[PE_IMP_ID_MAX];
+    unsigned move = 0, frame = 9;
+    int loop = 1;
+    CHECK(pe_re_session_hit_clip(&s, asset, sizeof asset, &move, &frame, &loop) && move == 5 && frame == 0 && !loop &&
+          !strcmp(asset, "re2:player/pl00/moves"));
+    CHECK(s.hurt_left == 20 && pe_re_session_controls_locked(&s) && !pe_re_session_dying(&s));
+    pe_re_session_step(&s, NULL, 2500, 100, 0, why, sizeof why);
+    CHECK(pe_re_session_hit_clip(&s, asset, sizeof asset, &move, &frame, &loop) && move == 5 && frame == 1);
+    for (int f = 0; f < 19; f++) pe_re_session_step(&s, NULL, 2500, 100, 0, why, sizeof why);
+    CHECK(s_hurt_calls == 1 && !pe_re_session_hit_clip(&s, asset, sizeof asset, &move, &frame, &loop) &&
+          !pe_re_session_controls_locked(&s));                  /* her 5 played out, then one frame passes */
     pe_re_session_step(&s, NULL, 2900, 500, 0, why, sizeof why);  /* right of its middle: pushed toward +x */
-    CHECK(s_hurt_calls == 2 && s_hurt_heading == 3072);
+    CHECK(s_hurt_calls == 2 && s_hurt_heading == 3072 && fabs(s.x - 3100) < 0.01);
 
-    s.zone_hurt = NULL, s.lose_life = fake_lose_life, s.hurt_left = 0, s.hurt_skip = 0, s_zone_lost = 0;
-    pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);  /* no host hit: the life, the usual hurt */
+    /* pushed aside (pl_dm01): her own 3 slides 200 back, 4 200 ahead, while RE2 blends into it */
+    PeRePlayerState st = {sizeof st, PE_RE_PLAYER_STRUCK, -1, 0, 0, PE_RE_BLOW_ZONE + 2, 0, 1000, 0, 0};
+    PeRePlayerClip clip;
+    CHECK(pe_re_player_reaction("re2", &st, NULL, 0, fake_move_length, NULL, &clip) && clip.move == 3 && clip.slide == -200);
+    st.frames = 3;
+    CHECK(pe_re_player_reaction("re2", &st, NULL, 0, fake_move_length, NULL, &clip) && clip.move == 3 && clip.slide == 0);
+    st.blow = PE_RE_BLOW_ZONE + 3, st.frames = 0;
+    CHECK(pe_re_player_reaction("re2", &st, NULL, 0, fake_move_length, NULL, &clip) && clip.move == 4 && clip.slide == 200);
+    st.blow = PE_RE_BLOW_ZONE + 4;                                  /* (pl_dm02 isn't carried) */
+    CHECK(!pe_re_player_reaction("re2", &st, NULL, 0, fake_move_length, NULL, &clip));
+
+    memset(&s.hit, 0, sizeof s.hit);
+    s.zone_hurt = NULL, s.hit_length = NULL, s.lose_life = fake_lose_life, s.hurt_left = 0, s.hurt_skip = 0, s_zone_lost = 0;
+    pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);  /* no host hit and no clips: the life, the usual hurt */
     CHECK(s_zone_lost == 5 && s.hurt_left == 30 && s.zone_hurts == 3 && s_hurt_calls == 2);
     s.hurt_left = 0, s.hurt_skip = 0, s_zone_lost = 0, *pe_re_assist_level() = PE_RE_ASSIST_EASIER;
     pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);  /* Assist: her share of it */
     CHECK(s_zone_lost == pe_re_assist_hurt(5) && s_zone_lost < 5);
     *pe_re_assist_level() = PE_RE_ASSIST_OFF;
+
+    /* the last of her life: no push, her own death, its pad shakes, then she is dead */
+    memset(&s.hit, 0, sizeof s.hit), memset(&s.run.looks.vib, 0, sizeof s.run.looks.vib);
+    s.zone_hurt = fake_zone_hurt, s.hit_length = fake_move_length, s.hurt_left = 0, s.hurt_skip = 0, s_life_left = 0;
+    s.moved = 0;
+    pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);
+    CHECK(s_hurt_calls == 3 && pe_re_session_dying(&s) && !pe_re_session_dead(&s) && fabs(s.z - 900) < 0.01);
+    CHECK(pe_re_session_hit_clip(&s, asset, sizeof asset, &move, &frame, &loop) && move == 2 && frame == 0);
+    CHECK(s.run.looks.vib[1][0].on && s.run.looks.vib[1][0].pow == 200 && s.run.looks.vib[1][0].time == 8);
+    for (int f = 0; f < 40; f++) pe_re_session_step(&s, NULL, 2500, 900, 0, why, sizeof why);
+    CHECK(pe_re_session_dead(&s) && s_hurt_calls == 3);         /* no more hurts while she dies */
+    CHECK(pe_re_session_hit_clip(&s, asset, sizeof asset, &move, &frame, &loop) && move == 2 && frame == 39);
     free(room);
 }
 

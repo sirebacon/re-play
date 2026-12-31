@@ -84,6 +84,9 @@ enum { PE_RE_PLAYER_FREE, PE_RE_PLAYER_HELD, PE_RE_PLAYER_LET_GO, PE_RE_PLAYER_D
 /* Blows that aren't a move of the enemy's (PeRePlayerState.blow): thrown the length of the room, and struck
  * again while she reels, both by G's arm */
 enum { PE_RE_BLOW_THROWN = 0x47, PE_RE_BLOW_AGAIN = 0x57 };
+/* A damage zone's hit in the field, not a battle's (no foe): PE_RE_BLOW_ZONE + the zone's own kind of hit (RE2:
+ * Sce_Damage's Routine_1, 0 to 5) */
+enum { PE_RE_BLOW_ZONE = 0x200 };
 
 typedef struct PeRePlayerState {
     uint32_t struct_size;

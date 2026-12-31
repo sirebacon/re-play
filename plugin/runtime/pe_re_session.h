@@ -7,6 +7,7 @@
  * Coordinates are the source game's floor coordinates (x, z; y down), facing 0..4095 a turn. */
 #include "pe_re_strikes.h"
 #include "pe_re_question.h"
+#include "pe_re_reaction.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -206,10 +207,21 @@ typedef struct PeReSession {
     void (*lose_life)(void);
     /* A damage zone (RE2 Sce_Damage) hurt the player: `amount` of the game's own life (RE2: of 200),
      * `kind` the game's hit routine for it, `heading` the way she is pushed (away from the zone's
-     * middle; 0 faces -z, 1024 -x, of 4096). The host takes the life, plays the hit and pushes her as its
-     * player can; how many frames she is hurt (no more damage meanwhile), 0 if it couldn't. NULL, or 0:
-     * the session takes the life with lose_life (never the last point) and counts PE_RE_HURT_FRAMES. */
+     * middle; 0 faces -z, 1024 -x, of 4096). The host takes the life, which may leave her none; her life
+     * left, in thousandths of her most (0: she dies), or -1 if it couldn't. The session plays the hit, by
+     * the game's rules (pe_re_reaction.h, blow PE_RE_BLOW_ZONE + kind), and pushes her. NULL, or -1: the
+     * session takes the life with lose_life (never the last point). */
     int (*zone_hurt)(int amount, int kind, int heading);
+    /* The hit a damage zone plays on her (or her death): the state and blow it plays, its frame, how many it
+     * lasts, the clip of this frame. `dead` once her death has played out: the run is lost. */
+    struct PeReFieldHit {
+        int on, state, blow;
+        unsigned frame, frames;
+        int dead, shows;
+        PeReReactMemo memo;
+        PeRePlayerClip clip;
+    } hit;
+    PeReClipLength hit_length;        /* the moves' lengths for it; NULL: the store's (tests) */
     int hurt_left;                    /* frames she is still hurt (RE2 Damage_cnt 0x80) */
     uint8_t hurt_skip;                /* a hurt just ended: the next damage zone frame passes (Status_flg 2) */
     int zone_hurts, zone_moves;       /* damage zones that hurt her and frames a move zone carried her */
@@ -358,6 +370,12 @@ void pe_re_session_cry(PeReSession *s, unsigned se, const int32_t pos[3]);
 /* The room's creatures hold her (PeReHeldPlayer), and the clip she plays for it: 1, or 0 with none */
 int pe_re_session_held(const PeReSession *s);
 int pe_re_session_held_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *loop);
+/* The clip she plays for a damage zone's hit on her (PeReSession.hit): 1, or 0 with none. While the hit plays she
+ * can't be moved by the pad. pe_re_session_dying: 1 from the hit that kills her; pe_re_session_dead: once her
+ * death has played out. */
+int pe_re_session_hit_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *loop);
+int pe_re_session_dying(const PeReSession *s);
+int pe_re_session_dead(const PeReSession *s);
 /* The clip that shows it, 1, or 0: none now (she squares up as she walks) */
 int pe_re_session_push_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
 /* A thing to climb onto in front of her, or (`down`) the edge of the one she stands on: 1 with where it takes
