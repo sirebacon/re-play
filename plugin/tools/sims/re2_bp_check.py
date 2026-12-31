@@ -21,7 +21,7 @@ with the baton, "avoid" fights only bosses and rooms that block the way.
   --no-recovery     the old model: every fight at full life and no herbs
 
 Aya's life carries from room to room and she spends the herbs and sprays she finds (re2_design_check.py
-add_recovery and field_heal; their counts are guesses in re2_balance_sim.py until a disc scan). Each plan prints
+add_recovery and field_heal; their counts come from the disc scan in re2_balance_sim.py). Each plan prints
 deaths after stage 1 with its 90% range, then herbs used, life lost (in full bars) and minutes fighting a playthrough,
 which is where baton points show: they shorten melee fights and spare herbs rather than save lives. The plans
 "heal", "shot" and "mix" check that no one buy wins out: a mixed spend should do about as well as any single line.
@@ -267,8 +267,8 @@ def main() -> None:
         key, val = part.split("=")
         OVERHAUL_SCALE.update({p.name: float(val) for p in presets if key in p.name})
     print(f"Overhaul prices {overhaul_prices()[1]}" + (f", scaled {OVERHAUL_SCALE}" if OVERHAUL_SCALE else ""))
-    print("Life carries between rooms and found herbs and sprays are spent (their counts are guesses until the disc "
-          "row \"Recovery items by stage\")" if not args.no_recovery else "Every fight at full life, no herbs")
+    print("Life carries between rooms and found herbs and sprays are spent (counts from the disc scan, "
+          "--find-rate share found)" if not args.no_recovery else "Every fight at full life, no herbs")
     jobs = {}
     with ProcessPoolExecutor(max_workers=6) as pool:
         for p in presets:

@@ -143,15 +143,21 @@ CLAIRE_AMMO_BY_STAGE: dict[int, dict[str, int]] = {
     7: {"handgun": 0,        "bolts": 0,  "grenade": 0,         "smg": 0,   "spark": 0},
 }
 
-# Recovery items by stage (Green Herb, Red Herb, First Aid Spray): GUESSES until a disc scan, like the ammo tables
-# above (tools/audit/re_play_rdt_audit.py --recovery prints them from PL0/PL1 RDT Item_aot_set; disc row "Recovery
-# items by stage"). re2_design_check.py spends them when it carries Aya's life between rooms.
+# Recovery items by stage, from the discs (tools/audit/re_play_rdt_audit.py --recovery on the original PS1 Leon and
+# Claire discs, 2026-12-31; disc row "Recovery items by stage"). The scan reads PL0/PL1 RDT Item_aot_set, so it counts
+# every pickup a room holds, including any a scenario hides: one playthrough may offer a little less, which
+# --find-rate covers. No room holds a ready-made mix. re2_design_check.py spends them when it carries Aya's life
+# between rooms. The Dual Shock discs weren't scanned.
 LEON_A_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {
-    1: {"green": 3, "red": 0, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 2}, 3: {"green": 4, "red": 2, "spray": 1},
-    4: {"green": 3, "red": 1, "spray": 1}, 5: {"green": 2, "red": 1, "spray": 1}, 6: {"green": 3, "red": 1, "spray": 1},
-    7: {"green": 0, "red": 0, "spray": 0},
+    1: {"green": 5, "red": 1, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 4}, 3: {"green": 1, "blue": 2},
+    4: {"green": 5, "spray": 3, "blue": 4}, 5: {"green": 2, "spray": 1, "blue": 1}, 6: {"green": 7, "red": 1, "spray": 4},
+    7: {},
 }
-CLAIRE_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = dict(LEON_A_RECOVERY_BY_STAGE)
+CLAIRE_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {
+    1: {"green": 5, "red": 1, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 3}, 3: {"green": 1, "blue": 2},
+    4: {"green": 5, "spray": 3, "blue": 2}, 5: {"green": 2, "spray": 1, "blue": 1}, 6: {"green": 7, "red": 1, "spray": 3},
+    7: {},
+}
 HUNK_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {1: {"green": 0, "red": 0, "spray": 3}}
 
 # HUNK (4th Survivor): fixed starting kit (no pickups along route: 60 HG, 12 SG, 16 Magnum).
