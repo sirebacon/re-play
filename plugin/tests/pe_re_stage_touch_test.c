@@ -128,6 +128,13 @@ int main(void) {
     for (int part = 3; part < 5; part++)
         for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) CHECK(fabs(is.turn[part][r][c] - was.turn[part][r][c]) < 0.01);
 
+    /* measured as she stands, whatever a fight has her in; as she is only when she has no such row */
+    int stands, flinches;
+    void *rows[48] = {[4] = &flinches, [PE_RE_HER_STANDING_ROW] = &stands};
+    CHECK(pe_re_her_standing(rows, &flinches) == &stands);
+    rows[PE_RE_HER_STANDING_ROW] = NULL;
+    CHECK(pe_re_her_standing(rows, &flinches) == &flinches);
+
     if (!failures) puts("ok");
     return failures != 0;
 }

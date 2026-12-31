@@ -11,6 +11,10 @@ void pe_re_touch_pose(const PeImpMd *md, const int (*angle)[3], int parts, const
         for (int k = 0; out->has[i] && k < 3; k++) out->at[i][k] += root[k];
 }
 
+void *pe_re_her_standing(void *const *rows, void *now) {
+    return rows[PE_RE_HER_STANDING_ROW] ? rows[PE_RE_HER_STANDING_ROW] : now;
+}
+
 static int wrap_angle12(int d) {
     d &= 0xFFF;
     return d >= 0x800 ? d - 0x1000 : d;

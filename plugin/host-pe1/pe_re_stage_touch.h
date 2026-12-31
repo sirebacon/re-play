@@ -5,6 +5,12 @@
  * leaves her short of someone she holds. Everything here is in PE units, in the frame of her model. */
 #include "pe_imp_pe.h"
 
+/* The row of her animations a person of the source is measured beside: she stands in it, in a room and in a fight alike, and
+ * `rows` are the bank's. What she happens to be in would do for that only while she stands: a bite's flinch, three quarters
+ * as high, had her held by a zombie down at its knees. `now` only when she has no such row. */
+#define PE_RE_HER_STANDING_ROW 21
+void *pe_re_her_standing(void *const *rows, void *now);
+
 /* Where a pose's parts are. A part lies its `tz` down its parent's z (md->ptab). */
 typedef struct {
     int parent[PE_IMP_PARTS_MAX];               /* -1: the root, or no such part */

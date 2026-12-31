@@ -22,6 +22,7 @@
 #include "pe_re_walls.h"
 #include "re_host.h"
 #include "pe_re_stage_internal.h"
+#include "pe_re_stage_touch.h"
 #include "pe_re_card_saves.h"
 #include "pe_re_session.h"
 #include "pe_re_story.h"
@@ -3474,7 +3475,7 @@ static void stand_in_posed(RenderObjectEntity *object, int clip) {
     const FieldActor *aya = g_PlayerEntity;
     if (!s_stand_in.ready) {
         char game[16];
-        RenderAnimationDataHeader *stands = s_backdrop.on ? aya->action_data : g_GameState.bank_rows[0][21];
+        RenderAnimationDataHeader *stands = pe_re_her_standing(g_GameState.bank_rows[0], aya->action_data);
         s_stand_in.ready = pe_re_stage_stand_in(s_store, room_game(game, sizeof game), s_scale, s_stand_in.id, stands,
                                                 &s_stand_in.rig) && s_stand_in.rig.bones == (int)model->bones ? 1 : -1;
         pe_mod_log("pe_re_play", "EM%02x stands in for Aya%s", s_stand_in.body, s_stand_in.ready < 0 ? ": it can't follow her" : "");

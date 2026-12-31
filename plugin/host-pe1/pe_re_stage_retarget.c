@@ -309,7 +309,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                              unsigned expected_frames, const char *stands_as, PeImpBuf *out_row, unsigned *out_frames,
                              int16_t (**out_look)[6]) {
     if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;
-    RenderAnimationDataHeader *pose = g_PlayerEntity->action_data;
+    RenderAnimationDataHeader *pose = pe_re_her_standing(g_GameState.bank_rows[0], g_PlayerEntity->action_data);
     const PeReGamePack *pack = pe_re_game_pack(game);
     char why[160];
     static Rig rig;                             /* (large; freed below) */
@@ -317,7 +317,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     int (*packed)[3] = NULL;
     double (*root)[3] = NULL;
     int ok = 0;
-    if (rig_load(&rig, store, game, player, pose, (s16)g_PlayerEntity->anim.parts.integer)) goto done;
+    if (rig_load(&rig, store, game, player, pose, 0)) goto done;
     if (!(animation = pe_re_clips(store, asset, why, sizeof why))) {
         pe_mod_log("pe_re_play", "player clip asset %s: %s", asset, why);
         goto done;
