@@ -354,6 +354,47 @@ static void test_files(void) {
     CHECK(strstr(s_toast, "No list written"));
 }
 
+/* The packs that come with the plugin: read first, so the player's own win; turned off like the others */
+static void test_builtin(void) {
+    static const char apple[] = TOP "name = Brought along\n[text 1-01/0]\nsay = built in\n[text 1-01/2]\nsay = only here\n";
+    static const char more[] = TOP "[text 1-01/0]\nsay = second file\n";
+    static const PeReStoryBuiltin packs[] = {{"brought", "a.txt", (const unsigned char *)apple, sizeof apple - 1},
+                                             {"brought", "b.txt", (const unsigned char *)more, sizeof more - 1}};
+    PeReSession s = {.game = pe_re_game_named("re2"), .stage = 0, .room = 1};
+    char out[400];
+    clear_home();
+    SDL_CreateDirectory(STORE "/home/import");
+    pe_re_story_files_builtin(packs, 2);
+    pe_re_story_files_load();
+    CHECK(pe_re_story_files_count() == 1 && !strcmp(pe_re_story_files_name(0), "Brought along"));
+    CHECK(!pe_re_story_text(&s, 0, out, sizeof out) && !strcmp(out, "second file"));   /* its files in their order */
+    CHECK(!pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));
+    SDL_CreateDirectory(STORE "/home/re_story/pear");
+    SDL_CreateDirectory(STORE "/home/re_story/(built in) brought");
+    CHECK(wrote(STORE "/home/re_story/pear/pack.txt", TOP "[text 1-01/0]\nsay = pear\n"));
+    CHECK(wrote(STORE "/home/re_story/(built in) brought/pack.txt", TOP "[text 1-01/2]\nsay = taken\n"));
+    pe_re_story_files_load();
+    CHECK(pe_re_story_files_count() == 2 && !strcmp(pe_re_story_files_name(1), "pear"));
+    CHECK(!pe_re_story_text(&s, 0, out, sizeof out) && !strcmp(out, "pear"));          /* the player's own wins */
+    CHECK(!pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));     /* not the made-up one */
+    pe_re_story_files_text(out, sizeof out);
+    CHECK(!strcmp(out, "2 packs, 2 changes, 3 mistakes"));   /* its two files, pear over it, the made-up folder */
+    *pe_re_story_files_chosen() = 0;
+    pe_re_story_files_use(0);                                          /* off, and it stays off */
+    pe_re_story_files_load();
+    char *text = read_back(STORE "/home/re_story/turned_off.txt");
+    CHECK(text && strstr(text, "(built in) brought\n") && pe_re_story_text(&s, 2, out, sizeof out));
+    SDL_free(text);
+    *pe_re_story_files_chosen() = 0;
+    CHECK(!pe_re_story_files_used());
+    pe_re_story_files_use(1);
+    CHECK(pe_re_story_files_used() && !pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));
+    pe_re_story_files_builtin(NULL, 0);
+    SDL_RemovePath(STORE "/home/re_story/(built in) brought/pack.txt"), SDL_RemovePath(STORE "/home/re_story/(built in) brought");
+    clear_home();
+    pe_re_story_files_load();
+}
+
 static void keep(void *user, const char *text) { strncat(user, text, 8000 - strlen(user) - 1); }
 static void test_list(const char *store) {
     static char text[8000];
@@ -416,10 +457,10 @@ static void test_guide(void) {
         CHECK(end);
         if (!end) break;
         fresh();
-        CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == (examples == 4 ? 3 : 1) && !s_problems);
+        CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == (examples == 5 ? 3 : 1) && !s_problems);
         at = end + 3;
     }
-    CHECK(examples == 7);
+    CHECK(examples == 8);
     pe_re_story_folder(NULL);
     SDL_free(text);
 }
@@ -448,17 +489,55 @@ static void test_session(const char *store) {
     free(s.logic);
 }
 
+/* How many frames the scene waits for a line whose voice sounds for `sound` of them. */
+static int waits(PeReCaption *c, const char *text, int hold, int sound) {
+    int n = 0;
+    pe_re_caption_start(c, text, hold);
+    while (n < 9999 && pe_re_caption_tick(c, n < sound)) n++;
+    return n;
+}
+
+static void test_times(const char *store) {
+    static const struct { const char *value; int hold; } good[] = {{"read", PE_RE_STORY_READ}, {"4.5", 135}, {"4", 120}, {".5", 15},
+                                                                   {"0.01", 1}, {"1.999", 60}, {"120", 3600}, {"120.00", 3600}};
+    static const char *const bad[] = {"0", "0.0", "-1", "4,5", "4.5s", "1.2.3", ".", "", "120.01", "121", "99999999999999999999", "Read it"};
+    PeReStoryVoice v;
+    char text[200];
+    for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
+        fresh();
+        snprintf(text, sizeof text, TOP "[voice leon/1/3]\nplay = off\nsubtitle = x\ntime = %s\n", good[i].value);
+        CHECK(add("a", text) == 1 && !s_problems);
+        CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && v.hold == good[i].hold && v.mute);
+    }
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {            /* the line stays, with the voice's own time */
+        snprintf(text, sizeof text, TOP "[voice leon/1/3]\nsubtitle = x\ntime = %s\n", bad[i]);
+        wrong(text, 1, 1, 5, "seconds like 4.5", store);
+        CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && !v.hold);
+    }
+    fresh();                                                           /* a pause alone is a change; none leaves the time alone */
+    CHECK(add("a", TOP "[voice leon/1/3]\ntime = 2\n[voice leon/1/4]\nsubtitle = x\n") == 2 && !s_problems);
+    CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && v.hold == 60 && !v.mute && !v.subtitle[0]);
+    CHECK(!pe_re_story_voice("re2:voice/0/1/4", 0, &v) && !v.hold);
+    wrong(TOP "[text 1-01/13]\nsay = x\ntime = 2\n", 1, 1, 5, "time isn't a setting", store);
+}
+
 static void test_caption(void) {
     PeReCaption c = {0};
-    pe_re_caption_start(&c, "Wait!");
+    pe_re_caption_start(&c, "Wait!", 0);
     for (int i = 0; i < 300; i++) pe_re_caption_tick(&c, 1);
     CHECK(!strcmp(c.text, "Wait!"));                                   /* as long as the voice */
     pe_re_caption_tick(&c, 0);
     CHECK(!c.text[0]);
-    pe_re_caption_start(&c, "Wait!");
-    for (int i = 0; i < 20; i++) pe_re_caption_tick(&c, 0);
+    pe_re_caption_start(&c, "Wait!", 0);
+    for (int i = 0; i < 20; i++) CHECK(!pe_re_caption_tick(&c, 0));    /* the scene goes on */
     CHECK(c.text[0]);                                                  /* a short voice: time to read */
-    pe_re_caption_start(&c, "");
+    CHECK(waits(&c, "Wait!", PE_RE_STORY_READ, 0) == 49 && !c.text[0]);   /* until it is read: 40 + 2 a letter, the last of them free */
+    CHECK(waits(&c, "Wait!", PE_RE_STORY_READ, 200) == 200);           /* a longer voice is never cut */
+    CHECK(waits(&c, "Wait!", 15, 0) == 14 && !c.text[0]);              /* a time of its own, shorter than reading it takes */
+    CHECK(waits(&c, "Wait!", 135, 0) == 134 && !c.text[0]);
+    CHECK(waits(&c, "Wait!", 15, 60) == 60);
+    CHECK(waits(&c, "", 30, 0) == 29 && waits(&c, "", PE_RE_STORY_READ, 0) == 0);   /* a pause without words */
+    pe_re_caption_start(&c, "", 0);
     CHECK(!c.text[0] && !c.left);                                      /* the next line has none */
 }
 
@@ -496,11 +575,13 @@ int main(void) {
     test_reading(store);
     test_scenarios(store);
     test_mistakes(store);
+    test_times(store);
     test_recordings(store);
     test_endings(store);
     test_two_packs(store);
     test_check();
     test_files();
+    test_builtin();
     test_list(store);
     wrong("\xFF\xFE" "f", 0, 1, 1, "UTF-16", store);
     test_damaged(store);

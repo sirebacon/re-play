@@ -13,7 +13,8 @@
 #include "pe_re_rules.h"
 
 enum { STORY_TEXT = sizeof ((PeReSession *)0)->said, STORY_RULES_MAX = 8192, STORY_NAME = 48,
-       BOTH_PLAYERS = 2, ANY_SCENARIO = 2, STORY_PAGES_MAX = 64, STORY_PAGE_LINES = 12, STORY_SIDE_MAX = 4096, CAPTION_FRAMES = 40, CAPTION_FRAMES_A_LETTER = 2 };
+       BOTH_PLAYERS = 2, ANY_SCENARIO = 2, STORY_PAGES_MAX = 64, STORY_PAGE_LINES = 12, STORY_SIDE_MAX = 4096, CAPTION_FRAMES = 40, CAPTION_FRAMES_A_LETTER = 2,
+       STORY_TIME_MAX = 120 /* seconds, as a recording */ };
 typedef enum { RULE_NONE, RULE_TEXT, RULE_VOICE, RULE_PERSON, RULE_NOTE, RULE_ENDING } RuleKind;
 typedef struct {
     RuleKind kind;
@@ -25,6 +26,7 @@ typedef struct {
     char asset[PE_IMP_ID_MAX];                     /* person: their model */
     char look[PE_IMP_ID_MAX];
     char say[STORY_TEXT];                          /* text: the words; voice: the subtitle; note: its name */
+    int hold;                                      /* voice: PeReStoryVoice.hold */
     int mute, refused;                             /* refused: it says when in a way that can't be read, so never */
     char *recording;                               /* voice: the file to play; ending: its picture */
     char *pages;                                   /* note: its pages one after another, each with its NUL */
@@ -195,6 +197,22 @@ static void own_file(Rule *r, const char *pack, const char *key, const char *nam
     r->mute = 0;
 }
 
+/* "4.5", in seconds, as frames; 0: not a time a line can take. Read by hand: strtod wants a comma in some languages. */
+static int frames_of(const char *value) {
+    unsigned hundredths = 0, digits = 0, after = 0;
+    int point = 0;
+    for (const char *c = value; *c; c++) {
+        if (*c == '.' && !point) { point = 1; continue; }
+        if (*c < '0' || *c > '9' || hundredths > STORY_TIME_MAX * 100u) return 0;
+        digits++;
+        if (after < 2) hundredths = hundredths * 10 + (unsigned)(*c - '0'), after += (unsigned)point;
+    }
+    for (; after < 2; after++) hundredths *= 10;
+    if (!digits || !hundredths || hundredths > STORY_TIME_MAX * 100u) return 0;
+    const int frames = (int)((hundredths * PE_RE_STORY_FRAMES + 50) / 100);
+    return frames ? frames : 1;
+}
+
 static void setting(Rule *r, const char *pack, const char *key, const char *value, const Report *rep) {
     const int words = (r->kind == RULE_TEXT && !strcmp(key, "say")) || (r->kind == RULE_VOICE && !strcmp(key, "subtitle"));
     if (words) {
@@ -214,6 +232,10 @@ static void setting(Rule *r, const char *pack, const char *key, const char *valu
     } else if (r->kind == RULE_VOICE && !strcmp(key, "play")) {
         if (strcmp(value, "off")) own_file(r, pack, key, value, rep);
         else r->mute = 1, free(r->recording), r->recording = NULL;
+    } else if (r->kind == RULE_VOICE && !strcmp(key, "time")) {
+        const int hold = !strcmp(value, "read") ? PE_RE_STORY_READ : frames_of(value);
+        if (hold) r->hold = hold;
+        else problem(rep, "time = %s: use \"read\", or seconds like 4.5, at most %d", value, STORY_TIME_MAX);
     } else if (r->kind == RULE_ENDING && !strcmp(key, "picture")) {
         own_file(r, pack, key, value, rep);
     } else if (r->kind == RULE_PERSON && !strcmp(key, "look")) {
@@ -227,7 +249,7 @@ static void setting(Rule *r, const char *pack, const char *key, const char *valu
     } else problem(rep, "%s isn't a setting here", key);
 }
 
-static int changes(const Rule *r) { return r->say[0] || r->mute || r->look[0] || r->page_count || r->recording; }
+static int changes(const Rule *r) { return r->say[0] || r->mute || r->look[0] || r->page_count || r->recording || r->hold; }
 
 static Rule *new_rule(void) {
     if (s_count == s_cap) {
@@ -581,7 +603,7 @@ int pe_re_story_voice(const char *id, int scenario, PeReStoryVoice *out) {
         if (fit > best) best = fit, found = r;
     }
     if (!found) return -1;
-    *out = (PeReStoryVoice){found->mute, found->say, found->recording};
+    *out = (PeReStoryVoice){found->mute, found->say, found->recording, found->hold};
     return 0;
 }
 
@@ -648,12 +670,16 @@ void pe_re_story_fit_moves(PeImpAnimation *moves, int32_t from, int32_t to) {
         }
 }
 
-void pe_re_caption_start(PeReCaption *c, const char *text) {
+void pe_re_caption_start(PeReCaption *c, const char *text, int hold) {
     snprintf(c->text, sizeof c->text, "%s", text ? text : "");
     c->left = c->text[0] ? CAPTION_FRAMES + CAPTION_FRAMES_A_LETTER * (unsigned)strlen(c->text) : 0;
+    c->hold = hold == PE_RE_STORY_READ ? c->left : (unsigned)hold;
+    if (hold > 0 && c->left) c->left = c->hold;
 }
 
-void pe_re_caption_tick(PeReCaption *c, int voice_busy) {
+int pe_re_caption_tick(PeReCaption *c, int voice_busy) {
     if (c->left) c->left--;
+    if (c->hold) c->hold--;
     if (!c->left && !voice_busy) c->text[0] = 0;
+    return voice_busy || c->hold;
 }

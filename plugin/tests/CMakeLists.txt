@@ -236,7 +236,7 @@ set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
 add_subdirectory(${PE_SOURCE}/third_party/psyz/external/SDL ${CMAKE_CURRENT_BINARY_DIR}/sdl EXCLUDE_FROM_ALL)
 
 # Battles, crowding against real collision, and Aya's gear.
-foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story re_weapon_names re_shot)
+foreach(name mod_re_battle re_crowd re_gear_pe1 re_area re_story re_voice re_weapon_names re_shot)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -251,6 +251,8 @@ target_sources(test-re-shot PRIVATE ../host-pe1/pe_re_shot.c)
 target_sources(test-re-story PRIVATE ../host-pe1/pe_re_story_files.c)
 target_sources(test-re-weapon-names PRIVATE ../host-pe1/pe_re_weapon_names.c re_host_none.c)
 target_link_libraries(test-re-story PRIVATE SDL3::SDL3-static)
+target_sources(test-re-voice PRIVATE pe_re_fake_audio.c)          # a player without sound, for any test of the music player
+target_link_libraries(test-re-voice PRIVATE SDL3::SDL3-static)
 target_compile_definitions(test-re-story PRIVATE
     PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt"
     PE_RE_STORY_GUIDE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/RE_STORY_GUIDE.md")
@@ -404,7 +406,7 @@ add_test(NAME re-ahead COMMAND test-re-ahead)
 set_tests_properties(re-ahead PROPERTIES TIMEOUT 120)
 
 add_library(re-play-headless OBJECT ${headless_sources})
-target_link_libraries(re-play-headless PUBLIC re-play-core SDL3::SDL3-static)
+target_link_libraries(re-play-headless PUBLIC re-play-core re-story-builtin SDL3::SDL3-static)   # with the pack built into the mod
 target_include_directories(re-play-headless PUBLIC ../host-pe1 ../../src/pe_src_re2)
 target_compile_definitions(re-play-headless PUBLIC PE_INTERFACE_TEXT_FALLBACK=1)
 target_compile_options(re-play-headless PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)

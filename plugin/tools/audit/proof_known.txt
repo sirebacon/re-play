@@ -24,15 +24,6 @@ EM33:Em33_Mv_critical00
 EM34:Em34_mv04
 EM34:Em34_mv0e
 EM3A:Em3a_Mv_atck10
-audio:Snd_bgm_ck
-audio:Snd_bgm_data
-audio:Snd_bgm_fade
-audio:Snd_bgm_main
-audio:Snd_bgm_pause
-audio:Snd_bgm_play_ck
-audio:Snd_bgm_set
-audio:Snd_bgm_sub
-audio:Snd_bgm_tbl_set
 diedemo:Die_blood_move_init
 diedemo:Die_move_set_cut_usual
 diedemo:Die_spr_init
