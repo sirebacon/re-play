@@ -1881,9 +1881,11 @@ static unsigned enemy_group(const PeReSession *s) {        /* Sce_em_set's flag 
     return s->stage >= 3 || pe_re_flag(&s->progress.flags, PE_RE_FG_STATUS, 6) ? PE_RE_FG_ENEMY + 1 : PE_RE_FG_ENEMY;
 }
 
-int pe_re_session_wears(const PeReSession *s, unsigned kind) {
+int pe_re_session_wears(const PeReSession *s, unsigned kind, int slot) {
     const PeReSpares *spares = s->game ? pe_re_spares_of(s->game->game, kind) : NULL;
-    return spares && spares->parts && (!spares->needs_flag || pe_re_flag(&s->progress.flags, spares->flag_group, spares->flag));
+    if (!spares || !spares->parts) return 0;
+    if (spares->needs_flag == PE_RE_SPARE_CARRIED) return slot >= 0 && slot < 16 && pe_re_carrier_shown(&s->run.em_carrier[slot]);
+    return !spares->needs_flag || pe_re_flag(&s->progress.flags, spares->flag_group, spares->flag);
 }
 
 int pe_re_session_enemies(const PeReSession *s, PeReEnemyPlacement *out, int max) {

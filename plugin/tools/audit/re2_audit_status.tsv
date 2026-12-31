@@ -407,10 +407,10 @@ partners	Spl_mv4b	na	empty in RE2
 partners	Spl_mv50	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 4-04, Leon as the other player
 partners	Spl_mv51	done	runtime/pe_re_spare_re2.c: the ponytail swings, test re-shape
 partners	Spl_mv00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in40	todo	the hand is built (runtime/pe_re_spare_re2.c); part 16, his chest, swells and is not drawn
+partners	Spl_in40	done	the hand (pe_re_spare_re2.c); part 16, his chest, hidden until the young comes, then drawn at his root unturned; placed with 0x200 at full weight (pe_re_carrier_place; tests re-carrier, re-shape)
 partners	Spl_in42	done	runtime/pe_re_spare_re2.c, test re-shape
 partners	Spl_in41	done	runtime/pe_re_spare_re2.c: the hand with her gun and the pendant, test re-shape; seen: 5-00
-partners	Spl_in44	todo	Ben's part 15 is his chest, which swells
+partners	Spl_in44	done	part 15, Ben's chest, as Irons's; placed with 0x200 he is wounded too (Type 0x100; tests re-carrier, re-shape)
 partners	Spl_in45	done	runtime/pe_re_spare_re2.c: the pendant, test re-shape; seen: 5-00, played as Sherry
 partners	Spl_in47	done	runtime/pe_re_spare_re2.c, test re-shape
 partners	Spl_in48	na	empty in RE2
@@ -530,9 +530,9 @@ partners	Spl_sce17	na	empty in RE2
 partners	Spl_sce18	na	empty in RE2
 partners	Spl_sce_mv03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sce_mv04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_Sp_Move	todo	the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them
-partners	Spl_sp40_00	todo	the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Irons)
-partners	Spl_sp44_00	todo	the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Ben, 3-01)
+partners	Spl_Sp_Move	done	runs the person's own young-G routine on Routine_0 8 (runtime/pe_re_scd.c carrier_order, pe_re_carrier.c; tests re-carrier, re-session-world)
+partners	Spl_sp40_00	done	Irons's body: weights, shake, blood, repaints at 40 and 50, young out at 70, Timer0 count (pe_re_carrier_re2.c; tests re-carrier, re-session-world)
+partners	Spl_sp44_00	done	Ben's body, as Irons's without the count (pe_re_carrier_re2.c; test re-carrier)
 EM21	Em21_dead_normal	done	pe_enemy_crow_re2.c twitches, pe_re2_crow_step: dead it lies, twitches and lies longer; pe_enemy_crow_test.c. The last one's stops after its first, so that the fight can end
 EM21	Em21_dm01	done	pe_enemy_crow_re2.c comes_apart, pe_re2_loose_crow: seen in 1-09, parts fly and fall; pe_enemy_crow_test.c blown. RE2 also scatters each flying part's faces and darkens them; ours fly whole
 EM21	Em21_dm02	done	pe_enemy_crow_re2.c is_carried, hangs (Em21_dead_bow): seen in 1-09, pinned to both walls; pe_enemy_crow_test.c bolted

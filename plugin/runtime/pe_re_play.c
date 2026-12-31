@@ -247,7 +247,7 @@ static void hand_empty(void);
 static void show_stand_in(const ReHost *host) {
     if (!RE_HOST_HAS(host, set_stand_in)) return;
     const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
-    const unsigned wears = sub && pe_re_session_wears(&s_session, sub->body) ? RE_STAND_IN_WEARS : 0;
+    const unsigned wears = sub && pe_re_session_wears(&s_session, sub->body, -1) ? RE_STAND_IN_WEARS : 0;
     host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits | wears : 0);
     if (RE_HOST_HAS(host, stand_in_armor)) host->stand_in_armor(sub ? sub->armor : NULL, sub ? sub->armor_about : NULL);
     if (RE_HOST_HAS(host, stand_in_hands)) host->stand_in_hands(sub ? sub->hands : NULL, sub ? sub->hands_about : NULL);
@@ -340,7 +340,7 @@ static void report_scene_actors(const ReHost *host) {
     const PeReGamePack *pack = pe_re_session_pack(&s_session);
     for (int i = 0; i < count; i++) {
         if (actors[i].direct) pe_re_session_actor_clip(&s_session, &actors[i]);
-        actors[i].wears = (uint8_t)pe_re_session_wears(&s_session, actors[i].kind);
+        actors[i].wears = (uint8_t)pe_re_session_wears(&s_session, actors[i].kind, actors[i].slot < 16 ? actors[i].slot : -1);
         if (actors[i].slot < 16 && pack && pack->enemy_parts) pack->enemy_parts(&s_session.run, actors[i].slot, &actors[i]);
     }
     PeReEnemyPlacement placed[PE_RE_SWARM_MAX];

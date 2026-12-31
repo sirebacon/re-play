@@ -6,4 +6,6 @@
 /* PeReGamePack.repaint and repaint_waits */
 const PeReRepaint *pe_re2_repaint(unsigned kind, unsigned marks);
 int pe_re2_repaint_waits(const PeReFlags *flags, unsigned kind);
+/* Irons's (0x40) and Ben's (0x44, 0x46) bodies at stages 1 and 2 of a young G coming out of them (pe_re_carrier_re2.c) */
+extern const PeReRepaint pe_re2_irons_opening[2], pe_re2_ben_opening[2];
 #endif

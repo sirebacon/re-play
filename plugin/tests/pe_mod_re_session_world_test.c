@@ -1,5 +1,6 @@
 /* Standalone session world, looks, lighting, objects, AOT/doors, audio, and item-pocket unit tests.
  * Split from pe_mod_re_session_test.c so CTest runs them in parallel. */
+#include "pe_re_repaint_re2.h"
 #include "pe_mod_re_session_test_helpers.h"
 #include "pe_re_game_re2.h"
 
@@ -191,6 +192,40 @@ static void test_actor_looks(void) {
         pe_re_scd_tick(logic, &none, NULL, r);
         pe_re_scd_part_edits(r, 2, &a);
         CHECK(!a.twins.n);
+        *r = kept;
+    }
+    {   /* A young G out of Irons (SPL_SP.C Spl_sp40_00, by SPL.C Spl_Sp_Move on Routine_0 8): the room's move once, his
+         * chest swelling on Blk[1], the one inside (G.pEnemy[3]) told to come out at frame 70, then Timer0's count with
+         * two more nudges; his chest's twin, part 16, hidden until it begins (Spl_in40). Without a host the move is
+         * taken as 80 frames long. */
+        PeReScdRun *r = &run;
+        PeReFlags none = {0};
+        static PeReScdRun kept;
+        kept = *r;
+        r->ran = 1, r->looks.nparts = 0;
+        memset(r->em_carrier, 0, sizeof r->em_carrier);
+        memset(&r->em_shape[0], 0, sizeof r->em_shape[0]);
+        r->em_part_hidden[0] = 0;
+        r->works[2][0] = 1, r->works[2][PE_RE_MEMBER_ID] = 0x40, r->actor_stopped[2] = 0;
+        r->works[2][PE_RE_MEMBER_TYPE] = 0;
+        r->works[2][PE_RE_MEMBER_ROUTINE0] = 0;
+        r->scene[0] = (PeReSceneMotion){0};
+        r->works[5][0] = 1, r->works[5][PE_RE_MEMBER_ROUTINE2] = 2, r->actor_stopped[5] = 1;   /* the young, riding */
+        pe_re_scd_tick(logic, &none, NULL, r);
+        CHECK(r->em_carrier[0].rule && !pe_re_carrier_shown(&r->em_carrier[0]) && (r->em_part_hidden[0] >> 16 & 1));
+        r->works[2][PE_RE_MEMBER_ROUTINE0] = 8, r->works[2][PE_RE_MEMBER_ROUTINE1] = 0, r->works[2][PE_RE_MEMBER_ROUTINE2] = 0;
+        int ticks = 0;
+        while (r->works[5][PE_RE_MEMBER_ROUTINE2] != 5 && ticks < 200) {
+            pe_re_scd_tick(logic, &none, NULL, r), ticks++;
+            if (ticks == 1) CHECK(r->works[2][PE_RE_MEMBER_ROUTINE2] == 1 && r->em_shape[0].weight[16][1] == 512 + 200);
+        }
+        CHECK(ticks == 71 && r->em_shape[0].weight[0][1] == 4096);
+        CHECK(pe_re_carrier_shown(&r->em_carrier[0]) && !(r->em_part_hidden[0] >> 16 & 1) &&
+              pe_re_carrier_paint(&r->em_carrier[0]) == &pe_re2_irons_opening[1]);
+        while (r->works[2][PE_RE_MEMBER_ROUTINE2] != 4 && ticks < 400) pe_re_scd_tick(logic, &none, NULL, r), ticks++;
+        CHECK(ticks == 80 + 151 && r->works[5][PE_RE_MEMBER_ROUTINE2] == 7);    /* case 2 falls into case 3 */
+        pe_re_scd_tick(logic, &none, NULL, r);
+        CHECK(r->works[2][PE_RE_MEMBER_ROUTINE2] == 4 && r->works[5][PE_RE_MEMBER_ROUTINE2] == 7);
         *r = kept;
     }
     {   /* Parts_set's own fields (SCENARIO.H PARTS_*): 2 Be_flg low half (PARTS_BE_PRESENT draws the

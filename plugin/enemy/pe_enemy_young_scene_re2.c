@@ -1,6 +1,7 @@
 #include "pe_enemy_young_scene_re2.h"
 
-/* EM27.C Em27_Init and Em27_mv03. The room script writes steps 3 and 5. */
+/* EM27.C Em27_Init and Em27_mv03. The room script writes step 3; the person it rides in writes 5 at its room move's
+ * frame 70, and Irons moves it on twice more (SPL_SP.C Spl_sp40_00, Spl_sp44_00; pe_re_carrier_re2.c). */
 PeYoungSceneFrame pe_re2_young_scene_step(uint8_t *step, uint8_t *timer, int signal, int current,
                                          int ended, int grounded, int (*rnd)(void *), void *ctx) {
     static const int motions[] = {4, 4, 5, 4, 5, 5, 4, 5};

@@ -2354,16 +2354,30 @@ static unsigned face_colour(const PeImpModel *model, const PeImpFace *face, cons
 }
 
 /* A body its game repaints (pe_re_repaint.h): `f` as it is painted now, in `as`, or `f` itself. A model worn in its
- * place (own legs) has no such page. */
+ * place (own legs) has no such page. Its own repaint, and over it how far something coming out of it has repainted it
+ * (pe_re_carrier.h): the moves of both add, as RE2's Texture_Move adds to the face as it stands. */
+typedef struct {
+    const PeReRepaint *of[2];
+} FieldPaints;
 static const PeReGamePack *room_pack(void);
-static const PeReRepaint *repaint_of(const PeReEnemyPlacement *p, const PeReSceneActor *scene) {
-    const PeReGamePack *pack = scene && scene->painted && !s_field_mesh[p->kind].legs ? room_pack() : NULL;
-    return pack && pack->repaint ? pack->repaint(p->kind, scene->painted) : NULL;
+static FieldPaints repaint_of(const PeReEnemyPlacement *p, const PeReSceneActor *scene) {
+    FieldPaints out = {{NULL, NULL}};
+    if (!scene || s_field_mesh[p->kind].legs) return out;
+    const PeReGamePack *pack = scene->painted ? room_pack() : NULL;
+    out.of[0] = pack && pack->repaint ? pack->repaint(p->kind, scene->painted) : NULL;
+    out.of[1] = scene->opening;
+    return out;
 }
-static const PeImpFace *repainted(const PeReRepaint *paint, unsigned kind, unsigned part, int quad, unsigned face, const PeImpFace *f,
-                                  PeImpFace *as) {
-    uint8_t du, dv;
-    if (!paint || !pe_re_repaint_face(paint, part, quad, face, &du, &dv)) return f;
+static const PeImpFace *repainted(const FieldPaints *paints, unsigned kind, unsigned part, int quad, unsigned face,
+                                  const PeImpFace *f, PeImpFace *as) {
+    const PeReRepaint *paint = NULL;
+    uint8_t du = 0, dv = 0;
+    for (int i = 0; i < 2; i++) {
+        uint8_t u, v;
+        if (paints->of[i] && pe_re_repaint_face(paints->of[i], part, quad, face, &u, &v))
+            paint = paints->of[i], du = (uint8_t)(du + u), dv = (uint8_t)(dv + v);
+    }
+    if (!paint) return f;
     *as = *f;
     as->page = (uint16_t)((f->page & ~15u) | ((s_field_mesh[kind].first_page + paint->page) & 15u));
     as->clut = (uint16_t)((s_field_mesh[kind].first_palette + paint->palette) << 6);
@@ -3280,8 +3294,15 @@ static unsigned hang_spares(const PeReSpares *spares, const PeReEnemyPlacement *
         if (!on || part->mesh >= model->parts) break;
         FieldBonePose *to = &hung[n];
         *to = *on;
-        for (int r = 0; r < 3; r++)
-            for (int c = 0; c < 3; c++) to->t[r] += on->r[r][c] * part->at[c];
+        if (part->beside) {                                        /* where its root is, turned as the body is */
+            to->angle[0] = to->angle[1] = to->angle[2] = 0;
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 3; c++) to->r[r][c] = r == c;
+                to->t[r] += part->at[r];
+            }
+        } else
+            for (int r = 0; r < 3; r++)
+                for (int c = 0; c < 3; c++) to->t[r] += on->r[r][c] * part->at[c];
         if (!part->swing) continue;
         double turn[3][3], root[3];
         pe_imp_mm(rm, on->r, turn);
@@ -3316,7 +3337,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
     pe_re_light_model(&s_room_light, at_room[0] + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
                       at_room[1] + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
                       at_room[2] + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
-    const PeReRepaint *paint = repaint_of(p, scene);
+    const FieldPaints paint = repaint_of(p, scene);
     const PeReBent *bent_mesh = s_field_mesh[p->kind].bent;
     const PeReBend *skin = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
     int emitted = 0;
@@ -3355,7 +3376,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                 const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) || b >= model->bones ? zero : model->pos[b];
                 for (uint32_t j = 0; j < count && emitted < FIELD_MESH_TRIANGLES; j++) {
                     PeImpFace as;
-                    const PeImpFace *f = repainted(paint, p->kind, mesh, quad, j, &faces[j], &as);
+                    const PeImpFace *f = repainted(&paint, p->kind, mesh, quad, j, &faces[j], &as);
                     double screen[4][3];
                     int visible = 0;
                     FieldBonePose bent[4];
@@ -4707,6 +4728,7 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
         const unsigned first_page = s_field_mesh[p->kind].first_page;
         const unsigned first_palette = s_field_mesh[p->kind].first_palette;
         int emitted = 0;
+        const FieldPaints paints = repaint_of(p, scene);
         for (uint32_t b = 0; b < model->parts && b < model->bones && emitted < MIRROR_TRIANGLES; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;
             const uint32_t mesh_of = pe_re_spare_mesh(s_field_mesh[p->kind].spares, p->behaviour, b);
@@ -4716,7 +4738,7 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
                 const uint32_t count = quad ? part->quads : part->tris;
                 for (uint32_t j = 0; j < count && emitted < MIRROR_TRIANGLES; j++) {
                     PeImpFace as;
-                    const PeImpFace *f = repainted(repaint_of(p, scene), p->kind, b, quad, j, &faces[j], &as);
+                    const PeImpFace *f = repainted(&paints, p->kind, b, quad, j, &faces[j], &as);
                     double screen[4][3];
                     int visible = 0;
                     for (int k = 0; k < 3 + quad; k++) {

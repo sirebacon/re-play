@@ -188,6 +188,8 @@ typedef struct PeReGamePack {
                         const PeReShapeHost *h);
     /* the parts of a person of `kind` that turn into twins, and how (pe_re_twins.h), or NULL */
     const struct PeReTwinRule *(*twins)(unsigned kind);
+    /* how something comes out of a person of `kind` on its game's order to them (pe_re_carrier.h), or NULL */
+    const struct PeReCarrierRule *(*carrier)(unsigned kind);
     /* an enemy as the room lists it (work: its script's, or NULL): 0 leaves it out; it may change its
      * behaviour bits */
     int (*list_enemy)(const PeReSession *s, PeReEnemyPlacement *p, const int16_t *work);

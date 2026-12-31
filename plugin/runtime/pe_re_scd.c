@@ -1234,6 +1234,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_painted[slot - 2] = 0;
     r->em_part_hidden[slot - 2] = 0, r->em_reach[slot - 2] = 0, r->em_flower[slot - 2] = 0;
     pe_re_twins_reset(&r->em_twins[slot - 2], NULL);   /* its game's rule is found on its first frame */
+    pe_re_carrier_reset(&r->em_carrier[slot - 2], NULL);
     if (r->held_by == slot - 1) r->held_by = 0;       /* a new enemy here lets her go */
     r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
     r->em_alerted[slot - 2] = 0;
@@ -1741,7 +1742,8 @@ int pe_re_scd_scene_actors(const PeReScdRun *run, PeReSceneActor *out, int max) 
             .own_from_player = (run->em_model_type[slot] & 0x40) != 0,
             .x = (int16_t)wx, .y = (int16_t)wy, .z = (int16_t)wz,
             .dir = (int16_t)wry, .dir_x = (int16_t)wrx, .dir_z = (int16_t)wrz,
-            .field_pose = field_pose, .ease = motion->ease, .eased = motion->eased, .painted = run->em_painted[slot]
+            .field_pose = field_pose, .ease = motion->ease, .eased = motion->eased, .painted = run->em_painted[slot],
+            .opening = pe_re_carrier_paint(&run->em_carrier[slot])
         };
         pe_re_scd_neck_turn(run, 2 + (int)slot, &actor->neck_yaw, &actor->neck_pitch);
         pe_re_scd_part_edits(run, 2 + (int)slot, actor);
@@ -3688,6 +3690,54 @@ static int change_standin(const PeImpRoomLogic *l, const PeReFlags *flags, PeReS
     return pack && pack->enemy_change && !run->em_dead[slot] && pack->enemy_change(l, flags, run, host, slot, &h);
 }
 
+/* A person something comes out of, on its game's order to it (Routine_0 8, Routine_1 0; SPL.C Spl_Sp_Move runs
+ * SPL_SP.C's Spl_sp40_00 for Irons and Spl_sp44_00 for Ben): the room's move plays once while the carrier's rule
+ * (pe_re_carrier.h) swells, bleeds and repaints the body by its frames and tells the one inside when to come out; then
+ * the rule's countdown, if it has one, with the last frame held. Routine_2: 1 the move, 3 the count, 4 over. */
+typedef struct { PeReScdRun *run; int slot; } CarrierHere;
+static void carrier_blood(void *ctx, unsigned part, const int ofs[3], uint32_t bit, int turn) {
+    const CarrierHere *c = ctx;
+    em_drips(c->run, c->slot, (int)part, ofs, bit, c->run->works[2 + c->slot][PE_RE_MEMBER_CDIR_Y] + turn, 0);
+}
+static int carrier_inside(void *ctx, unsigned slot, int set, int by) {
+    const CarrierHere *c = ctx;
+    if (slot >= 16 || !c->run->works[2 + slot][0]) return 0;
+    int16_t *step = &c->run->works[2 + slot][PE_RE_MEMBER_ROUTINE2];
+    *step = (int16_t)(set >= 0 ? set : *step + by);
+    return *step;
+}
+static void carrier_order(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    int16_t *step = &run->works[2 + slot][PE_RE_MEMBER_ROUTINE2];
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    PeReCarrier *c = &run->em_carrier[slot];
+    CarrierHere here = {run, slot};
+    const PeReCarrierHost h = {&here, carrier_blood, carrier_inside};
+    switch (*step) {
+    case 0:
+        pe_re_carrier_begin(c, &run->em_shape[slot]);
+        em_set_move(r, PE_RE_CLIP_ROOM, c->rule->clip, 0);
+        *step = 1;
+        /* fall through */
+    case 1: {
+        const unsigned frame = r->move_cnt;          /* the case reads Move_cnt before Joint_move moves it on */
+        const int ended = em_joint(run, host, slot, PE_RE_CLIP_ROOM, c->rule->clip, EM_GUESS_LONG);
+        pe_re_carrier_step(c, &run->em_shape[slot], frame, ended, &h);
+        if (ended) *step = 2;
+        return;
+    }
+    case 2:
+        *step = 3;
+        /* fall through */
+    case 3:
+        if (c->phase != PE_RE_CARRIER_COUNTING) return;
+        pe_re_carrier_step(c, &run->em_shape[slot], 0, 0, &h);
+        if (c->phase == PE_RE_CARRIER_OVER) *step = 4;
+        return;
+    default:
+        return;
+    }
+}
+
 static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *flags, const PeReScdHost *host,
                            const PeReGamePack *pack) {
     const PeReReachRules *reach = pack ? pack->reaches : NULL;
@@ -3725,6 +3775,24 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
             motion->ticks >= 60) {
             w[PE_RE_MEMBER_TYPE] &= ~0x200;
             *motion = (PeReSceneMotion){0};
+        }
+        /* a person something comes out of (its game's PeReGamePack.carrier): placed opened already, or on its order */
+        PeReCarrier *carrier = &run->em_carrier[n];
+        if (w[0] && !carrier->placed && !carrier->rule && pack && pack->carrier)
+            pe_re_carrier_reset(carrier, pack->carrier((unsigned)(uint8_t)w[PE_RE_MEMBER_ID]));
+        if (w[0] && carrier->rule && !carrier->placed) {
+            uint16_t type = (uint16_t)w[PE_RE_MEMBER_TYPE];
+            pe_re_carrier_place(carrier, &run->em_shape[n], &type);
+            w[PE_RE_MEMBER_TYPE] = (int16_t)type;
+        }
+        if (w[0] && carrier->rule && carrier->rule->shows < 32) {   /* its own copy of the part stays hidden (Be_flg) */
+            const uint32_t bit = 1u << carrier->rule->shows;
+            run->em_part_hidden[n] = pe_re_carrier_shown(carrier) ? run->em_part_hidden[n] & ~bit : run->em_part_hidden[n] | bit;
+        }
+        if (w[0] && carrier->rule && w[PE_RE_MEMBER_ROUTINE0] == 8 && w[PE_RE_MEMBER_ROUTINE1] == 0 &&
+            !(motion->direct && !motion->routine)) {
+            carrier_order(run, host, n);
+            continue;
         }
         if (w[0] && w[PE_RE_MEMBER_ID] >= 0x40 && w[PE_RE_MEMBER_ROUTINE0] == 4 && w[PE_RE_MEMBER_ROUTINE1] == 0x20) {
             taken_person(run, host, n);                   /* a zombie has it (Spl_sce20) */

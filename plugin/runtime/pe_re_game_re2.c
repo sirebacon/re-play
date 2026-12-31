@@ -485,6 +485,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .field_striker = pe_re2_field_striker,
     .enemy_change = pe_re2_enemy_change,
     .twins = pe_re2_twins,
+    .carrier = pe_re2_carrier,
     .list_enemy = pe_re2_list_enemy,
     .menu_title = "Resident Evil 2",
 };

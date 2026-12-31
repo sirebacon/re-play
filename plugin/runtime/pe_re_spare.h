@@ -12,13 +12,15 @@ typedef struct {
     unsigned char mesh, on;      /* the part of the model drawn, and the part it hangs from (a skeleton's, or an earlier mesh here) */
     short at[3];                 /* from that part, in the model's units */
     const PeReSwing *swing;      /* NULL: it is stiff */
+    unsigned char beside;        /* 1: placed where its root `on` is, but not turned with it (the root's twin, not hung on it) */
 } PeReSparePart;
-enum { PE_RE_SPARE_PARTS = 4 };
+enum { PE_RE_SPARE_PARTS = 4, PE_RE_SPARE_CARRIED = 2 };
 typedef struct PeReSpares {
     unsigned kind;
     unsigned char hand, hand_mesh;      /* part `hand` is drawn from mesh `hand_mesh` when the person's behaviour has a bit of hand_type */
     unsigned short hand_type;
-    unsigned char parts, needs_flag;    /* the hanging ones show while the game's flag is on, or (needs_flag 0) always */
+    unsigned char parts, needs_flag;    /* the hanging ones show while the game's flag is on, or (needs_flag 0) always, or
+                                         * (PE_RE_SPARE_CARRIED) once what they carry begins to come out (pe_re_carrier.h) */
     unsigned char flag_group, flag;
     unsigned char runs;                 /* how far this person goes in a tick at a run, in their own game */
     PeReSparePart part[PE_RE_SPARE_PARTS];

@@ -6,7 +6,11 @@
 
 #include "pe_bytes.h"
 
-int pe_re2_shape_kind(unsigned kind) { return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x2B || kind == 0x30 || kind == 0x31 || kind == 0x33 || kind == 0x34 || kind == 0x36; }
+/* The enemies with key shapes RE-Play reads, and the people a young G swells (SPL_SP.C Spl_sp40_00, Spl_sp44_00) */
+int pe_re2_shape_kind(unsigned kind) {
+    return kind == 0x22 || kind == 0x24 || kind == 0x28 || kind == 0x2B || kind == 0x30 || kind == 0x31 || kind == 0x33 ||
+           kind == 0x34 || kind == 0x36 || kind == 0x40 || kind == 0x44 || kind == 0x46;
+}
 
 /* The tongue's shapes as RE2 blends them (Tongue_Rno 1 to 6): 17 frames' wait, the first shape in two frames,
  * the second in four, the last seven one a frame, then all but the last cleared, and that one out in a frame */

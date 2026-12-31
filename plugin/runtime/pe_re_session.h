@@ -417,7 +417,7 @@ void pe_re_session_end(PeReSession *s);
  * flag is set (Sce_em_set: Enemy_flg, or Enemy_flg2 from stage 4 or on the special run). How many
  * (up to `max`). */
 /* 1: what hangs on a person of this kind (pe_re_spare.h) shows now */
-int pe_re_session_wears(const PeReSession *s, unsigned kind);
+int pe_re_session_wears(const PeReSession *s, unsigned kind, int slot);   /* slot: the enemy's, -1 none */
 int pe_re_session_enemies(const PeReSession *s, PeReEnemyPlacement *out, int max);
 /* The slots of those that strike at her by themselves, while strikes are on */
 uint32_t pe_re_session_strikers(const PeReSession *s, const PeReEnemyPlacement *enemies, int count);

@@ -982,7 +982,15 @@ static void test_spares(void) {
     static const unsigned hands[] = {0x40, 0x42, 0x47, 0x49};                                      /* Spl_in40, Spl_in42, Spl_in47 */
     for (unsigned i = 0; i < 4; i++) {
         const PeReSpares *s = pe_re_spares_of("re2", hands[i]);
-        assert(s && !s->parts && pe_re_spare_mesh(s, 0x800, 11) == 15 && pe_re_spare_mesh(s, 0x400, 11) == 11);
+        assert(s && pe_re_spare_mesh(s, 0x800, 11) == 15 && pe_re_spare_mesh(s, 0x400, 11) == 11);
+        assert(s->parts == (hands[i] == 0x40));                         /* only Irons has a chest past them */
+    }
+    /* Spl_in40, Spl_in44: Irons's part 16 and Ben's part 15, the root's twins, drawn once a young G comes out of them */
+    static const struct { unsigned kind, mesh; } chests[] = {{0x40, 16}, {0x44, 15}, {0x46, 15}};
+    for (unsigned i = 0; i < 3; i++) {
+        const PeReSpares *s = pe_re_spares_of("re2", chests[i].kind);
+        assert(s && s->parts == 1 && s->needs_flag == PE_RE_SPARE_CARRIED && s->part[0].mesh == chests[i].mesh);
+        assert(s->part[0].on == 0 && s->part[0].beside && !s->part[0].swing && !s->part[0].at[0] && !s->part[0].at[1]);
     }
     assert(pe_re_spare_mesh(pe_re_spares_of("re2", 0x4A), 0x800, 11) == 0x17);                      /* Spl_in4a */
     assert(pe_re_spare_mesh(sherry, 0x800, 11) == 11 && pe_re_spare_mesh(claire, 0x800, 11) == 11);

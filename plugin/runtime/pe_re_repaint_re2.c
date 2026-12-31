@@ -96,6 +96,12 @@ static const PeReRepaint k_ben_paint = PAINT(0x100, 0, k_ben), k_annette_paint =
                          k_kendo_paint = PAINT(0x100, 0, k_kendo), k_annette_last_paint = PAINT(0x100, 0, k_annette_last),
                          k_officer_paint = PAINT(0x100, 0, k_officer);
 
+/* SPL_SP.C Spl_sp40_00 and Spl_sp44_00, as a young G comes out of Irons or Ben: at the room move's frame 40 the first
+ * parts (Irons's chest, part 0; Ben's arm, part 9, and chest), at frame 50 the rest of the same faces. RE2 adds these
+ * moves to the faces' pictures as they are, so a body wounded first takes them twice. */
+const PeReRepaint pe_re2_irons_opening[2] = {{0, 0, 2, 2, 1, k_irons}, PAINT(0, 0, k_irons)};
+const PeReRepaint pe_re2_ben_opening[2] = {{0, 0, 2, 2, 2, k_ben}, PAINT(0, 0, k_ben)};
+
 const PeReRepaint *pe_re2_repaint(unsigned kind, unsigned marks) {
     const PeReRepaint *r = 0;
     switch (kind) {
