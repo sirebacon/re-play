@@ -177,7 +177,7 @@ static int reeling(Foe *f, Flinch *k) {
     travels(f, pe_enemy_source_move(f, 0, move), frame, push);
     if (k->reel.on) return 1;
     k->reels = 0, pe_re2_nerve_reeled(&k->nerve, rnd256, NULL);
-    if (!answers(f, k, PE_RE2_RUSH_REELED)) pe_enemy_idle(f);
+    if (f->lost || !answers(f, k, PE_RE2_RUSH_REELED)) pe_enemy_idle(f);
     return 1;
 }
 static int begins_reel(Foe *f, Flinch *k) {
@@ -230,6 +230,15 @@ int pe_enemy_flinch_thrown(Foe *f) {
     stops_for(f, k);
     k->thrown = (PeRe2Thrown){.on = 1};
     return thrown(f, k);
+}
+/* (RE-Play's own: in RE2 whoever it held always throws it off, pe_enemy_flinch_thrown) */
+void pe_enemy_flinch_lets_slip(Foe *f) {
+    Flinch *k = flinch_of(f);
+    if (!on_its_feet(f) || !can_reel(f)) return;
+    stops_for(f, k);
+    k->reels = 1;
+    pe_re2_reel_begin(&k->reel, 1);
+    reeling(f, k);
 }
 /* It goes down as from a hit that drops it (Em10_dm00) */
 int pe_enemy_flinch_knocked(Foe *f) {

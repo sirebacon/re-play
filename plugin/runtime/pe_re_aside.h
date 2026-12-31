@@ -30,6 +30,7 @@ typedef struct PeReSubPlayer {
     const char *hands, *hands_about;            /* one with no weapon: what she has in its place there, which can't attack */
     const struct PeReGesture *throws;           /* how she throws something (pe_re_gesture.h); NULL: she doesn't */
     const uint16_t *met_in;                     /* the rooms whose enemies are on her as she comes in: stage << 8 | room, 0xFFFF ends */
+    const struct PeReGesture *slips;            /* how she gets out from under what held her; NULL: she throws it off, as the player does */
 } PeReSubPlayer;
 
 enum { PE_RE_ASIDE_DONE, PE_RE_ASIDE_TAKE, PE_RE_ASIDE_BACK };   /* PeReAside.due */

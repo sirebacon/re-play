@@ -194,6 +194,7 @@ struct Foe {
     int settling;                    /* off her: it goes back to the height it flies at */
     int crawl_turn;                  /* a crawling one's frames to its next double turn */
     int partner_shot;                /* the last hit on it was the partner's: frames that counts for */
+    int lost;                        /* she slipped away from it: the frames it still has no idea where she is */
     int knocked, felled, out;        /* something thrown hit it just now; it is down from that; the frames it still lies */
     double partner_left;             /* what her shots took of its life beyond whole points */
 };
@@ -430,6 +431,7 @@ int pe_enemy_walk_clear(Foe *f, double step, double stop);
 void pe_enemy_flinch_begin(Foe *f);
 void pe_enemy_flinch_cries(Foe *f, int se);          /* unless it cried out just now */
 int pe_enemy_flinch_safe(const Foe *f);
+void pe_enemy_flinch_lets_slip(Foe *f);              /* she is gone from its hands: it sways back, and stays up */
 int pe_enemy_flinch_knocked(Foe *f);                 /* 1: it goes down, and lies while f->out counts */
 int pe_enemy_flinch_down(const Foe *f);
 int pe_enemy_flinch_lives(Foe *f, int damage, int hp);

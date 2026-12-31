@@ -17,6 +17,7 @@
 #include "pe_re_battle_tally.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_ahead.h"
+#include "pe_re_slip_pe1.h"
 #include "pe_re_throw_pe1.h"
 #include "pe_re_stand_in_pe1.h"
 #include "pe_re_enemy_packs.h"
@@ -220,7 +221,7 @@ static void choose(int on) {
 
 static void end_trip(void) {
     choose(0);
-    pe_re_throw_over();
+    pe_re_throw_over(), pe_re_slip_over();
     /* a trip that ends without going home (a failed start): Aya back from off the map, unless the game
      * has gone to its title or a Game Over */
     if (s.anchored && pe_save_loaded() && (unsigned)g_SceneDispatchToken != TOKEN_TITLE) unanchor();
@@ -737,7 +738,7 @@ static void direct(const PeRePlayApi *api) {
 }
 
 static void fight_over(void) {
-    pe_re_throw_over();
+    pe_re_throw_over(), pe_re_slip_over();
     /* won only once its enemies were up and fell: one that closed before they were ever up beat nobody, and
      * those in it get away as from an escape (pe_re_battle_tally_won) */
     const int won = pe_re_battle_tally_won(&s.tally);
@@ -962,6 +963,7 @@ static int on_battle(void *ctx, void *user) {
         Combatant *aya = pe_aya_core();
         if (aya) aya->atb = AT_FULL, s.primed = 1;
     }
+    pe_re_slip_frame(clock_runs() && !s.entering && !s.choosing);
     if (pe_re_throw_can()) throws(api_of());
     if (g_BattleModeState == RUNNING_AWAY) pe_re_battle_tally(&s.tally, 0, 1);
     if (s.directed && s_eb->active()) direct(api_of());

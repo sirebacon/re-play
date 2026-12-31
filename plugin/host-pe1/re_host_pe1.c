@@ -9,6 +9,7 @@
 #include "pe_re_menu_rows.h"
 #include "pe_re_shop_row.h"
 #include "pe_re_own_things.h"
+#include "pe_re_slip_pe1.h"
 #include "pe_re_throw_pe1.h"
 #include "pe_re_stand_in_pe1.h"
 #include "pe_re_status_page.h"
@@ -738,6 +739,7 @@ const ReHost *re_host(void) {
         .stand_in_hands = pe_re_own_things_hands,
         .stand_in_gesture = pe_re_stage_stand_in_gesture,
         .stand_in_throws = pe_re_throw_set,
+        .stand_in_slips = pe_re_slip_set,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

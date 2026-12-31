@@ -250,6 +250,7 @@ static void show_stand_in(const ReHost *host) {
     if (RE_HOST_HAS(host, stand_in_armor)) host->stand_in_armor(sub ? sub->armor : NULL, sub ? sub->armor_about : NULL);
     if (RE_HOST_HAS(host, stand_in_hands)) host->stand_in_hands(sub ? sub->hands : NULL, sub ? sub->hands_about : NULL);
     if (RE_HOST_HAS(host, stand_in_throws)) host->stand_in_throws(sub ? sub->throws : NULL);
+    if (RE_HOST_HAS(host, stand_in_slips)) host->stand_in_slips(sub ? sub->slips : NULL);
     if (!RE_HOST_HAS(host, stand_in_look)) return;
     char picture[PE_RE_PICS_ID] = "";
     if (sub && sub->face) snprintf(picture, sizeof picture, "%s:%s", s_session.game->game, sub->face);

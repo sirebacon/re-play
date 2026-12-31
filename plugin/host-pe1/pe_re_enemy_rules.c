@@ -36,6 +36,7 @@
 #include "pe_re_enemy_rules.h"
 #include "pe_re_area_re2.h"
 #include "pe_re_shot.h"
+#include "pe_re_slip_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_aya_head.h"
 #include "pe_enemy_ivy_re2.h"
@@ -140,6 +141,7 @@ static struct {
     int wall;                        /* a wall stopped that step short */
     int poisoned, poison_frames;     /* RE2's poison on her */
     unsigned fired_at;               /* 1 + the battle frame her gun last went off, 0 never */
+    int slipped;                     /* she got out of its hands by herself: no clip of being let go */
     int freed;                       /* one that let go before it had hold of her, -1 none */
     unsigned loud_until;             /* battle frame until which gunfire alerts sound-hunters */
 } s_re;
@@ -667,7 +669,7 @@ static int angle_to(double fx, double fz, double tx, double tz, int same);
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
-    if (f->dmg.no_hold || grab_busy(f) || s_at_aya) return;   /* (none holds the partner) */
+    if (f->dmg.no_hold || grab_busy(f) || s_at_aya || pe_re_slip_busy()) return;   /* (none holds the partner) */
     if (!h->cling && s_ctl->hold(s_cur, h->hold_at ? h->hold_at / f->per : f->pack->radius * 1.6)) return;   /* another holds her */
     f->hold_from = (int)(s_v->aya_dist * f->per);
     if (!h->cling && g_PlayerEntity)
@@ -761,8 +763,19 @@ static int spare_bite(Foe *f, int damage200) {
  * the hold's timer falls each frame, and more on a frame she presses a key that counts */
 enum { GRAB_FRAMES = 5 };            /* EM10's move 11 */
 static int room_zombie(const Foe *f) { return f->slot >= 0 && f->kind >= 0x10 && f->kind <= 0x1f; }
+enum { LOST_FRAMES = 90 };           /* how long it looks for one who slipped away: 3 seconds */
 static void step_hold(Foe *f) {
     const PeHabit *h = f->habit;
+    if (pe_re_slip_can() && s_v->aya_hp > 0 && f->hold < 0 && room_zombie(f)) {   /* she is too small to throw it off, or to kick it dead */
+        s_ctl->hold(s_cur, 0);
+        pe_enemy_pair_parts(f);
+        f->holding = f->took = 0, f->lost = LOST_FRAMES, s_re.slipped = 1;
+        idle(f);
+        pe_enemy_flinch_lets_slip(f);
+        pe_re_slip_from(s_cur);
+        pe_mod_log(MOD_ID, "battle: %s loses her", f->pack->name);
+        return;
+    }
     if (s_v->aya_hp <= 0 || f->hold < 0 || (h->hold_max && f->hold_frame >= h->hold_max)) {
         const int thrown = s_v->aya_hp > 0 && f->hold < 0 && room_zombie(f) && !h->crawls;
         if (s_v->aya_hp > 0 && f->hold < 0 && room_zombie(f) && !h->crawls) {   /* (one on the floor she kicks off dies) */
@@ -1466,6 +1479,8 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
         }
     } else if (held >= 0) {
         state = PE_RE_PLAYER_HELD, foe = held;
+    } else if (state == PE_RE_PLAYER_HELD && s_re.slipped) {
+        state = PE_RE_PLAYER_FREE;
     } else if (state == PE_RE_PLAYER_HELD || (s_re.freed >= 0 && state == PE_RE_PLAYER_FREE)) {
         if (state == PE_RE_PLAYER_FREE) foe = s_re.freed;
         state = PE_RE_PLAYER_LET_GO;
@@ -1478,7 +1493,7 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     if (state == PE_RE_PLAYER_HELD && s_re.state == PE_RE_PLAYER_HELD && foe != s_re.foe && s_re.foe >= 0 &&
         s_foe[s_re.foe].used && s_foe[s_re.foe].habit->cling && s_foe[foe].habit->cling)
         s_re.foe = foe;
-    s_re.freed = -1;
+    s_re.freed = -1, s_re.slipped = 0;
     const Foe *f = foe >= 0 && foe < FOES && s_foe[foe].used ? &s_foe[foe] : NULL;
     const double ax = aya->pos_x / 65536.0, az = aya->pos_z / 65536.0;
     slide_stopped(aya);
@@ -1840,7 +1855,7 @@ int pe_re_enemy_rules_knock(int foe) {
 }
 static void step_knocked(Foe *f) {
     if (f->knocked) {
-        f->knocked = 0, f->felled = 1, f->out = lies_out(f);
+        f->knocked = f->lost = 0, f->felled = 1, f->out = lies_out(f);
         pe_mod_log(MOD_ID, "battle: %s is knocked out of the fight", f->pack->name);
         if (f->kind == 0x20) {                     /* its own rules take it up (step_dog) */
             if (f->state != ST_ABOUT) idle(f);
@@ -1866,7 +1881,7 @@ int pe_re_enemy_rules_where(int foe, double *x, double *z) {
     *x = s_foe[foe].x, *z = s_foe[foe].z;
     return 1;
 }
-int pe_re_enemy_rules_player_free(void) { return s_re.state == PE_RE_PLAYER_FREE; }
+int pe_re_enemy_rules_player_free(void) { return s_re.state == PE_RE_PLAYER_FREE && !pe_re_slip_busy(); }
 int pe_re_enemy_rules_beaten(int foe) {
     if (s_active_ops) return s_active_ops->beaten ? s_active_ops->beaten(foe) : 0;
     return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_crow_beaten(&s_foe[foe]);
@@ -3445,7 +3460,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (f->grip.rest > 0) f->grip.rest--;
     if (f->gripping) { step_grip(f); pe_enemy_crow_grips(f); return PE_CONTROL_DONE; }
     step_knocked(f);
-    if (!f->felled && !pe_enemy_climb_aloft(f) && !pe_enemy_moth_away(f) && takes_her(f)) return PE_CONTROL_DONE;
+    if (!f->felled && !f->lost && !pe_enemy_climb_aloft(f) && !pe_enemy_moth_away(f) && takes_her(f)) return PE_CONTROL_DONE;
     if (f->holding) { step_hold(f), pe_enemy_ivy_holds(f); return PE_CONTROL_DONE; }
     if (f->state == ST_SPENT) { step_spent(f); return PE_CONTROL_DONE; }
     if (f->settling) {   /* back up, or down, to where it flies: RE2's 60 a frame */
@@ -3457,6 +3472,14 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     int sways = 0;
     if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
     if (f->felled && f->kind != 0x20) return PE_CONTROL_DONE;      /* stopped where it is */
+    if (f->lost > 0) {
+        if (!--f->lost) pe_mod_log(MOD_ID, "battle: %s finds her again", f->pack->name);
+        if (!v->hurt) {
+            if (f->state != ST_IDLE) idle(f);
+            return PE_CONTROL_DONE;
+        }
+        f->lost = 0;                                       /* (what hurts it tells it where she is) */
+    }
     if (pe_enemy_flower_step(f, f->state == ST_IDLE || f->state == ST_WALK)) return PE_CONTROL_DONE;
     if (pe_enemy_licker_hit(f, v->hurt)) return PE_CONTROL_DONE;
     if (pe_enemy_mr_x_step(f, v->hurt)) return PE_CONTROL_DONE;

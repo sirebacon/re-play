@@ -89,7 +89,10 @@ int main(void) {
     /* Sherry's: only she has one, its poses are in order and it lets go before it ends */
     const PeReSubPlayer *sherry = pe_re_sub_player(&pe_re_game_pack_re2, 0x0F), *ada = pe_re_sub_player(&pe_re_game_pack_re2, 0x0E);
     assert(sherry && ada && sherry->throws && !ada->throws);
-    const PeReGesture *g = sherry->throws;
+    const PeReGesture *g = sherry->slips;
+    assert(g && !ada->slips && !g->thing && g->frames <= 30);       /* she lets go of nothing, and is soon up again */
+    for (unsigned p = 0; p < g->poses; p++) assert(g->pose[p].frame < g->frames && (!p || g->pose[p].frame > g->pose[p - 1].frame) && g->pose[p].height < 1254);
+    g = sherry->throws;
     assert(g->thing && g->leaves < g->frames && g->hand < PE_RE_GESTURE_PARTS);
     for (unsigned p = 0; p < g->poses; p++) {
         assert(g->pose[p].frame > (p ? g->pose[p - 1].frame : 0) && g->pose[p].frame < g->frames);
