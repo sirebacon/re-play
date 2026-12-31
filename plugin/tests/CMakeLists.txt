@@ -255,7 +255,8 @@ target_sources(test-re-voice PRIVATE pe_re_fake_audio.c)          # a player wit
 target_link_libraries(test-re-voice PRIVATE SDL3::SDL3-static)
 target_compile_definitions(test-re-story PRIVATE
     PE_RE_STORY_EXAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/re_story_example/barry_at_kendos/pack.txt"
-    PE_RE_STORY_GUIDE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/RE_STORY_GUIDE.md")
+    PE_RE_STORY_GUIDE="${CMAKE_CURRENT_SOURCE_DIR}/../docs/RE_STORY_GUIDE.md"
+    PE_RE_STORY_DRAFT="${CMAKE_CURRENT_SOURCE_DIR}/../story_drafts/aya")
 
 # HD packs: the lookup on made-up folders, then the host's side with real files. PE_TEST_HD_PACKS=<a folder of
 # packs> also checks every file a player's own pack names.

@@ -1,0 +1,283 @@
+; Notes for the Aya draft, written by hand, not made from a sheet.
+; Every name in [note ...] is a guess from memory: match it to the Pack name on your notes sheet.
+; A note marked "needs its hint" is left out until its puzzle hint is read in the game and
+; written into its HINT page in new words. Until then the game keeps the original.
+format = 1
+game = re2
+
+; police_memo needs its hint
+; [note police_memo]
+; page = RPD internal memo
+; line =
+; line = A request from the New York Police
+; line = Department for the Spencer estate
+; line = case file was refused on the Chief's
+; line = orders. Do not discuss the case with
+; line = outside agencies, press or family.
+; line =
+; line = Refer all calls to his office.
+; page = HINT: the old hint, in new words
+
+[note operation_report_1]
+page = Operation report
+line =
+line = Officers sent north: 8. Back: 3.
+line = The three say the same thing. You
+line = shoot them and they keep walking.
+line = Aim for the head.
+line =
+line = The Chief wants it off the radio.
+page = Last Christmas New York had a night
+line = like this. A theater full of people,
+line = then a whole block. The city called
+line = it a gas leak, and everyone moved on.
+line =
+line = I want this report on paper before
+line = somebody calls ours a gas leak too.
+
+[note operation_report_2]
+page = Operation report, last entry
+line =
+line = We pulled everyone back to the main
+line = hall. The barricades hold for now.
+line = Less than ten of us left who can
+line = still hold a gun.
+line =
+line = Nobody is coming. The phone lines
+line = are dead and the bridges are closed.
+page = I keep thinking about the New York
+line = story. One night, and a city stops
+line = being a city. We read it in the
+line = paper and thought it couldn't happen
+line = twice.
+line =
+line = If anyone finds this, it happened
+line = twice.
+
+[note patrol_report]
+page = Patrol report
+line =
+line = Followed a man in a white lab coat
+line = into the sewer drain on Ennerdale.
+line = Lost him at the gate. He knew his
+line = way down there better than we did.
+line =
+line = Dispatch note: an NYPD officer phoned
+line = again asking for anyone in S.T.A.R.S.
+line = Told her nobody here by that name.
+
+; chief_diary needs its hint
+; [note chief_diary]
+; page = The monsters don't frighten me as
+; line = much as the telephone.
+; line =
+; line = New York called again. A detective,
+; line = a woman, polite and patient. She
+; line = asked about the mansion as if she
+; line = already knew the answer.
+; line =
+; line = I keep her letters in my desk. I
+; line = can't bring myself to burn them.
+; page = HINT: the old hint, in new words
+
+[note secretary_diary_a]
+page = The Chief was here before me today.
+line = He was at the shredder with a fax.
+line = I saw the header before it went in.
+line = New York Police Department.
+line =
+line = He saw me looking and smiled. He
+line = told me it was a mistake, sent to
+line = the wrong town.
+line =
+line = It had his name on it.
+
+; secretary_diary_b needs its hint
+; [note secretary_diary_b]
+; page = I found one page he missed, under
+; line = the shredder.
+; line =
+; line = It asks for any record of an Umbrella
+; line = site in the Arklay hills. It's signed
+; line = by a Detective A. Brea.
+; line =
+; line = I put it back where I found it. I
+; line = don't want to know any more than
+; line = that.
+; page = HINT: the old hint, in new words
+
+[note watchman_diary]
+page = Can't sleep. Skin itches. Hot all
+line = the time.
+line =
+line = The radio in the guard room keeps
+line = picking up a woman's voice. She says
+line = she's NYPD and she's on her way in.
+line = She asks if anyone can hear her.
+line =
+line = I answered her. I don't know if I
+line = said words.
+page = Itchy. Hungry.
+line =
+line = She's still talking.
+line =
+line = Coming.
+
+[note chris_diary]
+page = August 4
+line = A detective from New York called the
+line = office. Brea. She asked about the
+line = mansion, not about Umbrella. Nobody
+line = asks about the mansion. Someone
+line = else was listening on the line.
+line =
+line = August 9
+line = She mailed me photos from a theater
+line = fire. People melted in their seats.
+line = I told her I'd seen worse. I'm not
+line = sure that's true.
+page = August 21
+line = Jill says I'm pulling a stranger
+line = into our war. Brea says it was hers
+line = first.
+line =
+line = I sent her the mansion report, all
+line = of it. If something happens to us,
+line = somebody outside this town knows.
+line =
+line = September 2
+line = Leaving tomorrow. I left a memo for
+line = Brea with Marvin.
+
+[note mail_to_chris]
+title = Letter from New York
+page = Chris,
+line =
+line = I read your report on the mansion. My
+line = captain calls it fiction. I don't.
+line = Last Christmas I watched people burn
+line = from the inside out in a theater, and
+line = the men who cleaned it up had the same
+line = calm you saw in Umbrella's people.
+line =
+line = I'm taking leave on the 28th. If
+line = Raccoon is what you say, I want to see
+line = it with my own eyes.
+page = If you're already gone when I get
+line = there, leave me something. A name.
+line = A door. I'll find the rest.
+line =
+line = Aya Brea
+line = NYPD, 17th Precinct
+
+[note memoto_leon]
+title = Memo to Aya
+page = Brea,
+line =
+line = If you're reading this, you came
+line = anyway. I figured you would.
+line =
+line = Don't trust Irons. Don't trust
+line = anyone with an Umbrella badge.
+line = Marvin is the only one I'd turn
+line = my back to.
+line =
+line = I'm going after them. Get out of
+line = this city while you still can.
+page = If you can't get out, go up to our
+line = office. Whatever S.T.A.R.S. left
+line = behind is yours now.
+line =
+line = You asked for a door. That's the
+line = one I've got.
+line =
+line = C.R.
+
+[note mail_to_chief]
+page = To the Chief of Police
+line =
+line = Our thanks for your discretion this
+line = summer. As agreed, a second payment
+line = has been made to the usual account.
+line =
+line = We trust that inquiries from outside
+line = police will continue to go
+line = unanswered. No other department
+line = needs to know what happens in the
+line = Arklay hills.
+page = We will contact you when the matter
+line = is closed.
+line =
+line = Umbrella Inc.
+line = Raccoon City office
+
+; sewage_fax needs its hint
+; [note sewage_fax]
+; page = Fax to the sewage office
+; line =
+; line = Umbrella crews will be working in
+; line = the lower tunnels this week. Keep
+; line = your men out of their way.
+; line =
+; line = Do not open any door they weld
+; line = shut. Do not report what you see
+; line = down there to the city.
+; page = HINT: the old hint, in new words
+
+; sewage_diary needs its hint
+; [note sewage_diary]
+; page = The men went home to their families
+; line = when the trouble started. I stayed.
+; line =
+; line = If the pumps stop, the low streets
+; line = flood, and anyone still hiding in
+; line = a basement drowns.
+; line =
+; line = So I stay with the pumps. My
+; line = daughter will understand one day.
+; line = Her mother never did.
+; page = HINT: the old hint, in new words
+
+; lab_manual needs its hint
+; [note lab_manual]
+; page = To all lab staff
+; line =
+; line = Sample E-12, bought quietly from a
+; line = New York museum basement, was lost
+; line = when cold storage on B4 failed on
+; line = August 2. Nothing survived, and no
+; line = copy was ever made.
+; line =
+; line = Do not ask about it again. Dr. Birkin
+; line = considers the matter closed.
+; page = Also
+; line =
+; line = An NYPD detective has written to the
+; line = city asking about this facility. She
+; line = will get no answer, but she may come
+; line = in person.
+; line =
+; line = Until further notice, nobody comes
+; line = in from the surface without a pass.
+; line = The security steps below have not
+; line = changed. Follow them exactly.
+; page = HINT: the old hint, in new words
+
+; vaccine_synthesis needs its hint
+; [note vaccine_synthesis]
+; page = HINT: the old hint, in new words
+; page = Written in the margin, in pen:
+; line =
+; line = If anything happens to me, the
+; line = vaccine is for Sherry first. Then
+; line = anyone else you can save.
+; line =
+; line = A.
+
+; user_registration needs its hint
+; [note user_registration]
+; page = HINT: the old hint, in new words
+; page = Added by hand at the bottom:
+; line =
+; line = Guest pass, RPD liaison. Opened by
+; line = the Chief's office. Never used.

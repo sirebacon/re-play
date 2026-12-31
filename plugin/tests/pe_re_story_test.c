@@ -461,6 +461,32 @@ static void test_example(const char *store) {
     SDL_free(text);
 }
 
+/* Every file of the Aya draft reads without a mistake, its notes too (the made-up import has none to change). */
+static SDL_EnumerationResult draft_file(void *user, const char *dir, const char *name) {
+    char path[512];
+    size_t size = 0, n = strlen(name);
+    if (n < 4 || strcmp(name + n - 4, ".txt")) return SDL_ENUM_CONTINUE;
+    snprintf(path, sizeof path, "%s%s", dir, name);
+    char *text = SDL_LoadFile(path, &size);
+    CHECK(text);
+    if (text) {
+        int before = s_problems;
+        CHECK(pe_re_story_add("aya", name, text, size, say, NULL) >= 0 && s_problems == before);
+        if (s_problems != before) printf("%s: %s", name, s_said);
+        ++*(int *)user;
+    }
+    SDL_free(text);
+    return SDL_ENUM_CONTINUE;
+}
+
+static void test_draft(void) {
+    int files = 0;
+    fresh();
+    CHECK(SDL_EnumerateDirectory(PE_RE_STORY_DRAFT, draft_file, &files) && files >= 8);
+    CHECK(pe_re_story_pack_rules("aya") > 600);
+    pe_re_story_begin();
+}
+
 /* Every example in the guide reads without a mistake (the made-up import has no notes). */
 static void test_guide(void) {
     char *text = SDL_LoadFile(PE_RE_STORY_GUIDE, NULL);
@@ -605,6 +631,7 @@ int main(void) {
     test_damaged(store);
     test_example(store);
     test_guide();
+    test_draft();
     test_session(store);
     test_caption();
     test_fit();
