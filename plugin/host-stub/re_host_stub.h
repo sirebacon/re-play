@@ -127,6 +127,9 @@ typedef struct ReHostStubState {
     int quick_turn_calls, quick_turn_on;     /* set_quick_turn: calls, and whether the last one had a rule */
     int steer_calls, steer_on, steer_nudge, steer_turn;   /* set_steer: calls, a rule last, its tries and turn */
     int neck_calls, neck_yaw, neck_pitch;    /* set_player_neck */
+    int life;                                /* player_life, as set_player_life leaves it */
+    int stand_in_calls;                      /* set_stand_in, and the last one */
+    unsigned stand_in_body, stand_in_id, stand_in_main, stand_in_traits;
     int points_calls;                        /* add_points: kills paid */
     unsigned points;                         /* BP added in all */
     int level;                               /* player_level answers this */

@@ -15,6 +15,7 @@ const char *pe_re_play_scenario_name(const PeReSession *session) {
     if (pack && pack->extra_player_name && pack->extra_player && session->player_id == pack->extra_player)
         return pack->extra_player_name;
     const int b = pe_re_flag(&session->progress.flags, PE_RE_FG_STATUS, 1);
+    /* (somebody played for a while is still in that player's scenario) */
     snprintf(name, sizeof name, "%s %c", pe_re_player_name(pack, session->player), b ? 'B' : 'A');
     return name;
 }

@@ -44,6 +44,9 @@ enum {
     RE_TITLE_SELECT   = 1u << 8
 };
 
+/* Of somebody else who is played (set_stand_in): she has none of the player's own powers; and she gets away easily, from a
+ * fight as soon as she tries, and out of a hold for one press */
+enum { RE_STAND_IN_NO_POWERS = 1, RE_STAND_IN_SLIPS_AWAY = 2 };
 enum { RE_TITLE_SFX_MOVE = 0, RE_TITLE_SFX_CONFIRM = 1, RE_TITLE_SFX_CANCEL = 2 };
 
 typedef struct ReHostTitleEvent {
@@ -454,6 +457,15 @@ typedef struct ReHost {
     /* Optional. While a scene has the player: how far her head is turned from her pose, as PeReSceneActor.neck_yaw and
      * neck_pitch turn the others' (4096ths; 0, 0 not at all). Sent every frame the room runs. */
     void (*set_player_neck)(int yaw, int pitch);
+    /* Optional. The player's life in the host's own points, and that much of it again (never more than the most, nor
+     * none), poisoned or not: what she had before somebody else was played, and has again after (pe_re_aside.h). */
+    int (*player_life)(void);
+    void (*set_player_life)(int life, int poisoned);
+    /* Optional. Somebody else is played (PeReGamePack.sub_players): the player's number `id` and her body, an enemy kind,
+     * which is drawn in place of the host's player, moving as she moves. The host's player then takes the part of the
+     * game's own player `main`, if a scene has that person in it. `body` 0: the player is herself. `traits`: how
+     * being that person differs in the host's own fights (RE_STAND_IN_*). */
+    void (*set_stand_in)(unsigned body, unsigned id, unsigned main, unsigned traits);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

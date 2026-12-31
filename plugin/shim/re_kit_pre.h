@@ -43,6 +43,8 @@
 #include "psyz/audio.h"
 #include "psyz/video.h"
 #include "pe_ui_extra.h"
+#include "pe1/battle_status.h"
+#include "pe1/menu_inventory.h"
 #include "kit_names.h"
 #include "re_kit_extra.h"
 #endif

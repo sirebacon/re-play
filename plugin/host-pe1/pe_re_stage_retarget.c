@@ -8,6 +8,7 @@
 
 #include "pe_re_stage_internal.h"
 #include "pe_re_stage_touch.h"
+#include "pe_re_aside.h"
 #include "pe_re_ahead.h"
 #include "pe_re_clips.h"
 #include "pe_re_game_pack.h"
@@ -195,158 +196,194 @@ static void source_places(const PeImpModel *model, const int16_t *sample, double
     nose_at[0] = point[2] / scale, nose_at[1] = point[1] / scale, nose_at[2] = -point[0] / scale;
 }
 
-int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
-                             const char *asset, unsigned move_index, unsigned player,
-                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames,
-                             int16_t (**out_look)[6]) {
-    if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;
+/* One of the source's people and Aya, bone for bone */
+typedef struct {
+    PeImpModel model;
+    int8_t commands[3 * PE_IMP_PARTS_MAX];
+    PeImpMd from, to;
+    PeImpChain chains[CH_COUNT];
+    PeImpMap map;                               /* the source's bone for each of her parts, -1 none */
+    PeImpFrame idle;                            /* how she stands */
+    PeReTouch touch;
+    int touch_end[4];
+    double source_mid[PE_IMP_PARTS_MAX][3];
+    int clav_bone[2], upper_bone[2];
+    PeImpCorr correction;                       /* the source bone's turn to hers, as both stand */
+    double up, ratio;                           /* the source's root height as its person stands; her height to theirs */
+} Rig;
+/* The limbs' first bones in the source's human rig: her chains start on her left, the source's limbs on its right */
+static const int k_limb_first[] = {12, 9, 5, 2};
+
+/* `player`'s model beside her, standing as frame `frame` of `pose`. 0, or -1 */
+static int rig_load(Rig *g, const char *store, const char *game, unsigned player, RenderAnimationDataHeader *pose, int frame) {
+    memset(g, 0, sizeof *g);
+    if (!g_PlayerEntity || !pose) return -1;
     const RenderObjectEntity *aya = &g_PlayerEntity->render_object;
-    RenderAnimationDataHeader *pose = g_PlayerEntity->action_data;
     if (!aya->header || !aya->matrix_commands || !aya->parts ||
-        aya->header->part_count > PE_IMP_PARTS_MAX || pose->last_bone_index >= aya->header->part_count) return 0;
+        aya->header->part_count > PE_IMP_PARTS_MAX || pose->last_bone_index >= aya->header->part_count) return -1;
     const int parts = aya->header->part_count;
     /* Live room Aya can use a different mesh and skeleton than the model viewer. */
     const unsigned channels = 3 + 3 * (pose->last_bone_index + 1u);
     const PeImpBuf idle_row = {(uint8_t *)pose, sizeof *pose + channels * 4 * ((pose->frame_count >> 1) + 1u)};
-    PeImpFrame idle;
-    if (pe_imp_anim_frame(&idle_row, 0, (s16)g_PlayerEntity->anim.parts.integer, &idle)) return 0;
+    if (pe_imp_anim_frame(&idle_row, 0, frame, &g->idle)) return -1;
 
-    char model_id[PE_IMP_ID_MAX];
+    char model_id[PE_IMP_ID_MAX], why[160];
     const PeReGamePack *pack = pe_re_game_pack(game);
-    const char *player_asset = !pack ? NULL : pack->extra_player_asset && player == pack->extra_player ?
+    const PeReSubPlayer *sub = pe_re_sub_player(pack, player);
+    const char *player_asset = !pack ? NULL : sub ? sub->model : pack->extra_player_asset && player == pack->extra_player ?
                                pack->extra_player_asset : pack->player_assets[player ? 1 : 0];
-    if (!player_asset) return 0;
+    if (!player_asset) return -1;
     snprintf(model_id, sizeof model_id, "%s:%s", game, player_asset);
+    if (pe_imp_catalog_model(store, model_id, &g->model, why, sizeof why)) {
+        pe_mod_log("pe_re_play", "player model %s: %s", model_id, why);
+        return -1;
+    }
+    const PeImpModel *model = &g->model;
+    static const int16_t parent[] = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 0, 9, 10, 0, 12, 13};
+    if (model->bones != sizeof parent / sizeof *parent || memcmp(model->parent, parent, sizeof parent)) return -1;
+    g->from = (PeImpMd){.parts = model->bones, .cmds = g->commands};
+    g->to = (PeImpMd){.parts = parts, .ncmds = aya->header->matrix_command_bytes, .cmds = aya->matrix_commands};
+    for (unsigned i = 0; i < model->bones; i++) {
+        if (model->parent[i] == -1) climb_source_tree(model, i, g->commands, &g->from.ncmds);
+        if (i < model->parts) g->from.ptab[i].vc = model->part[i].tris + model->part[i].quads;
+    }
+    for (int i = 0; i < parts; i++) g->to.ptab[i].vc = aya->parts[i].vertex_count, g->to.ptab[i].tz = aya->parts[i].translation_z;
+    const PeImpChain *chains = g->chains;
+    if (pe_imp_chains(&g->to, g->chains)) {
+        pe_mod_log("pe_re_play", "retarget target does not have the expected Aya bone chains");
+        return -1;
+    }
+    int *map = g->map.map;
+    for (int i = 0; i < PE_IMP_PARTS_MAX; i++) map[i] = -1;
+    map[chains[CH_ROOT].p[0]] = 0;
+    map[chains[CH_CHEST].p[0]] = 0;
+    map[chains[CH_PELVIS].p[0]] = 1;
+    map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
+    static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
+    PeReTouch *touch = &g->touch;
+    touch->head = chains[CH_HEAD].p[chains[CH_HEAD].n - 1];
+    for (int i = 0; i < 2; i++) g->clav_bone[i] = g->upper_bone[i] = -1;
+    for (unsigned i = 0; i < 4; i++) {
+        const PeImpChain *chain = &chains[limbs[i]];
+        const int skip = limb_starts(&g->to, chain, i < 2), first = k_limb_first[i];
+        if (i < 2 && skip > 0 && skip < chain->n)
+            g->clav_bone[i] = chain->p[skip - 1], g->upper_bone[i] = chain->p[skip];
+        for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) map[chain->p[bone + skip]] = first + bone;
+        if (skip + 2 < chain->n) {
+            for (int bone = 0; bone < 3; bone++) touch->limb[touch->limbs].part[bone] = chain->p[bone + skip];
+            g->touch_end[touch->limbs] = first + 2;
+            double his[3], hers[3];
+            if (i < 2 && source_hand(model, (unsigned)first + 2, his) && aya_hand(aya, chain->p[skip + 2], hers))
+                memcpy(g->source_mid[first + 2], his, sizeof his), memcpy(touch->limb[touch->limbs].mid, hers, sizeof hers);
+            touch->limbs++;
+        }
+    }
+    return 0;
+}
+
+/* The source's person stands as `still`, a frame of theirs, does: what turns their bones into hers */
+static void rig_match(Rig *g, const int16_t *still, double scale) {
+    int input[PE_IMP_PARTS_MAX][3];
+    PeM3 source_rest[PE_IMP_PARTS_MAX], target_rest[PE_IMP_PARTS_MAX];
+    uint8_t source_has[PE_IMP_PARTS_MAX], target_has[PE_IMP_PARTS_MAX];
+    climb_source_angles(still, g->model.bones, input);
+    pe_imp_world_rotations(&g->from, input, g->model.bones, source_rest, source_has);
+    pe_imp_world_rotations(&g->to, g->idle.ang, g->idle.n, target_rest, target_has);
+    for (int i = 0; i < g->to.parts; i++) {
+        const int source = g->map.map[i];
+        if (source < 0 || !source_has[source] || !target_has[i]) continue;
+        PeM3 inverse;
+        pe_imp_transpose(source_rest[source], inverse);
+        pe_imp_mm(inverse, target_rest[i], g->correction.m[i]);
+        g->correction.has[i] = 1;
+    }
+    arms_along(&g->correction, &g->model, &g_PlayerEntity->render_object, &g->to, g->chains);
+    g->up = still[1];
+    g->ratio = retarget_height_ratio(g->idle.tr[1], still[1], scale);
+}
+
+/* The frame in which the person whose moves are in `asset` stands with empty arms, into `out`; 1, 0 when its moves start
+ * from standing, -1 when it can't be read */
+static int standing(const char *store, const PeReGamePack *pack, const char *asset, unsigned bones,
+                    int16_t out[3 + 3 * PE_IMP_MODEL_BONES_MAX]) {
+    char id[PE_IMP_ID_MAX], why[160] = "";
+    const int move = pack->moves_stand ? pack->moves_stand(asset, id, sizeof id) : -1;
+    if (move < 0) return 0;
+    PeImpAnimation still = {0};
+    const int read = !pe_re_ahead_moves(store, id, &still, why, sizeof why);
+    const int usable = read && still.bones == bones && (unsigned)move < still.moves && still.move[move].frames;
+    if (usable) memcpy(out, still.move[move].data, (3 + 3 * bones) * sizeof *out);
+    else pe_mod_log("pe_re_play", "player clip asset %s: no standing pose in %s", asset, id);
+    if (read) pe_imp_animation_free(&still);
+    return usable ? 1 : -1;
+}
+
+int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
+                             const char *asset, unsigned move_index, unsigned player,
+                             unsigned expected_frames, const char *stands_as, PeImpBuf *out_row, unsigned *out_frames,
+                             int16_t (**out_look)[6]) {
+    if (!g_PlayerEntity || !g_PlayerEntity->action_data) return 0;
+    RenderAnimationDataHeader *pose = g_PlayerEntity->action_data;
+    const PeReGamePack *pack = pe_re_game_pack(game);
     char why[160];
-    PeImpModel model = {0};
+    static Rig rig;                             /* (large; freed below) */
     const PeImpAnimation *animation = NULL;
     int (*packed)[3] = NULL;
     double (*root)[3] = NULL;
     int ok = 0;
-    if (pe_imp_catalog_model(store, model_id, &model, why, sizeof why) ||
-        !(animation = pe_re_clips(store, asset, why, sizeof why))) {
+    if (rig_load(&rig, store, game, player, pose, (s16)g_PlayerEntity->anim.parts.integer)) goto done;
+    if (!(animation = pe_re_clips(store, asset, why, sizeof why))) {
         pe_mod_log("pe_re_play", "player clip asset %s: %s", asset, why);
         goto done;
     }
-    static const int16_t parent[] = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 0, 9, 10, 0, 12, 13};
-    if (model.bones != sizeof parent / sizeof *parent || memcmp(model.parent, parent, sizeof parent) ||
-        animation->bones != model.bones || move_index >= animation->moves) goto done;
+    const RenderObjectEntity *aya = &g_PlayerEntity->render_object;
+    const PeImpModel *model = &rig.model;
+    const int parts = rig.to.parts;
+    const PeImpFrame *idle = &rig.idle;
+    PeReTouch *touch = &rig.touch;
+    if (animation->bones != model->bones || move_index >= animation->moves) goto done;
     const PeImpMove *move = &animation->move[move_index];
     if (!move->frames || (expected_frames && move->frames != expected_frames)) goto done;
     const unsigned nframes = move->frames;
-    int8_t commands[3 * PE_IMP_PARTS_MAX];
-    PeImpMd from = {.parts = model.bones, .cmds = commands};
-    PeImpMd to = {.parts = parts, .ncmds = aya->header->matrix_command_bytes, .cmds = aya->matrix_commands};
-    for (unsigned i = 0; i < model.bones; i++) {
-        if (model.parent[i] >= (int)i) goto done;
-        if (model.parent[i] == -1) climb_source_tree(&model, i, commands, &from.ncmds);
-        if (i < model.parts) from.ptab[i].vc = model.part[i].tris + model.part[i].quads;
-    }
-    for (int i = 0; i < parts; i++) to.ptab[i].vc = aya->parts[i].vertex_count, to.ptab[i].tz = aya->parts[i].translation_z;
-    PeImpChain chains[CH_COUNT];
-    PeImpMap map;
-    if (pe_imp_chains(&to, chains)) {
-        pe_mod_log("pe_re_play", "retarget target does not have the expected Aya bone chains");
-        goto done;
-    }
-    for (int i = 0; i < PE_IMP_PARTS_MAX; i++) map.map[i] = -1;
-    map.map[chains[CH_ROOT].p[0]] = 0;
-    map.map[chains[CH_CHEST].p[0]] = 0;
-    map.map[chains[CH_PELVIS].p[0]] = 1;
-    map.map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
-    static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
-    static const int first[] = {12, 9, 5, 2};   /* her chains start on her left, the source's limbs on its right */
-    PeReTouch touch = {.head = chains[CH_HEAD].p[chains[CH_HEAD].n - 1]};
-    int touch_end[4] = {0};
-    double source_mid[PE_IMP_PARTS_MAX][3] = {{0}};
-    int clav_bone[2] = {-1, -1}, upper_bone[2] = {-1, -1};
-    for (unsigned i = 0; i < 4; i++) {
-        const PeImpChain *chain = &chains[limbs[i]];
-        const int skip = limb_starts(&to, chain, i < 2);
-        const int expected_root = i < 2 ? 0 : 1;
-        if (i < 2 && skip > 0 && skip < chain->n)
-            clav_bone[i] = chain->p[skip - 1], upper_bone[i] = chain->p[skip];
-        for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
-            const int src = first[i] + bone;
-            if (bone == 0 && model.parent[src] != expected_root) {
-                pe_mod_log("pe_re_play", "retarget bone %d parent %d != expected %d",
-                           src, model.parent[src], expected_root);
-                goto done;
-            }
-            map.map[chain->p[bone + skip]] = src;
-        }
-        if (skip + 2 < chain->n) {
-            for (int bone = 0; bone < 3; bone++) touch.limb[touch.limbs].part[bone] = chain->p[bone + skip];
-            touch_end[touch.limbs] = first[i] + 2;
-            double his[3], hers[3];
-            if (i < 2 && source_hand(&model, (unsigned)first[i] + 2, his) && aya_hand(aya, chain->p[skip + 2], hers))
-                memcpy(source_mid[first[i] + 2], his, sizeof his), memcpy(touch.limb[touch.limbs].mid, hers, sizeof hers);
-            touch.limbs++;
-        }
-    }
     packed = calloc((size_t)nframes * (size_t)parts, sizeof *packed);
     root = calloc(nframes, sizeof *root);
     if (!packed || !root) goto done;
     int input[PE_IMP_PARTS_MAX][3];
-    PeM3 source_rest[PE_IMP_PARTS_MAX], target_rest[PE_IMP_PARTS_MAX];
-    uint8_t source_has[PE_IMP_PARTS_MAX], target_has[PE_IMP_PARTS_MAX];
-    PeImpCorr correction = {0};
-    char stand_id[PE_IMP_ID_MAX];
-    int up = move->data[1];                     /* the root's height where Aya's is her idle's */
-    const int stand = pack->moves_stand ? pack->moves_stand(asset, stand_id, sizeof stand_id) : -1;
-    if (stand >= 0) {
-        PeImpAnimation still = {0};
-        const int read = !pe_re_ahead_moves(store, stand_id, &still, why, sizeof why);
-        const int usable = read && still.bones == model.bones && (unsigned)stand < still.moves && still.move[stand].frames;
-        if (usable) climb_source_angles(still.move[stand].data, model.bones, input), up = still.move[stand].data[1];
-        else pe_mod_log("pe_re_play", "player clip asset %s: no standing pose in %s", asset, stand_id);
-        if (read) pe_imp_animation_free(&still);
-        if (!usable) goto done;
-    } else {
-        climb_source_angles(move->data, model.bones, input);
-    }
-    pe_imp_world_rotations(&from, input, model.bones, source_rest, source_has);
-    pe_imp_world_rotations(&to, idle.ang, idle.n, target_rest, target_has);
-    for (int i = 0; i < parts; i++) {
-        int source = map.map[i];
-        if (source < 0 || !source_has[source] || !target_has[i]) continue;
-        PeM3 inverse;
-        pe_imp_transpose(source_rest[source], inverse);
-        pe_imp_mm(inverse, target_rest[i], correction.m[i]);
-        correction.has[i] = 1;
-    }
-    arms_along(&correction, &model, aya, &to, chains);
-    const double height_ratio = retarget_height_ratio(idle.tr[1], up, scale);
+    int16_t still[3 + 3 * PE_IMP_MODEL_BONES_MAX];
+    const int stand = standing(store, pack, stands_as ? stands_as : asset, model->bones, still);
+    if (stand < 0) goto done;
+    rig_match(&rig, stand ? still : move->data, scale);
+    const double up = rig.up, height_ratio = rig.ratio;
     double nose[3];
     PeReSceneHold hold = {0};
-    const int touching = pack->scene_touch && pack->scene_touch(asset, move_index, &hold) && source_nose(&model, nose) &&
-                         aya_nose(aya, touch.head, touch.face);
-    for (int i = 0; i < touch.limbs; i++) if (touch.limb[i].mid[2] != 0) touch.limb[i].mid[2] += copysign(hold.back, touch.limb[i].mid[2]);
-    const int left_hand = touch.limbs && touch_end[0] == first[0] + 2;
-    if (left_hand) for (int k = 0; k < 3; k++) touch.limb[0].bend[k] = hold.elbow[k];
-    if (left_hand) touch.limb[0].turned = pe_re_touch_left_hand(hold.fingers, hold.palm, touch.limb[0].turn);
+    const int touching = pack->scene_touch && pack->scene_touch(asset, move_index, &hold) && source_nose(model, nose) &&
+                         aya_nose(aya, touch->head, touch->face);
+    for (int i = 0; i < touch->limbs; i++) if (touch->limb[i].mid[2] != 0) touch->limb[i].mid[2] += copysign(hold.back, touch->limb[i].mid[2]);
+    const int left_hand = touch->limbs && rig.touch_end[0] == k_limb_first[0] + 2;
+    if (left_hand) for (int k = 0; k < 3; k++) touch->limb[0].bend[k] = hold.elbow[k];
+    if (left_hand) touch->limb[0].turned = pe_re_touch_left_hand(hold.fingers, hold.palm, touch->limb[0].turn);
     for (unsigned f = 0; f < nframes; f++) {
-        const int16_t *sample = move->data + f * (3 + 3 * model.bones);
-        climb_source_angles(sample, model.bones, input);
-        pe_imp_retarget_world(&from, input, model.bones, &to, &map, idle.ang, idle.n,
-                              &correction, NULL, packed + f * parts);
+        const int16_t *sample = move->data + f * (3 + 3 * model->bones);
+        climb_source_angles(sample, model->bones, input);
+        pe_imp_retarget_world(&rig.from, input, model->bones, &rig.to, &rig.map, idle->ang, idle->n,
+                              &rig.correction, NULL, packed + f * parts);
         for (int side = 0; side < 2; side++) {
-            const int cb = clav_bone[side], ub = upper_bone[side];
-            if (cb >= 0 && ub >= 0 && cb < idle.n && ub < idle.n)
-                blend_clavicle(packed[f * parts + cb], idle.ang[cb], packed[f * parts + ub], idle.ang[ub]);
+            const int cb = rig.clav_bone[side], ub = rig.upper_bone[side];
+            if (cb >= 0 && ub >= 0 && cb < idle->n && ub < idle->n)
+                blend_clavicle(packed[f * parts + cb], idle->ang[cb], packed[f * parts + ub], idle->ang[ub]);
         }
-        for (int k = 0; k < 3; k++) root[f][k] = idle.tr[k];
+        for (int k = 0; k < 3; k++) root[f][k] = idle->tr[k];
         root[f][0] += (sample[2] - move->data[2]) / scale;
         root[f][1] += ((sample[1] - up) / scale) * height_ratio;
         root[f][2] -= (sample[0] - move->data[0]) / scale;
         if (touching) {
             double at[PE_IMP_PARTS_MAX][3];
-            source_places(&model, sample, scale, nose, source_mid, at, touch.face_to);
-            for (int i = 0; i < touch.limbs; i++) memcpy(touch.limb[i].to, at[touch_end[i]], sizeof touch.limb[i].to);
-            for (int k = 0; k < 3; k++) touch.face_to[k] += hold.lean[k];
+            source_places(model, sample, scale, nose, rig.source_mid, at, touch->face_to);
+            for (int i = 0; i < touch->limbs; i++) memcpy(touch->limb[i].to, at[rig.touch_end[i]], sizeof touch->limb[i].to);
+            for (int k = 0; k < 3; k++) touch->face_to[k] += hold.lean[k];
             if (left_hand)
-                for (int k = 0; k < 3; k++) touch.limb[0].to[k] += hold.left[k];
-            pe_re_touch(&touch, &to, parts, root[f], packed + f * parts);
+                for (int k = 0; k < 3; k++) touch->limb[0].to[k] += hold.left[k];
+            pe_re_touch(touch, &rig.to, parts, root[f], packed + f * parts);
         }
     }
     const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};
@@ -354,13 +391,42 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     if (ok && out_frames) *out_frames = nframes;
     if (ok && out_look && (*out_look = calloc(nframes, sizeof **out_look)))
         for (unsigned f = 0; f < nframes; f++) {
-            const int16_t *sample = move->data + f * (3 + 3 * model.bones) + 3;
+            const int16_t *sample = move->data + f * (3 + 3 * model->bones) + 3;
             memcpy((*out_look)[f], sample, 3 * sizeof *sample);
             memcpy((*out_look)[f] + 3, sample + 3 * 8, 3 * sizeof *sample);    /* bone 8: the head (map above) */
         }
 done:
     free(packed);
     free(root);
-    pe_imp_model_free(&model);
+    pe_imp_model_free(&rig.model);
+    memset(&rig.model, 0, sizeof rig.model);
+    return ok;
+}
+
+int pe_re_stage_stand_in(const char *store, const char *game, double scale, unsigned player,
+                         struct RenderAnimationDataHeader *stands, PeReStandIn *out) {
+    const PeReGamePack *pack = pe_re_game_pack(game);
+    static Rig rig;
+    char own[PE_IMP_ID_MAX];
+    int16_t still[3 + 3 * PE_IMP_MODEL_BONES_MAX];
+    memset(out, 0, sizeof *out);
+    int ok = pack && pack->player_moves && !pack->player_moves(player, own, sizeof own) &&
+             !rig_load(&rig, store, game, player, stands, 0) && standing(store, pack, own, rig.model.bones, still) == 1;
+    if (ok) {
+        rig_match(&rig, still, scale);
+        out->bones = (int)rig.model.bones;
+        for (int b = 0; b < out->bones; b++) out->part[b] = -1;
+        for (int i = 0; i < rig.to.parts; i++) {
+            const int b = rig.map.map[i];
+            if (b < 0 || !rig.correction.has[i] || (!b && i != rig.chains[CH_CHEST].p[0])) continue;   /* the chest bears the arms */
+            out->part[b] = i;
+            pe_imp_transpose(rig.correction.m[i], out->back[b]);
+        }
+        out->root = rig.chains[CH_ROOT].p[0];
+        out->up = rig.up, out->idle_up = rig.idle.tr[1];
+        ok = out->part[0] >= 0 && out->idle_up != 0;
+    }
+    pe_imp_model_free(&rig.model);
+    memset(&rig.model, 0, sizeof rig.model);
     return ok;
 }

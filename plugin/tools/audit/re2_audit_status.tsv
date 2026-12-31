@@ -198,7 +198,7 @@ player	Pl_view_esp_set	psx-only	PSX camera-frustum view ESP helper on Leon/Clair
 player	Search_item	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
 player	Set_iwork	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
 player	Set_iwork_num	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
-player	St_chenge_pl	done	pe_re_session_sub_player + re2_sub_player_items (Ada 0x0E, Sherry 0x0F, Common_flg 0x7F) wired into pe_re_session_tick
+player	St_chenge_pl	done	pe_re_session_sub_player as a room starts (ROOM.C, SaveData.Change_player): pe_re_aside.h puts the player's things aside, Ada 0x0E and Sherry 0x0F are drawn in Aya's place and Aya plays EM50-5F; while they are played no P.E. and an easy escape (RE-Play's own, pe_re_stand_in_test.c); pe_re_aside_test.c; seen: 4-04 Aya takes the bullet, 4-10 she is played again
 player	Tama_reload	na	the host's guns load themselves
 player	Tama_reload_ck	na	the host's guns load themselves
 scripts	Break	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)

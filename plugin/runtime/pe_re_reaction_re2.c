@@ -238,7 +238,7 @@ static const PeReReactRule k_re2[] = {
 /* The importer files a player's moves under its PLD's own number ("player/pl00/moves"): only the models
  * have the people's names ("player/leon"). */
 int pe_re2_player_moves(unsigned player, char *out, size_t size) {
-    const int n = snprintf(out, size, "re2:player/pl%02x/moves", player == 12 ? 0x0Cu : player ? 1u : 0u);
+    const int n = snprintf(out, size, "re2:player/pl%02x/moves", player >= 12 && player <= 15 ? player : player ? 1u : 0u);
     return n >= 0 && (size_t)n < size ? 0 : -1;
 }
 

@@ -1,0 +1,15 @@
+#ifndef PE_RE_STAND_IN_PE1_H
+#define PE_RE_STAND_IN_PE1_H
+/* pe_re_stand_in_pe1.h - what is different in PE's fights while somebody else is played (ReHost.set_stand_in's traits). */
+#include <stdint.h>
+
+/* RE_STAND_IN_* of who is played, 0 for Aya. Called every frame the room runs, as PE's menus and loads set the same words. */
+void pe_re_stand_in_traits(unsigned traits);
+/* Each frame of a battle, before the enemies' rules; `her`: the player's record in it */
+struct Combatant;
+void pe_re_stand_in_battle_frame(struct Combatant *her);
+/* How many presses the player's struggle counts for this frame: 1 when one of `keys` was pressed, or, for one who slips
+ * away, more, for any button, and for a moment after */
+int pe_re_struggles(uint32_t keys);
+
+#endif

@@ -1,5 +1,6 @@
 /* The game packs (pe_re_game_pack.h): the compiled ones, then any registered at run time. */
 #include "pe_re_game_pack.h"
+#include "pe_re_aside.h"
 #include "pe_re_game_re2.h"
 
 #include <string.h>
@@ -23,6 +24,11 @@ const PeReGamePack *pe_re_game_pack(const char *game) {
 
 const PeReGamePack *pe_re_session_pack(const PeReSession *s) {
     return s && s->game ? pe_re_game_pack(s->game->game) : NULL;
+}
+
+const PeReSubPlayer *pe_re_sub_player(const PeReGamePack *pack, unsigned id) {
+    for (unsigned i = 0; pack && i < pack->sub_player_count; i++) if (pack->sub_players[i].id == id) return &pack->sub_players[i];
+    return NULL;
 }
 
 int pe_re_game_pack_hand_moves(const PeReGamePack *pack, unsigned player, unsigned item, char *out, size_t size) {

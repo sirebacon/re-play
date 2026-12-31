@@ -1,6 +1,7 @@
 #include "pe_re_menu.h"
 #include "pe_re_skin.h"
 #include "pe_re_check.h"
+#include "pe_re_aside.h"
 #include "pe_re_game_pack.h"
 
 #include <stdio.h>
@@ -40,7 +41,8 @@ static void format_entry_label(const PeReInvEntry *e, const char *prefix, char *
 static const char *who_plays(const PeReSession *s) {
     const PeReGamePack *pack = pe_re_session_pack(s);
     if (pack && pack->extra_player && pack->extra_player_name && s->player_id == pack->extra_player) return pack->extra_player_name;
-    return pe_re_player_name(pack, s->player);
+    const PeReSubPlayer *sub = pe_re_sub_player(pack, (unsigned)s->player_id);
+    return sub ? sub->name : pe_re_player_name(pack, s->player);
 }
 
 void pe_re_menu_init(PeReMenu *m) {

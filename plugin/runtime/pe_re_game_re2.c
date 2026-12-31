@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "pe_re_diedemo_re2.h"
+#include "pe_re_aside.h"
 #include "pe_re_game_re2.h"
 #include "pe_enemy_mr_x_re2.h"
 #include "pe_re_solid.h"
@@ -25,6 +26,7 @@
 #include "pe_re_tank.h"
 #include "pe_re_tuning.h"
 #include "re_encounter_rooms.h"
+#include "re_host.h"
 
 /* Map_o_flg: this floor's map can be turned to (St_room_set), and whether the room still has items. */
 static void re2_room_frame(PeReSession *s) {
@@ -48,17 +50,17 @@ static void re2_partner_tick(PeReSession *s) {
 
 static int re2_is_extra_run(const PeReFlags *f) { return pe_re_flag(f, PE_RE_FG_STATUS, 6) != 0; }
 
-/* STATUS.C St_chenge_pl / init_item_tbl_Ada: Ada (0x0E) and Sherry (0x0F) swap the main pocket for their own. */
-static int re2_sub_player_items(unsigned pl_id, PeReHeld *out, int max) {
-    static const PeReHeld k_ada[] = {{0x03, 13}, {0x14, 45}, {0x23, 1}, {0x57, 15}};
-    static const PeReHeld k_sherry[] = {{0x23, 1}, {0x31, 1}};
-    const PeReHeld *src = pl_id == 0x0E ? k_ada : pl_id == 0x0F ? k_sherry : NULL;
-    const int n = pl_id == 0x0E ? 4 : pl_id == 0x0F ? 2 : 0;
-    if (!src || !out || max <= 0) return n;
-    const int take = n < max ? n : max;
-    memcpy(out, src, (size_t)take * sizeof *out);
-    return take;
-}
+/* STATUS.C St_chenge_pl / init_item_tbl_Ada: what Ada (0x0E) and Sherry (0x0F) have, eight slots each. Ada holds her
+ * handgun; EM41 and EM45 are the two as others see them. */
+static const PeReHeld k_ada[] = {{0x14, 45}, {0x23, 1}, {0x57, 15}}, k_sherry[] = {{0x23, 1}, {0x31, 1}};
+/* neither has Aya's powers, and both slip away from what is after them (RE-Play's own rule: RE2 has no such fights) */
+#define RE2_OTHERS (RE_STAND_IN_NO_POWERS | RE_STAND_IN_SLIPS_AWAY)
+static const PeReSubPlayer k_sub_players[] = {
+    {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS},
+    {0x0F, "Sherry", "player/sherry", 0x45, {0}, k_sherry, 2, 8, RE2_OTHERS},
+};
+/* EM50 to EM5F are Leon (even) and Claire (odd), dressed for each scene; the one who isn't played is really there */
+static int re2_player_kind(unsigned player, unsigned kind) { return kind >= 0x50 && kind <= 0x5F && (kind & 1) == (player & 1); }
 
 /* What he starts with (STATUS.C init_item_tbl_Leon's third set, "Hunk"), the handgun in hand. */
 static void hunk_kit(PeReProgress *p) {
@@ -458,7 +460,10 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .rewards = &pe_re_rewards_re2,
     .deaths = &pe_re2_death_rules,
     .is_extra_run = re2_is_extra_run,
-    .sub_player_items = re2_sub_player_items,
+    .sub_players = k_sub_players, .sub_player_count = 2,
+    .sub_player_var = 0x20,                                /* SaveData.Change_player */
+    .sub_player_flag = {RE2_COMMON, 0x7F},
+    .player_kind = re2_player_kind,
     .pursuer = pe_re2_pursuer,
     .field_enemy = pe_re2_field_enemy,
     .scene_enemy = pe_re2_scene_climber,

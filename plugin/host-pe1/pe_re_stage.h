@@ -82,6 +82,7 @@ int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double
 /* ReHost.part_angles: that part's own turn in the clip drawn, without the scripts' turn of a neck (Aya: of the clip laid
  * on her; none in her own poses) */
 int pe_re_stage_part_angles(unsigned work, unsigned part, int16_t out[3]);
+void pe_re_stage_set_stand_in(unsigned body, unsigned id, unsigned main);   /* ReHost.set_stand_in */
 void pe_re_stage_set_player_neck(int yaw, int pitch);   /* ReHost.set_player_neck */
 /* ReHost.camera_view: the shown camera's eye and look-at point, 0 with none shown */
 int pe_re_stage_camera_view(double eye[3], double target[3]);

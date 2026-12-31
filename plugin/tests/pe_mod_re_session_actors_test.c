@@ -1014,7 +1014,7 @@ static void test_background_scroll(void) {
     printf("ok: the background scroll as Swap_Cbuff draws it\n");
 }
 
-static void test_player_neck_and_sub_player(void) {
+static void test_player_neck(void) {
     /* PLAYER.C Pl_neck: 45-frame cadence, 7000 range, +-0x400 front cone, NECK_SCE respected */
     static PeReScdRun run;
     memset(&run, 0, sizeof run);
@@ -1040,22 +1040,6 @@ static void test_player_neck_and_sub_player(void) {
     run.looks.neck[0].set = 1, run.looks.neck[0].flags = 0x80;
     CHECK(pe_re_scd_player_neck(&run, NULL) == 0);
 
-    /* STATUS.C St_chenge_pl: Ada (0x0E) & Sherry (0x0F) pocket swap + restore with Common_flg 0x7F */
-    static PeReSession s;
-    memset(&s, 0, sizeof s);
-    s.game = pe_re_game_named("re2");
-    pe_re_give(&s.progress, 0x20, 2);   /* Leon's Green Herb */
-    CHECK(pe_re_session_sub_player(&s, 0x00) == 0);
-    CHECK(pe_re_session_sub_player(&s, 0x0E) == 1);
-    CHECK(pe_re_flag(&s.progress.flags, 4, 0x7F) == 1);
-    CHECK(!pe_re_has(&s.progress, 0x20) && pe_re_has(&s.progress, 0x03) && pe_re_has(&s.progress, 0x14) &&
-          pe_re_has(&s.progress, 0x23) && pe_re_has(&s.progress, 0x57));
-    CHECK(pe_re_session_sub_player(&s, 0x0E) == 0);
-    CHECK(pe_re_session_sub_player(&s, 0x00) == 2);
-    CHECK(pe_re_flag(&s.progress.flags, 4, 0x7F) == 0 && pe_re_has(&s.progress, 0x20) && !pe_re_has(&s.progress, 0x57));
-    CHECK(pe_re_session_sub_player(&s, 0x0F) == 1);
-    CHECK(pe_re_has(&s.progress, 0x23) && pe_re_has(&s.progress, 0x31) && !pe_re_has(&s.progress, 0x20));
-    CHECK(pe_re_session_sub_player(&s, 0x01) == 2 && pe_re_has(&s.progress, 0x20));
     /* SPL.C Spl_Damage / Spl_Die / Spl_Dead + SPL_AUTO.C Spl_dm00/01 / Spl_die00 */
     memset(&run, 0, sizeof run);
     PeReFlags pflags = {0};
@@ -1111,7 +1095,7 @@ int main(void) {
     test_movie_rules();
     test_cut_chg_keeps_picture();
     test_background_scroll();
-    test_player_neck_and_sub_player();
+    test_player_neck();
     if (s_fail) return 1;
     puts("re-session-actors: ok");
     return 0;
