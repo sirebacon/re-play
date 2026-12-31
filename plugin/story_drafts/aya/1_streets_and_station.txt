@@ -1,0 +1,716 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 1-01/13]
+player = claire
+scenario = a
+say = Dated Sep. 18th. Page one is the weather. I know that kind of silence.
+
+[text 1-01/13]
+player = leon
+scenario = a
+say = Dated Sep. 18th. Not one word about the mansion. Somebody buried it.
+
+[text 1-01/14]
+player = claire
+scenario = a
+say = Broken glass and no gun. Of course.
+
+[text 1-01/14]
+player = leon
+scenario = a
+say = Smashed and emptied. Somebody got here before me.
+
+[text 1-01/15]
+player = claire
+scenario = a
+say = Nothing here will help me.
+
+[text 1-01/15]
+player = leon
+scenario = a
+say = Nothing I can use.
+
+[text 1-01/16]
+player = claire
+scenario = a
+say = Souvenirs. New York was selling those too, right up to Christmas Eve.
+
+[text 1-01/16]
+player = leon
+scenario = a
+say = Key chains and patches. Not today.
+
+[text 1-01/17]
+player = claire
+scenario = a
+say = The street belongs to them now.
+
+[text 1-01/17]
+player = leon
+scenario = a
+say = I can't go back out there. There are too many of them.
+
+[text 1-01/18]
+player = claire
+scenario = a
+say = He's gone. He deserved better than this.
+
+[text 1-01/18]
+player = leon
+scenario = a
+say = No pulse. He was only trying to keep people safe.
+
+[text 1-01/19]
+player = claire
+scenario = a
+say = Gun cases. He sold people safety. Tonight it wasn't enough.
+
+[text 1-01/19]
+player = leon
+scenario = a
+say = Empty gun cases. He was ready for burglars, not for this.
+
+[text 1-03/0]
+player = claire
+say = The street's full of them. I'm not going back out there.
+
+[text 1-03/0]
+player = leon
+say = The street's full of them. I'm not going back out there.
+
+[text 1-06/0]
+player = claire
+say = This hasn't run in a long time.
+
+[text 1-06/0]
+player = leon
+say = This hasn't run in a long time.
+
+[text 1-06/3]
+player = claire
+say = That wind sounds like somebody crying.
+
+[text 1-06/3]
+player = leon
+say = That wind sounds like somebody crying.
+
+[text 1-06/4]
+player = claire
+say = It's full of zombies in there!
+
+[text 1-06/4]
+player = leon
+say = It's full of zombies in there!
+
+[text 1-06/5]
+player = claire
+say = The street's full of them. I'm not going back out there.
+
+[text 1-06/5]
+player = leon
+say = The street's full of them. I'm not going back out there.
+
+[text 1-08/2]
+player = claire
+say = The helicopter's finished. So much for a ride out.
+
+[text 1-08/2]
+player = leon
+say = The helicopter's finished. So much for a ride out.
+
+[text 1-09/0]
+player = claire
+say = The crows got him. The birds turned in New York, too.
+
+[text 1-09/0]
+player = leon
+say = The crows got him. The birds turned in New York, too.
+
+[text 1-0A/0]
+player = claire
+say = The helicopter took the door with it. Nobody's getting through here.
+
+[text 1-0A/0]
+player = leon
+say = The helicopter took the door with it. Nobody's getting through here.
+
+[text 1-0A/1]
+player = claire
+say = The helicopter took the door with it. Nobody's getting through here.
+
+[text 1-0A/1]
+player = leon
+say = The helicopter took the door with it. Nobody's getting through here.
+
+[text 1-0B/2]
+player = claire
+say = Dust all over. Nobody's looked at this in years.
+
+[text 1-0B/2]
+player = leon
+say = Dust all over. Nobody's looked at this in years.
+
+[text 1-0B/4]
+player = claire
+say = Nothing on the shelf I can use.
+
+[text 1-0B/4]
+player = leon
+say = Nothing on the shelf I can use.
+
+[text 1-0B/5]
+player = claire
+say = Just a painting, wrapped up in cloth.
+
+[text 1-0B/5]
+player = leon
+say = Just a painting, wrapped up in cloth.
+
+[text 1-0D/0]
+player = claire
+say = Somebody stuffed this. I'd rather not know who.
+
+[text 1-0D/0]
+player = leon
+say = Somebody stuffed this. I'd rather not know who.
+
+[text 1-0E/18]
+player = claire
+say = More art than any police station should be able to afford.
+
+[text 1-0E/18]
+player = leon
+say = More art than any police station should be able to afford.
+
+[text 1-0E/19]
+player = claire
+say = Spotless. Somebody cares more about this than about the city.
+
+[text 1-0E/19]
+player = leon
+say = Spotless. Somebody cares more about this than about the city.
+
+[text 1-0E/20]
+player = claire
+say = A goblet. My captain drinks out of a paper cup.
+
+[text 1-0E/20]
+player = leon
+say = A goblet. My captain drinks out of a paper cup.
+
+[text 1-0E/21]
+player = claire
+say = It's only for show. Nobody's ever used it.
+
+[text 1-0E/21]
+player = leon
+say = It's only for show. Nobody's ever used it.
+
+[text 1-0F/0]
+player = claire
+say = Magazines. Nothing to help me tonight.
+
+[text 1-0F/0]
+player = leon
+say = Magazines. Nothing to help me tonight.
+
+[text 1-12/3]
+player = claire
+say = Nothing here I need to read tonight.
+
+[text 1-12/3]
+player = leon
+say = Nothing here I need to read tonight.
+
+[text 1-12/4]
+player = claire
+say = Books on profiling. There's never a chapter on monsters.
+
+[text 1-12/4]
+player = leon
+say = Books on profiling. There's never a chapter on monsters.
+
+[text 1-12/5]
+player = claire
+say = Chemistry. A lot of it, for a police library.
+
+[text 1-12/5]
+player = leon
+say = Chemistry. A lot of it, for a police library.
+
+[text 1-12/6]
+player = claire
+say = Company files, and nearly every one is about Umbrella.
+
+[text 1-12/6]
+player = leon
+say = Company files, and nearly every one is about Umbrella.
+
+[text 1-13/2]
+player = claire
+say = Too small for me. A child could get through.
+
+[text 1-13/2]
+player = leon
+say = Too small for me. A child could get through.
+
+[text 1-13/3]
+player = claire
+say = There's nothing in here that helps.
+
+[text 1-13/3]
+player = leon
+say = There's nothing in here that helps.
+
+[text 1-14/3]
+player = claire
+say = A vent. Only a child would fit in there.
+
+[text 1-14/3]
+player = leon
+say = A vent. Only a child would fit in there.
+
+[text 1-15/10]
+player = claire
+say = Somebody searched this desk, and they were in a hurry.
+
+[text 1-15/10]
+player = leon
+say = Somebody tore this desk apart. They wanted something kept quiet.
+
+[text 1-15/11]
+player = claire
+say = What a mess. It could be Daniel's desk, back home. Good cops hate paperwork.
+
+[text 1-15/11]
+player = leon
+say = What a mess. It could be Daniel's desk, back home. Good cops hate paperwork.
+
+[text 1-15/13]
+player = claire
+say = A young man's photo. She kept it where she could see it.
+
+[text 1-15/13]
+player = leon
+say = A young man's photo. She kept it where she could see it.
+
+[text 1-15/14]
+player = claire
+say = A replica gun. Somebody never stopped thinking about work.
+
+[text 1-15/14]
+player = leon
+say = A replica gun. Somebody never stopped thinking about work.
+
+[text 1-15/15]
+player = claire
+say = Boxes nobody's opened. This must be Leon's desk. Some first day.
+
+[text 1-15/15]
+player = leon
+say = Boxes nobody's opened. This is the new guy's desk. Some first day.
+
+[text 1-15/16]
+player = claire
+say = The shelf's no help.
+
+[text 1-15/16]
+player = leon
+say = The shelf's no help.
+
+[text 1-15/17]
+player = claire
+say = Shooting trophies. This one says Chris Redfield, first place.
+
+[text 1-15/17]
+player = leon
+say = Shooting trophies. This one says Chris Redfield, first place.
+
+[text 1-15/18]
+player = claire
+say = Nothing out of place here.
+
+[text 1-15/18]
+player = leon
+say = Nothing out of place here.
+
+[text 1-15/20]
+player = claire
+say = Closed cases. Nobody could close New York. They just got everyone out.
+
+[text 1-15/20]
+player = leon
+say = Old case files, one for every victim. In New York, we lost count.
+
+[text 1-15/21]
+player = claire
+say = Everyone in S.T.A.R.S. is smiling. The mansion came later.
+
+[text 1-15/21]
+player = leon
+say = S.T.A.R.S., all together. That was before the mansion.
+
+[text 1-15/22]
+player = claire
+say = Radios and monitors. This is how they kept track of each other.
+
+[text 1-15/22]
+player = leon
+say = Radios and monitors. This is how they kept track of each other.
+
+[text 1-1A/0]
+player = claire
+say = No pulse.
+
+[text 1-1A/0]
+player = leon
+say = No pulse.
+
+[voice claire/1/0]
+scenario = a
+play = off
+subtitle = Kendo: Don't move!
+
+[voice leon/1/0]
+scenario = a
+play = off
+subtitle = Kendo: Hold it!
+
+[voice claire/1/1]
+scenario = a
+play = off
+subtitle = Kendo: Say something! The dead ones can't talk.
+time = read
+
+[voice leon/1/1]
+scenario = a
+play = off
+subtitle = Kendo: Not another step. Who's there?
+time = read
+
+[voice leon/1/2]
+scenario = a
+play = off
+subtitle = Aya: Hold your fire! I'm a human! NYPD!
+time = read
+
+[voice leon/1/3]
+scenario = a
+play = off
+subtitle = Kendo: Sorry, miss! I took you for one of them. My hands won't quit shaking.
+time = read
+
+[voice claire/1/4]
+scenario = a
+play = off
+subtitle = Aya: NYPD. How many are out there?
+time = read
+
+[voice leon/1/4]
+scenario = a
+play = off
+subtitle = Aya: I was there. When did it start here?
+time = read
+
+[voice claire/1/5]
+scenario = a
+play = off
+subtitle = Kendo: Too many.
+
+[voice leon/1/5]
+scenario = a
+play = off
+subtitle = Kendo: Door first.
+
+[voice claire/1/6]
+scenario = a
+play = off
+subtitle = Kendo: I opened up like any other morning. By noon my customers were eating each other. You don't look surprised, officer.
+time = read
+
+[voice leon/1/6]
+scenario = a
+play = off
+subtitle = Kendo: A few sick folks, that was all. Then the whole street was at my window. S.T.A.R.S. tried to warn us about Umbrella, and we laughed at them.
+time = read
+
+[voice claire/1/7]
+scenario = a
+play = off
+subtitle = Kendo: Whatever you've seen before, it won't get you in here. I'll keep watch. You rest.
+time = read
+
+[voice leon/1/7]
+scenario = a
+play = off
+subtitle = Kendo: Stay put and catch your breath. Nobody's getting past this window.
+time = read
+
+[voice leon/1/10]
+scenario = a
+play = off
+subtitle = Kendo: New York? God. Were you there at Christmas?
+time = read
+
+[voice claire/1/12]
+play = off
+subtitle = Aya: Hey! Hold on!
+
+[voice leon/1/12]
+scenario = b
+play = off
+subtitle = Aya: Hey! It's okay! I won't hurt you!
+time = read
+
+[voice claire/1/13]
+play = off
+subtitle = Sherry: Get off me!
+
+[voice claire/1/14]
+play = off
+subtitle = Aya: Easy. Easy.
+
+[voice leon/1/14]
+scenario = b
+play = off
+subtitle = Aya: Claire! Thank God.
+
+[voice claire/1/15]
+play = off
+subtitle = Aya: I'm not one of them. Look at me.
+time = read
+
+[voice leon/1/15]
+scenario = b
+play = off
+subtitle = Claire: A little girl just ran away from me. Did she come through here?
+time = read
+
+[voice claire/1/16]
+play = off
+subtitle = Aya: Leon, it's Aya. I've got the girl.
+
+[voice leon/1/16]
+scenario = b
+play = off
+subtitle = Aya: She ran right past me. Who is she?
+time = read
+
+[voice claire/1/17]
+scenario = a
+play = off
+subtitle = Aya: The corridor's clear, too. You can get through.
+
+[voice leon/1/17]
+scenario = b
+play = off
+subtitle = Claire: Somebody's kid.
+
+[voice claire/1/18]
+scenario = a
+play = off
+subtitle = Leon: Nice work, officer.
+
+[voice leon/1/18]
+scenario = b
+play = off
+subtitle = Claire: She's all alone in here. When I was little, Chris always came and found me. So I'm going to find her. You get us a way out.
+time = read
+
+[voice claire/1/19]
+play = off
+subtitle = Aya: I'm Aya. What do I call you?
+time = read
+
+[voice leon/1/19]
+scenario = b
+play = off
+subtitle = Aya: Deal. Here, take my spare radio.
+time = read
+
+[voice claire/1/20]
+play = off
+subtitle = Sherry: I'm Sherry.
+
+[voice leon/1/20]
+scenario = b
+play = off
+subtitle = Aya: She reminds me of someone. Find her.
+time = read
+
+[voice claire/1/21]
+play = off
+subtitle = Aya: Where are your mom and dad, Sherry?
+time = read
+
+[voice claire/1/22]
+play = off
+subtitle = Sherry: At work. The Umbrella plant, on the edge of town.
+time = read
+
+[voice leon/1/22]
+scenario = a
+play = off
+subtitle = Claire: Aya! Took you long enough.
+time = read
+
+[voice leon/1/22]
+scenario = b
+play = off
+subtitle = Claire: Aya! You're alive!
+time = read
+
+[voice claire/1/23]
+play = off
+subtitle = Aya: Umbrella? And they left you here by yourself?
+
+[voice leon/1/23]
+scenario = a
+play = off
+subtitle = Aya: You made it. I was starting to worry.
+time = read
+
+[voice claire/1/24]
+play = off
+subtitle = Sherry: My mom phoned. She said home wasn't safe, and the police would look after me.
+
+[voice leon/1/24]
+scenario = a
+play = off
+subtitle = Aya: Your brother's desk is cold, Claire. He hasn't been here in days.
+time = read
+
+[voice claire/1/25]
+play = off
+subtitle = Aya: That was smart of her. But it's not safe here, either. So you stick with me, okay?
+
+[voice leon/1/25]
+scenario = a
+play = off
+subtitle = Aya: We'll cover more ground apart. Find anyone who's still breathing. Then we all walk out of here together.
+time = read
+
+[voice claire/1/26]
+play = off
+subtitle = Sherry: You don't understand. There's something out there. It's bigger than the zombies, and it's looking for me. I saw it!
+
+[voice leon/1/26]
+scenario = a
+play = off
+subtitle = Claire: All of us. Chris, too.
+time = read
+
+[voice claire/1/27]
+play = off
+subtitle = Aya: Did you hear that?
+
+[voice leon/1/27]
+scenario = a
+play = off
+subtitle = Aya: Take this radio. I don't lose partners.
+time = read
+
+[voice claire/1/28]
+play = off
+subtitle = Sherry: That's it! It found me!
+
+[voice leon/1/28]
+scenario = a
+play = off
+subtitle = Aya: If anything moves, call me.
+time = read
+
+[voice claire/1/29]
+play = off
+subtitle = Aya: Sherry! Come back!
+
+[voice claire/1/30]
+play = off
+subtitle = Aya: You're safe.
+
+[voice claire/1/33]
+scenario = a
+play = off
+subtitle = Leon: Officer Brea! You're okay!
+time = read
+
+[voice claire/1/34]
+scenario = a
+play = off
+subtitle = Aya: So far. A little girl just ran off. Did you see her?
+time = read
+
+[voice claire/1/35]
+scenario = a
+play = off
+subtitle = Leon: Just now, yeah. She's fast. Who is she?
+time = read
+
+[voice claire/1/36]
+scenario = a
+play = off
+subtitle = Aya: I don't know.
+
+[voice claire/1/37]
+scenario = a
+play = off
+subtitle = Aya: But I had a little sister once. I'm going after her. You get us a way out.
+
+[voice claire/1/38]
+scenario = a
+play = off
+subtitle = Leon: Yes, ma'am. Here, take a radio.
+time = read
+
+[voice claire/1/39]
+scenario = a
+play = off
+subtitle = Leon: I was late today. It's the only reason I'm alive.
+time = read
+
+[voice claire/1/43]
+scenario = a
+play = off
+subtitle = Aya: Leon! Over here!
+
+[voice claire/1/43]
+scenario = b
+play = off
+subtitle = Aya: Leon! You're alive!
+
+[voice claire/1/44]
+scenario = b
+play = off
+subtitle = Leon: So are you! I was starting to think I was the last cop in town.
+time = read
+
+[voice claire/1/45]
+scenario = b
+play = off
+subtitle = Leon: This is the S.T.A.R.S. office. I used to dream about working in here. Looks like I'm too late.
+time = read
+
+[voice claire/1/46]
+scenario = b
+play = off
+subtitle = Leon: So we split up, find whoever's left, and get them out. That's how they taught it to us. ...That's the job, right?
+time = read
+
+[voice claire/1/47]
+scenario = b
+play = off
+subtitle = Aya: That's the job.
+
+[voice claire/1/48]
+scenario = b
+play = off
+subtitle = Leon: Then take a radio. I found two.
+time = read
+
+[voice claire/1/49]
+scenario = b
+play = off
+subtitle = Leon: If you need backup, officer, that's me.
+time = read

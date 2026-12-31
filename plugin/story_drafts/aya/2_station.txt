@@ -1,0 +1,629 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 2-01/3]
+player = claire
+say = The R.P.D. emblem. Somebody's still wearing that badge tonight, I hope.
+
+[text 2-01/3]
+player = leon
+say = The R.P.D. emblem. Somebody's still wearing that badge tonight, I hope.
+
+[text 2-01/4]
+player = claire
+say = Too dark to see out. Maybe that's a mercy.
+
+[text 2-01/4]
+player = leon
+say = Too dark to see out. Maybe that's a mercy.
+
+[text 2-01/5]
+player = claire
+say = An old stove. This place must get cold.
+
+[text 2-01/5]
+player = leon
+say = An old stove. This place must get cold.
+
+[text 2-02/1]
+player = claire
+say = The zombies got to him first.
+
+[text 2-02/1]
+player = leon
+say = The zombies got to him first.
+
+[text 2-02/2]
+player = claire
+say = He fought back. Good for him.
+
+[text 2-02/2]
+player = leon
+say = He fought back. Good for him.
+
+[text 2-02/3]
+player = claire
+say = I've seen worse. I wish that helped.
+
+[text 2-02/3]
+player = leon
+say = I've seen worse. I wish that helped.
+
+[text 2-02/4]
+player = claire
+say = His head's gone. Something took it clean off.
+
+[text 2-02/4]
+player = leon
+say = His head's gone. Something took it clean off.
+
+[text 2-02/5]
+player = claire
+say = September 29th. The calendar says today is a festival.
+
+[text 2-02/5]
+player = leon
+say = September 29th. The calendar says today is a festival.
+
+[text 2-02/8]
+player = claire
+say = A photo in a stand. A family, maybe. I hope they got out.
+
+[text 2-02/8]
+player = leon
+say = A photo in a stand. A family, maybe. I hope they got out.
+
+[text 2-02/9]
+player = claire
+say = Somebody left in a hurry. Or tried to.
+
+[text 2-02/9]
+player = leon
+say = Somebody left in a hurry. Or tried to.
+
+[text 2-02/10]
+player = claire
+say = Files. None of them matter now.
+
+[text 2-02/10]
+player = leon
+say = Files. None of them matter now.
+
+[text 2-02/11]
+player = claire
+say = This desk looks like it lost a fight.
+
+[text 2-02/11]
+player = leon
+say = This desk looks like it lost a fight.
+
+[text 2-02/12]
+player = claire
+say = Nothing I can use.
+
+[text 2-02/12]
+player = leon
+say = Nothing I can use.
+
+[text 2-03/0]
+player = claire
+say = Old cases. None of them look like tonight's.
+
+[text 2-03/0]
+player = leon
+say = Old cases. None of them look like tonight's.
+
+[text 2-03/2]
+player = claire
+say = City records, and most of them are about Umbrella. It must own half the town.
+
+[text 2-03/2]
+player = leon
+say = City records, and most of them are about Umbrella. It must own half the town.
+
+[text 2-03/3]
+player = claire
+say = A pile of reports. Every precinct has one.
+
+[text 2-03/3]
+player = leon
+say = A pile of reports. Every precinct has one.
+
+[text 2-03/4]
+player = claire
+say = A copier. Jammed, I bet. They always are.
+
+[text 2-03/4]
+player = leon
+say = A copier. Jammed, I bet. They always are.
+
+[text 2-04/1]
+player = claire
+say = Memos on the board. Nothing that helps.
+
+[text 2-04/1]
+player = leon
+say = Memos on the board. Nothing that helps.
+
+[text 2-04/2]
+player = claire
+say = The head's gone. It was twisted off.
+
+[text 2-04/2]
+player = leon
+say = The head's gone. It was twisted off.
+
+[text 2-05/0]
+player = claire
+say = They boarded up the window.
+
+[text 2-05/0]
+player = leon
+say = They boarded up the window.
+
+[text 2-05/3]
+player = claire
+say = Somebody built this barricade in a hurry.
+
+[text 2-05/3]
+player = leon
+say = Somebody built this barricade in a hurry.
+
+[text 2-05/6]
+player = claire
+say = A vent. It's pitch dark in there.
+
+[text 2-05/6]
+player = leon
+say = A vent. It's pitch dark in there.
+
+[text 2-06/0]
+player = claire
+say = Something went wrong here, and not long ago.
+
+[text 2-06/0]
+player = leon
+say = Something went wrong here, and not long ago.
+
+[text 2-06/1]
+player = claire
+say = Soda cans and trash. It was a long night for somebody.
+
+[text 2-06/1]
+player = leon
+say = Soda cans and trash. It was a long night for somebody.
+
+[text 2-06/2]
+player = claire
+say = An operation map. At least they had a plan.
+
+[text 2-06/2]
+player = leon
+say = An operation map. At least they had a plan.
+
+[text 2-07/2]
+player = claire
+say = Nothing out there but the dark.
+
+[text 2-07/2]
+player = leon
+say = Nothing out there but the dark.
+
+[text 2-07/6]
+player = claire
+say = Copy paper. Somebody thought there'd still be a next week.
+
+[text 2-07/6]
+player = leon
+say = Copy paper. Somebody thought there'd still be a next week.
+
+[text 2-0E/0]
+player = claire
+say = One-way glass. I'm used to standing behind it.
+
+[text 2-0E/0]
+player = leon
+say = One-way glass. I'm used to standing behind it.
+
+[text 2-0F/0]
+player = claire
+say = Another barricade.
+
+[text 2-0F/0]
+player = leon
+say = Another barricade.
+
+[text 2-10/0]
+player = claire
+say = Last week's newspaper. Nobody brought a new one.
+
+[text 2-10/0]
+player = leon
+say = Last week's newspaper. Nobody brought a new one.
+
+[text 2-10/2]
+player = claire
+say = His throat and stomach are torn open. I'm sorry.
+
+[text 2-10/2]
+player = leon
+say = His throat and stomach are torn open. I'm sorry.
+
+[text 2-10/4]
+player = claire
+say = An empty locker.
+
+[text 2-10/4]
+player = leon
+say = An empty locker.
+
+[text 2-14/8]
+player = claire
+say = I'd better leave this for Leon. He'll need it.
+
+[text 2-14/8]
+player = leon
+say = I'd better leave this for Leon. He'll need it.
+
+[text 2-14/9]
+player = claire
+say = I'd better leave this for Claire. She'll need it.
+
+[text 2-14/9]
+player = leon
+say = I'd better leave this for Claire. She'll need it.
+
+[text 2-16/11]
+player = claire
+say = This is as far as I can go.
+
+[text 2-16/11]
+player = leon
+say = This is as far as I can go.
+
+[text 2-16/12]
+player = claire
+say = The hand brake's off, but I can't shift it by myself.
+
+[text 2-16/12]
+player = leon
+say = The hand brake's off, but I can't shift it by myself.
+
+[text 2-19/0]
+player = claire
+say = Ben's still back there. I have to go!
+
+[text 2-19/0]
+player = leon
+say = Ben's still back there. I have to go!
+
+[text 2-19/3]
+player = claire
+say = A garbage chute, I think. I can't see the bottom.
+
+[text 2-19/3]
+player = leon
+say = A garbage chute, I think. I can't see the bottom.
+
+[text 2-1A/0]
+player = claire
+say = That cage won't hold much longer!
+
+[text 2-1A/0]
+player = leon
+say = That cage won't hold much longer!
+
+[text 2-1B/26]
+player = claire
+say = Trophies. The chief is very proud of himself.
+
+[text 2-1B/26]
+player = leon
+say = Trophies. The chief is very proud of himself.
+
+[voice claire/2/0]
+scenario = a
+play = off
+subtitle = Aya: Easy. Stay with me.
+
+[voice claire/2/1]
+scenario = a
+play = off
+subtitle = Aya: Is anyone else alive in here?
+time = read
+
+[voice leon/2/1]
+scenario = a
+play = off
+subtitle = Marvin: Who... who's there?
+time = read
+
+[voice claire/2/2]
+scenario = a
+play = off
+subtitle = Marvin: I don't know you. Who are you?
+time = read
+
+[voice leon/2/2]
+scenario = a
+play = off
+subtitle = Marvin: You're not the new guy.
+time = read
+
+[voice claire/2/3]
+scenario = a
+play = off
+subtitle = Aya: Aya Brea. NYPD... for now.
+time = read
+
+[voice leon/2/3]
+scenario = a
+play = off
+subtitle = Aya: Oh, no... Officer!
+
+[voice claire/2/4]
+scenario = a
+play = off
+subtitle = Aya: I came to find out what's left of S.T.A.R.S.
+
+[voice leon/2/4]
+scenario = a
+play = off
+subtitle = Marvin: We had a welcome party all planned for him. Streamers and everything. You could have had his cake, but... sorry. Looks like the party's been cancelled.
+
+[voice claire/2/5]
+scenario = a
+play = off
+subtitle = Marvin: Then you're ten days late. They're gone.
+
+[voice claire/2/6]
+scenario = a
+play = off
+subtitle = Marvin: Every last one of them just vanished. They tried to tell us. We should have listened.
+
+[voice leon/2/6]
+scenario = a
+play = off
+subtitle = Aya: Who did this?
+
+[voice claire/2/7]
+scenario = a
+play = off
+subtitle = Aya: About the mansion?
+
+[voice leon/2/7]
+scenario = a
+play = off
+subtitle = Marvin: Two months back, S.T.A.R.S. came home from a mansion in the woods. What was left of them. They said the dead got up and walked.
+
+[voice claire/2/8]
+scenario = a
+play = off
+subtitle = Marvin: So you've heard. Zombies, out in the woods. S.T.A.R.S. swore Umbrella was behind it. They nearly died getting that story home. Even after New York, we called them crazy.
+
+[voice leon/2/8]
+scenario = a
+play = off
+subtitle = Marvin: They said Umbrella was behind it. We figured they'd cracked.
+
+[voice claire/2/9]
+scenario = a
+play = off
+subtitle = Marvin: Then people got sick. Then they got hungry. ...Wait. You didn't just hear about it. You were in there, weren't you?
+
+[voice leon/2/9]
+scenario = a
+play = off
+subtitle = Marvin: After New York, we should have known better.
+
+[voice claire/2/10]
+scenario = a
+play = off
+subtitle = Aya: I've seen a city die before. Now rest.
+time = read
+
+[voice leon/2/10]
+scenario = a
+play = off
+subtitle = Marvin: Now look at us. You're not laughing either, are you?
+
+[voice claire/2/11]
+scenario = a
+play = off
+subtitle = Marvin: Save it for the others. There are still people alive in the other rooms.
+time = read
+
+[voice leon/2/11]
+scenario = a
+play = off
+subtitle = Aya: I believed them. I was in New York.
+time = read
+
+[voice claire/2/12]
+scenario = a
+play = off
+subtitle = Marvin: Here, my keycard. It opens the doors in the main hall. Whatever that place taught you, use it.
+time = read
+
+[voice leon/2/12]
+scenario = a
+play = off
+subtitle = Marvin: Then forget about me. There are people alive in the other rooms.
+time = read
+
+[voice claire/2/13]
+scenario = a
+play = off
+subtitle = Aya: Officer...
+
+[voice leon/2/13]
+scenario = a
+play = off
+subtitle = Marvin: Take my keycard. It opens the doors in the main hall. Now go!
+
+[voice claire/2/14]
+scenario = a
+play = off
+subtitle = Marvin: Get moving!
+
+[voice leon/2/14]
+scenario = a
+play = off
+subtitle = Aya: But-
+
+[voice claire/2/15]
+scenario = a
+play = off
+subtitle = Aya: Okay.
+
+[voice leon/2/15]
+scenario = a
+play = off
+subtitle = Marvin: I said go!
+
+[voice claire/2/16]
+scenario = a
+play = off
+subtitle = Aya: Hold on. I'll be back soon.
+time = read
+
+[voice leon/2/16]
+scenario = a
+play = off
+subtitle = Aya: All right.
+
+[voice leon/2/17]
+scenario = a
+play = off
+subtitle = Aya: But I'll be back for you. That's a promise.
+time = read
+
+[voice claire/2/18]
+play = off
+subtitle = Aya: Chief Irons?
+
+[voice leon/2/19]
+play = off
+subtitle = Ada: Sorry. Everyone else I've met down here tried to eat me.
+
+[voice leon/2/20]
+play = off
+subtitle = Aya: And you are?
+
+[voice leon/2/21]
+play = off
+subtitle = Ada: Wong. Ada Wong.
+
+[voice leon/2/22]
+play = off
+subtitle = Aya: What brings you down here?
+time = read
+
+[voice leon/2/23]
+play = off
+subtitle = Ada: I'm after a reporter named Ben. He knows things this city wants kept quiet.
+
+[voice claire/2/24]
+play = off
+subtitle = Aya: There has to be something we can do for her.
+time = read
+
+[voice leon/2/24]
+play = off
+subtitle = Ada: He's in the cell block, and that wreck is blocking the way in. I can't shift it on my own.
+
+[voice leon/2/25]
+play = off
+subtitle = Ada: Care to help me push, Officer Brea?
+
+[voice leon/2/27]
+play = off
+subtitle = Ada: Brea? Are you still there?
+time = read
+
+[voice leon/2/28]
+scenario = a
+play = off
+subtitle = Aya: Still here. Are you all right?
+time = read
+
+[voice leon/2/29]
+play = off
+subtitle = Ada: The vent's too high for me. I'll find another way around. Don't wait up.
+
+[voice claire/2/30]
+play = off
+subtitle = Aya: Sherry!
+
+[voice leon/2/30]
+play = off
+subtitle = Ada: I'm fine.
+
+[voice claire/2/31]
+play = off
+subtitle = Aya: I'm going down there first. Wait right here for me.
+time = read
+
+[voice claire/2/32]
+play = off
+subtitle = Sherry: Aya! You're back!
+
+[voice claire/2/33]
+play = off
+subtitle = Aya: Her father made the G-Virus. And she has no idea.
+time = read
+
+[voice claire/2/34]
+play = off
+subtitle = Sherry: What is it?
+
+[voice claire/2/35]
+play = off
+subtitle = Aya: Nothing, sweetheart. I think I've found us a way out. Once we're out of town, we'll be safe.
+
+[voice claire/2/36]
+play = off
+subtitle = Sherry: Um...
+
+[voice claire/2/37]
+play = off
+subtitle = Aya: I know you're scared. I won't let anything hurt you. Just don't let go of my hand.
+time = read
+
+[voice claire/2/38]
+scenario = a
+play = off
+subtitle = Aya: Leon, are you there? Sherry and I are going.
+time = read
+
+[voice claire/2/39]
+scenario = a
+play = off
+subtitle = Leon: The sewers? With a kid? They're full of zombies!
+time = read
+
+[voice claire/2/40]
+scenario = a
+play = off
+subtitle = Aya: We found a way through. Come after us when you can.
+
+[voice claire/2/41]
+scenario = a
+play = off
+subtitle = Leon: Aya! Aya, wait! ...Nobody ever listens to me.
+time = read
+
+[voice claire/2/42]
+play = off
+subtitle = Aya: There you are. Are you hurt?
+time = read
+
+[voice claire/2/43]
+play = off
+subtitle = Sherry: I'm okay. I knew you'd come, Aya.
+time = read
+
+[voice claire/2/44]
+play = off
+subtitle = Sherry: Aya!

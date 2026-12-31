@@ -1,0 +1,510 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 3-00/0]
+player = claire
+say = Nobody should go like that. Not even him.
+
+[text 3-00/0]
+player = leon
+say = Nobody should go like that. Not even him.
+
+[text 3-00/1]
+player = claire
+say = A saw. The blood's still wet.
+
+[text 3-00/1]
+player = leon
+say = A saw. The blood's still wet.
+
+[text 3-00/2]
+player = claire
+say = Formalin. Chloroform. This was more than a hobby.
+
+[text 3-00/2]
+player = leon
+say = Formalin. Chloroform. This was more than a hobby.
+
+[text 3-00/3]
+player = claire
+say = It's stuffed. Only an animal, this time.
+
+[text 3-00/3]
+player = leon
+say = It's stuffed. Only an animal, this time.
+
+[text 3-00/4]
+player = claire
+say = I've seen enough.
+
+[text 3-00/4]
+player = leon
+say = I've seen enough.
+
+[text 3-00/6]
+player = claire
+say = Something got out of him. From the inside.
+
+[text 3-00/6]
+player = leon
+say = Something got out of him. From the inside.
+
+[text 3-01/0]
+player = claire
+say = He's not going to tell me anything.
+
+[text 3-01/0]
+player = leon
+say = He's done talking to me.
+
+[text 3-01/1]
+player = claire
+scenario = a
+say = What a way to die.
+
+[text 3-01/1]
+player = leon
+say = All he wanted was a story.
+
+[text 3-01/2]
+player = claire
+scenario = b
+say = Something tore its way out of him.
+
+[text 3-01/2]
+player = leon
+say = Something tore its way out of him.
+
+[text 3-07/20]
+player = claire
+say = A gap in the fence. It's too small for me.
+
+[text 3-07/20]
+player = leon
+say = A gap in the fence. It's too small for me.
+
+[text 3-0A/0]
+player = claire
+say = Sherry's still back there!
+
+[text 3-0A/0]
+player = leon
+say = Sherry's still back there!
+
+[voice claire/3/0]
+play = off
+subtitle = Irons: Well, the lady from New York. You got further than my own men did.
+
+[voice leon/3/0]
+play = off
+subtitle = Aya: You must be Ben. On your feet. I've got questions.
+
+[voice claire/3/1]
+play = off
+subtitle = Irons: Nobody leaves my town alive. Not one of you.
+
+[voice claire/3/2]
+play = off
+subtitle = Aya: Easy, Chief. Talk to me.
+
+[voice leon/3/2]
+play = off
+subtitle = Aya: This is him?
+
+[voice claire/3/3]
+play = off
+subtitle = Irons: Talk? Umbrella has ruined my beautiful town! All those years of favors, and this is how they pay me back!
+
+[voice leon/3/3]
+play = off
+subtitle = Ada: You went to city hall with a story, Ben. You said you knew how all this started. So what did you say?
+
+[voice claire/3/4]
+play = off
+subtitle = Aya: After New York, you knew what a warning like that meant. You let this happen. So tell me about the G-Virus.
+
+[voice leon/3/4]
+play = off
+subtitle = Ben: Who's asking?
+
+[voice claire/3/5]
+play = off
+subtitle = Irons: G turns people into weapons. It makes the T-Virus look like a head cold. One man dreamed it all up, right under our feet.
+
+[voice claire/3/6]
+play = off
+subtitle = Irons: His name is William Birkin.
+
+[voice claire/3/7]
+play = off
+subtitle = Aya: Birkin?
+
+[voice leon/3/7]
+play = off
+subtitle = Ada: A woman looking for her boyfriend.
+time = read
+
+[voice claire/3/8]
+play = off
+subtitle = Irons: You've met his daughter. The little girl hiding in my station.
+
+[voice leon/3/8]
+play = off
+subtitle = Ada: His name's John. He worked for Umbrella, up in Chicago.
+time = read
+
+[voice claire/3/9]
+play = off
+subtitle = Irons: Sherry, I think she's called.
+
+[voice leon/3/9]
+play = off
+subtitle = Ada: Six months ago he stopped calling. Somebody told me he was here.
+
+[voice claire/3/10]
+play = off
+subtitle = Irons: And the thing that's been tearing my officers apart? That's G as well. The finest weapon ever made, loose in my halls.
+
+[voice leon/3/10]
+play = off
+subtitle = Ben: Never heard of him. And if I had, I wouldn't give it away for free.
+time = read
+
+[voice claire/3/11]
+play = off
+subtitle = Irons: Umbrella will bury all of it, and me along with it. They're good at that. I helped them practice.
+
+[voice leon/3/11]
+play = off
+subtitle = Aya: Fine. He likes it in there. We leave him.
+time = read
+
+[voice claire/3/12]
+play = off
+subtitle = Aya: Favors. Like burying what S.T.A.R.S. told you.
+
+[voice leon/3/12]
+play = off
+subtitle = Aya: Where's the key?
+
+[voice claire/3/13]
+scenario = b
+play = off
+subtitle = Irons: What's that?
+
+[voice leon/3/13]
+play = off
+subtitle = Ben: Right here in my pocket, officer.
+
+[voice leon/3/14]
+play = off
+subtitle = Ben: And that's where it stays. I locked myself in.
+time = read
+
+[voice leon/3/15]
+play = off
+subtitle = Ben: There's worse than zombies walking around out there.
+
+[voice claire/3/16]
+scenario = a
+play = off
+subtitle = Irons: Well, I'm not going alone. You're coming with me, Officer Brea.
+
+[voice leon/3/16]
+play = off
+subtitle = Aya: That wasn't a zombie.
+time = read
+
+[voice claire/3/17]
+scenario = a
+play = off
+subtitle = Irons: My chest... it's moving... make it stop!
+
+[voice leon/3/17]
+play = off
+subtitle = Ben: See? I like it fine in here.
+
+[voice claire/3/18]
+scenario = b
+play = off
+subtitle = Irons: You first!
+
+[voice leon/3/18]
+play = off
+subtitle = Ben: You want out? Try the kennel, around back.
+time = read
+
+[voice leon/3/19]
+play = off
+subtitle = Ben: There's a manhole in there. It takes you down to the sewer entrance. That's the only way left.
+
+[voice leon/3/20]
+play = off
+subtitle = Ben: Nobody said it's a nice walk.
+time = read
+
+[voice leon/3/21]
+play = off
+subtitle = Aya: Ben!
+
+[voice claire/3/22]
+play = off
+subtitle = Sherry: No! I'm not going!
+time = read
+
+[voice leon/3/22]
+play = off
+subtitle = Ben: So close... I had the whole story...
+
+[voice claire/3/23]
+play = off
+subtitle = Aya: What is it? Did I do something wrong?
+
+[voice leon/3/23]
+play = off
+subtitle = Aya: Ben, hey.
+
+[voice claire/3/24]
+play = off
+subtitle = Sherry: It's not you, Aya. It's my dad. I heard him. He was calling my name.
+
+[voice claire/3/25]
+play = off
+subtitle = Sherry: The monsters must have got him. He needs me!
+
+[voice leon/3/25]
+play = off
+subtitle = Ben: It's the chief. Irons. Umbrella's been paying him all along. He's why nobody believed S.T.A.R.S.
+time = read
+
+[voice claire/3/26]
+play = off
+subtitle = Aya: Not by yourself!
+
+[voice leon/3/26]
+play = off
+subtitle = Ben: Don't let him walk.
+
+[voice claire/3/27]
+play = off
+subtitle = Sherry: Aya? Can you hear me?
+
+[voice claire/3/28]
+play = off
+subtitle = Aya: I'm here. Are you hurt? Did you find him?
+
+[voice leon/3/28]
+scenario = a
+play = off
+subtitle = Ben: There's something... inside me!
+time = read
+
+[voice claire/3/29]
+play = off
+subtitle = Sherry: I'm okay. He wasn't there. But I found something you can use. Here.
+
+[voice claire/3/30]
+play = off
+subtitle = Aya: Good girl.
+
+[voice leon/3/30]
+scenario = a
+play = off
+subtitle = Aya: Ben, look at me. What did it do to you?
+
+[voice claire/3/31]
+play = off
+subtitle = Aya: Now come on back to me. We do this together from now on.
+
+[voice leon/3/31]
+scenario = b
+play = off
+subtitle = Aya: Don't you quit on me, Ben.
+time = read
+
+[voice claire/3/32]
+play = off
+subtitle = Sherry: I can't get back up to the vent. But it's okay, I'll find another way.
+
+[voice leon/3/32]
+scenario = a
+play = off
+subtitle = Ada: God. What came out of him?
+time = read
+
+[voice claire/3/33]
+play = off
+subtitle = Sherry: I'm not a baby.
+
+[voice leon/3/33]
+scenario = b
+play = off
+subtitle = Ada: It's over, Aya.
+
+[voice claire/3/34]
+play = off
+subtitle = Aya: I know, but... Sherry, wait! Sherry!
+
+[voice leon/3/34]
+play = off
+subtitle = Aya: Stay with me! Say something!
+
+[voice claire/3/35]
+play = off
+subtitle = Aya: Sherry! I looked everywhere for you. We have to go, now, before that thing finds us.
+time = read
+
+[voice leon/3/35]
+play = off
+subtitle = Aya: Ada? Where to now?
+
+[voice claire/3/36]
+play = off
+subtitle = Leon: Aya, do you copy? I got the way behind the parking lot open. All by myself.
+time = read
+
+[voice leon/3/36]
+play = off
+subtitle = Ada: Umbrella's chemical plant. If John's anywhere, he's there.
+time = read
+
+[voice claire/3/37]
+play = off
+subtitle = Aya: Good.
+
+[voice claire/3/38]
+play = off
+subtitle = Leon: Next stop, the sewers. They never mentioned this at the academy. Meet me there?
+time = read
+
+[voice leon/3/38]
+scenario = a
+play = off
+subtitle = Aya: Claire, it's Aya. The way behind the parking lot is open.
+time = read
+
+[voice claire/3/39]
+play = off
+subtitle = Aya: See you there.
+
+[voice leon/3/39]
+scenario = a
+play = off
+subtitle = Claire: Good. Still no Chris.
+time = read
+
+[voice claire/3/40]
+play = off
+subtitle = Aya: Sherry, come back!
+
+[voice leon/3/40]
+scenario = a
+play = off
+subtitle = Aya: I'm taking the sewers out. Meet me down there.
+time = read
+
+[voice leon/3/41]
+scenario = a
+play = off
+subtitle = Claire: The sewers. Lovely.
+time = read
+
+[voice leon/3/42]
+scenario = b
+play = off
+subtitle = Claire: Aya, you there? Sherry and I are leaving.
+time = read
+
+[voice leon/3/43]
+scenario = b
+play = off
+subtitle = Aya: Out there? The streets are full of the dead!
+time = read
+
+[voice leon/3/44]
+scenario = b
+play = off
+subtitle = Claire: Who said anything about streets? We found a way into the sewers. Don't make that face. Just follow us.
+time = read
+
+[voice leon/3/45]
+scenario = b
+play = off
+subtitle = Aya: Claire! Claire, wait! ...Does anybody ever listen to me?
+
+[voice claire/3/49]
+play = off
+subtitle = Aya: Come on. Time to go.
+
+[voice claire/3/50]
+play = off
+subtitle = Sherry: Aya!
+
+[voice claire/3/51]
+play = off
+subtitle = Aya: Go, go!
+
+[voice leon/3/58]
+play = off
+subtitle = Aya: Ada.
+
+[voice leon/3/59]
+play = off
+subtitle = Aya: I never gave you my name. You called me Officer Brea the minute we met.
+time = read
+
+[voice leon/3/60]
+play = off
+subtitle = Aya: And this is a dead end.
+time = read
+
+[voice leon/3/61]
+play = off
+subtitle = Ada: You made the papers. Look, a shaft.
+time = read
+
+[voice leon/3/62]
+play = off
+subtitle = Ada: Lift me up. I'll take a look.
+time = read
+
+[voice leon/3/63]
+scenario = b
+play = off
+subtitle = Claire: Aya, it's Claire. I found the girl! She kicks. Oh, and I cleared that wreckage out of the corridor.
+time = read
+
+[voice leon/3/64]
+play = off
+subtitle = Aya: Ada! What were you thinking?
+time = read
+
+[voice leon/3/65]
+play = off
+subtitle = Aya: The dead are all over this place.
+time = read
+
+[voice leon/3/66]
+play = off
+subtitle = Aya: You saw Ben.
+
+[voice leon/3/67]
+play = off
+subtitle = Ada: I'm not likely to forget it.
+time = read
+
+[voice leon/3/68]
+play = off
+subtitle = Aya: I'm a cop, Ada. I know when I'm being lied to. Lie all you want, but stay where I can see you.
+time = read
+
+[voice leon/3/69]
+play = off
+subtitle = Ada: Yes, officer. Until I get bored.
+time = read
+
+[voice leon/3/70]
+play = off
+subtitle = Ada: A pendant. Some little girl will be missing this. I'd better keep it safe.
+time = read
