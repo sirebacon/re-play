@@ -12,6 +12,7 @@
 #include "pe_re_assist.h"
 #include "pe_re_melee.h"
 #include "pe_re_shop.h"
+#include "pe_re_level_bag.h"
 #include "pe_re_owed.h"
 #include "pe_re_wounds.h"
 #include "pe_re_drops.h"
@@ -1322,6 +1323,44 @@ static void test_bp_shop(void) {
     pe_re_tuning_set_preset(saved);
 }
 
+/* A level-up leaves the bag alone (pe_re_level_bag.h; Chris 2026-12-31: only BP or the Side Pack grows it):
+ * on every RE2 preset and the neutral profile, the bag stat PE's level-up adds to is put back once the new level
+ * is written, and only then; nothing is touched while no game is played. */
+static void test_level_bag(void) {
+    const int saved = pe_re_tuning_get_preset();
+    for (int p = 0; p < PE_RE_TUNING_PRESETS; p++) {
+        pe_re_tuning_set_preset(p);
+        CHECK(!pe_re_tuning_active("re2")->host_level_bag);
+        PeReLevelBag w;
+        pe_re_level_bag_begin(&w, "re2", 6, 40);
+        CHECK(pe_re_level_bag_step(&w, 6, 40, 1) == -1);   /* the EXP panel counts up: nothing written yet */
+        CHECK(pe_re_level_bag_step(&w, 6, 40, 1) == -1);
+        CHECK(pe_re_level_bag_step(&w, 8, 60, 1) == 40);   /* two levels written with +20: back to 40 */
+        CHECK(pe_re_level_bag_step(&w, 8, 60, 1) == -1);   /* once only: a later BP step stays */
+        CHECK(pe_re_level_bag_step(&w, 9, 70, 0) == -1);
+        /* a fight with no level gained: nothing done, and the watch ends with the fight */
+        pe_re_level_bag_begin(&w, "re2", 8, 40);
+        CHECK(pe_re_level_bag_step(&w, 8, 40, 1) == -1 && pe_re_level_bag_step(&w, 8, 40, 0) == -1);
+        CHECK(pe_re_level_bag_step(&w, 9, 50, 0) == -1);   /* a later change isn't the level-up's */
+        /* the new level is written while the field runs: still put back */
+        pe_re_level_bag_begin(&w, "re2", 3, 10);
+        CHECK(pe_re_level_bag_step(&w, 4, 20, 0) == 10);
+        /* a level written with the bag stat not grown (the host's own cap): left as it is */
+        pe_re_level_bag_begin(&w, "re2", 3, 90);
+        CHECK(pe_re_level_bag_step(&w, 4, 90, 1) == -1);
+    }
+    /* a game with no pack (the neutral profile) is RE-Play's too: no bag from a level-up */
+    PeReLevelBag w;
+    pe_re_level_bag_begin(&w, "re3", 2, 30);
+    CHECK(pe_re_level_bag_step(&w, 3, 40, 1) == 30);
+    /* nothing played: PE's own level-up stands */
+    pe_re_level_bag_begin(&w, NULL, 2, 30);
+    CHECK(pe_re_level_bag_step(&w, 3, 40, 1) == -1);
+    CHECK(pe_re_level_bag_step(NULL, 3, 40, 1) == -1);
+    pe_re_level_bag_begin(NULL, "re2", 2, 30);   /* no crash */
+    pe_re_tuning_set_preset(saved);
+}
+
 /* The rare bullet drop (pe_re_drops.h, inventory design 11.2): per preset how often, only ammo for a gun
  * Aya carries, never anything outside the pack's table; and RE-Play turns the host's extras off. */
 static int carried_all(uint16_t item, void *user) { (void)item, (void)user; return 1; }
@@ -1525,6 +1564,7 @@ int main(void) {
     test_assist();
     test_melee_slot();
     test_bp_shop();
+    test_level_bag();
     test_level_band();
     test_rare_drop();
     puts("RE battle T1-T4, T6-T11 and combat tuning passed");

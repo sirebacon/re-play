@@ -61,9 +61,12 @@ typedef struct PeReCombatTuning {
     uint16_t bp_melee_attack;                   /* the melee weapon's Attack, a point */
     uint16_t bp_capacity;                       /* an Item Capacity step (a bigger bag) */
     uint16_t bp_other;                          /* Range, Bullets, armor and the player's other stats */
-    /* Item Capacity may grow the bag to this many slots, no further (0: the host's own limit). Level-ups
-     * still grow it as the host does. */
+    /* Item Capacity may grow the bag to this many slots, no further (0: the host's own limit). */
     uint8_t bag_cap;
+    /* 1 lets the host's level-ups grow the bag as the host does (on PE1: 10 Item Capacity a level). 0, every
+     * RE-Play game so far: only the shop's Item Capacity step and the game's own bag item (RE2's Side Pack)
+     * make room, and a level-up leaves the bag as it was (pe_re_level_bag.h). */
+    uint8_t host_level_bag;
     /* Enemy HP (regular and boss) times this per 0-based stage, for the host's gun upgrades RE-Play leaves out
      * that BP doesn't buy back (inventory doc 13.4). 0: no cut. */
     float hp_cut[PE_RE_TUNING_STAGES];

@@ -35,7 +35,8 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .melee_attack = 22,                     /* the baton about as strong as a mid PE club (doc 13.3) */
         .starter_attack = STARTER_ATTACK,
         /* no BP shop, as RE2 has none: every bp_ price 0; no HP cut and no level band, so RE2's values stay;
-         * no rare drop (RE2 drops nothing), no PE extras, no Requisition */
+         * no rare drop (RE2 drops nothing), no PE extras, no Requisition; on every preset a level-up leaves
+         * the bag alone (host_level_bag 0): BP's Item Capacity and the Side Pack make room, as RE2 has only the pack */
         .attack_gap_ticks = 0,
         .crowd_gap_ticks = 45,
         .join_gap_ticks = JOIN_GAP,
