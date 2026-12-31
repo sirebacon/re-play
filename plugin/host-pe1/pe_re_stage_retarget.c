@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "pe_re_stage_internal.h"
+#include "pe_re_stage_touch.h"
 #include "pe_re_ahead.h"
 #include "pe_re_clips.h"
 #include "pe_re_game_pack.h"
@@ -106,6 +107,60 @@ static void arms_along(PeImpCorr *correction, const PeImpModel *model, const Ren
     }
 }
 
+/* The tip of the nose, in the head's own frame: the point furthest forward of those in the middle of the face */
+static int source_nose(const PeImpModel *model, double out[3]) {
+    if (model->parts <= 8) return 0;
+    const PeImpPart *head = &model->part[8];
+    int best = 0;
+    for (unsigned i = 0; i < head->tris + head->quads; i++) {
+        const PeImpFace *face = i < head->tris ? &head->tri[i] : &head->quad[i - head->tris];
+        for (int c = 0; c < (i < head->tris ? 3 : 4); c++) {
+            const int16_t *v = face->v[c];
+            if (abs(v[2]) <= 16 && v[0] > best) best = v[0], out[0] = v[0], out[1] = v[1], out[2] = v[2];
+        }
+    }
+    return best > 0;
+}
+/* hers looks along her head's y */
+static int aya_nose(const RenderObjectEntity *aya, int head, double out[3]) {
+    const RenderObjectPart *part = &aya->parts[head];
+    int best = 0;
+    if (!aya->vertices || part->vertex_start + part->vertex_count > aya->header->vertex_count) return 0;
+    for (int i = 0; i < part->vertex_count; i++) {
+        const RenderVec3s *v = &aya->vertices[part->vertex_start + i];
+        if (abs(v->x) <= 1 && v->y > best) best = v->y, out[0] = v->x, out[1] = v->y, out[2] = v->z;
+    }
+    return best > 0;
+}
+/* Where the source's joints and nose are in a frame, in her model's place: her units, the source's +X her -Z */
+static void source_places(const PeImpModel *model, const int16_t *sample, double scale, const double nose[3],
+                          double at[][3], double nose_at[3]) {
+    PeM3 turn[PE_IMP_PARTS_MAX];
+    double point[3] = {0};
+    for (unsigned i = 0; i <= model->bones; i++) {
+        const int from = i == model->bones ? 8 : model->parent[i];
+        double put[3];
+        const double rel[3] = {model->rel[i % model->bones][0], model->rel[i % model->bones][1], model->rel[i % model->bones][2]};
+        if (from < 0) for (int k = 0; k < 3; k++) put[k] = sample[k];
+        else {
+            pe_imp_mv(turn[from], i == model->bones ? nose : rel, put);
+            for (int k = 0; k < 3; k++) put[k] += at[from][k];
+        }
+        if (i == model->bones) {
+            memcpy(point, put, sizeof point);
+            break;
+        }
+        memcpy(at[i], put, sizeof put);
+        pe_re_stage_source_rotation(sample + 3 + 3 * i, turn[i]);
+        if (from >= 0) pe_imp_mm(turn[from], turn[i], turn[i]);
+    }
+    for (unsigned i = 0; i < model->bones; i++) {
+        const double x = at[i][0];
+        at[i][0] = at[i][2] / scale, at[i][1] /= scale, at[i][2] = -x / scale;
+    }
+    nose_at[0] = point[2] / scale, nose_at[1] = point[1] / scale, nose_at[2] = -point[0] / scale;
+}
+
 int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                              const char *asset, unsigned move_index, unsigned player,
                              unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames,
@@ -153,7 +208,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         if (model.parent[i] == -1) climb_source_tree(&model, i, commands, &from.ncmds);
         if (i < model.parts) from.ptab[i].vc = model.part[i].tris + model.part[i].quads;
     }
-    for (int i = 0; i < parts; i++) to.ptab[i].vc = aya->parts[i].vertex_count;
+    for (int i = 0; i < parts; i++) to.ptab[i].vc = aya->parts[i].vertex_count, to.ptab[i].tz = aya->parts[i].translation_z;
     PeImpChain chains[CH_COUNT];
     PeImpMap map;
     if (pe_imp_chains(&to, chains)) {
@@ -167,6 +222,8 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     map.map[chains[CH_HEAD].p[chains[CH_HEAD].n - 1]] = 8;
     static const unsigned limbs[] = {CH_ARMA, CH_ARMB, CH_LEGA, CH_LEGB};
     static const int first[] = {12, 9, 5, 2};   /* her chains start on her left, the source's limbs on its right */
+    PeReTouch touch = {.head = chains[CH_HEAD].p[chains[CH_HEAD].n - 1]};
+    int touch_end[4] = {0};
     int clav_bone[2] = {-1, -1}, upper_bone[2] = {-1, -1};
     for (unsigned i = 0; i < 4; i++) {
         const PeImpChain *chain = &chains[limbs[i]];
@@ -182,6 +239,10 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                 goto done;
             }
             map.map[chain->p[bone + skip]] = src;
+        }
+        if (skip + 2 < chain->n) {
+            for (int bone = 0; bone < 3; bone++) touch.limb[touch.limbs].part[bone] = chain->p[bone + skip];
+            touch_end[touch.limbs++] = first[i] + 2;
         }
     }
     packed = calloc((size_t)nframes * (size_t)parts, sizeof *packed);
@@ -217,6 +278,9 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     }
     arms_along(&correction, &model, aya, &to, chains);
     const double height_ratio = retarget_height_ratio(idle.tr[1], up, scale);
+    double nose[3];
+    const int touching = pack->scene_touch && pack->scene_touch(asset, move_index) && source_nose(&model, nose) &&
+                         aya_nose(aya, touch.head, touch.face);
     for (unsigned f = 0; f < nframes; f++) {
         const int16_t *sample = move->data + f * (3 + 3 * model.bones);
         climb_source_angles(sample, model.bones, input);
@@ -231,6 +295,12 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         root[f][0] += (sample[2] - move->data[2]) / scale;
         root[f][1] += ((sample[1] - up) / scale) * height_ratio;
         root[f][2] -= (sample[0] - move->data[0]) / scale;
+        if (touching) {
+            double at[PE_IMP_PARTS_MAX][3];
+            source_places(&model, sample, scale, nose, at, touch.face_to);
+            for (int i = 0; i < touch.limbs; i++) memcpy(touch.limb[i].to, at[touch_end[i]], sizeof touch.limb[i].to);
+            pe_re_touch(&touch, &to, parts, root[f], packed + f * parts);
+        }
     }
     const uint16_t hit[] = {pose->object_value74, pose->object_value76, pose->object_value78, pose->object_value7c};
     ok = !pe_imp_encode_row(nframes, root, packed, parts, hit, out_row);

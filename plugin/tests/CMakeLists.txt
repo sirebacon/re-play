@@ -357,6 +357,11 @@ add_executable(test-re-neck-turn pe_re_neck_turn_test.c ../host-pe1/pe_re_neck_t
 target_link_libraries(test-re-neck-turn PRIVATE re-play-core)
 target_include_directories(test-re-neck-turn PRIVATE ../host-pe1)
 add_test(NAME re-neck-turn COMMAND test-re-neck-turn)
+# Her face, hands and feet where the source's person has theirs, in a scene where they touch someone
+add_executable(test-re-stage-touch pe_re_stage_touch_test.c ../host-pe1/pe_re_stage_touch.c)
+target_link_libraries(test-re-stage-touch PRIVATE re-play-core)
+target_include_directories(test-re-stage-touch PRIVATE ../host-pe1)
+add_test(NAME re-stage-touch COMMAND test-re-stage-touch)
 # The imported game's item pictures in the host's item lists
 add_executable(test-re-row-icon pe_re_row_icon_test.c ../host-pe1/pe_re_row_icon.c)
 target_link_libraries(test-re-row-icon PRIVATE re-play-core)

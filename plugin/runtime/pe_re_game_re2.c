@@ -297,6 +297,11 @@ static int re2_moves_stand(const char *asset, char *out, size_t n) {
     return 2;
 }
 
+/* 6-04, Leon's second scenario: he kneels by Ada and holds her (its script's Plc_motion 0x1C), and they kiss (0x1D) */
+static int re2_scene_touch(const char *asset, unsigned move) {
+    return !strcmp(asset, "re2:roomanim/604-0-p0") && (move == 0x1C || move == 0x1D);
+}
+
 /* bio2-ds EM_SET.C, Emd_load_file: Leon (including HUNK) and Claire use different enemy archives. */
 static const char *re2_enemy_archive(unsigned player) { return player == 1 ? "cdemd1" : "cdemd0"; }
 
@@ -427,6 +432,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .push_rule = re2_push_rule,
     .weapon_moves = re2_weapon_moves,
     .moves_stand = re2_moves_stand,
+    .scene_touch = re2_scene_touch,
     .kill_points = re2_kill_points,
     .drops = &pe_re_drops_re2,
     .score_run = pe_re2_score_run,

@@ -197,6 +197,9 @@ typedef struct PeReGamePack {
     /* a player's clip set whose moves don't all start from standing (aiming, lying): the set, and as the result its move, whose
      * first frame is that person standing with empty arms; -1: they start from standing. NULL: all do. */
     int (*moves_stand)(const char *asset, char *out, size_t size);
+    /* does the player touch someone in move `move` of a room's clip set `asset`? Then her face, hands and feet go where
+     * the source's person has theirs, not only their turns; NULL: never */
+    int (*scene_touch)(const char *asset, unsigned move);
     /* the BP a kill of this enemy kind pays where the preset has a BP shop (pe_re_shop.h), 0: none; NULL:
      * kills pay no BP */
     int (*kill_points)(int kind);

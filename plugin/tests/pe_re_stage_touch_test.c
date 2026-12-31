@@ -1,0 +1,76 @@
+/* Her face, hands and feet where the source's person has theirs (pe_re_stage_touch.c), on a made-up body */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "pe_re_stage_touch.h"
+
+static int failures;
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
+
+static double apart(const double a[3], const double b[3]) {
+    return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+}
+/* 0 the chest; 1 the head on it; 2, 3, 4 an arm and 5 a finger after its hand */
+static int8_t cmds[] = {0, -1, 1, -2, 2, 3, 4, 5};
+static PeImpMd body(void) {
+    PeImpMd md = {.parts = 6, .ncmds = sizeof cmds, .cmds = cmds};
+    md.ptab[1].tz = 40, md.ptab[2].tz = 20, md.ptab[3].tz = 60, md.ptab[4].tz = 50, md.ptab[5].tz = 10;
+    return md;
+}
+static const int k_bent[6][3] = {{100, 200, 0}, {300, -50, 20}, {700, 100, 0}, {500, 0, 40}, {-200, 90, 0}, {60, 0, 0}};
+
+int main(void) {
+    const PeImpMd md = body();
+    int angle[6][3];
+    double root[3] = {5, -100, 7};
+    PeReTouchPose was, is;
+    memcpy(angle, k_bent, sizeof angle);
+    pe_re_touch_pose(&md, angle, 6, root, &was);
+    CHECK(apart(was.at[0], root) < 1e-9 && fabs(apart(was.at[3], was.at[4]) - 50) < 1e-6);
+    CHECK(was.parent[4] == 3 && was.parent[1] == 0);
+
+    /* within reach: the hand is there, turned as it was, and no bone is longer */
+    double to[3] = {was.at[2][0] + 30, was.at[2][1] + 50, was.at[2][2] - 40};
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    pe_re_touch_limb(&is, 2, 3, 4, to, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    CHECK(apart(is.at[4], to) < 1);
+    CHECK(apart(is.at[2], was.at[2]) < 1e-9 && fabs(apart(is.at[2], is.at[3]) - 60) < 1e-6);
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) CHECK(fabs(is.turn[4][r][c] - was.turn[4][r][c]) < 0.01);
+
+    /* out of reach: straight at it, as far as the arm goes */
+    const double away[3] = {was.at[2][0], was.at[2][1] + 400, was.at[2][2]};
+    pe_re_touch_limb(&is, 2, 3, 4, away, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    CHECK(fabs(is.at[4][1] - is.at[2][1] - 110) < 1 && hypot(is.at[4][0] - is.at[2][0], is.at[4][2] - is.at[2][2]) < 2);
+
+    /* parts that aren't one limb are left alone */
+    memcpy(angle, k_bent, sizeof angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    pe_re_touch_limb(&is, 1, 3, 4, to, angle);
+    CHECK(!memcmp(angle, k_bent, sizeof angle));
+
+    /* the whole: the nose where it should be, and the hand, though the body moved */
+    PeReTouch t = {.head = 1, .face = {0, 30, -10}, .face_to = {20, -150, -30}, .limbs = 1, .limb = {{{2, 3, 4}, {0}}}};
+    memcpy(t.limb[0].to, was.at[4], sizeof t.limb[0].to);
+    double nose[3];
+    pe_re_touch(&t, &md, 6, root, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    pe_imp_mv(is.turn[1], t.face, nose);
+    for (int k = 0; k < 3; k++) nose[k] += is.at[1][k];
+    CHECK(apart(nose, t.face_to) < 1e-6);
+    CHECK(apart(is.at[4], was.at[4]) < 1);
+
+    /* already there: nothing moves */
+    int same[6][3];
+    double still[3];
+    memcpy(same, angle, sizeof same), memcpy(still, root, sizeof still);
+    memcpy(t.limb[0].to, is.at[4], sizeof t.limb[0].to);
+    pe_re_touch(&t, &md, 6, root, angle);
+    CHECK(apart(still, root) < 1e-6);
+    pe_re_touch_pose(&md, angle, 6, root, &was);
+    CHECK(apart(is.at[3], was.at[3]) < 0.5);
+
+    if (!failures) puts("ok");
+    return failures != 0;
+}

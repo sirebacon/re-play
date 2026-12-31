@@ -736,6 +736,9 @@ static void test_player_struck(void) {
         /* a room's moves for her: 2-02's go on from her crouch, so their first frame is no standing pose */
         CHECK(pack->moves_stand("re2:roomanim/202-0-p0", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl00w00/moves"));
         CHECK(pack->moves_stand("re2:roomanim/202-0-p1", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
+        /* 6-04: Leon holds Ada (0x1C) and they kiss (0x1D); not his other moves there, nor Claire's */
+        CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1C) && pack->scene_touch("re2:roomanim/604-0-p0", 0x1D));
+        CHECK(!pack->scene_touch("re2:roomanim/604-0-p0", 0x11) && !pack->scene_touch("re2:roomanim/604-0-p1", 0x1D));
         CHECK(pack->moves_stand("re2:roomanim/202-0", stand, sizeof stand) < 0);
         CHECK(pack->moves_stand("re2:enemy/em30/own", stand, sizeof stand) < 0);
         /* a script's move from her sub set 0 is the gun's in her hand, or the empty hand's */
