@@ -1829,7 +1829,7 @@ int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone) {
 /* How long what is thrown at it keeps it down, in the battle's frames: a dog is soon up, the dead are not. What has no
  * fall of its own is only stopped by it */
 static int lies_out(const Foe *f) {
-    enum { DEAD = 360, DOG = 120, STOPPED = 60 };
+    enum { DEAD = 360, DOG = 210, STOPPED = 60 };
     return room_zombie(f) ? DEAD : f->kind == 0x20 ? DOG : STOPPED;
 }
 int pe_re_enemy_rules_knock(int foe) {
