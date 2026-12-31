@@ -9,6 +9,7 @@
 #include "pe_re_menu_rows.h"
 #include "pe_re_shop_row.h"
 #include "pe_re_own_things.h"
+#include "pe_re_finesse_menu_pe1.h"
 #include "pe_re_stand_in_pe1.h"
 #include "pe_re_status_page.h"
 #include "pe_re_pocket_pe1.h"
@@ -148,6 +149,7 @@ static void init(const char *mod_id, const char *store) {
     pe_re_words_init(mod_id);
     pe_re_look_init(mod_id);
     pe_re_weapon_hooks();
+    pe_re_finesse_menu_hooks();
     pe_re_pocket_hooks();
     pe_re_status_page_hooks();
     pe_re_own_things_hooks();

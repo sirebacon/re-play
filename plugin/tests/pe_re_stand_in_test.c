@@ -9,6 +9,7 @@
 #include "pe1/field_actor.h"
 #include "pe1/menu_inventory.h"
 #include "pe_re_finesse.h"
+#include "pe_re_finesse_menu_pe1.h"
 #include "pe_re_stand_in_pe1.h"
 #include "re_host.h"
 
@@ -32,16 +33,16 @@ static void test_aim(void) {
     assert(pe_re_aim_step(&a, &k_rule, 1, 1) == 100);              /* a step: it starts again */
     for (int k = 0; k < 200; k++) pe_re_aim_step(&a, &k_rule, 1, 0);
     assert(a.steady == 60 && pe_re_aim_step(&a, &k_rule, 1, 0) == 200);
-    pe_re_aim_act(&a, &k_rule);
+    pe_re_aim_act_as(&a, &k_rule, 0);
     assert(a.steady == 0 && pe_re_aim_hit(&a, 37) == 74 && pe_re_aim_hit(&a, 0) == 0);
     assert(pe_re_aim_hit(&a, 5) == 10);                            /* every hit of the act (pellets) */
     pe_re_aim_done(&a);
     assert(pe_re_aim_hit(&a, 37) == 37);
-    pe_re_aim_act(&a, &k_rule);                                     /* acting at once: as usual */
+    pe_re_aim_act_as(&a, &k_rule, 0);                                     /* acting at once: as usual */
     assert(pe_re_aim_hit(&a, 37) == 37);
     PeReAim b = {0};
     for (int k = 0; k < 100; k++) pe_re_aim_step(&b, NULL, 1, 0);  /* no rule: none */
-    pe_re_aim_act(&b, NULL);
+    pe_re_aim_act_as(&b, NULL, 0);
     assert(pe_re_aim_hit(&b, 37) == 37);
 }
 
@@ -110,6 +111,85 @@ static void test_host(void) {
     g_FieldPadPressed = 0;
 }
 
+/* Steady first: a rule with a menu entry keeps the P.E. tab for it, the entry shows alone and only once she's steady,
+ * costs nothing, and only it takes the aim; it goes as a plain shot */
+static const PeReFinesseRule k_menu = {"Finesse", 60, 200, 8, 20, 1000, 70, 200, "Aimed Shot", "Steady: twice the damage."};
+
+static void test_menu(void) {
+    PeReAim a = {0};
+    assert(pe_re_aim_by_menu(&k_menu) && !pe_re_aim_by_menu(&k_rule) && !pe_re_aim_by_menu(NULL));
+    for (int k = 0; k < 60; k++) pe_re_aim_step(&a, &k_menu, 1, 0);
+    assert(pe_re_aim_ready(&a, &k_menu));
+    pe_re_aim_act_as(&a, &k_menu, 0);                              /* a plain shot: no bonus, and the aim is spent */
+    assert(a.steady == 0 && pe_re_aim_hit(&a, 40) == 40 && !pe_re_aim_ready(&a, &k_menu));
+    for (int k = 0; k < 60; k++) pe_re_aim_step(&a, &k_menu, 1, 0);
+    pe_re_aim_act_as(&a, &k_menu, 1);
+    assert(pe_re_aim_hit(&a, 40) == 80);
+
+    /* the host: without the game's menu parts the entry is left out and every shot takes the aim, as before */
+    FieldActor aya = {0};
+    Combatant her = {0};
+    her.curHP = 100, her.atb = 0x2328;
+    s_tabs = 0x3F;
+    pe_re_stand_in_menu_on(0);
+    pe_re_stand_in_finesse(&k_menu);
+    pe_re_stand_in_traits(RE_STAND_IN_NO_POWERS);
+    assert(s_tabs == 0x3D && !pe_re_stand_in_menu_rule());
+    short packed[4] = {0, 1, 2, 3};
+    int count = 4, cost = 9, on = 1;
+    assert(!pe_re_finesse_menu_list(packed, &count) && count == 4 && !pe_re_finesse_menu_cost(6, &cost));
+    for (int k = 0; k < 70; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    pe_re_stand_in_acts(1);
+    assert(pe_re_stand_in_aimed(40) == 80);
+    pe_re_stand_in_acts(0);
+
+    /* with them: the tab stays for her Finesse */
+    pe_re_stand_in_menu_on(1);
+    assert(s_tabs == 0x3F && pe_re_stand_in_menu_rule() == &k_menu);
+    assert(pe_re_finesse_menu_list(packed, &count) && count == 1 && packed[0] == PE_RE_FINESSE_CARRIER);
+    assert(pe_re_finesse_menu_cost(PE_RE_FINESSE_CARRIER, &cost) && cost == 0 && !pe_re_finesse_menu_cost(0, &cost));
+    assert(!strcmp(pe_re_finesse_menu_text(8, PE_RE_FINESSE_NAMES + PE_RE_FINESSE_CARRIER), "Aimed Shot"));
+    assert(!strcmp(pe_re_finesse_menu_text(12, PE_RE_FINESSE_NAMES + PE_RE_FINESSE_CARRIER), k_menu.aim_about));
+    assert(!pe_re_finesse_menu_text(8, PE_RE_FINESSE_NAMES) && !strcmp(pe_re_finesse_menu_tab(PE_RE_FINESSE_TAB), "Finesse"));
+    assert(!pe_re_finesse_menu_tab(0));
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    on = 1;
+    pe_re_finesse_menu_available(PE_RE_FINESSE_CARRIER, 1, &on);
+    assert(!on);                                                    /* not steady yet: dimmed */
+    for (int k = 0; k < 70; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    on = 1, pe_re_finesse_menu_available(PE_RE_FINESSE_CARRIER, 1, &on);
+    assert(on);
+    on = 0, pe_re_finesse_menu_available(PE_RE_FINESSE_CARRIER, 1, &on);
+    assert(!on);                                                    /* the game's no (no gun, no shots) stands */
+    on = 1, pe_re_finesse_menu_available(PE_RE_FINESSE_CARRIER, 0, &on);
+    assert(!on);                                                    /* not outside a fight */
+    on = 1, pe_re_finesse_menu_available(0, 1, &on);
+    assert(!on);                                                    /* nor any other power */
+    /* a plain shot now: no bonus, the aim is spent */
+    pe_re_stand_in_acts(1);
+    assert(pe_re_stand_in_aimed(40) == 40);
+    pe_re_stand_in_acts(0);
+    for (int k = 0; k < 70; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    /* the entry, queued as the power on her target, becomes a plain shot she must set going herself */
+    short queue[3] = {0x183 + PE_RE_FINESSE_CARRIER, 0, 0};
+    int dispatch = 0;
+    assert(pe_re_finesse_menu_commit(queue, 1, &dispatch) && queue[0] == 1 && dispatch);
+    short mixed[2] = {1, 0x183 + PE_RE_FINESSE_CARRIER};
+    assert(pe_re_finesse_menu_commit(mixed, 2, &dispatch) && mixed[1] == 1 && !dispatch);
+    short other[1] = {0x183};
+    assert(!pe_re_finesse_menu_commit(other, 1, &dispatch) && other[0] == 0x183 && !dispatch);
+    pe_re_stand_in_menu_shot();
+    pe_re_stand_in_acts(1);
+    assert(pe_re_stand_in_aimed(40) == 80);
+    pe_re_stand_in_acts(0);
+    /* Aya again: her own powers and tab */
+    pe_re_stand_in_finesse(NULL);
+    pe_re_stand_in_traits(0);
+    count = 4;
+    assert(s_tabs == 0x3F && !pe_re_finesse_menu_list(packed, &count) && count == 4);
+    pe_re_stand_in_menu_on(0);
+}
+
 static unsigned tries(void) { return (unsigned)s_aya.stateFlags >> 25 & 7; }
 
 int main(void) {
@@ -117,6 +197,7 @@ int main(void) {
     test_sidestep();
     test_notice();
     test_host();
+    test_menu();
     /* Aya: nothing is touched, and a press is one frame's */
     pe_re_stand_in_traits(0);
     s_aya.stateFlags = 0x40;

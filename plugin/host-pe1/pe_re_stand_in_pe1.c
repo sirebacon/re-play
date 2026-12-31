@@ -22,12 +22,20 @@
 #define PRESS_COUNTS 3
 
 static unsigned s_traits;
-static int s_left, s_tries_ours;
+static int s_left, s_tries_ours, s_stripped, s_menu_on;
+static const PeReFinesseRule *s_finesse;
 
+/* Her Finesse has its menu entry: the rule names one, and the host's menu is there to show it */
+static int by_menu(void) { return s_menu_on && pe_re_aim_by_menu(s_finesse); }
+
+/* One with no powers loses the P.E. tab, unless her Finesse has a menu entry: it takes the tab's place
+ * (pe_re_finesse_menu_pe1.c) */
 void pe_re_stand_in_traits(unsigned traits) {
     const int tabs = Menu_GetItemContextFlag();
-    const int want = traits & RE_STAND_IN_NO_POWERS ? tabs & ~POWERS : s_traits & RE_STAND_IN_NO_POWERS ? tabs | POWERS : tabs;
+    const int strip = (traits & RE_STAND_IN_NO_POWERS) && !by_menu();
+    const int want = strip ? tabs & ~POWERS : s_stripped ? tabs | POWERS : tabs;
     if (want != tabs) Menu_ClampRange(want);
+    s_stripped = strip;
     if (traits != s_traits) s_left = 0;
     s_traits = traits;
 }
@@ -58,10 +66,9 @@ int pe_re_struggles(uint32_t keys) {
                                  * use it for nothing while she is free */
 #define MOD_ID "pe_re_play"
 
-static const PeReFinesseRule *s_finesse;
 static PeReAim s_aim;
 static PeReSidestep s_step;
-static int s_last_x, s_last_z, s_placed, s_told, s_steady_said, s_hit_said;
+static int s_last_x, s_last_z, s_placed, s_told, s_steady_said, s_hit_said, s_menu_shot;
 
 void pe_re_stand_in_finesse(const PeReFinesseRule *rule) {
     if (rule == s_finesse) return;
@@ -69,16 +76,29 @@ void pe_re_stand_in_finesse(const PeReFinesseRule *rule) {
     s_aim = (PeReAim){0};
     pe_re_aim_done(&s_aim);
     pe_re_sidestep_reset(&s_step);
-    s_placed = s_told = s_steady_said = 0;
+    s_placed = s_told = s_steady_said = s_menu_shot = 0;
+    pe_re_stand_in_traits(s_traits);
 }
+
+const PeReFinesseRule *pe_re_stand_in_menu_rule(void) { return by_menu() ? s_finesse : NULL; }
+void pe_re_stand_in_menu_on(int on) {
+    s_menu_on = on != 0;
+    pe_re_stand_in_traits(s_traits);
+}
+int pe_re_stand_in_aim_ready(void) { return pe_re_aim_ready(&s_aim, s_finesse); }
+void pe_re_stand_in_menu_shot(void) { if (by_menu()) s_menu_shot = 1; }
 
 void pe_re_stand_in_finesse_frame(FieldActor *aya, Combatant *her, int free, double per) {
     const PeReFinesseRule *r = s_finesse;
     if (!r || !aya || !her) return;
     if (!s_told) {
         char line[160];
-        snprintf(line, sizeof line, "%s: stand still with a full ATB to steady the aim. Square to sidestep.",
-                 r->name ? r->name : "Finesse");
+        if (by_menu())
+            snprintf(line, sizeof line, "%s: stand still with a full ATB to steady the aim, then pick %s. Square to sidestep.",
+                     r->name ? r->name : "Finesse", r->aim_menu);
+        else
+            snprintf(line, sizeof line, "%s: stand still with a full ATB to steady the aim. Square to sidestep.",
+                     r->name ? r->name : "Finesse");
         if (r->aim_frames > 0 || r->step_frames > 0) pe_toast(line);
         s_told = 1;
     }
@@ -86,7 +106,12 @@ void pe_re_stand_in_finesse_frame(FieldActor *aya, Combatant *her, int free, dou
     const int ready = her->curHP > 0 && her->atb >= AT_FULL;
     const int percent = pe_re_aim_step(&s_aim, r, ready, moved || pe_re_sidestep_dodging(&s_step));
     if (percent < (r->aim_most > 100 ? r->aim_most : 101)) s_steady_said = 0;
-    else if (!s_steady_said) s_steady_said = 1, pe_toast("Steady aim.");
+    else if (!s_steady_said) {
+        char line[96];
+        if (by_menu()) snprintf(line, sizeof line, "Steady aim: %s is ready.", r->aim_menu);
+        else snprintf(line, sizeof line, "Steady aim.");
+        s_steady_said = 1, pe_toast(line);
+    }
     const int press = (g_FieldPadPressed & DODGE) != 0;
     int move = 0;
     if (pe_re_sidestep_step(&s_step, r, press && free, free && her->curHP > 0, &move) && move && per > 0) {
@@ -112,10 +137,11 @@ int pe_re_stand_in_aimed(int damage) {
 void pe_re_stand_in_acts(int starts) {
     if (!s_finesse) return;
     if (starts) {
-        pe_re_aim_act(&s_aim, s_finesse);
+        pe_re_aim_act_as(&s_aim, s_finesse, by_menu() ? s_menu_shot : 1);   /* no menu: every shot takes the aim */
         s_hit_said = 0;
     } else {
         pe_re_aim_done(&s_aim);
     }
+    s_menu_shot = 0;
     s_steady_said = 0;
 }

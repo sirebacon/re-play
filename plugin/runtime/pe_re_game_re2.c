@@ -59,13 +59,16 @@ static const PeReHeld k_ada[] = {{0x14, 45}, {0x23, 1}, {0x57, 15}}, k_sherry[] 
  * it. Sherry has no weapon, there or here: she gets away */
 #define RE2_OTHERS (RE_STAND_IN_NO_POWERS | RE_STAND_IN_SLIPS_AWAY)
 /* Ada's Finesse (pe_re_finesse.h), RE-Play's own: RE2 has none. Battle frames at 30 a second, RE2's room units.
- * Aimed shot: still for 2 s with her turn ready, twice the damage. Sidestep: about a metre in a quarter of a
+ * Aimed shot: still for 2 s with her turn ready, then Aimed Shot in the menu does twice the damage (Chris, 2026-12-31:
+ * "Steady first": her plain shots get no bonus). Sidestep: about a metre in a quarter of a
  * second, two-thirds of a second before the next. Quiet steps: noticed at 70% of the reach, taking twice as long. */
 static const PeReFinesseRule k_ada_finesse = {
     .name = "Finesse",
     .aim_frames = 60, .aim_most = 200,
     .step_frames = 8, .step_rest = 20, .step_reach = 1000,
     .notice_reach = 70, .notice_slow = 200,
+    .aim_menu = "Aimed Shot",
+    .aim_about = "Once her aim is steady: one shot at twice the damage.",
 };
 /* ST_SUB04.C St_init_disp_face: the second face of the status screen, Ada's on one disc and Sherry's on the other. Its
  * Face_subchar_tbl has the face itself in one piece, below the plate with the name; St_disp_face draws the two

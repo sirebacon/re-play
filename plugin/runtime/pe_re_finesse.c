@@ -16,10 +16,18 @@ int pe_re_aim_step(PeReAim *a, const PeReFinesseRule *r, int ready, int moved) {
     return pe_re_aim_percent(r, a->steady);
 }
 
-void pe_re_aim_act(PeReAim *a, const PeReFinesseRule *r) {
+int pe_re_aim_by_menu(const PeReFinesseRule *r) {
+    return r && r->aim_menu && r->aim_menu[0] && r->aim_frames > 0 && r->aim_most > 100;
+}
+
+void pe_re_aim_act_as(PeReAim *a, const PeReFinesseRule *r, int aimed) {
     if (!a) return;
-    a->spent = pe_re_aim_percent(r, a->steady);
+    a->spent = !pe_re_aim_by_menu(r) || aimed ? pe_re_aim_percent(r, a->steady) : 100;
     a->steady = 0;
+}
+
+int pe_re_aim_ready(const PeReAim *a, const PeReFinesseRule *r) {
+    return a && r && r->aim_frames > 0 && a->steady >= r->aim_frames;
 }
 
 int pe_re_aim_hit(const PeReAim *a, int damage) {

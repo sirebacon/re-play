@@ -29,5 +29,13 @@ int pe_re_stand_in_dodging(void);
 int pe_re_stand_in_aimed(int damage);
 /* Her act starts (her turn spent), or is over or given up. */
 void pe_re_stand_in_acts(int starts);
+/* 1 once her aim is at its steadiest (the menu's entry can be picked); the act about to start is the menu's aimed
+ * shot (called before pe_re_stand_in_acts(1)). */
+int pe_re_stand_in_aim_ready(void);
+void pe_re_stand_in_menu_shot(void);
+/* The host's menu can show her Finesse's entry (pe_re_finesse_menu_pe1.c, once the game shares what it needs); until
+ * then a rule's entry is left out and her every shot takes the aim. The rule, while its entry is shown, else NULL. */
+void pe_re_stand_in_menu_on(int on);
+const struct PeReFinesseRule *pe_re_stand_in_menu_rule(void);
 
 #endif

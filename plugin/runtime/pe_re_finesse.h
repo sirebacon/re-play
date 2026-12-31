@@ -7,6 +7,8 @@
  *
  *   aimed shot   With her turn ready, she steadies her aim by standing still: her next attack hits harder, up to
  *                `aim_most` percent once she has waited `aim_frames`. Moving starts it again; acting spends it.
+ *                With `aim_menu`, the host's menu has an entry of that name in place of her powers: it can be
+ *                picked only once she is at her steadiest, and only it takes the aim (her plain attacks don't).
  *   sidestep     A press of the host's dodge button, while she is free, takes her `step_reach` along the way she
  *                faces in `step_frames`; no blow lands on her meanwhile (a hold doesn't start either). Then
  *                `step_rest` frames before the next.
@@ -24,6 +26,8 @@ typedef struct PeReFinesseRule {
     int step_reach;             /* how far it takes her, in the game's own room units */
     int notice_reach;           /* percent of the room's notice reach the field's enemies notice her at; 0: as anyone */
     int notice_slow;            /* percent of the time they take to; 0: as anyone */
+    const char *aim_menu;       /* the menu entry that fires the aimed shot; NULL: her plain attacks take the aim */
+    const char *aim_about;      /* the help line the menu shows for it */
 } PeReFinesseRule;
 
 /* ---- aimed shot ---- */
@@ -35,8 +39,13 @@ typedef struct {
 /* One battle frame: `ready`, her turn is ready to act; `moved`, she moved since the last. The percent her attack
  * would do if she acted now. */
 int pe_re_aim_step(PeReAim *a, const PeReFinesseRule *r, int ready, int moved);
-/* She starts an act (her turn spent): it takes the steadiness she had, which starts again from none. */
-void pe_re_aim_act(PeReAim *a, const PeReFinesseRule *r);
+/* She starts an act (her turn spent): it takes the steadiness she had, which starts again from none. With the
+ * rule's aim_menu, only an act that `aimed` (the menu's entry) takes it; any other does as it would. */
+void pe_re_aim_act_as(PeReAim *a, const PeReFinesseRule *r, int aimed);
+/* 1 once she is at her steadiest: the menu's entry can be picked. */
+int pe_re_aim_ready(const PeReAim *a, const PeReFinesseRule *r);
+/* 1 when the rule fires its aimed shot from a menu entry. */
+int pe_re_aim_by_menu(const PeReFinesseRule *r);
 /* What a hit of the act under way does instead of `damage` (at least 1 for a hit that did any). */
 int pe_re_aim_hit(const PeReAim *a, int damage);
 /* The act is over, or was given up: its hits do as they would. */
