@@ -399,7 +399,7 @@ subtitle = Aya: See you there.
 [voice leon/3/39]
 scenario = a
 play = off
-subtitle = Claire: Good. Still no Chris.
+subtitle = Claire: Good. Nothing here says where in Europe Chris went.
 time = read
 
 [voice claire/3/40]
@@ -469,7 +469,7 @@ time = read
 
 [voice leon/3/61]
 play = off
-subtitle = Ada: You made the papers. Look, a shaft.
+subtitle = Ada: You made the New York papers. Look, a shaft.
 time = read
 
 [voice leon/3/62]

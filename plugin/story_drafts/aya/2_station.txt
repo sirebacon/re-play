@@ -116,11 +116,11 @@ say = Old cases. None of them look like tonight's.
 
 [text 2-03/2]
 player = claire
-say = City records, and most of them are about Umbrella. It must own half the town.
+say = City records, and most of them are about Umbrella. It owns half this town.
 
 [text 2-03/2]
 player = leon
-say = City records, and most of them are about Umbrella. It must own half the town.
+say = City records, and most of them are about Umbrella. It owns half this town.
 
 [text 2-03/3]
 player = claire

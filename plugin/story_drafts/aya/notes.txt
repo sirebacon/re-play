@@ -168,9 +168,10 @@ page = August 30
 line = Europe tomorrow. I left a memo for
 line = Brea with Marvin.
 line =
-line = Whoever slid that letter under my
-line = door, thank you. Be careful in that
-line = building.
+line = That letter under my door came from
+line = the Chief's office. I'm sure of it
+line = now. Whoever she is, thank you. Be
+line = careful in that building.
 
 [note mail_to_chris]
 title = Letter from New York
