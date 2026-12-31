@@ -6,6 +6,8 @@
 #include "pe1/battle_runtime.h"
 #include "pe1/battle_status.h"
 #include "pe1/menu_inventory.h"
+#include "pe_hooks.h"
+#include "pe_mod_api.h"
 #include "pe_re_stand_in_pe1.h"
 #include "re_host.h"
 
@@ -14,6 +16,17 @@ int Menu_GetItemContextFlag(void) { return s_tabs; }
 int Menu_ClampRange(int value) { return s_tabs = value, 0; }
 unsigned int g_FieldPadPressed;
 static Combatant s_aya;
+static PeHookFn s_charge;
+int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod) {
+    (void)user, (void)priority, (void)mod;
+    if (id == PE_HOOK_AT_CHARGE) s_charge = fn;
+    return 0;
+}
+static int grows(int by) {
+    PeHookAtCharge q = {.increment = &by};
+    s_charge(&q, NULL);
+    return by;
+}
 
 static unsigned tries(void) { return (unsigned)s_aya.stateFlags >> 25 & 7; }
 
@@ -60,6 +73,15 @@ int main(void) {
     s_tabs = 0x3D;             /* not woken yet, in PE's own game: not ours to turn on */
     pe_re_stand_in_traits(0);
     assert(s_tabs == 0x3D);
+    /* the time bar: quicker for one who is quick, unless the setting is off; as ever for the rest */
+    pe_re_stand_in_hooks();
+    assert(grows(40) == 40);
+    pe_re_stand_in_traits(RE_STAND_IN_NO_POWERS | RE_STAND_IN_SLIPS_AWAY);
+    assert(grows(40) == 40);
+    pe_re_stand_in_traits(RE_STAND_IN_QUICK);
+    assert(grows(40) == 60 && grows(24) == 36 && !grows(0));        /* slowed, she is still the quicker */
+    *pe_re_stand_in_quick() = 0;
+    assert(grows(40) == 40);
     puts("ok: no powers and an easy way out while somebody else is played");
     return 0;
 }

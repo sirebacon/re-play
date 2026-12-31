@@ -64,7 +64,7 @@ static const PeReHeld k_ada[] = {{0x14, 45}, {0x23, 1}, {0x57, 15}}, k_sherry[] 
 static const uint16_t k_sherry_met_in[] = {0x205, 0xFFFF};
 #define OTHERS_FACE {2, 44, 214, 39, 40}
 static const PeReSubPlayer k_sub_players[] = {
-    {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st0", OTHERS_FACE,
+    {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS | RE_STAND_IN_QUICK, "status/st0", OTHERS_FACE,
      "Silk Vest", "Thin Armor Hidden by Her Dress", NULL, NULL, NULL, NULL},
     {0x0F, "Sherry", "player/sherry", 0x45, {0}, k_sherry, 2, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st1", OTHERS_FACE,
      "School Uniform", "Not Made for This", "Brave Face", "All She Has Right Now", &k_re2_sherry_throw, k_sherry_met_in},

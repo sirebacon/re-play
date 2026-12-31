@@ -4,6 +4,8 @@
 #include "pe1/battle_runtime.h"
 #include "pe1/battle_status.h"
 #include "pe1/menu_inventory.h"
+#include "pe_hooks.h"
+#include "pe_mod_api.h"
 #include "re_host.h"
 
 #define POWERS 0x02             /* Menu_GetItemContextFlag: the P.E. tab and gauge. Off until Aya's powers wake, in PE's own story */
@@ -15,6 +17,7 @@
 #define PRESS_COUNTS 3
 
 static unsigned s_traits;
+static int s_quick = 1;
 static int s_left, s_tries_ours;
 
 void pe_re_stand_in_traits(unsigned traits) {
@@ -27,6 +30,18 @@ void pe_re_stand_in_traits(unsigned traits) {
 
 int pe_re_stand_in_own_things(void) { return (s_traits & RE_STAND_IN_OWN_THINGS) != 0; }
 int pe_re_stand_in_powerless(void) { return (s_traits & RE_STAND_IN_NO_POWERS) != 0; }
+
+int *pe_re_stand_in_quick(void) { return &s_quick; }
+
+/* What the time bar grows by in this frame, her speed and what slows or hastens her already in it: half as much again */
+static int on_charge(void *ctx, void *user) {
+    const PeHookAtCharge *q = ctx;
+    (void)user;
+    if (s_quick && s_traits & RE_STAND_IN_QUICK && q && q->increment && *q->increment > 0) *q->increment += *q->increment / 2;
+    return 0;
+}
+
+void pe_re_stand_in_hooks(void) { pe_hook_add(PE_HOOK_AT_CHARGE, on_charge, NULL, PE_PRIORITY_NORMAL, "pe_re_play"); }
 
 void pe_re_stand_in_battle_frame(Combatant *her) {
     const int slips = (s_traits & RE_STAND_IN_SLIPS_AWAY) != 0;

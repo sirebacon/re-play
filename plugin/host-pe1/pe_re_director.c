@@ -18,6 +18,7 @@
 #include "pe_re_enemy_rules.h"
 #include "pe_re_ahead.h"
 #include "pe_re_throw_pe1.h"
+#include "pe_re_stand_in_pe1.h"
 #include "pe_re_enemy_packs.h"
 #include "pe_re_recovery_pe1.h"
 #include "pe_battle_space.h"
@@ -1018,6 +1019,7 @@ void pe_re_director_menu(const char *sub) {
     static const char *const k_who[] = {"Anyone close", "Only who I pick"};
     pe_menu_register_choice(sub, "Who joins a fight you start", "In a fight you start with R1. Anyone close: the room's other enemies come and join as they reach you. Only who I pick: they keep where they are until it's over. Bosses keep their own rules.",
                             &s_call_only, k_who, 2);
+    pe_menu_register_toggle(sub, "Ada's time bar is faster", "While you play as Ada, her time bar fills half again as fast as Aya's. She has no powers to fall back on.", pe_re_stand_in_quick(), NULL);
     pe_menu_register_toggle(sub, "R1 adds enemies during a fight", "Tap R1 in a fight to bring in the enemy with the arrow over it, hold it to choose several. Your time bar and target stay as they are. Not in boss fights, or once a fight is full.", &s_call_add, NULL);
     pe_menu_register_int(sub, "Grace after running (s)", "After you run from a battle its survivors can't start another for this long...",
                          &s_grace_seconds, 0, 30, 1);

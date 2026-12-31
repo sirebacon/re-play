@@ -9,6 +9,9 @@ void pe_re_stand_in_traits(unsigned traits);
 int pe_re_stand_in_powerless(void);
 /* 1 while she has only her own things (RE_STAND_IN_OWN_THINGS). */
 int pe_re_stand_in_own_things(void);
+/* PE's hooks; and the setting for how fast the time bar of one who is quick (RE_STAND_IN_QUICK) fills: 0 as the player's */
+void pe_re_stand_in_hooks(void);
+int *pe_re_stand_in_quick(void);
 /* Each frame of a battle, before the enemies' rules; `her`: the player's record in it */
 struct Combatant;
 void pe_re_stand_in_battle_frame(struct Combatant *her);

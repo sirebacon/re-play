@@ -102,6 +102,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 - **Hold R1 to choose:** Holding `R1` pauses the room so you can hand-pick targets; off pulls every visible enemy (up to 7).
 - **Who joins a fight you start:** *Anyone close* (nearby enemies join as they reach you) or *Only who I pick* (other enemies stay put until the fight ends; bosses keep their own rules).
 - **R1 adds enemies during a fight:** Bring more of the room's enemies into a running battle, also with *Only who I pick*. Your AT bar and target stay as they are. Boss fights and full fights (7 enemies) take nobody else.
+- **Ada's time bar is faster:** While you play as Ada her AT bar fills half again as fast as Aya's, as she has no powers.
 - **Escape grace:** *Grace after running (s)* (`0–30s`), *Grace distance* (`0–20000`), and *Shorter grace each time* (halves grace on repeated escapes from the same group).
 - **Escape clock in battles:** Run RE2's countdown at *Half speed*, *Full speed*, or *Stopped* during combat (always paused until your first full AT bar and in menus).
 - **Pace outside a fight (%):** How fast bystander enemies approach while you fight (`0–200%`).

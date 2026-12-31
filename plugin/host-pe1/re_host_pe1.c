@@ -152,6 +152,7 @@ static void init(const char *mod_id, const char *store) {
     pe_re_pocket_hooks();
     pe_re_status_page_hooks();
     pe_re_own_things_hooks();
+    pe_re_stand_in_hooks();
     pe_re_shop_hooks();
     pe_re_rewards_hooks(mod_id);
 }
