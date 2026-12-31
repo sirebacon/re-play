@@ -958,6 +958,17 @@ static void test_bend_points(void) {
         }
         for (int k = 0; k < 151; k++) assert(has[k]);
     }
+    /* the light round an elbow: half and half at the joint, its own away from it, and only corners of that limb */
+    const PeReBend *a = pe_re_bend_of("re2", 0x43);
+    const PeReBendPoint upper = {0, 0, 9, 0}, chest = {0, 0, 9, 2048}, thigh = {0, 1, 2, 0};
+    assert(a->joints == 2 && pe_re_bend_joint(a, 0, &upper) == &a->joint[0] && pe_re_bend_joint(a, 13, NULL) == &a->joint[1]);
+    assert(!pe_re_bend_joint(a, 0, &chest) && !pe_re_bend_joint(a, 0, &thigh) && !pe_re_bend_joint(a, 0, NULL) && !pe_re_bend_joint(a, 9, NULL));
+    const double up[3] = {0.6, -0.8, 0}, end[3] = {0, 1, 0};
+    double n[3];
+    assert(pe_re_bend_light(1, 0, 200, up, n) == 0.5 && fabs(n[0] - 1) < 1e-9 && fabs(n[1]) < 1e-9);  /* straight out */
+    assert(pe_re_bend_light(0, 40, 200, up, n) == 0.5 && pe_re_bend_light(0, -100, 200, up, n) == 0.25);
+    assert(pe_re_bend_light(1, 200, 200, up, n) == 0 && n[0] == up[0] && n[1] == up[1]);
+    assert(pe_re_bend_light(0, 0, 200, end, n) == 0.5 && n[1] == 1);
     assert(!pe_re_bend_of("re2", 0x45) && !pe_re_bend_of("other", 0x41));
 }
 

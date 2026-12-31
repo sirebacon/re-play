@@ -23,7 +23,8 @@ typedef struct {
     int head;
     double face[3], face_to[3];                 /* in the head's own frame; in the model */
     int limbs;
-    struct { int part[3]; double to[3]; } limb[4];
+    /* the point `mid` of the limb's end (a hand's middle, in its own frame; 0: the joint) goes to `to` */
+    struct { int part[3]; double to[3], mid[3]; } limb[4];
 } PeReTouch;
 void pe_re_touch(const PeReTouch *t, const PeImpMd *md, int parts, double root[3], int (*angle)[3]);
 #endif

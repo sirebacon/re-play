@@ -38,10 +38,11 @@ static const PeReBendPoint k_ada[] = {
     {136, 0, 12, 0}, {116, 0, 12, 0}, {149, 0, 12, 0}, {150, 0, 12, 0}, {113, 0, 12, 0}, {114, 0, 12, 0},
     {137, 0, 12, 0}, {60, 0, 12, 0}, {144, 0, 12, 0}, {145, 0, 12, 0}, {143, 0, 12, 0}, {142, 0, 12, 0},
 };
+static const PeReBendJoint k_ada_elbows[] = {{9, 10}, {12, 13}};
 /* Spl_in41 sets both of her models up */
 static const PeReBend k_ada_kinds[] = {
-    {.kind = 0x41, .point = k_ada, .points = sizeof k_ada / sizeof *k_ada},
-    {.kind = 0x43, .point = k_ada, .points = sizeof k_ada / sizeof *k_ada},
+    {.kind = 0x41, .point = k_ada, .points = sizeof k_ada / sizeof *k_ada, .joint = k_ada_elbows, .joints = 2},
+    {.kind = 0x43, .point = k_ada, .points = sizeof k_ada / sizeof *k_ada, .joint = k_ada_elbows, .joints = 2},
 };
 
 const PeReBend *const pe_re2_bends[PE_RE2_BENDS] = {&pe_g_arm_bend, &k_ada_kinds[0], &k_ada_kinds[1]};

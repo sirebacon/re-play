@@ -70,6 +70,11 @@ void pe_re_touch(const PeReTouch *t, const PeImpMd *md, int parts, double root[3
     pe_imp_mv(pose.turn[t->head], t->face, face);
     for (int k = 0; k < 3; k++) root[k] += t->face_to[k] - face[k] - pose.at[t->head][k];
     pe_re_touch_pose(md, angle, parts, root, &pose);
-    for (int i = 0; i < t->limbs; i++)
-        pe_re_touch_limb(&pose, t->limb[i].part[0], t->limb[i].part[1], t->limb[i].part[2], t->limb[i].to, angle);
+    for (int i = 0; i < t->limbs; i++) {
+        const int end = t->limb[i].part[2];
+        double mid[3], to[3];
+        pe_imp_mv(pose.turn[end], t->limb[i].mid, mid);      /* the end keeps its turn */
+        for (int k = 0; k < 3; k++) to[k] = t->limb[i].to[k] - mid[k];
+        pe_re_touch_limb(&pose, t->limb[i].part[0], t->limb[i].part[1], end, to, angle);
+    }
 }

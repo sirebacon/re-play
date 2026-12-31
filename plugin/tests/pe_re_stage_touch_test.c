@@ -61,6 +61,20 @@ int main(void) {
     CHECK(apart(nose, t.face_to) < 1e-6);
     CHECK(apart(is.at[4], was.at[4]) < 1);
 
+    /* a hand's middle, not its wrist, where the other's is */
+    PeReTouch m = t;
+    double mid[3];
+    memcpy(m.limb[0].mid, (const double[3]){3, -4, 12}, sizeof m.limb[0].mid);
+    memcpy(angle, k_bent, sizeof angle);
+    pe_re_touch(&m, &md, 6, root, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    pe_imp_mv(is.turn[4], m.limb[0].mid, mid);
+    for (int k = 0; k < 3; k++) mid[k] += is.at[4][k];
+    CHECK(apart(mid, m.limb[0].to) < 1);
+    memcpy(angle, k_bent, sizeof angle);
+    pe_re_touch(&t, &md, 6, root, angle);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+
     /* already there: nothing moves */
     int same[6][3];
     double still[3];

@@ -2503,6 +2503,27 @@ static int model_slot_swap_row(FieldModelSlot *m, const PeReSceneObject *o, unsi
     return (int)block < m->swap_rows ? (int)(model->pal_rows + block) : -1;
 }
 
+/* Turn a corner's pose for its light: near a limb's joint its normal turns with both halves (pe_re_mount.h) */
+enum { JOINT_REACH = 200 };
+static void joint_light(const PeReBendJoint *joint, const PeImpModel *model, const FieldBonePose *pose, uint32_t b,
+                        const PeImpFace *f, int k, FieldBonePose *turn, PeImpFace *lit) {
+    if ((unsigned)joint->upper >= model->bones || (unsigned)joint->lower >= model->bones) return;
+    const int lower = b == (uint32_t)joint->lower;
+    const FieldBonePose *own = &pose[lower ? joint->lower : joint->upper], *other = &pose[lower ? joint->upper : joint->lower];
+    const double n[3] = {f->n[k][0], f->n[k][1], f->n[k][2]};
+    double out[3], sum[3], size = 0, was = 0;
+    const double share = pe_re_bend_light(lower, f->v[k][1] + model->pos[b][1] - model->pos[joint->lower][1], JOINT_REACH, n, out);
+    if (share <= 0) return;
+    for (int r = 0; r < 3; r++) {
+        sum[r] = 0;
+        for (int c = 0; c < 3; c++) sum[r] += ((1 - share) * own->r[r][c] + share * other->r[r][c]) * out[c];
+        size += sum[r] * sum[r], was += n[r] * n[r];
+    }
+    if (size < was / 100) return;                             /* folded flat: no way out between them */
+    *turn = (FieldBonePose){.r = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    for (int r = 0; r < 3; r++) lit->n[k][r] = (int16_t)lround(sum[r] * sqrt(was / size));
+}
+
 /* A face's corner colours under the room's lights: `rm` turns the model's normals into the room, `pose` its
  * bone first (NULL: none) */
 static void light_face(const PeReModelLight *light, const PeImpFace *f, int corners, double rm[3][3],
@@ -3344,12 +3365,18 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                         if (project_field_point(world_x + rx, world_y + ry, world_z + rz, screen[k])) visible |= 1 << k;
                     }
                     u8 lit[4][3];
-                    for (int k = 0; visible && bend && k < 3 + quad; k++) {   /* a bent corner's normal bends with it */
+                    const PeReBend *meets = bent_mesh && !bend && skin && pe_re_bend_joint(skin, b, NULL) ? skin : NULL;
+                    for (int k = 0; visible && (bend || meets) && k < 3 + quad; k++) {   /* a bent corner's normal bends with it */
                         u8 one[4][3];
-                        light_face(&light, f, 3 + quad, rm, &bent[k], own, one);
+                        FieldBonePose turn = bend ? bent[k] : pose[b];
+                        PeImpFace face = *f;
+                        const PeReBendJoint *joint = !bent_mesh ? NULL :
+                            pe_re_bend_joint(skin, b, bend ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL);
+                        if (joint) joint_light(joint, model, pose, b, f, k, &turn, &face);
+                        light_face(&light, &face, 3 + quad, rm, &turn, own, one);
                         memcpy(lit[k], one[k], sizeof one[k]);
                     }
-                    if (visible && !bend) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
+                    if (visible && !bend && !meets) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;

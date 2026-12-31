@@ -132,9 +132,40 @@ static int aya_nose(const RenderObjectEntity *aya, int head, double out[3]) {
     }
     return best > 0;
 }
-/* Where the source's joints and nose are in a frame, in her model's place: her units, the source's +X her -Z */
+/* The middle of a hand's box, in its own frame. His hands are longer than hers: with only the wrists matched, her
+ * fingers end where his palm was */
+static void box_middle(const double low[3], const double high[3], double out[3]) {
+    for (int k = 0; k < 3; k++) out[k] = (low[k] + high[k]) / 2;
+}
+static int source_hand(const PeImpModel *model, unsigned bone, double out[3]) {
+    double low[3] = {1e9, 1e9, 1e9}, high[3] = {-1e9, -1e9, -1e9};
+    if (bone >= model->parts) return 0;
+    const PeImpPart *hand = &model->part[bone];
+    for (unsigned i = 0; i < hand->tris + hand->quads; i++) {
+        const PeImpFace *face = i < hand->tris ? &hand->tri[i] : &hand->quad[i - hand->tris];
+        for (int c = 0; c < (i < hand->tris ? 3 : 4); c++)
+            for (int k = 0; k < 3; k++) low[k] = fmin(low[k], face->v[c][k]), high[k] = fmax(high[k], face->v[c][k]);
+    }
+    if (low[0] > high[0]) return 0;
+    box_middle(low, high, out);
+    return 1;
+}
+static int aya_hand(const RenderObjectEntity *aya, int part_index, double out[3]) {
+    const RenderObjectPart *part = &aya->parts[part_index];
+    double low[3] = {1e9, 1e9, 1e9}, high[3] = {-1e9, -1e9, -1e9};
+    if (!aya->vertices || !part->vertex_count || part->vertex_start + part->vertex_count > aya->header->vertex_count) return 0;
+    for (int i = 0; i < part->vertex_count; i++) {
+        const RenderVec3s *v = &aya->vertices[part->vertex_start + i];
+        const double at[3] = {v->x, v->y, v->z};
+        for (int k = 0; k < 3; k++) low[k] = fmin(low[k], at[k]), high[k] = fmax(high[k], at[k]);
+    }
+    box_middle(low, high, out);
+    return 1;
+}
+/* Where the source's joints and nose are in a frame, in her model's place: her units, the source's +X her -Z.
+ * `mid`, a point of each of its bones in the bone's own frame, is added to that bone's place. */
 static void source_places(const PeImpModel *model, const int16_t *sample, double scale, const double nose[3],
-                          double at[][3], double nose_at[3]) {
+                          double (*mid)[3], double at[][3], double nose_at[3]) {
     PeM3 turn[PE_IMP_PARTS_MAX];
     double point[3] = {0};
     for (unsigned i = 0; i <= model->bones; i++) {
@@ -155,6 +186,9 @@ static void source_places(const PeImpModel *model, const int16_t *sample, double
         if (from >= 0) pe_imp_mm(turn[from], turn[i], turn[i]);
     }
     for (unsigned i = 0; i < model->bones; i++) {
+        double off[3];
+        pe_imp_mv(turn[i], mid[i], off);
+        for (int k = 0; k < 3; k++) at[i][k] += off[k];
         const double x = at[i][0];
         at[i][0] = at[i][2] / scale, at[i][1] /= scale, at[i][2] = -x / scale;
     }
@@ -224,6 +258,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     static const int first[] = {12, 9, 5, 2};   /* her chains start on her left, the source's limbs on its right */
     PeReTouch touch = {.head = chains[CH_HEAD].p[chains[CH_HEAD].n - 1]};
     int touch_end[4] = {0};
+    double source_mid[PE_IMP_PARTS_MAX][3] = {{0}};
     int clav_bone[2] = {-1, -1}, upper_bone[2] = {-1, -1};
     for (unsigned i = 0; i < 4; i++) {
         const PeImpChain *chain = &chains[limbs[i]];
@@ -242,7 +277,11 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         }
         if (skip + 2 < chain->n) {
             for (int bone = 0; bone < 3; bone++) touch.limb[touch.limbs].part[bone] = chain->p[bone + skip];
-            touch_end[touch.limbs++] = first[i] + 2;
+            touch_end[touch.limbs] = first[i] + 2;
+            double his[3], hers[3];
+            if (i < 2 && source_hand(&model, (unsigned)first[i] + 2, his) && aya_hand(aya, chain->p[skip + 2], hers))
+                memcpy(source_mid[first[i] + 2], his, sizeof his), memcpy(touch.limb[touch.limbs].mid, hers, sizeof hers);
+            touch.limbs++;
         }
     }
     packed = calloc((size_t)nframes * (size_t)parts, sizeof *packed);
@@ -279,8 +318,10 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     arms_along(&correction, &model, aya, &to, chains);
     const double height_ratio = retarget_height_ratio(idle.tr[1], up, scale);
     double nose[3];
-    const int touching = pack->scene_touch && pack->scene_touch(asset, move_index) && source_nose(&model, nose) &&
+    int back = 0;
+    const int touching = pack->scene_touch && pack->scene_touch(asset, move_index, &back) && source_nose(&model, nose) &&
                          aya_nose(aya, touch.head, touch.face);
+    for (int i = 0; i < touch.limbs; i++) if (touch.limb[i].mid[2] != 0) touch.limb[i].mid[2] += copysign(back, touch.limb[i].mid[2]);
     for (unsigned f = 0; f < nframes; f++) {
         const int16_t *sample = move->data + f * (3 + 3 * model.bones);
         climb_source_angles(sample, model.bones, input);
@@ -297,7 +338,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         root[f][2] -= (sample[0] - move->data[0]) / scale;
         if (touching) {
             double at[PE_IMP_PARTS_MAX][3];
-            source_places(&model, sample, scale, nose, at, touch.face_to);
+            source_places(&model, sample, scale, nose, source_mid, at, touch.face_to);
             for (int i = 0; i < touch.limbs; i++) memcpy(touch.limb[i].to, at[touch_end[i]], sizeof touch.limb[i].to);
             pe_re_touch(&touch, &to, parts, root[f], packed + f * parts);
         }
