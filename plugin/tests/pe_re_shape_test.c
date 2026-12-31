@@ -8,10 +8,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <SDL3/SDL.h>
 
 #include "pe_enemy_build.h"
 #include "pe_enemy_stump_re2.h"
 #include "pe_re_shape_re2.h"
+#include "pe_re_bend_re2.h"
 #include "pe_re_game_re2.h"
 #include "pe_re_shapes.h"
 #include "pe_re_stage.h"
@@ -770,6 +772,22 @@ static void test_disc(const char *store) {
         printf("%s: %u shaped parts in the pack, %u sets of places\n", id, drawn, shapes->places);
         pe_re_shaped_free(copy), free(was), pe_enemy_pack_free(&pack), pe_imp_model_free(&model);
     }
+    static const unsigned k_bent[] = {0x41, 0x43};
+    for (int k = 0; k < 2; k++) {            /* every corner of Ada's one-mesh skin has the parts it hangs on */
+        char id[40], why[200] = "";
+        PeImpModel model;
+        const PeReBend *bend = pe_re_bend_of("re2", k_bent[k]);
+        snprintf(id, sizeof id, "re2:enemy/em%02x", k_bent[k]);
+        if (pe_imp_catalog_model(store, id, &model, why, sizeof why)) { printf("%s: %s\n", id, why); continue; }
+        const uint64_t from = SDL_GetTicks();
+        PeReBent *bent = pe_re_bent_new(store, "re2", k_bent[k], &model, bend);
+        printf("%s: its skin read in %d ms\n", id, (int)(SDL_GetTicks() - from));
+        assert(bent);
+        for (int quad = 0; quad < 2; quad++)
+            for (uint32_t i = 0; i < (quad ? model.part[0].quads : model.part[0].tris); i++)
+                for (int c = 0; c < 3 + quad; c++) assert(pe_re_bent_point(bent, quad, i, c));
+        pe_re_bent_free(bent), pe_imp_model_free(&model);
+    }
     unsigned zombies = 0;                    /* every zombie on the disc has its torn parts (pe_enemy_stump_re2.h) */
     for (unsigned kind = 0x10; kind < 0x20; kind++) {
         char id[40], why[200] = "";
@@ -896,7 +914,55 @@ static void test_follows(void) {
     assert(rel[1][1] == y * 0x400 >> 12 && rel[1][2] == -40);
 }
 
+/* A skin that bends point by point: the points of a mesh in a made-up file, the row each one goes by, and Ada's
+ * table (EM_SUB.C, Aida_Jh_move), which has a row for every one of her 151 points. */
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24); }
+
+static void test_bend_points(void) {
+    static const short at[4][3] = {{1, 2, 3}, {-4, 5, -600}, {7, 8, 9}, {7, 8, 9}};
+    static const PeReBendPoint row[] = {{0, 0, 1, 4096}, {1, 0, 1, 2048}, {1, 0, 2, 1024}, {3, 1, 2, 0}};
+    const PeReBend bend = {.kind = 1, .point = row, .points = 4};
+    assert(pe_re_bend_point_at(&bend, at, 4, at[0]) == 0);
+    assert(pe_re_bend_point_at(&bend, at, 4, at[1]) == 2);           /* the later of its two rows */
+    assert(pe_re_bend_point_at(&bend, at, 4, at[2]) == 3);           /* the first has none, its twin has */
+    assert(pe_re_bend_point_at(&bend, at, 3, at[2]) == -1);
+    assert(pe_re_bend_point_at(&bend, at, 4, (const short[3]){1, 2, 4}) == -1);
+
+    enum { MESH = 8, BASE = MESH + 12, POINTS = 56 + 4, SIZE = BASE + POINTS + 4 * 8 };
+    uint8_t b[SIZE] = {0};
+    int16_t (*out)[3] = NULL;
+    put32(b + MESH + 8, 2);                                          /* one part: its triangles and its quads */
+    put32(b + BASE, POINTS), put32(b + BASE + 4, 4);
+    for (int i = 0; i < 4; i++)
+        for (int k = 0; k < 3; k++) {
+            b[BASE + POINTS + 8 * i + 2 * k] = (uint8_t)(uint16_t)at[i][k];
+            b[BASE + POINTS + 8 * i + 2 * k + 1] = (uint8_t)((uint16_t)at[i][k] >> 8);
+        }
+    assert(pe_re2_mesh_points(b, SIZE, MESH, 0, &out) == 4 && !memcmp(out, at, sizeof at));
+    free(out);
+    assert(pe_re2_mesh_points(b, SIZE, MESH, 1, &out) == -1);        /* no such part */
+    assert(pe_re2_mesh_points(b, SIZE - 1, MESH, 0, &out) == -1);    /* cut short */
+    assert(pe_re2_mesh_points(b, 10, MESH, 0, &out) == -1);
+    put32(b + BASE + 4, 0x40000000);
+    assert(pe_re2_mesh_points(b, SIZE, MESH, 0, &out) == -1);
+
+    static const unsigned ada[] = {0x41, 0x43};
+    for (int i = 0; i < 2; i++) {
+        const PeReBend *a = pe_re_bend_of("re2", ada[i]);
+        unsigned char has[151] = {0};
+        assert(a && a->mesh == 0 && a->points == 155 && !a->rings);
+        for (unsigned k = 0; k < a->points; k++) {
+            const PeReBendPoint *p = &a->point[k];
+            assert(p->number >= 0 && p->number < 151 && p->share >= 0 && p->share <= 4096 && p->part < p->other && p->other < 15);
+            has[p->number] = 1;
+        }
+        for (int k = 0; k < 151; k++) assert(has[k]);
+    }
+    assert(!pe_re_bend_of("re2", 0x45) && !pe_re_bend_of("other", 0x41));
+}
+
 int main(void) {
+    test_bend_points();
     setvbuf(stdout, NULL, _IONBF, 0);
     test_blend();
     test_g1();

@@ -1,3 +1,4 @@
+#include "pe_re_bend_re2.h"
 #include "pe_re_battle_rules.h"
 #include "pe_re_mount.h"
 #include "pe_enemy_arm_re2.h"
@@ -336,8 +337,8 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .boss = boss,
     .joins_boss = joins_boss,
     .chase_step = chase_step,
-    .bends = &pe_g_arm_bend,
-    .nbends = 1,
+    .bends = pe_re2_bends,
+    .nbends = PE_RE2_BENDS,
     .mounts = k_mounts,
     .nmounts = sizeof k_mounts / sizeof *k_mounts,
     .scene_only = scene_only,

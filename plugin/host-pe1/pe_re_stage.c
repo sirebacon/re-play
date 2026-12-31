@@ -360,6 +360,7 @@ static struct {
     int16_t ground_y[64];
     uint8_t ground_valid[64];
     PeReShaped *shaped;                        /* the model in another shape (pe_re_shapes.h), once it takes one */
+    PeReBent *bent;                            /* which parts each point of a skin that bends hangs on */
 } s_field_mesh[FIELD_MESH_KINDS];
 static const PeReShape *s_shapes;              /* the enemies' bodies, by placement slot (ReHost.set_actor_shapes) */
 static int s_shape_count;
@@ -1803,6 +1804,7 @@ static void release_field_texture(unsigned kind) {
 static void free_field_mesh(unsigned kind) {
     release_field_texture(kind);
     pe_re_shaped_free(s_field_mesh[kind].shaped);
+    pe_re_bent_free(s_field_mesh[kind].bent);
     pe_imp_model_free(&s_field_mesh[kind].model);
     pe_imp_animation_free(&s_field_mesh[kind].moves);
     memset(&s_field_mesh[kind], 0, sizeof s_field_mesh[kind]);
@@ -2077,6 +2079,8 @@ static void load_field_meshes(void) {
         /* a body that changes shape: its own, not a look's */
         const PeReShapes *shapes = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_shapes_of(s_store, s_mesh_game, kind);
         if (shapes) s_field_mesh[kind].shaped = pe_re_shaped_new(model, shapes);
+        const PeReBend *bend = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_bend_of(s_mesh_game, kind);
+        if (bend && bend->points) s_field_mesh[kind].bent = pe_re_bent_new(s_store, s_mesh_game, kind, model, bend);
     }
 }
 
@@ -3126,14 +3130,12 @@ static void shape_root(const PeReShape *shape, const PeImpModel *model, int root
         }
 }
 
-/* Where a corner of part `b` at x hangs on a skin that bends (pe_re_mount.h): its two parts' poses mixed, each
- * moved on to part b's own corner */
-static void bend_pose(const PeReBend *bend, const PeImpModel *model, const FieldBonePose *pose, uint32_t b, double x,
-                      FieldBonePose *out) {
-    const PeReBendRing *ring = pe_re_bend_at(bend, x + model->pos[b][0]);
-    const uint32_t part[2] = {(uint32_t)ring->part, (uint32_t)ring->part + 1};
-    const double share[2] = {ring->share / 4096.0, 1 - ring->share / 4096.0};
-    if (part[1] >= model->bones) { *out = pose[b]; return; }
+/* Part `b`'s pose for a corner of it that hangs on two parts: theirs mixed (the first's share given), each moved
+ * on to part b's own corner */
+static void hang_pose(const PeImpModel *model, const FieldBonePose *pose, uint32_t b, const uint32_t part[2],
+                      double first, FieldBonePose *out) {
+    const double share[2] = {first, 1 - first};
+    if (part[0] >= model->bones || part[1] >= model->bones) { *out = pose[b]; return; }
     memset(out, 0, sizeof *out);
     for (int i = 0; i < 2; i++) {
         const FieldBonePose *q = &pose[part[i]];
@@ -3145,6 +3147,17 @@ static void bend_pose(const PeReBend *bend, const PeImpModel *model, const Field
             }
         }
     }
+}
+/* ... of a skin that bends (pe_re_mount.h), for the corner at x or the one of `row`; a corner with neither is stiff */
+static void bend_pose(const PeReBend *bend, const PeReBendPoint *row, const PeImpModel *model, const FieldBonePose *pose,
+                      uint32_t b, double x, FieldBonePose *out) {
+    if (bend->points) {
+        if (row) hang_pose(model, pose, b, (const uint32_t[2]){(uint32_t)row->part, (uint32_t)row->other}, row->share / 4096.0, out);
+        else *out = pose[b];
+        return;
+    }
+    const PeReBendRing *ring = pe_re_bend_at(bend, x + model->pos[b][0]);
+    hang_pose(model, pose, b, (const uint32_t[2]){(uint32_t)ring->part, (uint32_t)ring->part + 1}, ring->share / 4096.0, out);
 }
 
 const PeImpModel *pe_re_stage_enemy_model(int kind) {
@@ -3293,7 +3306,8 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
         pe_re_light_model(&s_room_light, world_x + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
                           world_y + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
                           world_z + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
-        const PeReBend *bend = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
+        const PeReBent *bent_mesh = s_field_mesh[p->kind].bent;
+        const PeReBend *skin = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
@@ -3301,6 +3315,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             if (shape && b < PE_RE_SHAPE_PARTS && (shape->tinted >> b & 1))      /* the part's own colour (Poly_rgb) */
                 for (int c = 0; c < 3; c++) own[c] = (uint8_t)(own[c] * shape->rgb[b][c] / 128);
             const PeImpPart *part = &model->part[b];
+            const PeReBend *bend = !skin || !skin->points || (bent_mesh && b == skin->mesh) ? skin : NULL;
             static const int32_t zero[3] = {0};
             for (int quad = 0; quad < 2; quad++) {
                 const PeImpFace *faces = quad ? part->quad : part->tri;
@@ -3313,7 +3328,11 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                     FieldBonePose bent[4];
                     for (int k = 0; k < 3 + quad; k++) {
                         const FieldBonePose *at = &pose[b];
-                        if (bend) bend_pose(bend, model, pose, b, f->v[k][0], &bent[k]), at = &bent[k];
+                        if (bend) {
+                            bend_pose(bend, bend->points ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL, model, pose, b,
+                                      f->v[k][0], &bent[k]);
+                            at = &bent[k];
+                        }
                         double mesh[3];
                         for (int a = 0; a < 3; a++)
                             mesh[a] = animated ? at->t[a] + at->r[a][0] * f->v[k][0] +

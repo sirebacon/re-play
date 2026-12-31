@@ -739,6 +739,14 @@ static void test_player_struck(void) {
         /* 6-04: Leon holds Ada (0x1C) and they kiss (0x1D); not his other moves there, nor Claire's */
         CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1C) && pack->scene_touch("re2:roomanim/604-0-p0", 0x1D));
         CHECK(!pack->scene_touch("re2:roomanim/604-0-p0", 0x11) && !pack->scene_touch("re2:roomanim/604-0-p1", 0x1D));
+        static const struct { const char *asset; int first, last; } held[] = {
+            {"re2:roomanim/611-0-p0", 0x15, 0x16}, {"re2:roomanim/611-0-p0", 0x1C, 0x1C}, {"re2:roomanim/505-0-p0", 0x15, 0x16},
+            {"re2:roomanim/10e-0-p1", 0x0E, 0x13}, {"re2:roomanim/21b-0-p1", 0x1E, 0x23}, {"re2:roomanim/21b-0-p1", 0x12, 0x12},
+            {"re2:roomanim/40e-0-p1", 0x18, 0x1A}};
+        for (size_t i = 0; i < sizeof held / sizeof *held; i++) {
+            for (int m = held[i].first; m <= held[i].last; m++) CHECK(pack->scene_touch(held[i].asset, (unsigned)m));
+            CHECK(!pack->scene_touch(held[i].asset, (unsigned)held[i].first - 1) && !pack->scene_touch(held[i].asset, (unsigned)held[i].last + 1));
+        }
         CHECK(pack->moves_stand("re2:roomanim/202-0", stand, sizeof stand) < 0);
         CHECK(pack->moves_stand("re2:enemy/em30/own", stand, sizeof stand) < 0);
         /* a script's move from her sub set 0 is the gun's in her hand, or the empty hand's */

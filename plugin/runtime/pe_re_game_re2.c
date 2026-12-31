@@ -297,9 +297,21 @@ static int re2_moves_stand(const char *asset, char *out, size_t n) {
     return 2;
 }
 
-/* 6-04, Leon's second scenario: he kneels by Ada and holds her (its script's Plc_motion 0x1C), and they kiss (0x1D) */
+/* The clips in which the player holds or touches someone, by the script's Plc_motion */
 static int re2_scene_touch(const char *asset, unsigned move) {
-    return !strcmp(asset, "re2:roomanim/604-0-p0") && (move == 0x1C || move == 0x1D);
+    static const struct { const char *asset; uint8_t first, last; } k_touch[] = {
+        {"re2:roomanim/604-0-p0", 0x1C, 0x1D},     /* he kneels by Ada and holds her, and they kiss */
+        {"re2:roomanim/611-0-p0", 0x15, 0x16},     /* she hangs over the shaft by his hand, and falls */
+        {"re2:roomanim/611-0-p0", 0x1C, 0x1C},
+        {"re2:roomanim/505-0-p0", 0x15, 0x16},     /* he leans over her and shakes her awake */
+        {"re2:roomanim/10e-0-p1", 0x0E, 0x13},     /* Claire catches Sherry, who holds on to her */
+        {"re2:roomanim/21b-0-p1", 0x12, 0x12},     /* she kneels to Sherry, a hand on her */
+        {"re2:roomanim/21b-0-p1", 0x1E, 0x23},
+        {"re2:roomanim/40e-0-p1", 0x18, 0x1A},     /* Sherry runs to her, and she holds her */
+    };
+    for (unsigned i = 0; i < sizeof k_touch / sizeof *k_touch; i++)
+        if (move >= k_touch[i].first && move <= k_touch[i].last && !strcmp(asset, k_touch[i].asset)) return 1;
+    return 0;
 }
 
 /* bio2-ds EM_SET.C, Emd_load_file: Leon (including HUNK) and Claire use different enemy archives. */

@@ -5,6 +5,7 @@
  * gives a reader of its own (pe_re_shapes_re2.c), listed in pe_re_shapes.c. Main thread only. */
 #include "pe_enemy_pack.h"
 #include "pe_imp.h"
+#include "pe_re_mount.h"
 #include "pe_re_shape.h"
 
 typedef struct {
@@ -12,6 +13,9 @@ typedef struct {
     int (*has)(unsigned kind);                     /* its body changes: worth reading */
     /* from the disc `asset`'s catalog entry (the enemy's model) names: 0, or -1 with why */
     int (*read)(const char *store, const char *asset, unsigned kind, PeReShapes *out, char *why, size_t n);
+    /* one part's points as the disc numbers them: how many (the caller frees them), or -1 with why */
+    int (*points)(const char *store, const char *asset, unsigned kind, unsigned part, int16_t (**out)[3], char *why,
+                  size_t n);
 } PeReShapeSource;
 extern const PeReShapeSource pe_re_shape_source_re2;
 
@@ -24,6 +28,13 @@ typedef struct PeReShaped PeReShaped;
 PeReShaped *pe_re_shaped_new(const PeImpModel *model, const PeReShapes *shapes);   /* NULL: out of memory */
 const PeImpModel *pe_re_shaped_model(PeReShaped *m, const PeReShape *shape);
 void pe_re_shaped_free(PeReShaped *m);
+
+/* Which row of `bend` each corner of its mesh's faces goes by (pe_re_mount.h), for a body that bends point by
+ * point: read once for a model, and never changed. */
+typedef struct PeReBent PeReBent;
+PeReBent *pe_re_bent_new(const char *store, const char *game, unsigned kind, const PeImpModel *model, const PeReBend *bend);
+const PeReBendPoint *pe_re_bent_point(const PeReBent *b, int quad, uint32_t face, int corner);   /* NULL: stiff */
+void pe_re_bent_free(PeReBent *b);
 
 /* Parts (a bit each) of a fight's pack drawn as nothing, their vertices at their joints: for a part a body
  * shows only while its shapes move it, when its shapes can't be read. It stays so for that pack. */
