@@ -94,6 +94,8 @@
 #define PE_RE_TASKS 10
 #define PE_RE_AOT_ON_MAX 8
 #define PE_RE_ENEMIES_MAX 16
+#define PE_RE_SWARM_MAX 8                      /* those a script places past the last enemy's work: a swarm's own code has them */
+#define PE_RE_BODIES_MAX (PE_RE_ENEMIES_MAX + PE_RE_SWARM_MAX)      /* what a room can show of both, the partner aside */
 #define PE_RE_FG_ENEMY 6                       /* Enemy_flg: placements killed (Enemy_flg2, 7, from stage 4) */
 #define PE_RE_FG_USE 10                        /* Use_flg: items usable here (bit = item) */
 #define PE_RE_FG_RBJ 30                        /* Rbj_set_flg: room moves an Rbj_reset drops (G, cleared per room) */
@@ -561,6 +563,7 @@ typedef struct {
     PeReActorDestination player_dest;
     uint8_t player_row;                        /* the player's row in RE2's walk tables (Id + 0x10); 0 unknown */
     PeReActorDestination enemy_dest[PE_RE_ENEMIES_MAX];
+    struct { uint8_t kind; int16_t x, y, z; } em_swarm[PE_RE_SWARM_MAX];    /* kind 0: none */
     PeReActorDestination partner_dest;         /* Plc_dest on work 1 (the partner), walked as a person's */
     PeRePartCommand parts[PE_RE_PART_WORKS][PE_RE_ACTOR_PARTS];   /* by work: player, partner, enemies */
     PeRePartCommand object_burst[PE_RE_OBJECT_WORKS];  /* a scene object bursting (works 18-49) */
@@ -820,6 +823,10 @@ int pe_re_scd_rumble(const PeReScdRun *run, int *small, int *large);
 /* Ask for a pad vibration from outside the scripts (as the game's engine code does, a hit say):
  * `motor` 0 the small one (on), 1 the large one at `pow` (0-255), for `frames` frames. 0, or -1 when
  * every request slot is taken. */
+/* A body turned by `turn` on what it lies on (an enemy's em_lies, then its own angles), as one turn */
+void pe_re_scd_turn_on(const int16_t lies[3], const int turn[3], int16_t out[3]);
+/* The angles RotMatrix would build turn `r` from (an enemy's em_lies) */
+void pe_re_scd_turn_of(const double r[3][3], int16_t out[3]);
 int pe_re_scd_vibrate(PeReScdRun *run, int motor, int frames, int pow);
 /* The large motor from one power to another over `frames`, after `delay`: 0, or -1 */
 int pe_re_scd_vibrate_fade(PeReScdRun *run, int frames, int from, int to, int delay);

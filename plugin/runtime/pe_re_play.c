@@ -207,6 +207,7 @@ static void resume_after_battle(void);
 static int encounter_position(double *x, double *z, int *floor);
 static int encounter_reachable(double x, double z, double target_x, double target_z);
 static void advance_enemies(double x, double z, int floor);
+static void show_placements(const ReHost *host);
 
 
 /* ---- one battle's life (T0-3) ----
@@ -299,6 +300,11 @@ static void sync_scene_controls(void) {
                                   frame, 0, reverse);
             return;
         }
+        int loop;
+        if (pe_re_session_held_clip(&s_session, asset, sizeof asset, &move, &frame, &loop)) {
+            host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player, frame, loop, 0);
+            return;
+        }
         host->set_player_clip(NULL, 0, 0, 0, 0, 0);
     }
 }
@@ -327,13 +333,15 @@ static void hide_outside_camera(const ReHost *host, const PeReEnemyPlacement *pl
 
 static void report_scene_actors(const ReHost *host) {
     if (!RE_HOST_HAS(host, set_scene_actors)) return;
-    PeReSceneActor actors[17];                             /* the enemies' 16 and the partner */
-    const int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
+    PeReSceneActor actors[PE_RE_BODIES_MAX + 1];           /* the enemies', the partner's, a swarm's */
+    int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
     const PeReGamePack *pack = pe_re_session_pack(&s_session);
     for (int i = 0; i < count; i++) {
         if (actors[i].direct) pe_re_session_actor_clip(&s_session, &actors[i]);
         if (actors[i].slot < 16 && pack && pack->enemy_parts) pack->enemy_parts(&s_session.run, actors[i].slot, &actors[i]);
     }
+    PeReEnemyPlacement placed[PE_RE_SWARM_MAX];
+    if (pack && pack->swarm) count += pack->swarm(&s_session, actors, count, placed, actors + count, PE_RE_BODIES_MAX + 1 - count);
     host->set_scene_actors(actors, count);
 }
 
@@ -358,6 +366,21 @@ void pe_re_play_report_objects(int off) {
     host->set_scene_objects(frame.count ? frame.object : NULL, frame.count, frame.pieces ? frame.piece : NULL, frame.pieces);
 }
 
+/* The room's enemies as the host shows them, and what swarms with them */
+static void show_placements(const ReHost *host) {
+    PeReEnemyPlacement all[PE_RE_BODIES_MAX];
+    PeReSceneActor actors[17], more[PE_RE_SWARM_MAX];
+    const PeReGamePack *pack = pe_re_session_pack(&s_session);
+    int n = s_nenemies;
+    memcpy(all, s_enemies, (size_t)n * sizeof *all);
+    if (pack && pack->swarm) {
+        const int count = pe_re_scd_scene_actors(&s_session.run, actors, 17);
+        const int left = PE_RE_BODIES_MAX - n;
+        n += pack->swarm(&s_session, actors, count, all + n, more, left < PE_RE_SWARM_MAX ? left : PE_RE_SWARM_MAX);
+    }
+    host->set_placements(all, n);                          /* host: set_placements required */
+}
+
 static void report_enemies(void) {
     PeReEnemyPlacement placements[PE_RE_ENEMIES_MAX];
     const int fresh = !s_room_reported;
@@ -380,7 +403,7 @@ static void report_enemies(void) {
         if (s_enemies[i].slot != placements[i].slot || s_enemies[i].kind != placements[i].kind) roster_changed = 1;
     memcpy(s_enemies, placements, (size_t)n * sizeof *placements);
     s_nenemies = n, s_room_reported = 1;
-    host->set_placements(s_enemies, n);
+    show_placements(host);
     PeReRoomEvent e;
     if (api_room(&e)) return;
     e.fresh = fresh;
@@ -537,7 +560,7 @@ static void advance_enemies(double x, double z, int floor) {
     if (pe_re_session_chase_field(&s_session, host->room_collision(), s_enemies, s_nenemies,
                                   x, z, floor, b->investigating, b->sound_x, b->sound_z,
                                   rules ? rules->alert_radius : 0))
-        host->set_placements(s_enemies, s_nenemies);
+        show_placements(host);
 }
 
 static void log_clock(const char *when) {
@@ -1945,7 +1968,7 @@ static void tick_time_up(void) {
         if (rules) rules->cut(&nobody, &cut, &delay);
         pe_re_diedemo_start(&demo, rules, &cut, 0, 0);
         s_time_up = 2;
-        const int by_clock = !pe_re_play_partner_died();
+        const int died = pe_re_session_held(&s_session) && s_session.held.died, by_clock = !died && !pe_re_play_partner_died();
         if (by_clock && RE_HOST_HAS(host, show_clock)) host->show_clock(" 0'00\"00", 2);   /* as GAME.C leaves it */
         show_caption(0);
         pe_re_music_stop();
@@ -1955,8 +1978,12 @@ static void tick_time_up(void) {
         host->forget_dialogue();
         s_pick = PICK_NONE;
         sync_scene_controls();
-        pe_mod_log(MOD_ID, "%s in room %u-%02X", by_clock ? "clock: time ran out" : "partner: dead", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
+        pe_mod_log(MOD_ID, "%s in room %u-%02X", by_clock ? "clock: time ran out" : died ? "the player: dead of what held her" : "partner: dead", (unsigned)s_session.stage + 1, (unsigned)s_session.room);
         snprintf(s_status, sizeof s_status, "%s", s_lost);
+    }
+    if (pe_re_session_held(&s_session)) {                  /* what killed her goes on */
+        advance_enemies(s_session.x, s_session.z, s_session.floor);
+        sync_scene_controls();
     }
     PeReDieStep step;
     pe_re_diedemo_tick(&demo, NULL, &step);
@@ -2510,6 +2537,8 @@ static int room_frame(void) {
         const int up = re_host()->dialogue_busy() || s_ui_rich;
         const uint16_t held = re_host()->held_buttons();
         const uint16_t pad = s_room_buttons = pe_re_pad_ours(&s_pad_gate, held, up, RE_HOST_STEER);
+        static uint16_t was_pad;
+        s_session.pressed = (pad & ~was_pad) != 0, was_pad = pad;
         const uint32_t key = pe_re_scd_keys(pad) & (scene_locked() ? 0x3C00u : 0xFFFFu);
         s_session.key_trg = key & ~s_session.key;
         s_session.key = key;
@@ -2560,8 +2589,9 @@ static int room_frame(void) {
                           s_movie_playing || s_session.run.movie_request;
         const int was_on = s_clock.was_on;
         const int clock = pe_re_clock_step(&s_clock, &s_session.progress.flags, waits ? 0 : clock_takes(2, 0), 0);
-        if (clock == PE_RE_CLOCK_OUT || pe_re_play_partner_died()) {
-            s_lost = clock == PE_RE_CLOCK_OUT ? "Time ran out." : "Your partner is dead.";
+        const int died = pe_re_session_held(&s_session) && s_session.held.died;
+        if (clock == PE_RE_CLOCK_OUT || pe_re_play_partner_died() || died) {
+            s_lost = clock == PE_RE_CLOCK_OUT ? "Time ran out." : died ? "You died." : "Your partner is dead.";
             s_time_up = 1;
             tick_time_up();
             return 0;
@@ -2708,6 +2738,7 @@ static int room_frame(void) {
         report_enemies();
         const int hers = !locked && re_host()->field_free() && !re_host()->dialogue_busy();
         s_call_marks = pe_re_play_battle_call_step(s_room_buttons, hers, (int)lasts);
+        if (!hers && pe_re_session_held(&s_session) && !re_host()->dialogue_busy()) advance_enemies(x, z, s_session.floor);
         if (hers) {
             advance_enemies(x, z, s_session.floor);
             pe_re_play_battle_met();            /* (once the room's fights know the room) */

@@ -553,6 +553,17 @@ EM33	Die_move_rot	done	pe_enemy_g23_test.c: turn toward the guide direction thro
 EM28	Em28_dm00	done	pe_enemy_g23_test.c: arm injury, 180 frame hold and recovery
 EM28	Em28_dm01	done	pe_enemy_g23_test.c: recoil on a normal hit
 EM28	Em28_dm02	done	pe_enemy_g23_test.c: recoil and reel on a special hit
+EM29	Em29_Init	done	pe_enemy_roach_re2.c pe_re2_roach_begin and pe_re_roaches_re2.c: pe_enemy_roach_test.c on the wall. All 24, the last eight as a swarm past the 16 enemies
+EM29	Em29_taiki	done	pe_enemy_roach_re2.c waits: pe_enemy_roach_test.c
+EM29	Em29_run	done	pe_enemy_roach_re2.c runs: pe_enemy_roach_test.c stays on the wall between the pipe's ends
+EM29	Em29_fly	done	pe_enemy_roach_re2.c flies: pe_enemy_roach_test.c; seen: 4-0F, 4-0B, they land on her
+EM29	Em29_hold	done	pe_enemy_roach_re2.c clings: pe_enemy_roach_test.c held, press; seen: 4-0F, on her as she moves
+EM29	Em29_fall	done	pe_enemy_roach_re2.c falls: pe_enemy_roach_test.c
+EM29	Em29_die1	done	pe_enemy_roach_re2.c PE_RE2_ROACH_CRUSHED: pe_enemy_roach_test.c crushed; seen: 4-0F, two on a run through
+EM29	Em29_Dir_set	done	pe_enemy_roach_re2.c to_the_wall: pe_enemy_roach_test.c off_the_wall
+EM29	Em29_sel_hold	done	pe_enemy_roach_re2.c picks: no two go for one place, pe_enemy_roach_test.c places
+EM29	Em29_Pl00	done	pe_re_roaches_re2.c holds_her: seen: 4-0B, Aya swats with their clips for her. Not her voice (core bank sound 1)
+EM29	Em29_Pl0f	done	pe_re_roaches_re2.c holds_her: seen: 4-0F, Sherry swats with the room's move 15. Not her voice (core bank sound 1)
 EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
 EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
 EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12

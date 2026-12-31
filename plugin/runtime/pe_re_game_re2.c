@@ -479,6 +479,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .scene_enemy = pe_re2_scene_climber,
     .room_fire = pe_re2_holes_fired,
     .enemy_parts = pe_re2_petals,
+    .swarm = pe_re2_roach_swarm,
     .field_striker = pe_re2_field_striker,
     .enemy_change = pe_re2_enemy_change,
     .list_enemy = pe_re2_list_enemy,

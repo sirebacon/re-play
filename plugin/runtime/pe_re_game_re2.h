@@ -85,6 +85,10 @@ PeReEnemyState pe_re2_pursuer(const PeReSession *s, const PeReEnemyPlacement *e,
  * larvae and their nest (pe_re_larvae_re2.c) */
 int pe_re2_field_enemy(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                        const PeReFieldSight *sight);
+/* EM29.C, in its pipe (pe_re_roaches_re2.c) */
+int pe_re2_field_roach(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
+                       const PeReFieldSight *sight);
+int pe_re2_roach_swarm(const PeReSession *s, const PeReSceneActor *like, int n, PeReEnemyPlacement *placed, PeReSceneActor *out, int max);
 int pe_re2_field_dog(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,
                      const PeReFieldSight *sight);
 int pe_re2_field_larva(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e,

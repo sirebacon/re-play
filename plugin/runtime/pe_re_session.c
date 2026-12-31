@@ -14,6 +14,7 @@
 #include "pe_re_map.h"
 #include "pe_re_music.h"
 #include "pe_re_reach.h"
+#include "pe_re_reaction.h"
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_computer.h"
@@ -806,7 +807,7 @@ int pe_re_floor_of(int y) {
 int pe_re_facing_of(int game_dir) { return (game_dir - 1024) & 4095; }
 
 int pe_re_session_controls_locked(const PeReSession *s) {
-    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step ||
+    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step || pe_re_session_held(s) ||
            pe_re_flag(&s->progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK);
 }
 
@@ -1012,6 +1013,16 @@ int pe_re_session_kneel_clip(const PeReSession *s, char *asset, size_t size, uns
     if (!pack || !pack->player_move || !pack->player_moves || !pe_re_kneel_clip(&s->kneel, frame, reverse)) return 0;
     *move = pack->player_move->kneel_move;
     return !pack->player_moves(s->player_id ? (unsigned)s->player_id : s->player, asset, size);
+}
+
+int pe_re_session_held(const PeReSession *s) { return s->held.on && s->held.loads == s->room_loads; }
+
+int pe_re_session_held_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *loop) {
+    if (!pe_re_session_held(s)) return 0;
+    const PeReReactRules *rules = pe_re_react_rules(s->game->game);
+    *move = s->held.move, *frame = s->held.frame, *loop = s->held.loop;
+    if (s->held.room_clip) return !pe_re_session_player_room_move(s, asset, size);
+    return rules && rules->asset && !rules->asset(PE_RE_REACT_FOE_SUB1, s->held.kind, s->player, asset, size);
 }
 
 void pe_re_session_stand(PeReSession *s) { s->kneel = (PeReKneel){0}; }
@@ -1291,7 +1302,13 @@ static void step_objects(PeReSession *s, double old_x, double old_z) {
     const PeRePushRule *rule = push_rule(s);
     const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
     pe_re_solid_step(&s->run, &s->progress.flags, rule, walls, &p);
+    const double by_x = p.x, by_z = p.z;
     pe_re_solid_actors_apart(&s->run, rule, &p);
+    if (walls && (p.x != by_x || p.z != by_z)) {           /* pushed by a body, but not through a wall */
+        const double dx = p.x - by_x, dz = p.z - by_z;
+        p.x = by_x, p.z = by_z;
+        pe_imp_re2_slide_on(walls, (unsigned)s->floor, &p.x, &p.z, dx, dz, rule->half);
+    }
     pe_re_scd_player_neck(&s->run, walls);
     if (fabs(s->x - p.x) > 0.5 || fabs(s->z - p.z) > 0.5) s->moved = 1;
     s->x = p.x, s->z = p.z;

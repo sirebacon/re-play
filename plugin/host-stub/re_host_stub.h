@@ -137,6 +137,7 @@ typedef struct ReHostStubState {
     int gesture_calls;                       /* stand_in_gesture */
     int throws_calls;                        /* stand_in_throws, and the last one */
     const struct PeReGesture *throws;
+    int limb_calls;                          /* player_limb */
     int slips_calls;                         /* stand_in_slips, and the last one */
     const struct PeReGesture *slips;
     int hands_calls;                         /* stand_in_hands, and the last one */

@@ -195,6 +195,12 @@ target_link_libraries(test-enemy-crow PRIVATE re-play-core)
 target_compile_options(test-enemy-crow PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-crow COMMAND test-enemy-crow)
 
+# RE2's cockroaches in their pipe: on its wall, flying at her, clinging, dropping, crushed, and her death of them.
+add_executable(test-enemy-roach pe_enemy_roach_test.c)
+target_link_libraries(test-enemy-roach PRIVATE re-play-core)
+target_compile_options(test-enemy-roach PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-roach COMMAND test-enemy-roach)
+
 # RE2's dog and moth larvae: when they leap, bite and spit, and that a larva takes no life.
 add_executable(test-enemy-beasts pe_enemy_beasts_test.c)
 target_link_libraries(test-enemy-beasts PRIVATE re-play-core)

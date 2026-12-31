@@ -175,6 +175,9 @@ typedef struct PeReGamePack {
     void (*enemy_parts)(const PeReScdRun *run, int slot, PeReSceneActor *actor);
     /* 1 when this field enemy strikes at the player by itself while PeReSession.strikes is on (by field_enemy) */
     int (*field_striker)(const PeReSession *s, const PeReEnemyPlacement *e);
+    /* what the room shows beside its enemies (a swarm's rest, in slots from PE_RE_ENEMIES_MAX): how many, `max` at most;
+     * `like` are its actors now */
+    int (*swarm)(const PeReSession *s, const PeReSceneActor *like, int n, PeReEnemyPlacement *placed, PeReSceneActor *out, int max);
     /* a frame of an enemy that changes in front of the player before it fights (em_ready once it does): 1 when the one
      * in `slot` is such an enemy, 0 when it is not */
     int (*enemy_change)(const PeImpRoomLogic *l, const PeReFlags *flags, PeReScdRun *run, const PeReScdHost *host, int slot,

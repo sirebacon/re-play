@@ -227,16 +227,16 @@ static uint8_t s_mask_groups[16];
 static int s_placement_markers;
 static int s_placement_meshes;
 static int s_placement_idle;
-static PeReEnemyPlacement s_placements[PE_RE_ENEMIES_MAX];
-static uint32_t s_last_motion[PE_RE_ENEMIES_MAX];
-static PeReSceneActor s_scene_actors[17];    /* the enemies' and the partner */
+static PeReEnemyPlacement s_placements[PE_RE_BODIES_MAX];
+static uint32_t s_last_motion[PE_RE_BODIES_MAX];
+static PeReSceneActor s_scene_actors[PE_RE_BODIES_MAX + 1];    /* the enemies', the partner's and a swarm's */
 static uint32_t s_bystanders, s_investigating, s_onlookers;
 static struct { uint32_t on, off; int at; } s_picks = {.at = -1};       /* the player choosing whom to fight */
 void pe_re_stage_pick_marks(uint32_t on, uint32_t off, int at) { s_picks.on = on, s_picks.off = off, s_picks.at = at; }
 static uint32_t s_death_hidden;
 void pe_re_stage_death_hide(uint32_t slots) { s_death_hidden = slots; }
 /* Keep the last walk/idle sample through the victory pose and command menus. */
-static struct { uint64_t clock; int moving, valid; } s_field_sample[PE_RE_ENEMIES_MAX];
+static struct { uint64_t clock; int moving, valid; } s_field_sample[PE_RE_BODIES_MAX];
 void pe_re_stage_battle_bystanders(uint32_t slots, uint32_t alerts) {
     s_bystanders = slots;
     s_investigating = alerts;
@@ -247,10 +247,10 @@ static uint32_t slot_bit(unsigned slot) { return slot == 0xFF ? RE_HOST_PARTNER 
 static uint32_t s_hidden_actors;               /* placements out of the shown camera's area, by slot */
 static int s_scene_count;
 static int s_placement_count;
-static RenderColorTrianglePacket s_marker_packets[2][PE_RE_ENEMIES_MAX][2];
-static RenderColorTrianglePacket s_placeholder_packets[2][PE_RE_ENEMIES_MAX][2];
-#define STAND_IN_ROW PE_RE_ENEMIES_MAX         /* after the placements: who is played in Aya's place */
-static RenderColorTrianglePacket s_mesh_packets[2][PE_RE_ENEMIES_MAX + 1][FIELD_MESH_TRIANGLES];
+static RenderColorTrianglePacket s_marker_packets[2][PE_RE_BODIES_MAX][2];
+static RenderColorTrianglePacket s_placeholder_packets[2][PE_RE_BODIES_MAX][2];
+#define STAND_IN_ROW PE_RE_BODIES_MAX         /* after the placements: who is played in Aya's place */
+static RenderColorTrianglePacket s_mesh_packets[2][PE_RE_BODIES_MAX + 1][FIELD_MESH_TRIANGLES];
 /* The PS1's POLY_GT3, as RE2 draws its models: a colour at each corner */
 typedef struct FieldTexturedTriangle {
     RenderNativeTag tag;
@@ -269,7 +269,7 @@ typedef struct FieldTexturedTriangle {
 } FieldTexturedTriangle;
 PE1_STATIC_ASSERT(PE1_OFFSETOF(FieldTexturedTriangle, pad) == sizeof(RenderNativeTag) + 34,
                   field_textured_triangle_layout);
-static FieldTexturedTriangle s_tex_packets[2][PE_RE_ENEMIES_MAX + 1][FIELD_MESH_TRIANGLES];
+static FieldTexturedTriangle s_tex_packets[2][PE_RE_BODIES_MAX + 1][FIELD_MESH_TRIANGLES];
 /* Door_model_set's doors: each the room's object model, drawn rigid at its door's place. */
 #define DOOR_TRIANGLES 256
 /* A catalog model the stage draws rigid (a door, a scene object): read once per asset, its texture
@@ -326,7 +326,7 @@ static FieldTexturedTriangle s_part_tex_packets[2][PE_RE_PART_FX_MAX][PART_FX_TR
 static RenderColorTrianglePacket s_part_color_packets[2][PE_RE_PART_FX_MAX][PART_FX_TRIANGLES];
 static PeReMirror s_mirror;
 enum { MIRROR_TRIANGLES = FIELD_MESH_TRIANGLES };
-static RenderColorTrianglePacket s_mirror_packets[2][PE_RE_ENEMIES_MAX][MIRROR_TRIANGLES];
+static RenderColorTrianglePacket s_mirror_packets[2][PE_RE_BODIES_MAX][MIRROR_TRIANGLES];
 enum { FIELD_MESH_KINDS = 256 };
 static int s_trace_scene;                      /* PE_TEST_RE_SCENE: log effect starts and scripted clip frames */
 /* A model's atlas in the host's texture memory (the "texture_memory" service, pe_tex_api.h), in its
@@ -372,7 +372,7 @@ static struct {
     char asset[PE_IMP_ID_MAX];
     PeImpAnimation moves;                      /* only for a body with other legs than theirs, fitted to it */
     unsigned kind;                             /* whose body they were loaded for */
-} s_actor_bank[PE_RE_ENEMIES_MAX + 1];         /* the enemies' slots, then the partner's */
+} s_actor_bank[PE_RE_BODIES_MAX + 1];         /* the enemies' slots, then the partner's */
 
 static struct {
     GteMatrix view;
@@ -2151,11 +2151,11 @@ static void clear_actor_banks(void) {
 
 /* PE_TEST_RE_SCENE: whoever is drawn outside a scripted clip, once for each move of theirs in a room */
 static void trace_drawn(const PeReEnemyPlacement *p, int move, int posed) {
-    static uint32_t last[PE_RE_ENEMIES_MAX + 1];           /* the partner's last */
+    static uint32_t last[PE_RE_BODIES_MAX + 1];           /* the partner's last */
     static char room[sizeof s_walk.room_id];
-    const unsigned who = p->slot == 0xFF ? PE_RE_ENEMIES_MAX : p->slot;
+    const unsigned who = p->slot == 0xFF ? PE_RE_BODIES_MAX : p->slot;
     const uint32_t key = 1u << 31 | (uint32_t)p->kind << 16 | (uint32_t)(move + 1);
-    if (who > PE_RE_ENEMIES_MAX) return;
+    if (who > PE_RE_BODIES_MAX) return;
     if (strcmp(room, s_walk.room_id)) memset(last, 0, sizeof last), snprintf(room, sizeof room, "%s", s_walk.room_id);
     if (last[who] == key) return;
     last[who] = key;
@@ -2169,8 +2169,8 @@ static const PeImpAnimation *field_actor_moves(const PeReSceneActor *scene, cons
      * index the actor's whole move list, or the room's past its end */
     const int banked = !scene->room_clip && scene->clip_bank >= PE_RE_CLIP_OWN && scene->clip_bank <= PE_RE_CLIP_SUB1;
     if (!scene->direct || (!scene->room_clip && !banked && scene->move < stock->moves)) return stock;
-    const unsigned slot = scene->slot == 0xFF ? PE_RE_ENEMIES_MAX : scene->slot;
-    if (!scene->bank[0] || slot > PE_RE_ENEMIES_MAX || (slot == PE_RE_ENEMIES_MAX && scene->slot != 0xFF) ||
+    const unsigned slot = scene->slot == 0xFF ? PE_RE_BODIES_MAX : scene->slot;
+    if (!scene->bank[0] || slot > PE_RE_BODIES_MAX || (slot == PE_RE_BODIES_MAX && scene->slot != 0xFF) ||
         !field_rig_supported(model)) return scene->room_clip ? NULL : stock;
     const int32_t own_legs = s_field_mesh[scene->kind].own_legs, legs = s_field_mesh[scene->kind].legs;
     const int fitted = own_legs && own_legs != legs;      /* another person's body: moves of its own */
@@ -2272,8 +2272,8 @@ static struct {
     unsigned bones;
     PeReDrawnBody body;
     FieldBonePose pose[PE_IMP_MODEL_BONES_MAX];
-} s_effect_pose[PE_RE_ENEMIES_MAX + 1];   /* the enemies' slots, then the partner's (placement slot 0xFF) */
-#define PARTNER_POSE PE_RE_ENEMIES_MAX
+} s_effect_pose[PE_RE_BODIES_MAX + 1];   /* the enemies' slots, then the partner's (placement slot 0xFF) */
+#define PARTNER_POSE PE_RE_BODIES_MAX
 
 /* RE2's human rig (15 bones: players, zombies, the people): bone 8 is the head with the neck. */
 #define HUMAN_RIG_BONES 15
@@ -3108,7 +3108,7 @@ static void draw_awareness(RenderNativeTag *ordering, int slot, int index, int a
     static const int8_t arrow[][4] = {{-1,-10,3,3}, {-4,-13,9,2}, {-3,-11,7,1}, {-2,-10,5,1}, {0,-7,1,1}};
     static const uint8_t colours[][3] = {{215,230,245}, {255,145,25}, {120,125,135}};
     enum { ARROW = sizeof arrow / sizeof *arrow };
-    static BlackoutTile tiles[2][PE_RE_ENEMIES_MAX][2][8 + ARROW];
+    static BlackoutTile tiles[2][PE_RE_BODIES_MAX][2][8 + ARROW];
     const uint8_t *const rgb = colours[alert & 3];
     const int own = alert ? 6 : 8, count = own + (alert & AWARE_AT ? ARROW : 0);
     if (!alert && (!g_BattleModeState || g_BattleTargetCount <= 0)) return;
@@ -3177,8 +3177,8 @@ static double field_ground_offset(unsigned kind, unsigned index, const PeImpMode
 /* A scene's pose as it eases out of the one drawn before (JOINT.C J_seq's Hokan_flg): the root's place and every
  * angle, the short way round, mixed once for each of the script's frames. The frame itself when it doesn't. */
 static const int16_t *eased_frame(const PeReSceneActor *scene, const int16_t *frame, unsigned bones) {
-    static struct { int16_t at[3 + 3 * PE_IMP_MODEL_BONES_MAX]; uint32_t eased; unsigned bones; uint8_t kind, on; } s_eased[16];
-    if (scene->slot >= 16 || bones > PE_IMP_MODEL_BONES_MAX) return frame;
+    static struct { int16_t at[3 + 3 * PE_IMP_MODEL_BONES_MAX]; uint32_t eased; unsigned bones; uint8_t kind, on; } s_eased[PE_RE_BODIES_MAX];
+    if (scene->slot >= PE_RE_BODIES_MAX || bones > PE_IMP_MODEL_BONES_MAX) return frame;
     int16_t *at = s_eased[scene->slot].at;
     const int same = s_eased[scene->slot].on && s_eased[scene->slot].kind == scene->kind && s_eased[scene->slot].bones == bones;
     const int keep = scene->ease > 4096 ? 4096 : scene->ease, news = s_eased[scene->slot].eased != scene->eased;
@@ -3745,10 +3745,10 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                     unsigned frame = (scene->field_pose && !scene->direct) || (scene->direct && scene->loop) ?
                         step % move->frames : step < move->frames ? step : move->frames - 1;
                     if (scene->reverse) frame = move->frames - 1 - frame;
-                    static uint16_t traced[PE_RE_ENEMIES_MAX + 1];    /* the partner's last */
-                    const unsigned who = p->slot == 0xFF ? PE_RE_ENEMIES_MAX : p->slot;
+                    static uint16_t traced[PE_RE_BODIES_MAX + 1];    /* the partner's last */
+                    const unsigned who = p->slot == 0xFF ? PE_RE_BODIES_MAX : p->slot;
                     const uint16_t key = (uint16_t)(scene->move << 8 | (frame & 0xff));
-                    if (s_trace_scene && scene->direct && slot == 0 && who <= PE_RE_ENEMIES_MAX && traced[who] != key) {
+                    if (s_trace_scene && scene->direct && slot == 0 && who <= PE_RE_BODIES_MAX && traced[who] != key) {
                         traced[who] = key;
                         pe_mod_log("pe_re_play", "clip: EM%02x slot %u move %u frame %u of %u%s%s in %s%s", p->kind, p->slot,
                                    scene->move, frame, (unsigned)move->frames, scene->loop ? ", loops" : "",
@@ -3800,7 +3800,7 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             field_pose(model, NULL, NULL, scene, scene, pose);
             animated = 1;
         }
-        if (p->slot < PE_RE_ENEMIES_MAX || p->slot == 0xFF) {
+        if (p->slot < PE_RE_BODIES_MAX || p->slot == 0xFF) {
             if (!animated) {
                 for (unsigned bone = 0; bone < model->bones; bone++) {
                     pose[bone] = (FieldBonePose){.r = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
@@ -3919,7 +3919,7 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
         StagePartFx *pf = &s_part_fx[i];
         const int placed = pf->action == PE_RE_PART_PLACED || pf->action == PE_RE_PART_SCATTERED;   /* the game moves it */
         if (!pf->spawned && !placed) {
-            if (pf->slot < PE_RE_ENEMIES_MAX && pf->part < s_effect_pose[pf->slot].bones) {
+            if (pf->slot < PE_RE_BODIES_MAX && pf->part < s_effect_pose[pf->slot].bones) {
                 const FieldBonePose *bp = &s_effect_pose[pf->slot].pose[pf->part];
                 const double cs = s_effect_pose[pf->slot].cs, sn = s_effect_pose[pf->slot].sn;
                 pf->x = s_effect_pose[pf->slot].x + cs * bp->t[0] + sn * bp->t[2];
@@ -4151,10 +4151,10 @@ static int drawn_part(unsigned actor, unsigned part, double r[3][3], double t[3]
     return 1;
 }
 int pe_re_stage_drawn_part(unsigned slot, unsigned part, double r[3][3], double t[3]) {
-    return slot < PE_RE_ENEMIES_MAX ? drawn_part(slot, part, r, t) : 0;
+    return slot < PE_RE_BODIES_MAX ? drawn_part(slot, part, r, t) : 0;
 }
 int pe_re_stage_drawn_body(unsigned slot, PeReDrawnBody *out) {
-    if (slot >= PE_RE_ENEMIES_MAX || !s_effect_pose[slot].bones || (uint32_t)Psyz_VideoVSync(-1) - s_effect_pose[slot].drawn > 8) return 0;
+    if (slot >= PE_RE_BODIES_MAX || !s_effect_pose[slot].bones || (uint32_t)Psyz_VideoVSync(-1) - s_effect_pose[slot].drawn > 8) return 0;
     *out = s_effect_pose[slot].body;
     return 1;
 }
@@ -4170,6 +4170,40 @@ int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double
     const unsigned actor = work == 1 ? PARTNER_POSE : work - 2;
     if (actor > PARTNER_POSE || (work >= 2 && actor >= PE_RE_ENEMIES_MAX)) return 0;
     return s_show ? drawn_part(actor, part, r, t) : 0;
+}
+
+/* ReHost.player_limb: who stands in for Aya has the source's own bones; Aya's are turned to them as a stand-in's would be. */
+int pe_re_stage_player_limb(unsigned part, double r[3][3], double t[3]) {
+    if (stand_in_on() && s_stand_in.ready > 0 && part < (unsigned)s_stand_in.rig.bones) {
+        const FieldBonePose *bone = &s_stand_in.pose[part];
+        pe_imp_mm(s_stand_in.rm, bone->r, r);
+        for (int i = 0; i < 3; i++) {
+            t[i] = s_stand_in.at[i];
+            for (int k = 0; k < 3; k++) t[i] += s_stand_in.rm[i][k] * bone->t[k];
+        }
+        return 1;
+    }
+    static PeReStandIn rig;
+    static struct { unsigned main; double scale; int ready; } of;
+    const FieldActor *aya = g_PlayerEntity;
+    const int joint = pe_re_scd_human_joint(part);
+    if (joint < 0 || part >= PE_IMP_MODEL_BONES_MAX || !aya_joint_room(joint, t)) return 0;
+    if (!of.ready || of.main != s_stand_in.main || of.scale != s_scale) {
+        char game[16];
+        of.main = s_stand_in.main, of.scale = s_scale;
+        of.ready = pe_re_stage_stand_in(s_store, room_game(game, sizeof game), s_scale, of.main,
+                                        pe_re_her_standing(g_GameState.bank_rows[0], aya->action_data), &rig) ? 1 : -1;
+    }
+    const RenderObjectEntity *object = &aya->render_object;
+    if (of.ready < 0 || (int)part >= rig.bones || rig.part[part] < 0 || rig.part[part] >= object->header->part_count) return 0;
+    PeM3 hers;
+    matrix_of(&object->matrices[rig.part[part]], hers);
+    for (int c = 0; c < 3; c++) {
+        const double size = sqrt(hers[0][c] * hers[0][c] + hers[1][c] * hers[1][c] + hers[2][c] * hers[2][c]);
+        for (int i = 0; size > 0 && i < 3; i++) hers[i][c] /= size;
+    }
+    pe_imp_mm(hers, rig.back[part], r);
+    return 1;
 }
 
 int pe_re_stage_part_angles(unsigned work, unsigned part, int16_t out[3]) {
@@ -4257,10 +4291,10 @@ int pe_re_stage_pose_transform(unsigned actor, int is_partner, unsigned part,
 }
 
 void pe_re_stage_battle_parts_off(unsigned slot) {
-    if (slot < PE_RE_ENEMIES_MAX) s_effect_pose[slot].bones = 0;
+    if (slot < PE_RE_BODIES_MAX) s_effect_pose[slot].bones = 0;
 }
 void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3], double axis[3][3], double arm) {
-    if (slot >= PE_RE_ENEMIES_MAX || part >= PE_IMP_MODEL_BONES_MAX || !s_backdrop.on || arm <= 0) return;
+    if (slot >= PE_RE_BODIES_MAX || part >= PE_IMP_MODEL_BONES_MAX || !s_backdrop.on || arm <= 0) return;
     const double k = RE_UNITS_PER_PE_UNIT;
     static const double as_is[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     s_effect_pose[slot].x = s_effect_pose[slot].y = s_effect_pose[slot].z = s_effect_pose[slot].sn = 0;
@@ -4566,7 +4600,7 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     const unsigned mshade = shade * 3u / 5u;
     const int z_plane = (s_mirror.flg & 1) != 0;
-    for (int i = 0; i < s_placement_count && i < PE_RE_ENEMIES_MAX; i++) {
+    for (int i = 0; i < s_placement_count && i < PE_RE_BODIES_MAX; i++) {
         const PeReEnemyPlacement *p = &s_placements[i];
         if (!show_placement_mesh(p) || (s_hidden_actors & slot_bit(p->slot))) continue;
         const PeReSceneActor *scene = scene_actor_for(p);

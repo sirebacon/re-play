@@ -79,6 +79,7 @@ int pe_re_stage_drawn_body(unsigned slot, PeReDrawnBody *out);
 int pe_re_stage_drawn_part(unsigned slot, unsigned part, double r[3][3], double t[3]);
 const PeImpAnimation *pe_re_stage_enemy_moves(int kind);       /* the held room's; NULL without */
 int pe_re_stage_part_matrix(unsigned work, unsigned part, double r[3][3], double t[3]);
+int pe_re_stage_player_limb(unsigned part, double r[3][3], double t[3]);   /* ReHost.player_limb */
 /* ReHost.part_angles: that part's own turn in the clip drawn, without the scripts' turn of a neck (Aya: of the clip laid
  * on her; none in her own poses) */
 int pe_re_stage_part_angles(unsigned work, unsigned part, int16_t out[3]);

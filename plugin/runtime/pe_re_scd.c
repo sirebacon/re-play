@@ -647,6 +647,11 @@ static void rot_of_matrix(const double r[3][3], int16_t out[3]) {
     out[2] = (int16_t)lround(rz * to_ps1);
 }
 
+void pe_re_scd_turn_on(const int16_t lies[3], const int turn[3], int16_t out[3]) {
+    compose_rot_3d(lies[0], lies[1], lies[2], turn[0], turn[1], turn[2], out);
+}
+void pe_re_scd_turn_of(const double r[3][3], int16_t out[3]) { rot_of_matrix(r, out); }
+
 /* PL_WEP2.C Rot_3D: the 12-bit angle of (vx, vz), with libgte catan (atan of a 4.12 ratio) */
 static int rot_3d(long vx, long vz) {
     if (!vx) return vz > 0 ? 0xC00 : 0x400;
@@ -1328,6 +1333,11 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
         /* Spl_Init (all but Id 0x4B): the head eased back to straight ahead at 0x60 a frame */
         new_neck(r, 1, ins[3] != 0x4B, 0x6060);
     } else if (slot >= 0) em_place(r, slot, ins);
+    const int more = ins[2] - PE_RE_ENEMIES_MAX;
+    if (more >= 0 && more < PE_RE_SWARM_MAX) {
+        r->em_swarm[more].kind = ins[3], r->em_swarm[more].x = pe_le16(ins + 10);
+        r->em_swarm[more].y = pe_le16(ins + 12), r->em_swarm[more].z = pe_le16(ins + 14);
+    }
 }
 
 static void sce_aot(void *ctx, unsigned id, uint32_t at) { zone_set((Vm *)ctx, (uint8_t)id, at); }

@@ -490,6 +490,9 @@ typedef struct ReHost {
     /* Optional. In the host's fights whoever is played, free of an enemy that held her, doesn't throw it off: she ducks away behind
      * it with this movement, and it loses her for a while. NULL: she throws it off. Sent with set_stand_in. */
     void (*stand_in_slips)(const struct PeReGesture *gesture);
+    /* Optional. Part `part` of whoever is played as last drawn: its place in the room, and its turn as the same part of the
+     * game's own player has it (part_matrix knows the place alone, the host's body lying on other axes). 1 when known. */
+    int (*player_limb)(unsigned part, double r[3][3], double t[3]);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

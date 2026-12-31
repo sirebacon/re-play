@@ -339,6 +339,14 @@ static void stub_stand_in_hands(const char *name, const char *about) {
 }
 static void stub_stand_in_throws(const struct PeReGesture *gesture) { s.throws_calls++, s.throws = gesture; }
 static void stub_stand_in_slips(const struct PeReGesture *gesture) { s.slips_calls++, s.slips = gesture; }
+static int stub_player_limb(unsigned part, double r[3][3], double t[3]) {
+    (void)part;
+    s.limb_calls++;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) r[i][j] = i == j;
+    t[0] = t[1] = t[2] = 0;
+    return 1;
+}
 static int stub_stand_in_gesture(const struct PeReGesture *gesture) {
     s.gesture_calls++;
     return gesture != NULL;
@@ -580,6 +588,7 @@ const ReHost *re_host(void) {
         .stand_in_gesture = stub_stand_in_gesture,
         .stand_in_throws = stub_stand_in_throws,
         .stand_in_slips = stub_stand_in_slips,
+        .player_limb = stub_player_limb,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

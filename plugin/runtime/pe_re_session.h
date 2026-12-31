@@ -116,6 +116,14 @@ typedef struct {
     unsigned left, hold;
 } PeReCaption;
 
+/* The room's own creatures have hold of the player, outside any fight: what she does meanwhile, by their own code */
+typedef struct {
+    uint8_t on, room_clip, loop, died;   /* the clip is the room's own for her (else their set for her, enemy `kind`'s);
+                                          * it goes round; she is dead of it */
+    uint8_t kind, move;
+    unsigned frame, loads;               /* loads: of this visit to the room */
+} PeReHeldPlayer;
+
 typedef struct PeReSession {
     const PeReGame *game;
     uint32_t stage, room, player;
@@ -228,6 +236,8 @@ typedef struct PeReSession {
     int doors_taken;
     const char *store;                /* the import store (for doors scripts set off) */
     uint32_t key, key_trg;            /* the game's key bits this frame (pe_re_scd_keys), for scripts */
+    int pressed;                      /* any button at all went down this frame (Padd1_trg) */
+    PeReHeldPlayer held;
     PeReFixture fixture;              /* an item box's lid or a drawer on the move (pe_re_fixture.h) */
     PeReZoneHit fixture_zone;         /* the box or the drawer it is for */
     PeReKneel kneel;                  /* she kneels to a pickup (pe_re_player_move.h) */
@@ -343,6 +353,9 @@ int pe_re_facing_of(int game_dir);
 int pe_re_session_push(PeReSession *s, int asked, double *dx, double *dz);
 int pe_re_session_pushing(const PeReSession *s);
 /* The clip that shows it, 1, or 0: none now (she squares up as she walks) */
+/* The room's creatures hold her (PeReHeldPlayer), and the clip she plays for it: 1, or 0 with none */
+int pe_re_session_held(const PeReSession *s);
+int pe_re_session_held_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *loop);
 int pe_re_session_push_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
 /* A thing to climb onto in front of her, or (`down`) the edge of the one she stands on: 1 with where it takes
  * her. The room's own ledges are the host's. Then, once she is there, by either: pe_re_session_climbed. */
