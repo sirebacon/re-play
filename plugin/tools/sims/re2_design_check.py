@@ -177,12 +177,18 @@ def refill(ammo: dict, bank: dict, caps: dict) -> None:
 
 
 HEAL_GREEN, HEAL_GG, HEAL_FULL = 0.25, 0.5, 1.0     # pe_re_item_rules_re2.c re2_heal_spec: shares of Max_life
+# Mixes a room may already hold (re_play_rdt_audit.py --recovery names them): what each gives
+PREMIXED = {"gg": HEAL_GG, "ggg": HEAL_FULL, "gr": HEAL_FULL, "gb": HEAL_GREEN, "ggb": HEAL_GG, "grb": HEAL_FULL}
 
 
 def add_recovery(kit: list, loose: dict, found: dict) -> None:
-    """Put found herbs and sprays in the bag the way a player mixes them: G+R and G+G+G heal fully, a spare G+G half,
-    a lone Green a quarter; a Red waits for a Green."""
+    """Put found herbs and sprays in the bag the way a player mixes them (RE2's own mixes): G+R and G+G+G heal
+    fully, a spare G+G half, a lone Green a quarter; a Red waits for a Green. A Blue Herb only cures poison, so in
+    a mix (G+B, G+G+B, G+R+B) it heals what the mix without it heals; this model has no poison, so Blues are kept
+    count of (loose["blue"]) and change nothing. Mixes found already made go in as they are."""
     kit.extend([HEAL_FULL] * found.get("spray", 0))
+    for name, heal in PREMIXED.items():
+        kit.extend([heal] * found.get(name, 0))
     green = loose.get("green", 0) + found.get("green", 0)
     red = loose.get("red", 0) + found.get("red", 0)
     pairs = min(green, red)
@@ -191,7 +197,7 @@ def add_recovery(kit: list, loose: dict, found: dict) -> None:
     kit.extend([HEAL_FULL] * (green // 3))
     green %= 3
     kit.extend([HEAL_GG] * (green // 2) + [HEAL_GREEN] * (green % 2))
-    loose.update(green=0, red=red)
+    loose.update(green=0, red=red, blue=loose.get("blue", 0) + found.get("blue", 0))
 
 
 def field_heal(hp: float, kit: list, below: float = 0.6, up_to: float = 0.75) -> tuple[float, int]:

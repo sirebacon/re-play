@@ -21,7 +21,8 @@ The tests `re-sims` (the design model against the game pack's tables), `re-sims-
 ## Life and herbs
 
 `re2_design_check.py` (and so `re2_bp_check.py`) carries Aya's life from room to room. She mixes the herbs and
-sprays she finds as a player would, heals between rooms when she is under 60%, and uses one in a fight when PE's
+sprays she finds as a player would (G+R and G+G+G full, G+G half, a Green a quarter; a Blue only cures poison, which
+isn't modelled, so G+B, G+G+B and G+R+B heal as the mix without it; mixes a room already holds count as they are), heals between rooms when she is under 60%, and uses one in a fight when PE's
 Heal can't save her. A lost fight is played again from the save, and she leaves it as she came in. The counts in
 `re2_balance_sim.py` `*_RECOVERY_BY_STAGE` are guesses until `tools/audit/re_play_rdt_audit.py --recovery` is run on
 the discs (disc row "Recovery items by stage"); every death figure leans on them. `--no-recovery` in

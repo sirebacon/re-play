@@ -255,6 +255,12 @@ class Recovery(unittest.TestCase):
         self.assertEqual(loose["red"], 1)                   # a Red waits for a Green
         d.add_recovery(kit, loose, {"green": 1})
         self.assertEqual(sorted(kit), [0.25, 1.0, 1.0, 1.0])
+        kit, loose = [], {}
+        d.add_recovery(kit, loose, {"green": 5})            # G+G+G, then G+G
+        self.assertEqual(sorted(kit), [0.5, 1.0])
+        kit, loose = [], {}
+        d.add_recovery(kit, loose, {"blue": 2, "gb": 1, "ggb": 1, "grb": 1, "gg": 1})
+        self.assertEqual((sorted(kit), loose["blue"]), ([0.25, 0.5, 0.5, 1.0], 2))   # Blue changes no healing
 
     def test_field_heal_uses_the_smallest_item_that_does(self):
         kit = [0.25, 0.5, 1.0]
@@ -278,7 +284,8 @@ class Recovery(unittest.TestCase):
         from collections import Counter
         got = audit.recovery_by_stage({"x:PL0/RDT/ROOM1030.RDT": Counter({0x26: 2, 0x23: 1, 0x10: 5}),
                                        "ROOM20A1.RDT": Counter({0x27: 1}), "ROOMX.RDT": Counter({0x26: 1})})
-        self.assertEqual(got["leon"][1], {"green": 2, "red": 0, "spray": 1, "blue": 0})
+        self.assertEqual({k: v for k, v in got["leon"][1].items() if v}, {"green": 2, "spray": 1})
+        self.assertEqual(set(got["leon"][1]), set(audit.RECOVERY_IDS.values()))
         self.assertEqual(got["claire"][2]["red"], 1)
 
     def test_the_range_shrinks_with_more_runs(self):

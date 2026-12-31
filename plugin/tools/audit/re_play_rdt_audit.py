@@ -207,7 +207,9 @@ def walk_scd_section(
                 break
 
 
-RECOVERY_IDS = {0x23: "spray", 0x26: "green", 0x27: "red", 0x28: "blue"}   # pe_re_game_re2.h / item rules
+# pe_re_game_re2.h / pe_re_item_rules_re2.c re2_heal_spec: the spray, the three herbs and the mixes a room can hold
+RECOVERY_IDS = {0x23: "spray", 0x26: "green", 0x27: "red", 0x28: "blue", 0x29: "gg", 0x2A: "gr", 0x2B: "gb",
+                0x2C: "ggg", 0x2D: "ggb", 0x2E: "grb"}
 
 
 def recovery_by_stage(per_room: Dict[str, Counter]) -> Dict[str, Dict[int, Dict[str, int]]]:
@@ -220,7 +222,7 @@ def recovery_by_stage(per_room: Dict[str, Counter]) -> Dict[str, Dict[int, Dict[
         if not m:
             continue
         who = "leon" if m[3] == "0" else "claire"
-        stage = out.setdefault(who, {}).setdefault(int(m[1]), {k: 0 for k in ("green", "red", "spray", "blue")})
+        stage = out.setdefault(who, {}).setdefault(int(m[1]), {k: 0 for k in RECOVERY_IDS.values()})
         for item, n in items.items():
             if item in RECOVERY_IDS:
                 stage[RECOVERY_IDS[item]] += n
@@ -316,10 +318,10 @@ def main(argv: List[str] | None = None) -> int:
     print(f"  ESP effect IDs:     {len(esp_ids)} distinct ({sum(esp_ids.values())} script calls)")
 
     if args.recovery:
-        print("  Recovery items by stage (green, red, spray, blue):")
+        print("  Recovery items by stage (herbs, sprays and any mix a room holds), for *_RECOVERY_BY_STAGE:")
         for who, stages in sorted(recovery_by_stage(per_room).items()):
             for st, n in sorted(stages.items()):
-                print(f"    {who:<7} stage {st}: {n}")
+                print(f"    {who:<7} stage {st}: {({k: v for k, v in n.items() if v})}")
 
     if args.strict and (unhandled_ops or unhandled_zones):
         return 1
