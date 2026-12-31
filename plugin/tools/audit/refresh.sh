@@ -12,6 +12,7 @@
 #   plugin/tools/audit/refresh.sh suspects [file]     # Our enemy numbers with no RE2 routine named beside them
 #   plugin/tools/audit/refresh.sh triage <g:r> <st> [note...]  # Record triage status (supports globs like weapons:pl_w*_t2_move)
 #       (done and covered need a test that names the routine or calls ours, or "seen: <room, what>" in the note)
+#   plugin/tools/audit/refresh.sh outside                  # Outside the fights: not built, not looked at, and ticked off by a note many share
 #   plugin/tools/audit/refresh.sh proof                    # Rows marked as built that nothing shows (proof_known.txt)
 #   plugin/tools/audit/refresh.sh unread [--all]           # Room data we read and never use (unread_known.txt)
 #   plugin/tools/audit/refresh.sh rooms [1-01] [option...] # Every room against its own data -> build/room-report.md
@@ -75,6 +76,9 @@ case "$cmd" in
         ;;
     triage)
         python3 "$TOOL" --bio2 "$BIO2_PROG" --triage "$@"
+        ;;
+    outside)
+        python3 "$TOOL" --bio2 "$BIO2_PROG" --outside
         ;;
     proof)
         python3 "$REPO_ROOT/plugin/tools/audit/re_play_proof.py" "$@"

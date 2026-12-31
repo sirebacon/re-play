@@ -104,11 +104,14 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | `EM3B` Moth Larvae (0x3B) | `EM3B.C:634` | `Em3b_Move_wall` | wall/ceil |
 | `EM3B` Moth Larvae (0x3B) | `EM3B.C:873` | `Set_child` | spawn |
 
-## 2. Core Gameplay Subsystems (`STAGE*`, `OBA/OMA/OM/SCE_AT`, `DIEDEMO`, `PL_WEP`, `DOOR`, `ESP`, `PLAYER/STATUS/MIZU`)
+## 2. Everything Outside the Enemies' Own Files
 
 | Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| **Stages & Room Setpieces** (`stages`) | 11 | 0/0 (100%) | **0** | 65 | 19/84 | `pe_imp_logic.h`, `pe_re2_decomp.h`, `pe_re_check.h`, `pe_re_drops_re2.c` |
+| **Stages & Room Setpieces** (`stages`) | 7 | 0/0 (100%) | **0** | 14 | 0/14 | — |
+| **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 46/114 (40%) | **68** | 64 | 47/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
+| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 60/124 (48%) | **64** | 33 | 56/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
+| **Main Loop, Camera Cuts, Fades & Pad** (`system`) | 8 | 21/29 (72%) | **8** | 56 | 27/91 | `pe_enemy_scene_re2.h`, `pe_hd_host.h`, `pe_re_enemy_g23_re2.c`, `pe_re_stage.c` |
 | **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_vram_api.h` |
 | **Death Demos & Kill Cutscenes** (`diedemo`) | 2 | 24/24 (100%) | **0** | 1 | 16/26 | `pe_re_diedemo.c`, `pe_re_diedemo.h`, `pe_re_diedemo_card_re2.c`, `pe_re_diedemo_re2.c` |
 | **Weapons & Ballistics** (`weapons`) | 2 | 67/67 (100%) | **0** | 27 | 26/94 | `pe_enemy_crow_re2.c`, `pe_enemy_limbs_re2.c`, `pe_enemy_limbs_re2.h`, `pe_enemy_partner_re2.c` |
@@ -116,10 +119,70 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | **ESP Visual Effects & Projectiles** (`esp`) | 2 | 116/116 (100%) | **0** | 0 | 116/116 | `pe_enemy_arm_re2.h`, `pe_enemy_blow.h`, `pe_enemy_larva_re2.h`, `pe_enemy_room_re2.h` |
 | **Player, Status & Water** (`player`) | 3 | 64/64 (100%) | **0** | 12 | 34/78 | `pe_enemy_blow.h`, `pe_enemy_g3_re2.h`, `pe_re_enemy_ivy_re2.c`, `pe_re_enemy_rules.c` |
 | **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `main_menu_rows_api.h` |
-| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 181/181 (100%) | **0** | 0 | 56/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
+| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 149/180 (82%) | **31** | 1 | 56/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
 | **Collision, Floors & Pathfinding** (`collision`) | 2 | 45/45 (100%) | **0** | 0 | 28/45 | `pe_enemy_climb_re2.h`, `pe_enemy_crow_re2.c`, `pe_enemy_dog_re2.h`, `pe_enemy_partner_re2.h` |
 | **Sound, BGM & Voice** (`audio`) | 1 | 18/18 (100%) | **0** | 14 | 9/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
 | **Game Flow, Endings & Events** (`flow`) | 9 | 62/62 (100%) | **0** | 69 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
+
+Files skipped whole, and why:
+
+- `CD.C`: reading the disc
+- `DOOR_EX.C`: Extreme Battle's own doors and clear screen (SYS_EX_BATTLE)
+- `MONITOR.C`: the console's task switcher
+- `PC_SYS.C`: the PC build's files and memory
+- `POLY_SUB.C`: handing polygons to the console's GPU
+- `SELECT.C`: Extreme Battle's choice of character, started by Title_game_init only under SYS_EX_BATTLE
+- `STAGE1.C`: one table of the stage's enemies
+- `STAGE2.C`: one table of the stage's enemies
+- `STAGE3.C`: one table of the stage's enemies
+- `STAGE4.C`: one table of the stage's enemies
+- `STAGE5.C`: one table of the stage's enemies
+- `STAGE6.C`: Extreme Battle's opening message, started by GAME.C only under SYS_EX_BATTLE
+- `STAGE7.C`: one table of the stage's enemies
+- `TRANS.C`: handing polygons to the console's GPU
+
+### Known and Not Built (38)
+
+| Routine | File:Line | What it does |
+| --- | --- | --- |
+| `bodies:Op_PartsSort05` | `EM_SUB.C:1733` | swings Claire's ponytail a part at a time |
+| `bodies:Op_PartsSort06` | `EM_SUB.C:1767` | swings Sherry's vest |
+| `bodies:Kami_rot05` | `EM_SUB.C:1797` | how far one part of the hair or vest lags its owner's turn |
+| `bodies:Kg_Jh_init` | `EM_SUB.C:2123` | adult G's skin bends at its joints |
+| `bodies:Kg_Jh_move` | `EM_SUB.C:2131` | adult G's skin bends at its joints |
+| `bodies:Bomb_Parts_SortGT3` | `MD_SUB.C:490` | scatters the triangles of a burst part (docs/PLAN.md 13) |
+| `bodies:Bomb_Parts_SortGT4` | `MD_SUB.C:600` | scatters the quads of a burst part (docs/PLAN.md 13) |
+| `partners:Spl_mv42` | `SPL.C:172` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons |
+| `partners:Spl_mv41` | `SPL.C:177` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada) |
+| `partners:Spl_mv44` | `SPL.C:214` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ben, 3-01 |
+| `partners:Spl_mv45` | `SPL.C:224` | the vest swings as Sherry moves (Op_PartsSort06) |
+| `partners:Spl_mv47` | `SPL.C:232` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11 |
+| `partners:Spl_mv49` | `SPL.C:237` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14 |
+| `partners:Spl_mv48` | `SPL.C:242` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Kendo, 1-01 |
+| `partners:Spl_mv4a` | `SPL.C:247` | Marvin's Spl_chenge00 and Spl_chenge01 |
+| `partners:Spl_mv50` | `SPL.C:257` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Leon as the other player (0x50), 4-04 |
+| `partners:Spl_mv51` | `SPL.C:266` | Claire's ponytail swings (Op_PartsSort05) |
+| `partners:Spl_in40` | `SPL.C:507` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons); part 16 is his chest, which swells |
+| `partners:Spl_in42` | `SPL.C:562` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons) |
+| `partners:Spl_in41` | `SPL.C:587` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada) |
+| `partners:Spl_in44` | `SPL.C:672` | Ben's part 15 is his chest, which swells |
+| `partners:Spl_in45` | `SPL.C:723` | Sherry's part 15 is the vest she is given (Common_flg 0xFF); ours draws no part past the 15 bones |
+| `partners:Spl_in47` | `SPL.C:768` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Annette) |
+| `partners:Spl_in4a` | `SPL.C:797` | Marvin's seven zombie parts, faded or in place from the start |
+| `partners:Spl_in51` | `SPL.C:892` | Claire's ponytail, four parts past the 15 bones, as the other player |
+| `partners:Spl_chenge00` | `SPL.C:986` | fades seven parts of Marvin one into its zombie twin when Type has 0x200, 2-02 |
+| `partners:Spl_chenge01` | `SPL.C:1054` | keeps Marvin's seven zombie parts where his own are |
+| `partners:Spl_chenge02` | `SPL.C:1161` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Kendo, 1-01 |
+| `partners:Spl_chenge04` | `SPL.C:1182` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons |
+| `partners:Spl_chenge05` | `SPL.C:1297` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ben, 3-01 |
+| `partners:Spl_chenge06` | `SPL.C:1399` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11 |
+| `partners:Spl_chenge07` | `SPL.C:1510` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14 |
+| `partners:Spl_chenge08` | `SPL.C:1749` | Irons starts out burst (his Type at Spl_in40): the same repainting as Spl_sp40_00 |
+| `partners:Spl_chenge09` | `SPL.C:1841` | repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ada |
+| `partners:Spl_chenge10` | `SPL.C:1930` | repaints Ada wounded when Type has 0x200: 6-04 and 7-02 |
+| `partners:Spl_Sp_Move` | `SPL_SP.C:39` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them |
+| `partners:Spl_sp40_00` | `SPL_SP.C:44` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Irons) |
+| `partners:Spl_sp44_00` | `SPL_SP.C:344` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Ben, 3-01) |
 
 ### Subsystem: Stages & Room Setpieces (`stages`)
 
@@ -132,10 +195,44 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | `STAGE5.C` | 1 | 0 | *(0 open gameplay; 1 PSX/bonus skipped)* |
 | `STAGE6.C` | 8 | 0 | *(0 open gameplay; 8 PSX/bonus skipped)* |
 | `STAGE7.C` | 1 | 0 | *(0 open gameplay; 1 PSX/bonus skipped)* |
-| `ST_SUB00.C` | 24 | 10 | *(0 open gameplay; 14 PSX/bonus skipped)* |
-| `ST_SUB01.C` | 7 | 1 | *(0 open gameplay; 6 PSX/bonus skipped)* |
-| `ST_SUB02.C` | 6 | 0 | *(0 open gameplay; 6 PSX/bonus skipped)* |
-| `ST_SUB04.C` | 33 | 8 | *(0 open gameplay; 25 PSX/bonus skipped)* |
+
+### Subsystem: Menus, Map, Files, Item Box & Text (`menus`)
+
+| File | Routines | Cited | Open Gameplay Routines (first 15) |
+| --- | ---: | ---: | --- |
+| `ST_SUB00.C` | 24 | 10 | `St_init00`, `St_main00`, `St_menu0_select`, `St_menu0_item`, `move_file_tag`, `St_init_disp_map`, `St_menu1_map`, `St_init03`, `St_main03`, `St_disp_map_rooms`, `St_init_map_rooms`, `St_map_cancel`, `St_main_map_rooms` |
+| `ST_SUB01.C` | 7 | 1 | `St_init01`, `St_main01`, `St_select_menu_m`, `St_select_item_m`, `Exchange_item`, `St_init_itembox` |
+| `ST_SUB02.C` | 6 | 0 | `St_init02`, `St_main02`, `St_get_check`, `St_get_item`, `St_disp_file2`, `St_get_file` |
+| `ST_SUB04.C` | 33 | 8 | `St_init_disp_num`, `St_disp_num`, `St_init_disp_cursol0`, `St_disp_cursol0`, `St_init_disp_cursol1`, `St_disp_cursol1`, `St_init_disp_message`, `St_disp_message`, `St_init_disp_frame`, `St_init_disp_menu0`, `St_disp_menu0`, `St_init_disp_menu1`, `St_disp_menu1`, `St_init_disp_itemlist`, `St_init_disp_equip` *(+9 more)* |
+| `CONFIG.C` | 19 | 9 | `Config_main`, `Config_padd_main`, `Config_padd_opt`, `Config_padd_con`, `Config_padd_vib`, `Config_padd_clr`, `Config_padd_res`, `Config_move` |
+| `MOJIDISP.C` | 20 | 9 | `Print_args`, `Print8`, `Print8`, `Print_main`, `Moji_trans_main`, `name_ptr_set`, `Name_disp`, `moji_trans_main`, `Moji_buff_init`, `Moji_init`, `Moji_mode_init` |
+| `SELECT.C` | 43 | 0 | *(0 open gameplay; 43 PSX/bonus skipped)* |
+| `MEM_CARD.C` | 27 | 10 | *(0 open gameplay; 17 PSX/bonus skipped)* |
+
+### Subsystem: Bodies, Moves, Shapes, Shadows & Lights (`bodies`)
+
+| File | Routines | Cited | Open Gameplay Routines (first 15) |
+| --- | ---: | ---: | --- |
+| `EM_SUB.C` | 59 | 28 | `Hani_ck`, `L_pos_ckXZ`, `Sikai_ck`, `Rnd`, `Kage_work_init`, `Kage_work9_init`, `Kage_work_set`, `Kage_work9_set`, `MulKage`, `Kage_work_sort`, `Kage_work9_sort`, `Kage_work_color_set`, `Kage_work9_color_set`, `Texture_Move`, `Texture_Move_GT4` *(+11 more)* |
+| `EM_SUB2.C` | 14 | 7 | `Mot_play2`, `Mot_play_init`, `Mot_play2_spxz`, `Em_init_super`, `Ck_em_id`, `Goto01_super`, `Get_parts_world_dir` |
+| `EM_SET.C` | 8 | 3 | `Enemy_work_set`, `Kill_enemy_work`, `Em_move_tbl_set` |
+| `JOINT.C` | 25 | 12 | `HMatrix1`, `hokan_svec`, `Pl_set_packet`, `J_seq2` |
+| `SABUN.C` | 6 | 0 | `Sa_dat_set`, `Sa_parts_mod`, `Sa_parts_allmv2`, `Sa_parts_allmv`, `Sa_parts_offset_allmv` |
+| `MD_SUB.C` | 25 | 0 | `CompM`, `MulLMatrix`, `Bomb_Parts_SortGT3`, `Bomb_Parts_SortGT4`, `Ryu_Parts_SortGT3`, `Ryu_Parts_SortGT4`, `Mirror_model_cp`, `Init_mirror_weapon`, `Mirror_weapon_cp`, `Mirror_view`, `Mirror_in_view`, `Mirror_parts_view_ck`, `Mirror_matrix_set`, `Late_set` |
+| `SUB.C` | 21 | 6 | `Set_view`, `Flg_on`, `Flg_off`, `Rot_vector_super`, `Set_front_pos` |
+
+### Subsystem: Main Loop, Camera Cuts, Fades & Pad (`system`)
+
+| File | Routines | Cited | Open Gameplay Routines (first 15) |
+| --- | ---: | ---: | --- |
+| `MAIN.C` | 19 | 15 | `Init_main`, `Init_global` |
+| `PAD.C` | 9 | 7 | `Pad_vib_get_free`, `Pad_vib_count` |
+| `TRANS.C` | 6 | 2 | *(0 open gameplay; 4 PSX/bonus skipped)* |
+| `POLY_SUB.C` | 6 | 0 | *(0 open gameplay; 6 PSX/bonus skipped)* |
+| `PSP.C` | 5 | 0 | `Psp_init0`, `Psp_init1`, `Psp_set`, `Psp_ctr` |
+| `CD.C` | 18 | 0 | *(0 open gameplay; 18 PSX/bonus skipped)* |
+| `MONITOR.C` | 12 | 1 | *(0 open gameplay; 11 PSX/bonus skipped)* |
+| `PC_SYS.C` | 16 | 2 | *(0 open gameplay; 14 PSX/bonus skipped)* |
 
 ### Subsystem: Objects, Pushables & AOT Triggers (`objects`)
 
@@ -194,10 +291,10 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `SPL.C` | 46 | 8 | *(all resolved)* |
+| `SPL.C` | 46 | 8 | `Spl_mv42`, `Spl_mv41`, `Spl_mv44`, `Spl_mv45`, `Spl_mv47`, `Spl_mv49`, `Spl_mv48`, `Spl_mv4a`, `Spl_mv50`, `Spl_mv51`, `Spl_in40`, `Spl_in42`, `Spl_in41`, `Spl_in44`, `Spl_in45` *(+13 more)* |
 | `SPL_AUTO.C` | 100 | 35 | *(all resolved)* |
 | `SPL_SCE.C` | 32 | 13 | *(all resolved)* |
-| `SPL_SP.C` | 3 | 0 | *(all resolved)* |
+| `SPL_SP.C` | 3 | 0 | `Spl_Sp_Move`, `Spl_sp40_00`, `Spl_sp44_00` |
 
 ### Subsystem: Collision, Floors & Pathfinding (`collision`)
 

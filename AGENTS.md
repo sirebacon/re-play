@@ -18,6 +18,7 @@ plugin/tools/audit/refresh.sh check                      # Verify ledger integri
 plugin/tools/audit/refresh.sh suspects           # Our enemy numbers with no RE2 routine named beside them
 plugin/tools/audit/refresh.sh unread             # Room data we read and never use
 plugin/tools/audit/refresh.sh rooms 1-01         # Rooms against their own data (all without a room; RE_STORE, RE_SAVES) -> build/room-report.md
+plugin/tools/audit/refresh.sh outside            # Outside the fights: not built, not looked at, ticked off by a note many share
 plugin/tools/audit/refresh.sh proof              # Rows marked as built that no test or "seen:" note stands behind
 plugin/tools/audit/refresh.sh sort EM10          # The enemy routines nothing names, one job per behaviour (all enemies without one)
 plugin/tools/audit/refresh.sh moves EM10         # Animations RE2 plays on it that ours never does, and ours its code never does

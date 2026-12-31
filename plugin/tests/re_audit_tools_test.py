@@ -10,6 +10,7 @@ from re_play_compare import compare  # noqa: E402
 import re_play_proof as proof  # noqa: E402
 import re_play_rooms as rooms  # noqa: E402
 from re_play_bio2_audit import refuse_unproven  # noqa: E402
+import re_play_bio2_audit as audit  # noqa: E402
 import re_play_hook as hook  # noqa: E402
 import re_play_moves as moves
 import re_play_reach as reach  # noqa: E402
@@ -302,7 +303,34 @@ def main():
     unread_tools()
     proof_tools()
     room_report()
+    outside_tools()
     print("audit tools ok")
+
+
+
+def outside_tools() -> None:
+    """Outside the fights: a source file nothing scans, and rows ticked off together that nobody looked at."""
+    with tempfile.TemporaryDirectory() as folder:
+        for name in ("EM99.C", "SPL.C", "EM_SUB.C", "NEW.C"):
+            (Path(folder) / name).write_text("")
+        assert audit.unscanned_files(Path(folder)) == ["NEW.C"]           # an enemy's file has its own scan
+        plugin = Path(folder) / "plugin"
+        (plugin / "tests").mkdir(parents=True)
+        (plugin / "tests" / "a_test.c").write_text("/* Spl_d */")
+
+        def row(name: str, note: str, cited: bool = False) -> RoutineInfo:
+            return RoutineInfo("partners", "SPL.C", name, 1, 2, "helper", cited_in=["a.c"] if cited else [],
+                               ledger_status="covered", ledger_note=note)
+        rows = [row("Spl_a", "all of it"), row("Spl_b", "all of it"), row("Spl_c", "all of it", True), row("Spl_d", "all of it"),
+                row("Spl_e", "its own"), row("Spl_f", "all of it, seen: 1-01")]
+        group = audit.GroupSummary(group_id="partners", name="People", kind="subsystem", files=["SPL.C"], routines=rows)
+        assert [r.name for r in audit.vague_rows([group], plugin)] == ["Spl_a", "Spl_b"]
+        assert not audit.vague_rows([audit.GroupSummary(group_id="partners", name="People", kind="subsystem", files=[], routines=rows[:3])], plugin)
+        rows[4].ledger_status = "todo"
+        report = audit.outside_report([group], Path(folder), plugin)
+        assert "NEW.C" in report and "partners:Spl_e  its own" in report and "Spl_a, Spl_b" in report
+    assert audit.detect_boilerplate("STAGE6.C", "Stage6_draw") == "bonus-mode"
+    assert audit.detect_boilerplate("ST_SUB00.C", "St_com_mix") == ""     # a menu isn't skipped for its file's name
 
 
 main()

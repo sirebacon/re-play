@@ -396,42 +396,42 @@ flow	Scr_rasta	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or
 flow	Line_work_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
 partners	Spl	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_mv40	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv42	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv41	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv44	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv45	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv47	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv49	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv4a	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv4b	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv50	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv51	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_mv42	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons
+partners	Spl_mv41	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada)
+partners	Spl_mv44	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ben, 3-01
+partners	Spl_mv45	todo	the vest swings as Sherry moves (Op_PartsSort06)
+partners	Spl_mv47	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11
+partners	Spl_mv49	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14
+partners	Spl_mv4a	todo	Marvin's Spl_chenge00 and Spl_chenge01
+partners	Spl_mv4b	na	empty in RE2
+partners	Spl_mv50	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Leon as the other player (0x50), 4-04
+partners	Spl_mv51	todo	Claire's ponytail swings (Op_PartsSort05)
 partners	Spl_mv00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in40	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in42	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in41	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c. Her skin bends at the joints (Aida_Jh_move): pe_re_bend_re2.c, test pe_re_shape_test.c, seen in 6-11, 5-05 and 6-07
-partners	Spl_in44	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in45	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in47	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in48	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in4a	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_in40	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons); part 16 is his chest, which swells
+partners	Spl_in42	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons)
+partners	Spl_in41	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada)
+partners	Spl_in44	todo	Ben's part 15 is his chest, which swells
+partners	Spl_in45	todo	Sherry's part 15 is the vest she is given (Common_flg 0xFF); ours draws no part past the 15 bones
+partners	Spl_in47	todo	puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Annette)
+partners	Spl_in48	na	empty in RE2
+partners	Spl_in4a	todo	Marvin's seven zombie parts, faded or in place from the start
 partners	Spl_in4b	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in50	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_in50	na	empty in RE2
 partners	Spl_in_jelly_hair	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_in51	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_in51	todo	Claire's ponytail, four parts past the 15 bones, as the other player
 partners	Spl_in00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_set	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge01	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_kizu00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge05	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge06	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge07	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge08	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge09	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_chenge10	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_set	psx-only	fills the task table with Spl
+partners	Spl_chenge00	todo	fades seven parts of Marvin one into its zombie twin when Type has 0x200, 2-02
+partners	Spl_chenge01	todo	keeps Marvin's seven zombie parts where his own are
+partners	Spl_chenge03	na	nothing in RE2 calls it
+partners	Spl_kizu00	na	nothing in RE2 calls it
+partners	Spl_chenge04	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Irons
+partners	Spl_chenge05	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ben, 3-01
+partners	Spl_chenge06	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-08 and 6-11
+partners	Spl_chenge07	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Annette, 6-14
+partners	Spl_chenge08	todo	Irons starts out burst (his Type at Spl_in40): the same repainting as Spl_sp40_00
+partners	Spl_chenge09	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Ada
+partners	Spl_chenge10	todo	repaints Ada wounded when Type has 0x200: 6-04 and 7-02
 partners	Spl_chenge_null	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Aida	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Aida_Move_type00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
@@ -525,14 +525,14 @@ partners	Spl_sce0e	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sc
 partners	Spl_sce_none13	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sce_none14	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sce12	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce16	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce17	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce18	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_sce16	na	empty in RE2
+partners	Spl_sce17	na	empty in RE2
+partners	Spl_sce18	na	empty in RE2
 partners	Spl_sce_mv03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sce_mv04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_Sp_Move	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sp40_00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sp44_00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_Sp_Move	todo	the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them
+partners	Spl_sp40_00	todo	the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Irons)
+partners	Spl_sp44_00	todo	the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Ben, 3-01)
 EM21	Em21_dead_normal	done	pe_enemy_crow_re2.c twitches, pe_re2_crow_step: dead it lies, twitches and lies longer; pe_enemy_crow_test.c. The last one's stops after its first, so that the fight can end
 EM21	Em21_dm01	done	pe_enemy_crow_re2.c comes_apart, pe_re2_loose_crow: seen in 1-09, parts fly and fall; pe_enemy_crow_test.c blown. RE2 also scatters each flying part's faces and darkens them; ours fly whole
 EM21	Em21_dm02	done	pe_enemy_crow_re2.c is_carried, hangs (Em21_dead_bow): seen in 1-09, pinned to both walls; pe_enemy_crow_test.c bolted
@@ -581,3 +581,65 @@ EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, l
 EM33	Arm_spark_ck	done	pe_enemy_g3_re2.c pe_g3_scrapes: pe_enemy_g23_test.c; seen: 5-09, moves 7 and 8 into the machinery
 EM2C	Em2c_esp_set	done	pe_re_scd.c hand_burns: pe_mod_re_session_scripts_test.c; seen: 6-03, Leon's second scenario
 EM2F	On_Ivyparts	done	pe_re_enemy_ivy_re2.c stands: seen: 6-10, the tentacles stay on the plant as it stands, grabs and bites
+bodies	Op_PartsSort00	na	nothing in RE2 calls it
+bodies	Tex_Ani_move	na	nothing in RE2 calls it
+bodies	Texture_Move_GT4_up	na	nothing in RE2 calls it
+bodies	Pl_jh_init	na	Leon's and Claire's own skin: Aya's model is the host's
+bodies	Pl_jh_move	na	Leon's and Claire's own skin: Aya's model is the host's
+menus	Cardaccess_exit	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Search_f_num	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Check_card	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_poll	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_mess_make	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Save_push	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Load_pop	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Clear_event2	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_write	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_read	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_search	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_check	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_format_check	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_format	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Get_card_event	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Get_card_event2	psx-only	the memory card: saves are the host's, with pe_re_card.c
+menus	Card_clear	psx-only	the memory card: saves are the host's, with pe_re_card.c
+system	Card_event_set	psx-only	the memory card's events
+partners	Spl_chenge02	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Kendo, 1-01
+partners	Spl_mv48	todo	repaints them wounded, from the second page of their picture, when Type has 0x100 (Texture_Move, _GT3, _GT4): Kendo, 1-01
+bodies	Op_PartsSort05	todo	swings Claire's ponytail a part at a time
+bodies	Op_PartsSort06	todo	swings Sherry's vest
+bodies	Kami_rot05	todo	how far one part of the hair or vest lags its owner's turn
+bodies	Bomb_Parts_SortGT3	todo	scatters the triangles of a burst part (docs/PLAN.md 13)
+bodies	Bomb_Parts_SortGT4	todo	scatters the quads of a burst part (docs/PLAN.md 13)
+bodies	Kg_Jh_init	todo	adult G's skin bends at its joints
+bodies	Kg_Jh_move	todo	adult G's skin bends at its joints
+bodies	ko_joint_trans2	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	SortGT3_neo	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	SortGT4_neo	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	ko_joint_trans3	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	PartsWork_set	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	PartsWork_link	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Init_Parts_work	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Parts_work_kan_init	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Mem_ck_Parts_work	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	PresetObjectGT3_neo	psx-only	builds or sorts the console's polygon packets
+bodies	PresetObjectGT4_neo	psx-only	builds or sorts the console's polygon packets
+bodies	mapModelingData	psx-only	builds or sorts the console's polygon packets
+bodies	SortGT3_lno	psx-only	builds or sorts the console's polygon packets
+bodies	SortGT4_lno	psx-only	builds or sorts the console's polygon packets
+bodies	mirror_TMD_GT3	psx-only	builds or sorts the console's polygon packets
+bodies	mirror_PACKET_GT3	psx-only	builds or sorts the console's polygon packets
+bodies	mirror_TMD_GT4	psx-only	builds or sorts the console's polygon packets
+bodies	mirror_PACKET_GT4	psx-only	builds or sorts the console's polygon packets
+bodies	Parts_work_cp	psx-only	builds or sorts the console's polygon packets
+bodies	Vram_clr	psx-only	the console's memory and picture loading
+bodies	Memclr	psx-only	the console's memory and picture loading
+bodies	Mapping_tim	psx-only	the console's memory and picture loading
+bodies	Mapping_tmd	psx-only	the console's memory and picture loading
+bodies	SetSpadStack	psx-only	the console's memory and picture loading
+bodies	ResetSpadStack	psx-only	the console's memory and picture loading
+bodies	SetSpadStack2	psx-only	the console's memory and picture loading
+bodies	ResetSpadStack2	psx-only	the console's memory and picture loading
+bodies	Get_work	psx-only	the console's memory and picture loading
+bodies	Free_work	psx-only	the console's memory and picture loading
+system	InitGeom_func	psx-only	starts the console's GTE

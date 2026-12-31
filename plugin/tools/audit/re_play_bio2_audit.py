@@ -74,8 +74,19 @@ NPC_IDS: Set[str] = {"EM2D", "EM3E", "EM3F"}
 SUBSYSTEM_SPECS: Dict[str, Tuple[str, List[str]]] = {
     "stages": (
         "Stages & Room Setpieces",
-        ["STAGE1.C", "STAGE2.C", "STAGE3.C", "STAGE4.C", "STAGE5.C", "STAGE6.C", "STAGE7.C",
-         "ST_SUB00.C", "ST_SUB01.C", "ST_SUB02.C", "ST_SUB04.C"],
+        ["STAGE1.C", "STAGE2.C", "STAGE3.C", "STAGE4.C", "STAGE5.C", "STAGE6.C", "STAGE7.C"],
+    ),
+    "menus": (
+        "Menus, Map, Files, Item Box & Text",
+        ["ST_SUB00.C", "ST_SUB01.C", "ST_SUB02.C", "ST_SUB04.C", "CONFIG.C", "MOJIDISP.C", "SELECT.C", "MEM_CARD.C"],
+    ),
+    "bodies": (
+        "Bodies, Moves, Shapes, Shadows & Lights",
+        ["EM_SUB.C", "EM_SUB2.C", "EM_SET.C", "JOINT.C", "SABUN.C", "MD_SUB.C", "SUB.C"],
+    ),
+    "system": (
+        "Main Loop, Camera Cuts, Fades & Pad",
+        ["MAIN.C", "PAD.C", "TRANS.C", "POLY_SUB.C", "PSP.C", "CD.C", "MONITOR.C", "PC_SYS.C"],
     ),
     "objects": (
         "Objects, Pushables & AOT Triggers",
@@ -159,16 +170,31 @@ CTEST_HINTS: Dict[str, List[str]] = {
     "partners": ["re-session-actors", "re-solid", "re-session-world"],
     "collision": ["re-walls", "re-solid", "re-session-world", "re-area"],
     "audio": ["re-audio", "re-session-events", "re-story"],
+    "menus": ["re-menu", "re-map", "re-inv"],
+    "bodies": ["re-shape", "re-session-actors"],
+    "system": ["re-session-events", "re-session-world"],
     "flow": ["re-title", "re-results", "re-rank", "re-rewards", "re-session-world", "re-session-events"],
 }
+
+# Looked at by a tool of its own rather than here.
+COVERED_BY_OTHERS: Set[str] = set()
 
 VALID_STATUSES: Set[str] = {"todo", "invented", "done", "covered", "na", "psx-only", "bonus-mode"}
 
 # Files / routine patterns that are PSX hardware loaders, PSX status-screen UI, or bonus modes
 # rather than core RE2 gameplay logic. Still scanned and reported, but separated from real gameplay gaps.
-BONUS_MODE_FILES: Set[str] = {"DOOR_EX.C"}
-PSX_UI_FILES: Set[str] = {"ST_SUB00.C", "ST_SUB01.C", "ST_SUB02.C", "ST_SUB04.C"}
-PSX_STAGE_TABLE_RE = re.compile(r"^STAGE[1-7]\.C$", re.I)
+# A whole file is skipped only with the reason here, which the report prints: what a file is called isn't one.
+SKIPPED_FILES: Dict[str, Tuple[str, str]] = {
+    "DOOR_EX.C": ("bonus-mode", "Extreme Battle's own doors and clear screen (SYS_EX_BATTLE)"),
+    "STAGE6.C": ("bonus-mode", "Extreme Battle's opening message, started by GAME.C only under SYS_EX_BATTLE"),
+    "SELECT.C": ("bonus-mode", "Extreme Battle's choice of character, started by Title_game_init only under SYS_EX_BATTLE"),
+    "CD.C": ("psx-hw", "reading the disc"),
+    "MONITOR.C": ("psx-hw", "the console's task switcher"),
+    "PC_SYS.C": ("psx-hw", "the PC build's files and memory"),
+    "TRANS.C": ("psx-hw", "handing polygons to the console's GPU"),
+    "POLY_SUB.C": ("psx-hw", "handing polygons to the console's GPU"),
+}
+SKIPPED_FILES.update({f"STAGE{n}.C": ("psx-hw", "one table of the stage's enemies") for n in (1, 2, 3, 4, 5, 7)})
 PSX_HW_NAME_RE = re.compile(
     r"(?:^Pix_|_load\d*$|_trans$|_tim_|_ft4_|_snd_trans$|_snd_load$|_texture_load$|"
     r"_model_init$|_model_set$|^Pl_model_set$|^Plw[0-9a-f]{2}_init$|^pl_w[0-9a-f]{2}_t2_init$|"
@@ -181,12 +207,8 @@ PSX_HW_NAME_RE = re.compile(
 
 def detect_boilerplate(file_name: str, routine_name: str) -> str:
     upper_file = file_name.upper()
-    if upper_file in BONUS_MODE_FILES:
-        return "bonus-mode"
-    if upper_file in PSX_UI_FILES:
-        return "psx-ui"
-    if PSX_STAGE_TABLE_RE.match(upper_file):
-        return "psx-hw"
+    if upper_file in SKIPPED_FILES:
+        return SKIPPED_FILES[upper_file][0]
     if PSX_HW_NAME_RE.search(routine_name):
         return "psx-hw"
     return ""
@@ -931,6 +953,56 @@ def generate_brief(
     return "\n".join(lines)
 
 
+def unscanned_files(bio2_dir: Path) -> List[str]:
+    """RE2's source files that no enemy and no subsystem looks at: there should be none."""
+    listed = {f.upper() for _, files in SUBSYSTEM_SPECS.values() for f in files} | {f.upper() for f in COVERED_BY_OTHERS}
+    return sorted(p.name for p in bio2_dir.glob("*.C") if not re.match(r"EM[0-9A-F]{2}", p.name, re.I) and p.name.upper() not in listed)
+
+
+VAGUE_ROWS = 4
+VAGUE_KNOWN = Path(__file__).resolve().parent / "vague_known.txt"
+VAGUE_HEAD = ("# Routines outside the fights ticked off by a note many share, which nobody has looked at one by one\n"
+              "# (refresh.sh outside), group:routine. Take a row out by reading RE2's routine and giving it a note of its\n"
+              "# own, or by calling it todo. Never add one.\n")
+
+
+def vague_rows(subsystems: List[GroupSummary], replay_plugin: Path) -> List[RoutineInfo]:
+    """Rows outside the fights that say a routine is built on a note given to many at once, where neither our code nor
+    a test names the routine: nobody looked at that one by itself (SPL_SP.C's were ticked off so, and weren't built)."""
+    shared: Dict[Tuple[str, str], int] = {}
+    built = [r for s in subsystems for r in s.routines if r.ledger_status in proof.BUILT]
+    for r in built:
+        shared[(r.group_id, r.ledger_note)] = shared.get((r.group_id, r.ledger_note), 0) + 1
+    tests = {t.lower() for t in proof.tested(replay_plugin)}
+    return [r for r in built if shared[(r.group_id, r.ledger_note)] >= VAGUE_ROWS and not r.cited
+            and r.name.lower() not in tests and not proof.SEEN.search(r.ledger_note)]
+
+
+def outside_report(subsystems: List[GroupSummary], bio2_dir: Path, replay_plugin: Path) -> str:
+    """Everything outside the fights that isn't shown to be built."""
+    out: List[str] = []
+    missed = unscanned_files(bio2_dir)
+    out.append(f"RE2 files nothing looks at: {', '.join(missed) or 'none'}")
+    todo = [r for s in subsystems for r in s.routines if r.ledger_status in ("todo", "invented")]
+    out.append(f"\nKnown and not built: {len(todo)}")
+    out += [f"  {r.group_id}:{r.name}  {r.ledger_note}" for r in todo]
+    opened = [r for s in subsystems for r in s.routines if r.is_open_gameplay and r not in todo]
+    out.append(f"\nNot looked at yet: {len(opened)}")
+    for s in subsystems:
+        by_file: Dict[str, List[str]] = {}
+        for r in s.routines:
+            if r in opened:
+                by_file.setdefault(r.file_name, []).append(r.name)
+        out += [f"  {s.group_id} {f}: {', '.join(names)}" for f, names in by_file.items()]
+    vague = vague_rows(subsystems, replay_plugin)
+    out.append(f"\nTicked off by a note shared by {VAGUE_ROWS} or more, and named nowhere: {len(vague)}")
+    groups: Dict[Tuple[str, str], List[str]] = {}
+    for r in vague:
+        groups.setdefault((r.group_id, r.ledger_note), []).append(r.name)
+    out += [f"  {g}: {', '.join(names)}\n      \"{note}\"" for (g, note), names in groups.items()]
+    return "\n".join(out)
+
+
 def invented_rows(groups: List[GroupSummary]) -> List[RoutineInfo]:
     return [r for g in groups for r in g.routines if r.ledger_status == "invented"]
 
@@ -1168,7 +1240,7 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
 
     if subsystems:
         lines.append("")
-        lines.append("## 2. Core Gameplay Subsystems (`STAGE*`, `OBA/OMA/OM/SCE_AT`, `DIEDEMO`, `PL_WEP`, `DOOR`, `ESP`, `PLAYER/STATUS/MIZU`)")
+        lines.append("## 2. Everything Outside the Enemies' Own Files")
         lines.append("")
         lines.append("| Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |")
         lines.append("| --- | ---: | ---: | ---: | ---: | ---: | --- |")
@@ -1185,6 +1257,11 @@ def format_markdown(enemies: List[GroupSummary], subsystems: List[GroupSummary],
                 f"**{gp_open}** | {boil} | {cited_r}/{len(s.routines)} | {sample_rf} |"
             )
 
+        lines += ["", "Files skipped whole, and why:", ""]
+        lines += [f"- `{f}`: {why}" for f, (_, why) in sorted(SKIPPED_FILES.items())]
+        todo = [r for s in subsystems for r in s.routines if r.ledger_status == "todo"]
+        lines += ["", f"### Known and Not Built ({len(todo)})", "", "| Routine | File:Line | What it does |", "| --- | --- | --- |"]
+        lines += [f"| `{r.group_id}:{r.name}` | `{r.file_name}:{r.line}` | {r.ledger_note} |" for r in todo]
         for s in subsystems:
             lines.append("")
             lines.append(f"### Subsystem: {s.name} (`{s.group_id}`)")
@@ -1256,6 +1333,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--enemy", default=None, help="Filter to one enemy (e.g. EM28 or 0x28)")
     ap.add_argument("--subsystem", default=None, choices=sorted(SUBSYSTEM_SPECS.keys()), help="Filter to one subsystem")
     ap.add_argument("--brief", default=None, help="Output compact AI task packet (e.g. EM24, EM24:Em24_mv0a, objects)")
+    ap.add_argument("--outside", action="store_true", help="Everything outside the fights that isn't shown to be built")
     ap.add_argument("--compare", default=None, metavar="GROUP:ROUTINE", help="One RE2 routine beside our code that names it")
     ap.add_argument("--audit-numbers", default=None, metavar="TARGET", help="Batch-scan cited routines in one enemy/subsystem for constants not in RE2")
     ap.add_argument("--check", action="store_true", help="Verify ledger entries, 0 open combat-critical gaps, and 0 invented rows (exit non-zero on failure)")
@@ -1311,7 +1389,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Triaged {grp.group_id}:{exact} -> {t_status}" + (f" ({t_note})" if t_note else ""))
         return 0
 
-    need_all = bool(args.brief or args.compare or args.audit_numbers or args.check or args.list or args.next or args.init_ledger)
+    need_all = bool(args.outside or args.brief or args.compare or args.audit_numbers or args.check or args.list or args.next or args.init_ledger)
     enemies: List[GroupSummary] = []
     subsystems: List[GroupSummary] = []
 
@@ -1352,6 +1430,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             for r in e.routines
             if r.is_combat_critical and not r.resolved
         ]
+        for missed in unscanned_files(args.bio2):
+            issues.append(f"{missed} is in no enemy and no subsystem: put it in SUBSYSTEM_SPECS")
+        vague, old = {f"{r.group_id}:{r.name}" for r in vague_rows(subsystems, args.replay / "plugin")}, proof.known(VAGUE_KNOWN)
+        issues += [f"ledger: '{r}' is ticked off by a note many share: say what of ours does it" for r in sorted(vague - old)]
+        issues += [f"{r} is in vague_known.txt and has a note of its own now: take it out" for r in sorted(old - vague)]
         inv = [f"{r.group_id}:{r.name}" for r in invented_rows(enemies + subsystems)]
         if open_crit:
             issues.append(f"open combat-critical enemy gaps ({len(open_crit)}): {', '.join(open_crit[:8])}")
@@ -1361,13 +1444,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             for msg in issues:
                 print(f"FAIL: {msg}", file=sys.stderr)
             return 1
-        print(f"audit check ok ({len(ledger)} ledger rows valid, 0 open combat-critical, 0 invented)")
+        unseen = sum(1 for s in subsystems for r in s.routines if r.is_open_gameplay and r.ledger_status != "todo")
+        todo = sum(1 for s in subsystems for r in s.routines if r.ledger_status == "todo")
+        print(f"audit check ok ({len(ledger)} ledger rows valid, 0 open combat-critical, 0 invented; outside the fights "
+              f"{todo} known and not built, {unseen} not looked at, {len(vague)} ticked off by a shared note)")
         return 0
 
     if args.audit_numbers:
         group = find_group(args.audit_numbers, enemies, subsystems)
         cited_names = [r.name for r in group.routines if r.cited]
         print(audit_numbers(group.group_id, group.files, cited_names, args.bio2, args.replay / "plugin"))
+        return 0
+
+    if args.outside:
+        print(outside_report(subsystems, args.bio2, args.replay / "plugin"))
         return 0
 
     if args.list:
