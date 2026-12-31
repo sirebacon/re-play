@@ -7,10 +7,16 @@ Each writer can send back their own copy: only cells somebody filled in are used
 (the game's re_story folder, or anywhere). Python 3.8 or later, nothing else to install.
 
 What a sheet needs: a row of headings with "Pack name", whose cells hold a change as packs name it.
-  [voice leon/1/3]   "New line in A", "New line in B"; optional "Who speaks", "Scenario", "Seconds"
+  [voice leon/1/3]   "New line in A", "New line in B"; optional "Who speaks", "Scenario", "Seconds", "Time" (how long
+                     the scene waits: seconds, or "read"; empty: as long as the old voice), "Checked by ear"
   [text 1-01/13]     "New: Leon A", "New: Claire B" and so on; optional "Leon sees it in", "Claire sees it in"
 A spoken line's old voice is silenced. A recording takes its place when a WAV file called leon_1_3_a.wav (that scenario)
-or leon_1_3.wav (both) is in the pack's folder. The pack's format: plugin/docs/RE_STORY_PACKS.md."""
+or leon_1_3.wav (both) is in the pack's folder. The pack's format: plugin/docs/RE_STORY_PACKS.md.
+
+  --split   a file for each part of the game (AREAS) in place of one pack.txt, for a long script
+  --check   writes nothing: how much is written, and what still needs a look
+
+Another column is read in _voice or _text and put in the line's settings; the rest passes it along."""
 import argparse
 import os
 import re
@@ -20,6 +26,9 @@ import xml.etree.ElementTree as ET
 
 MOST = 199                      # letters in a message or subtitle (PeReSession.said)
 FAST = 20                       # letters a second: more than most people read
+LONGEST = 120                   # seconds a line can take (STORY_TIME_MAX in pe_re_story.c)
+# --split: the stage a room or voice is in (the first part of 1-0E or leon/1/3) and its file
+AREAS = {'0': 'shared', '1': 'streets_and_station', '2': 'station', '3': 'basement', '4': 'sewers', '5': 'factory', '6': 'lab', '7': 'escape'}
 MARK = '; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.'
 PLAIN = {'\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...', '\u00a0': ' '}
 VOICE = re.compile(r'\[voice ([a-z0-9_]+)/(\d+)/(\d+)\]$')
@@ -81,6 +90,12 @@ def tables(path):
             yield f'{os.path.basename(path)}, {name}, row {n}', {head[k]: v.strip() for k, v in cells.items() if k in head}
 
 
+def part_of(key):
+    """The file, without .txt, a line goes in: "1_streets_and_station" for 1-0E/13 and 1/3."""
+    stage = re.split('[-/]', key)[0].lower()
+    return f'{stage}_{AREAS[stage]}' if stage in AREAS else f'{stage}_more'
+
+
 def plain(text):
     text = ''.join(PLAIN.get(c, c) for c in text)
     return ' '.join(text.split())
@@ -88,19 +103,38 @@ def plain(text):
 
 class Pack:
     def __init__(self, folder=None):
-        self.lines = {}         # (kind, key, player, scenario) -> (words, where)
+        self.lines = {}         # (kind, key, player, scenario) -> ({setting: value}, where)
+        self.slots = set()      # every such place a line can go
+        self.heard = set()      # (key, player) of spoken lines marked as checked by ear
+        self.asks_heard = False # a sheet has that column
         self.problems = []
         self.folder = folder
 
     def problem(self, where, what):
         self.problems.append(f'{where}: {what}')
 
-    def put(self, where, kind, key, player, scenario, words):
+    def put(self, where, kind, key, player, scenario, line):
+        """`line`: the settings a writer chose, in the order the pack has them."""
         had = self.lines.get((kind, key, player, scenario))
-        if had and had[0] != words:
-            self.problem(where, f'different words for the same line as in {had[1]}. The first ones are used')
+        if had and had[0] != line:
+            what = 'words' if list(had[0].values())[0] != list(line.values())[0] else 'settings'
+            self.problem(where, f'different {what} for the same line as in {had[1]}. The first ones are used')
         elif not had:
-            self.lines[kind, key, player, scenario] = (words, where)
+            self.lines[kind, key, player, scenario] = (line, where)
+
+    def time(self, where, cell):
+        """A Time cell as packs write it: "read", "4.5", or None for the old voice's own."""
+        cell = cell.strip().lower()
+        if not cell or cell == 'read':
+            return cell or None
+        try:
+            seconds = round(float(cell.replace(',', '.')), 2)
+        except ValueError:
+            seconds = 0
+        if 0 < seconds <= LONGEST:
+            return f'{seconds:.2f}'.rstrip('0').rstrip('.')
+        self.problem(where, f'"{cell}" isn\'t a time. Use "read", or seconds up to {LONGEST}. The old voice\'s own time is kept')
+        return None
 
     def fits(self, where, words, letters_only):
         if len(words.encode('utf-8')) > MOST:
@@ -131,6 +165,13 @@ class Pack:
 
     def _voice(self, where, name, row):
         only = row.get('scenario', '').lower()
+        player, key = name.group(1), '/'.join(name.groups()[1:])
+        self.asks_heard |= 'checked by ear' in row
+        if row.get('checked by ear', '').lower() in ('yes', 'y', 'x', 'true', '1'):
+            self.heard.add((key, player))
+        if not only.endswith(' only') or only[0] in 'ab':
+            self.slots |= {('voice', key, player, s) for s in ('ab' if not only.endswith(' only') else only[0])}
+        time, asked = None, False
         for heading, cell in row.items():
             new = NEW_VOICE.match(heading)
             words = plain(cell)
@@ -146,15 +187,25 @@ class Pack:
                 words = f'{who}: {words}'
             if not self.fits(at, words, False):
                 continue
+            if not asked:
+                time, asked = self.time(f'{where}, "time"', row.get('time', '')), True
             try:
                 seconds = float(row.get('seconds', '') or 0)
             except ValueError:
                 seconds = 0
-            if seconds and len(words) > FAST * max(seconds, 2):
-                self.problem(at, f'{len(words)} letters for {seconds:g} seconds is a lot to read. Used, but try a shorter one')
-            self.put(at, 'voice', '/'.join(name.groups()[1:]), name.group(1), s, words)
+            # the game keeps words up for a moment after a short voice, but not after a time the writer chose
+            seconds = 0 if time == 'read' else float(time) if time else max(seconds, 2) if seconds else 0
+            if seconds and len(words) > FAST * seconds:
+                self.problem(at, f'{len(words)} letters for {seconds:g} seconds is a lot to read. Used, but try a shorter one, or "read" as its Time')
+            self.put(at, 'voice', key, player, s, {'subtitle': words, **({'time': time} if time else {})})
+        if row.get('time', '') and not any(NEW_VOICE.match(h) and plain(c) for h, c in row.items()):
+            self.problem(f'{where}, "time"', 'there is no new line in this row, so its time isn\'t used')
 
     def _text(self, where, key, row):
+        for player in [h[:-len(' sees it in')] for h in row if h.endswith(' sees it in')]:
+            seen = row[f'{player} sees it in'].lower()
+            if seen != 'never':
+                self.slots |= {('text', key, player, s) for s in 'ab' if not seen.endswith(' only') or seen == s + ' only'}
         for heading, cell in row.items():
             new = NEW_TEXT.match(heading)
             words = plain(cell)
@@ -166,7 +217,7 @@ class Pack:
             if seen == 'never' or (seen.endswith(' only') and seen != s + ' only'):
                 self.problem(at, f'{player.capitalize()} never sees this in {s.upper()} (the grey cells). Left out')
             elif self.fits(at, words, True):
-                self.put(at, 'text', key, player, s, words)
+                self.put(at, 'text', key, player, s, {'say': words})
 
     def _play(self, player, key, scenario):
         for name in ([f'{player}_{key}_{scenario}'] if scenario else []) + [f'{player}_{key}']:
@@ -175,21 +226,32 @@ class Pack:
                 return name
         return 'off'
 
-    def write(self, name, author):
-        out = [MARK, 'format = 1', 'game = re2', f'name = {plain(name)}']
-        if author:
-            out.append(f'author = {plain(author)}')
+    def files(self, name, author, split=False):
+        """{file name: text}. Split, pack.txt says whose the pack is and the lines are in a file for each part."""
+        top = [MARK, 'format = 1', 'game = re2']
+        about = [f'name = {plain(name)}'] + ([f'author = {plain(author)}'] if author else [])
+        if not split:
+            return {'pack.txt': '\n'.join(top + about + self._lines(self.lines)) + '\n'}
+        parts = {}
+        for k in self.lines:
+            parts.setdefault(part_of(k[1]) + '.txt', []).append(k)
+        return {'pack.txt': '\n'.join(top + about) + '\n',
+                **{part: '\n'.join(top + self._lines(keys)) + '\n' for part, keys in sorted(parts.items())}}
+
+    def _lines(self, keys):
+        out = []
+
         def order(k):
             return [k[0], *[int(x, 16) for x in re.split('[-/]', k[1])], k[2], k[3]]
         done = set()
-        for k in sorted(self.lines, key=order):
+        for k in sorted(keys, key=order):
             if k in done:
                 continue
             kind, key, player, scenario = k
-            words = self.lines[k][0]
-            # the same words in A and B: one change for both, so a run that is neither has them too
+            line = self.lines[k][0]
+            # the same in A and B: one change for both, so a run that is neither has them too
             other = (kind, key, player, 'b' if scenario == 'a' else 'a')
-            if other in self.lines and self.lines[other][0] == words and (
+            if other in self.lines and self.lines[other][0] == line and (
                     kind == 'text' or self._play(player, key, 'a') == self._play(player, key, 'b')):
                 done.add(other)
                 scenario = None
@@ -199,14 +261,42 @@ class Pack:
             if scenario:
                 out.append(f'scenario = {scenario}')
             if kind == 'voice':
-                out += [f'play = {self._play(player, key, scenario or "a")}', f'subtitle = {words}']
-            else:
-                out.append(f'say = {words}')
-        return '\n'.join(out) + '\n'
+                out.append(f'play = {self._play(player, key, scenario or "a")}')
+            out += [f'{setting} = {value}' for setting, value in line.items()]
+        return out
+
+    def report(self):
+        """--check: what is written of each scenario, and what still needs a look."""
+        out = []
+        for player in sorted({k[2] for k in self.slots}):
+            for s in 'ab':
+                done = []
+                for kind, what in (('voice', 'spoken lines'), ('text', 'messages')):
+                    slots = {k for k in self.slots if k[0] == kind and k[2:] == (player, s)}
+                    if slots:
+                        done.append(f'{len(slots & set(self.lines))} of {len(slots)} {what}')
+                if done:
+                    out.append(f'{player.capitalize()} {s.upper()}: {", ".join(done)} written')
+        look = []
+        for k, (_, where) in sorted(self.lines.items(), key=lambda x: x[1][1]):
+            kind, key, player, s = k
+            other = (kind, key, player, 'b' if s == 'a' else 'a')
+            if other in self.slots and other not in self.lines:
+                look.append(f'{where}: nothing for {other[3].upper()}, where the game\'s own line stays')
+        if self.asks_heard:
+            for key, player in sorted({(k[1], k[2]) for k in self.lines if k[0] == 'voice'} - self.heard):
+                look.append(f'[voice {player}/{key}]: not marked as checked by ear')
+        return out, look
 
 
 def folder_name(name):
     return re.sub('[^a-z0-9]+', '_', name.lower()).strip('_') or 'pack'
+
+
+def ours(path):
+    """Whether this tool made the file: only those are ever changed or taken away."""
+    with open(path, encoding='utf-8', errors='replace') as f:
+        return f.readline().rstrip('\r\n') == MARK
 
 
 def main(argv=None):
@@ -215,14 +305,10 @@ def main(argv=None):
     p.add_argument('--name', default='New dialogue', help='what the game calls the pack')
     p.add_argument('--author', default='')
     p.add_argument('--out', default='.', help='the folder the pack goes in, such as the game\'s re_story folder')
+    p.add_argument('--split', action='store_true', help='a file for each part of the game, not one pack.txt')
+    p.add_argument('--check', action='store_true', help='write nothing: say how much is written and what needs a look')
     a = p.parse_args(argv)
     folder = os.path.join(a.out, folder_name(a.name))
-    path = os.path.join(folder, 'pack.txt')
-    if os.path.exists(path):
-        with open(path, encoding='utf-8', errors='replace') as f:
-            if f.readline().rstrip('\r\n') != MARK:
-                print(f'{path} wasn\'t made by this tool, so it is left alone. Choose another --name.')
-                return 1
     pack = Pack(folder)
     for sheet in a.sheets:
         try:
@@ -232,15 +318,29 @@ def main(argv=None):
             return 1
     for what in pack.problems:
         print(what)
+    if a.check:
+        written, look = pack.report()
+        print('\n'.join(look + written))
+        print(f'{len(pack.problems) + len(look)} to look at. Nothing was written.')
+        return 1 if pack.problems or look else 0
     if not pack.lines:
         print('No new lines were found, so no pack was written.')
         return 1
-    text = pack.write(a.name, a.author)
+    files = pack.files(a.name, a.author, a.split)
+    for name in files:
+        if os.path.exists(os.path.join(folder, name)) and not ours(os.path.join(folder, name)):
+            print(f'{os.path.join(folder, name)} wasn\'t made by this tool, so it is left alone. Choose another --name.')
+            return 1
     os.makedirs(folder, exist_ok=True)
-    with open(path + '.new', 'w', encoding='utf-8', newline='\n') as f:
-        f.write(text)
-    os.replace(path + '.new', path)
-    print(f'{len(pack.lines)} new lines, {len(pack.problems)} to look at. Written to {path}')
+    for name, text in files.items():
+        with open(os.path.join(folder, name + '.new'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    for name in files:
+        os.replace(os.path.join(folder, name + '.new'), os.path.join(folder, name))
+    for name in os.listdir(folder):                 # a part it made before, whose lines are elsewhere or gone now
+        if name.endswith('.txt') and name not in files and ours(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
+    print(f'{len(pack.lines)} new lines, {len(pack.problems)} to look at. Written to {folder if a.split else os.path.join(folder, "pack.txt")}')
     return 0
 
 

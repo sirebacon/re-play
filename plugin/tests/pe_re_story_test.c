@@ -457,10 +457,10 @@ static void test_guide(void) {
         CHECK(end);
         if (!end) break;
         fresh();
-        CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == (examples == 4 ? 3 : 1) && !s_problems);
+        CHECK(pe_re_story_add("guide", "guide", at, (size_t)(end - at), say, NULL) == (examples == 5 ? 3 : 1) && !s_problems);
         at = end + 3;
     }
-    CHECK(examples == 7);
+    CHECK(examples == 8);
     pe_re_story_folder(NULL);
     SDL_free(text);
 }
@@ -489,17 +489,55 @@ static void test_session(const char *store) {
     free(s.logic);
 }
 
+/* How many frames the scene waits for a line whose voice sounds for `sound` of them. */
+static int waits(PeReCaption *c, const char *text, int hold, int sound) {
+    int n = 0;
+    pe_re_caption_start(c, text, hold);
+    while (n < 9999 && pe_re_caption_tick(c, n < sound)) n++;
+    return n;
+}
+
+static void test_times(const char *store) {
+    static const struct { const char *value; int hold; } good[] = {{"read", PE_RE_STORY_READ}, {"4.5", 135}, {"4", 120}, {".5", 15},
+                                                                   {"0.01", 1}, {"1.999", 60}, {"120", 3600}, {"120.00", 3600}};
+    static const char *const bad[] = {"0", "0.0", "-1", "4,5", "4.5s", "1.2.3", ".", "", "120.01", "121", "99999999999999999999", "Read it"};
+    PeReStoryVoice v;
+    char text[200];
+    for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
+        fresh();
+        snprintf(text, sizeof text, TOP "[voice leon/1/3]\nplay = off\nsubtitle = x\ntime = %s\n", good[i].value);
+        CHECK(add("a", text) == 1 && !s_problems);
+        CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && v.hold == good[i].hold && v.mute);
+    }
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {            /* the line stays, with the voice's own time */
+        snprintf(text, sizeof text, TOP "[voice leon/1/3]\nsubtitle = x\ntime = %s\n", bad[i]);
+        wrong(text, 1, 1, 5, "seconds like 4.5", store);
+        CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && !v.hold);
+    }
+    fresh();                                                           /* a pause alone is a change; none leaves the time alone */
+    CHECK(add("a", TOP "[voice leon/1/3]\ntime = 2\n[voice leon/1/4]\nsubtitle = x\n") == 2 && !s_problems);
+    CHECK(!pe_re_story_voice("re2:voice/0/1/3", 0, &v) && v.hold == 60 && !v.mute && !v.subtitle[0]);
+    CHECK(!pe_re_story_voice("re2:voice/0/1/4", 0, &v) && !v.hold);
+    wrong(TOP "[text 1-01/13]\nsay = x\ntime = 2\n", 1, 1, 5, "time isn't a setting", store);
+}
+
 static void test_caption(void) {
     PeReCaption c = {0};
-    pe_re_caption_start(&c, "Wait!");
+    pe_re_caption_start(&c, "Wait!", 0);
     for (int i = 0; i < 300; i++) pe_re_caption_tick(&c, 1);
     CHECK(!strcmp(c.text, "Wait!"));                                   /* as long as the voice */
     pe_re_caption_tick(&c, 0);
     CHECK(!c.text[0]);
-    pe_re_caption_start(&c, "Wait!");
-    for (int i = 0; i < 20; i++) pe_re_caption_tick(&c, 0);
+    pe_re_caption_start(&c, "Wait!", 0);
+    for (int i = 0; i < 20; i++) CHECK(!pe_re_caption_tick(&c, 0));    /* the scene goes on */
     CHECK(c.text[0]);                                                  /* a short voice: time to read */
-    pe_re_caption_start(&c, "");
+    CHECK(waits(&c, "Wait!", PE_RE_STORY_READ, 0) == 49 && !c.text[0]);   /* until it is read: 40 + 2 a letter, the last of them free */
+    CHECK(waits(&c, "Wait!", PE_RE_STORY_READ, 200) == 200);           /* a longer voice is never cut */
+    CHECK(waits(&c, "Wait!", 15, 0) == 14 && !c.text[0]);              /* a time of its own, shorter than reading it takes */
+    CHECK(waits(&c, "Wait!", 135, 0) == 134 && !c.text[0]);
+    CHECK(waits(&c, "Wait!", 15, 60) == 60);
+    CHECK(waits(&c, "", 30, 0) == 29 && waits(&c, "", PE_RE_STORY_READ, 0) == 0);   /* a pause without words */
+    pe_re_caption_start(&c, "", 0);
     CHECK(!c.text[0] && !c.left);                                      /* the next line has none */
 }
 
@@ -537,6 +575,7 @@ int main(void) {
     test_reading(store);
     test_scenarios(store);
     test_mistakes(store);
+    test_times(store);
     test_recordings(store);
     test_endings(store);
     test_two_packs(store);

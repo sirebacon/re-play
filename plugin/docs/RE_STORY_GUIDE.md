@@ -97,6 +97,26 @@ subtitle = Barry: Hold it!
 - `subtitle` shows words while the line plays. With only a `subtitle`, the original voice stays.
   In Resident Evil 2 they are in the game's own letters. It has no accented ones: a subtitle with those is in the plain font.
 
+### How long a line takes
+
+```ini
+format = 1
+game = re2
+
+[voice both/1/0]
+play = off
+subtitle = Barry: Hold it! Hands where I can see them, and don't come any closer.
+time = read
+```
+
+- `time = read` keeps the scene waiting until the words can be read: a second and a third, and one more for every 15
+  letters. A voice that is longer than that still plays to its end.
+- `time = 4.5` is a time of your own in seconds, at most 120. With `play = off` the line takes just that long, so it can
+  be shorter than the original too. A voice or recording that is still playing is never cut.
+- Without `time`, a line takes as long as its voice or recording.
+- Some scenes go on at a set time and don't wait for any line. Nobody moves for longer either: people may stand still
+  until a long line ends. Use it where a line needs it, and try it in the game.
+
 ### Different words for each scenario
 
 ```ini
@@ -216,6 +236,12 @@ python3 sheet_to_pack.py "Leon A.xlsx" "Claire B.xlsx" --name "Our script" --aut
   named after the line, and run the tool again: `leon_1_3_a.wav` is Leon's line 1/3 in scenario A, `leon_1_3.wav` is
   for both.
 - Changes belong in the sheet: `pack.txt` is made again each time.
+
+- **Time** beside a spoken line is its `time` (part 3): seconds, or `read`. Empty is as long as the old voice.
+- `--check` writes nothing. It says how much of each scenario is written, which lines have words for A and not for B, and
+  which nobody has marked as **Checked by ear**, besides what is too long.
+- `--split` makes a file for each part of the game (`1_streets_and_station.txt`, `4_sewers.txt`) and not one long
+  `pack.txt`. You can put files of your own beside them, for notes or people: the tool only changes the ones it made.
 
 What the sheet's columns are called is at the top of the tool.
 

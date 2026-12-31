@@ -63,8 +63,8 @@ class Sheets(unittest.TestCase):
         books = dict(pack.read_xlsx(leon))
         self.assertEqual(list(books), ['Read me', 'Spoken lines', 'Messages', 'Notes (files)'])
         spoken = [r for _, r in books['Spoken lines']]
-        self.assertEqual(spoken[0]['L'], 'Pack name')
-        self.assertEqual([r['L'] for r in spoken[1:]], ['[voice leon/1/3]', '[voice leon/1/4]', '[voice leon/0/9]'])
+        self.assertEqual(spoken[0]['N'], 'Pack name')
+        self.assertEqual([r['N'] for r in spoken[1:]], ['[voice leon/1/3]', '[voice leon/1/4]', '[voice leon/0/9]'])
         self.assertEqual(spoken[1]['E'], tool.HEAR)                       # blank on the disc: listen
         self.assertEqual(spoken[1]['G'], '2.5')
         self.assertEqual(spoken[2]['E'], 'A shown subtitle.')
@@ -91,6 +91,7 @@ class Sheets(unittest.TestCase):
         sheets = tool.sheets_for('leon', rooms)
         spoken, messages = sheets[0][2], sheets[1][2]
         spoken[0][7], spoken[0][8], spoken[0][9] = 'Aya', 'Umbrella again.', 'Not again.'
+        spoken[0][11], spoken[0][12] = 'read', 'yes'
         messages[0][6], messages[0][5] = 'A note on the counter.', 'A only'
         path = os.path.join(self.at, 'filled.xlsx')
         tool.write_book(path, [('Read me', None, tool.README)] + sheets)
@@ -99,8 +100,8 @@ class Sheets(unittest.TestCase):
             self.assertEqual(pack.main([path, '--name', 'Aya', '--out', self.at]), 0, said.getvalue())
         with open(os.path.join(self.at, 'aya', 'pack.txt'), encoding='utf-8') as f:
             text = f.read()
-        self.assertIn('[voice leon/1/3]\nscenario = a\nplay = off\nsubtitle = Aya: Umbrella again.\n', text)
-        self.assertIn('[voice leon/1/3]\nscenario = b\nplay = off\nsubtitle = Aya: Not again.\n', text)
+        self.assertIn('[voice leon/1/3]\nscenario = a\nplay = off\nsubtitle = Aya: Umbrella again.\ntime = read\n', text)
+        self.assertIn('[voice leon/1/3]\nscenario = b\nplay = off\nsubtitle = Aya: Not again.\ntime = read\n', text)
         self.assertIn('[text 1-01/2]\nplayer = leon\nscenario = a\nsay = A note on the counter.\n', text)
         self.assertNotIn('Made-up words', text)                            # the disc's own words never go in the pack
 

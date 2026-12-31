@@ -109,10 +109,11 @@ enum { PE_RE_BGM_ROOMS_MAX = 142 };
 
 /* Move_cnt is a byte: no enemy move is read past its 256th frame. */
 
-/* A voice line's subtitle (pe_re_story.h), "" for none, and the frames it stays up at least. */
+/* A voice line's subtitle (pe_re_story.h), "" for none, and the frames it stays up at least; the frames a story
+ * pack still holds the scene for the line, whether its voice sounds or not. */
 typedef struct {
     char text[200];
-    unsigned left;
+    unsigned left, hold;
 } PeReCaption;
 
 typedef struct PeReSession {

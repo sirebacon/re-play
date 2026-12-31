@@ -49,14 +49,14 @@ class Sheets(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.at = self.tmp.name
 
-    def run_tool(self, *books, shared=False, name='My pack'):
+    def run_tool(self, *books, shared=False, name='My pack', more=()):
         paths = []
         for i, sheets in enumerate(books):
             paths.append(os.path.join(self.at, f'{i}.xlsx'))
             book(paths[-1], sheets, shared)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            code = tool.main([*paths, '--name', name, '--author', 'Us', '--out', self.at])
+            code = tool.main([*paths, '--name', name, '--author', 'Us', '--out', self.at, *more])
         path = os.path.join(self.at, tool.folder_name(name), 'pack.txt')
         text = ''
         if os.path.exists(path):
@@ -114,6 +114,65 @@ class Sheets(unittest.TestCase):
         self.assertIn('scenario = a\nplay = off\n', text)
         self.assertIn('scenario = b\nplay = leon_1_3_b.wav\n', text)
         self.assertIn('[voice leon/1/4]\nplay = leon_1_4.wav\n', text)
+
+    TIMED = SPOKEN[:-1] + ['Time', 'Checked by ear', 'Pack name']
+
+    def test_times(self):
+        def row(time, track, a='Hello there.', b=''):
+            return ['A and B', 1, 'Aya', a, b, '', time, '', f'[voice leon/1/{track}]']
+        code, text, said = self.run_tool([('S', [self.TIMED, row(4.5, 1), row('read', 2, 'x' * 100, 'x' * 100), row('4,25', 3), row('4.4000000000000004', 4),
+                                                 row('soon', 5), row(0, 6), row(121, 7), row(3, 8, ''), row(1, 9, 'x' * 30), row('', 10)])])
+        self.assertEqual(code, 0)
+        for track, time in ((1, '4.5'), (3, '4.25'), (4, '4.4')):
+            self.assertIn(f'[voice leon/1/{track}]\nscenario = a\nplay = off\nsubtitle = Aya: Hello there.\ntime = {time}\n', text)
+        self.assertIn('[voice leon/1/2]\nplay = off\nsubtitle = Aya: ' + 'x' * 100 + '\ntime = read\n', text)   # one for A and B
+        self.assertEqual(text.count('time = '), 5)                       # a wrong or empty one leaves the voice's own
+        for n, part in ((6, "isn't a time"), (7, "isn't a time"), (8, "isn't a time"), (9, 'no new line in this row')):
+            self.assertIn(f'S, row {n}, "time": ' if n == 9 else f'S, row {n}, "time"', said)
+            self.assertIn(part, said)
+        self.assertIn('row 10, "new line in a": 35 letters for 1 seconds', said)
+        self.assertNotIn('row 3,', said)                                 # "read" gives a long line its time
+        self.assertIn('5 to look at', said)
+
+    def test_split(self):
+        def lines(*names):
+            return [('S', [SPOKEN] + [['A and B', 4, '', 'New', 'New', '', n] for n in names if 'voice' in n]),
+                    ('M', [MESSAGES] + [['A and B', '', 'New', '', '', '', n] for n in names if 'text' in n])]
+        folder = os.path.join(self.at, 'my_pack')
+        code, text, said = self.run_tool(lines('[voice leon/1/3]', '[voice leon/0/2]', '[text 1-0E/13]', '[text A-05/0]', '[voice leon/6/1]'), more=['--split'])
+        self.assertEqual(code, 0, said)
+        self.assertEqual(sorted(os.listdir(folder)), ['0_shared.txt', '1_streets_and_station.txt', '6_lab.txt', 'a_more.txt', 'pack.txt'])
+        self.assertEqual(text, tool.MARK + '\nformat = 1\ngame = re2\nname = My pack\nauthor = Us\n')
+        with open(os.path.join(folder, '1_streets_and_station.txt')) as f:
+            self.assertEqual(f.read(), tool.MARK + '\nformat = 1\ngame = re2\n\n[text 1-0E/13]\nplayer = leon\nscenario = a\nsay = New\n'
+                             '\n[voice leon/1/3]\nplay = off\nsubtitle = New\n')
+        # made again: a part with no lines left goes, and what somebody wrote by hand never does
+        with open(os.path.join(folder, 'notes.txt'), 'w') as f:
+            f.write('format = 1\n')
+        self.run_tool(lines('[voice leon/6/1]'), more=['--split'])
+        self.assertEqual(sorted(os.listdir(folder)), ['6_lab.txt', 'notes.txt', 'pack.txt'])
+        _, text, _ = self.run_tool(lines('[voice leon/6/1]'))             # and back to one file
+        self.assertEqual(sorted(os.listdir(folder)), ['notes.txt', 'pack.txt'])
+        self.assertIn('[voice leon/6/1]', text)
+        with open(os.path.join(folder, '6_lab.txt'), 'w') as f:
+            f.write('mine\n')
+        code, _, said = self.run_tool(lines('[voice leon/6/1]'), more=['--split'])
+        self.assertTrue(code == 1 and 'left alone' in said)
+        with open(os.path.join(folder, '6_lab.txt')) as f:
+            self.assertEqual(f.read(), 'mine\n')
+
+    def test_check(self):
+        rows = [self.TIMED, ['A and B', 4, '', 'x', '', '', '', '', '[voice leon/1/3]'], ['A only', 4, '', 'x', '', '', '', 'yes', '[voice leon/1/4]'],
+                ['A and B', 4, '', '', '', '', '', '', '[voice leon/1/5]']]
+        text = ['M', [MESSAGES, ['A and B', 'never', 'x', 'x', '', '', '[text 1-01/1]']]]
+        code, pack, said = self.run_tool([('S', rows), text], more=['--check'])
+        self.assertTrue(code == 1 and not pack and not os.path.exists(os.path.join(self.at, 'my_pack')))
+        self.assertEqual(said, 'S, row 2, "new line in a": nothing for B'.join(['0.xlsx, ', ", where the game's own line stays\n"]) +
+                         '[voice leon/1/3]: not marked as checked by ear\n'
+                         'Leon A: 2 of 3 spoken lines, 1 of 1 messages written\nLeon B: 0 of 2 spoken lines, 1 of 1 messages written\n'
+                         '2 to look at. Nothing was written.\n')
+        rows[1][4], rows[1][7] = 'y', 'yes'
+        self.assertEqual(self.run_tool([('S', rows), text], more=['--check'])[0], 0)
 
     def test_nothing_is_lost(self):
         filled = [('S', [SPOKEN, ['A and B', 4, '', 'x', '', '', '[voice leon/1/3]']])]

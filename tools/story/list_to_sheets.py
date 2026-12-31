@@ -81,7 +81,7 @@ def sheets_for(player, rooms):
     spoken_cols = [('Room', 7, ''), ('Room name', 22, ''), ('People in the room', 22, ''), ('Script', 7, ''),
                    ('Original subtitle (your disc)', 40, ''), ('Scenario', 11, 'w'), ('Seconds', 8, ''),
                    ('Who speaks', 12, 'w'), ('New line in A', 45, 'w'), ('New line in B', 45, 'w'),
-                   ('Notes', 30, 'w'), ('Pack name', 20, 'p')]
+                   ('Notes', 30, 'w'), ('Time', 8, 'w'), ('Checked by ear', 10, 'w'), ('Pack name', 20, 'p')]
     cap = player.capitalize()
     message_cols = [('Room', 7, ''), ('Room name', 22, ''), ('Number', 8, ''), ('Kind', 16, ''),
                     ('Original (your disc)', 50, ''), (f'{cap} sees it in', 12, 'w'), (f'New: {cap} A', 45, 'w'),
@@ -104,7 +104,7 @@ def sheets_for(player, rooms):
             if v['subtitle'] and not v['subtitle'][1] and v['subtitle'][0] in said:
                 original = said[v['subtitle'][0]]
             row = [room.key, room.name, ', '.join(room.people), v['script'], original, 'A and B', v['seconds'],
-                   '', '', '', '' if v['imported'] else 'Not imported: the game has no sound for it', name]
+                   '', '', '', '' if v['imported'] else 'Not imported: the game has no sound for it', '', '', name]
             seen[name], also[name] = row, []
             spoken.append(row)
         for n, question, words in room.texts:
@@ -131,6 +131,9 @@ README = [
     'as "A and B". Set "A only" or "B only" where a line belongs to one scenario; "never" leaves a message out.',
     '"Seconds" is how long the original voice runs, when the list was written with lengths. Scenes keep their time, so '
     'a new line should be readable in it.',
+    '"Time" changes how long a new line takes: seconds, like 4.5, or "read" to wait until its words can be read. Some '
+    'scenes go on at a set time whatever it says. "Checked by ear": put yes once you have heard the old line, so you '
+    'know what the new one answers.',
     '',
     'When it is done: python3 tools/story/sheet_to_pack.py "RE2 Leon.xlsx" "RE2 Claire.xlsx" --name "..." --out <folder>',
     '',
@@ -169,7 +172,7 @@ def _sheet(cols, rows, filter_index=None):
         out.append(f'<autoFilter ref="A1:{last}"/>')
         checks = []
         for k, (h, _, _) in enumerate(cols):
-            choices = SCENARIOS if h == 'Scenario' else SEEN if h.endswith('sees it in') else None
+            choices = SCENARIOS if h == 'Scenario' else SEEN if h.endswith('sees it in') else 'yes' if h == 'Checked by ear' else None
             if choices and rows:
                 ref = f'{_col(k)}2:{_col(k)}{len(rows) + 1}'
                 checks.append(f'<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="{ref}">'
