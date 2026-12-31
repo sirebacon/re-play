@@ -32,22 +32,36 @@ int main(void) {
     /* within reach: the hand is there, turned as it was, and no bone is longer */
     double to[3] = {was.at[2][0] + 30, was.at[2][1] + 50, was.at[2][2] - 40};
     pe_re_touch_pose(&md, angle, 6, root, &is);
-    pe_re_touch_limb(&is, 2, 3, 4, to, angle);
+    pe_re_touch_limb(&is, 2, 3, 4, to, NULL, angle);
     pe_re_touch_pose(&md, angle, 6, root, &is);
     CHECK(apart(is.at[4], to) < 1);
     CHECK(apart(is.at[2], was.at[2]) < 1e-9 && fabs(apart(is.at[2], is.at[3]) - 60) < 1e-6);
     for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) CHECK(fabs(is.turn[4][r][c] - was.turn[4][r][c]) < 0.01);
 
+    /* told which way to bend: the elbow is on that side, the hand still there and no bone longer */
+    const double line[3] = {to[0] - is.at[2][0], to[1] - is.at[2][1], to[2] - is.at[2][2]};
+    for (int sign = -1; sign <= 1; sign += 2) {
+        const double down[3] = {0, 0, 10.0 * sign}, size = line[0] * line[0] + line[1] * line[1] + line[2] * line[2];
+        memcpy(angle, k_bent, sizeof angle);
+        pe_re_touch_pose(&md, angle, 6, root, &is);
+        pe_re_touch_limb(&is, 2, 3, 4, to, down, angle);
+        pe_re_touch_pose(&md, angle, 6, root, &is);
+        double elbow[3], along = 0;
+        for (int k = 0; k < 3; k++) elbow[k] = is.at[3][k] - is.at[2][k], along += elbow[k] * line[k] / size;
+        CHECK((elbow[2] - along * line[2]) * sign > 5);
+        CHECK(apart(is.at[4], to) < 1 && fabs(apart(is.at[2], is.at[3]) - 60) < 1e-6);
+    }
+
     /* out of reach: straight at it, as far as the arm goes */
     const double away[3] = {was.at[2][0], was.at[2][1] + 400, was.at[2][2]};
-    pe_re_touch_limb(&is, 2, 3, 4, away, angle);
+    pe_re_touch_limb(&is, 2, 3, 4, away, NULL, angle);
     pe_re_touch_pose(&md, angle, 6, root, &is);
     CHECK(fabs(is.at[4][1] - is.at[2][1] - 110) < 1 && hypot(is.at[4][0] - is.at[2][0], is.at[4][2] - is.at[2][2]) < 2);
 
     /* parts that aren't one limb are left alone */
     memcpy(angle, k_bent, sizeof angle);
     pe_re_touch_pose(&md, angle, 6, root, &is);
-    pe_re_touch_limb(&is, 1, 3, 4, to, angle);
+    pe_re_touch_limb(&is, 1, 3, 4, to, NULL, angle);
     CHECK(!memcmp(angle, k_bent, sizeof angle));
 
     /* the whole: the nose where it should be, and the hand, though the body moved */

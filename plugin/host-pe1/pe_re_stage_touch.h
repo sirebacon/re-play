@@ -14,9 +14,9 @@ typedef struct {
 } PeReTouchPose;
 void pe_re_touch_pose(const PeImpMd *md, const int (*angle)[3], int parts, const double root[3], PeReTouchPose *out);
 
-/* Bend the limb upper -> lower -> end so its end is at `to`, or as near as it reaches, its middle joint on the side
- * it was; the end keeps its turn. The three are parts of `pose`, each the next one's parent; `angle` gets their own turns. */
-void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const double to[3], int (*angle)[3]);
+/* Bend the limb upper -> lower -> end so its end is at `to`, or as near as it reaches, its middle joint towards
+ * `bend` (in the model; NULL or 0: on the side it was); the end keeps its turn. The three are parts of `pose`, each the next one's parent; `angle` gets their own turns. */
+void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const double to[3], const double bend[3], int (*angle)[3]);
 
 /* The whole of it for one frame: `root` moved so the point `face` of the part `head` is at face_to, then the limbs. */
 typedef struct {
@@ -24,8 +24,8 @@ typedef struct {
     double face[3], face_to[3];                 /* in the head's own frame; in the model */
     int limbs;
     /* the point `mid` of the limb's end (a hand's middle, in its own frame; 0: the joint) goes to `to`; `turned`: with
-     * the end turned to `turn` in the model, not as it was */
-    struct { int part[3]; double to[3], mid[3]; int turned; PeM3 turn; } limb[4];
+     * the end turned to `turn` in the model, not as it was; `bend`: pe_re_touch_limb */
+    struct { int part[3]; double to[3], mid[3], bend[3]; int turned; PeM3 turn; } limb[4];
 } PeReTouch;
 /* The turn of her left hand that points its fingers along `fingers` and its palm, as near as that lets it, along `palm`;
  * 0: no such turn. In its own frame the fingers lie down -z and the palm faces -x. */

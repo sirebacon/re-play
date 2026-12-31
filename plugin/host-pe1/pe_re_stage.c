@@ -15,6 +15,7 @@
 
 #include "pe_re_tex_slots.h"
 #include "pe_re_ahead.h"
+#include "pe_re_aya_hand.h"
 #include "pe_re_clips.h"
 #include "pe_re_sound_tables.h"
 #include "pe_re_stage.h"
@@ -401,7 +402,7 @@ static struct {
 static struct {
     char asset[PE_IMP_ID_MAX];
     unsigned move, player, frames, frame;
-    int active, loop, reverse, failed;
+    int active, loop, reverse, failed, close_up;
     PeImpBuf row;
     int16_t (*look)[6];              /* the source's root and head angles, each frame; NULL: not known */
 } s_player_clip;
@@ -698,6 +699,7 @@ static void clear_climb(void) {
 static void clear_player_clip(void) {
     free(s_player_clip.row.b);
     free(s_player_clip.look);
+    pe_re_aya_hand_off(g_PlayerEntity ? &g_PlayerEntity->render_object : NULL);
     memset(&s_player_clip, 0, sizeof s_player_clip);
 }
 
@@ -1014,6 +1016,7 @@ static int on_player_scene_render(void *ctx, void *user) {
     FieldActor *aya = draw->actor;
     if (aya && aya == g_PlayerEntity) whole_size();
     const int clip = !s_climb.row.b && s_player_clip.active && s_player_clip.row.b;
+    if (aya && aya == g_PlayerEntity && !(clip && s_player_clip.close_up)) pe_re_aya_hand_off(&aya->render_object);
     if ((!s_climb.row.b && !clip && !s_scene_locked) || !aya || aya != g_PlayerEntity) return 0;
     RenderAnimationDataHeader *row = NULL;
     unsigned frame = 0;
@@ -1059,6 +1062,7 @@ static int on_player_scene_render(void *ctx, void *user) {
     Render_TransformMorphVertices(object, view);
     if (s_player_hidden || (pe_re_stage_death_shown() && !s_backdrop.on)) return 1;   /* posed, for what hangs on her limbs, and not drawn */
     PeModelTextures_Actor(aya);
+    if (clip && s_player_clip.close_up) pe_re_aya_hand_on(object, g_pe1_skeleton.bone[PE_JOINT_HAND_L]);
     Render_DrawEntity(object, view);
     return 1;
 }
@@ -4407,6 +4411,10 @@ void pe_re_stage_set_player_clip(const char *asset, unsigned move, unsigned play
             s_player_clip.failed = 1;
             return;
         }
+        char game[16];
+        const PeReGamePack *pack = pe_re_game_pack(room_game(game, sizeof game));
+        PeReSceneHold hold = {0};
+        s_player_clip.close_up = pack && pack->scene_touch && pack->scene_touch(asset, move, &hold) && hold.close_up;
     }
     if (s_player_clip.failed || !s_player_clip.row.b) {
         s_player_clip.active = 0;

@@ -369,6 +369,11 @@ target_include_directories(test-re-row-icon PRIVATE ../host-pe1)
 target_compile_definitions(test-re-row-icon PRIVATE pe_re_pics_get=test_pics_get pe_re_pics_keep=test_pics_keep
     pe_re_pics_clear=test_pics_clear)   # its own pictures
 add_test(NAME re-row-icon COMMAND test-re-row-icon)
+# Her hand with fingers, where a scene shows it close
+add_executable(test-re-aya-hand pe_re_aya_hand_test.c ../host-pe1/pe_re_aya_hand.c)
+target_link_libraries(test-re-aya-hand PRIVATE re-play-core)
+target_include_directories(test-re-aya-hand PRIVATE ../host-pe1)
+add_test(NAME re-aya-hand COMMAND test-re-aya-hand)
 # The Super Tyrant blown apart
 add_executable(test-re-blast pe_re_blast_test.c)
 target_link_libraries(test-re-blast PRIVATE re-play-core)

@@ -72,8 +72,10 @@ typedef struct PeReGameOption {
 
 /* How her hands differ from the source's person's where they touch someone, in her units: both drawn `back` along
  * themselves, where that person's sink into who they hold; her left one moved by `left`, its fingers along
- * `fingers` and its palm to `palm` (0: turned as that person's), in her model */
-typedef struct { int back, left[3], fingers[3], palm[3]; } PeReSceneHold;
+ * `fingers` and its palm to `palm` (0: turned as that person's), in her model. She leans in by `lean`, her feet where
+ * they were, and her left elbow drops towards `elbow` (0: on that person's side). `close_up`: that hand is seen near
+ * enough to need its fingers */
+typedef struct { int back, left[3], fingers[3], palm[3], lean[3], elbow[3], close_up; } PeReSceneHold;
 typedef struct PeReGamePack {
     const char *game;                              /* the store's game id: "re2" */
 

@@ -39,7 +39,7 @@ static void own_turn(const PeReTouchPose *pose, int part, int angle[3]) {
     pe_imp_to_yxz(own, angle);
 }
 
-void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const double to[3], int (*angle)[3]) {
+void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const double to[3], const double bend[3], int (*angle)[3]) {
     if (!pose->has[end] || pose->parent[lower] != upper || pose->parent[end] != lower) return;
     double *a = pose->at[upper], *b = pose->at[lower], *c = pose->at[end];
     double first[3], second[3], way[3], side[3], bent[3], rest[3];
@@ -50,8 +50,9 @@ void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const 
     for (int k = 0; k < 3; k++) way[k] /= far;
     const double most = (l1 + l2) * 0.999, least = fabs(l1 - l2) * 1.001;
     far = far > most ? most : far < least ? least : far;
-    const double along = dot(first, way);       /* the middle joint's side: off the line to the end, as it was */
-    for (int k = 0; k < 3; k++) side[k] = first[k] - along * way[k];
+    const double *middle = bend && dot(bend, bend) > 0 ? bend : first;
+    const double along = dot(middle, way);      /* the middle joint's side: off the line to the end */
+    for (int k = 0; k < 3; k++) side[k] = middle[k] - along * way[k];
     const double off = sqrt(dot(side, side));
     if (off < 1e-6) return;
     const double foot = (l1 * l1 - l2 * l2 + far * far) / (2 * far), out = sqrt(fmax(0, l1 * l1 - foot * foot));
@@ -94,6 +95,6 @@ void pe_re_touch(const PeReTouch *t, const PeImpMd *md, int parts, double root[3
         if (t->limb[i].turned) memcpy(pose.turn[end], t->limb[i].turn, sizeof pose.turn[end]);
         pe_imp_mv(pose.turn[end], t->limb[i].mid, mid);
         for (int k = 0; k < 3; k++) to[k] = t->limb[i].to[k] - mid[k];
-        pe_re_touch_limb(&pose, t->limb[i].part[0], t->limb[i].part[1], end, to, angle);
+        pe_re_touch_limb(&pose, t->limb[i].part[0], t->limb[i].part[1], end, to, t->limb[i].bend, angle);
     }
 }
