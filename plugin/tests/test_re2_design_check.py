@@ -288,6 +288,25 @@ class Recovery(unittest.TestCase):
         self.assertEqual(set(got["leon"][1]), set(audit.RECOVERY_IDS.values()))
         self.assertEqual(got["claire"][2]["red"], 1)
 
+    def test_player_scan_marks_the_partners_side_of_an_if(self):
+        import struct
+        cmp_ = bytes([0x23, 0]) + struct.pack("<Hh", audit.SUB_PLAYER_VAR, 0x0E)      # Change_player == Ada
+        spray, green = bytearray(22), bytearray(22)
+        spray[0] = green[0] = 0x4E
+        struct.pack_into("<H", spray, 14, 0x23)
+        struct.pack_into("<H", green, 14, 0x26)
+        door = bytearray(32)
+        door[0], door[22], door[23] = 0x3B, 2, 0x0A
+        else_ = bytes([0x07, 0]) + struct.pack("<H", 4 + len(green))
+        body = cmp_ + bytes(spray) + else_
+        code = bytes([0x06, 0]) + struct.pack("<H", len(body)) + body + bytes(green) + bytes(door)
+        code += bytes([0x24, audit.SUB_PLAYER_VAR]) + struct.pack("<h", 0) + bytes([0x01])
+        got = audit.walk_players(struct.pack("<H", 2) + code)
+        self.assertEqual(got["items"], [("spray", "p"), ("green", "a")])
+        self.assertEqual((got["saves"], got["doors"]), ([0], [(2, 0x0A)]))
+        self.assertEqual(audit.players_report({"x:PL0/RDT/ROOM2050.RDT": got}),
+                         ["L 2-05 sv:0 c:1 it:spray@p,green@a dr:3-0A"])
+
     def test_the_range_shrinks_with_more_runs(self):
         rs = [{"late_sd": 0.5}] * 4
         self.assertGreater(bc.spread_of(rs, 10), bc.spread_of(rs, 100))

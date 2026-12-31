@@ -212,6 +212,97 @@ RECOVERY_IDS = {0x23: "spray", 0x26: "green", 0x27: "red", 0x28: "blue", 0x29: "
                 0x2C: "ggg", 0x2D: "ggb", 0x2E: "grb"}
 
 
+# Who is played in a room (RE2's Ada and Sherry). SaveData.Change_player is Sce_work variable 0x20
+# (pe_re_game_re2.c sub_player_var) and the partner's status flag Common 0x7F (sub_player_flag): a room's script
+# picks what it places by testing either, and a Save to 0x20 hands the player over.
+SUB_PLAYER_VAR, SUB_PLAYER_FLAG = 0x20, (4, 0x7F)
+
+
+def walk_players(buf: bytes) -> dict:
+    """One script section: the recovery items and enemies it places, each marked with who the If around it is for
+    ("p" the partner, "a" the player, "" anyone), the Saves to Change_player, and the rooms its doors lead to."""
+    out = {"saves": [], "conds": 0, "items": [], "ems": [], "doors": []}
+    if len(buf) < 2:
+        return out
+    first = struct.unpack_from("<H", buf, 0)[0]
+    if first < 2 or first > len(buf) or (first & 1):
+        return out
+    offs = [struct.unpack_from("<H", buf, i * 2)[0] for i in range(first // 2)]
+    for start in offs:
+        if start < first or start >= len(buf):
+            continue
+        end = min([o for o in offs if start < o] + [len(buf)])
+        ranges: List[list] = []            # [start, end, tag, still reading its conditions]
+        p = start
+        while p < end:
+            op = buf[p]
+            sz = RE2_OP_SIZES[op] if op < len(RE2_OP_SIZES) else 0
+            if sz <= 0 or p + sz > end:
+                break
+            ranges = [r for r in ranges if r[1] > p]
+            if ranges and ranges[-1][3] and op not in (0x21, 0x23):
+                ranges[-1][3] = False
+            tag = next((r[2] for r in reversed(ranges) if r[2]), "")
+            if op == 0x06:                                         # Ifel_ck
+                ranges.append([p + 4, p + 4 + struct.unpack_from("<H", buf, p + 2)[0], "", True])
+            elif op == 0x07:                                       # Else_ck: the other side of the If it ends
+                last = next((r for r in reversed(ranges) if r[0] <= p), None)
+                flip = {"p": "a", "a": "p"}.get(last[2], "") if last else ""
+                ranges.append([p + 4, p + struct.unpack_from("<H", buf, p + 2)[0], flip, False])
+            elif op in (0x21, 0x23) and ranges and ranges[-1][3]:  # Ck / Cmp, an If's conditions
+                if op == 0x21:
+                    bit = struct.unpack_from("<H", buf, p + 2)[0]
+                    if (buf[p + 1], bit & 0xFF) == SUB_PLAYER_FLAG:
+                        ranges[-1][2] = "p" if bit >> 8 else "a"
+                        out["conds"] += 1
+                else:
+                    word, val = struct.unpack_from("<Hh", buf, p + 2)
+                    if word & 0xFF == SUB_PLAYER_VAR:
+                        cmp_op = word >> 8
+                        partner = (val != 0) == (cmp_op == 0) if cmp_op in (0, 5) else val > 0
+                        ranges[-1][2] = "p" if partner else "a"
+                        out["conds"] += 1
+            elif op == 0x24 and buf[p + 1] == SUB_PLAYER_VAR:      # Save to Change_player
+                out["saves"].append(struct.unpack_from("<h", buf, p + 2)[0])
+            elif op in (0x4E, 0x8D, 0x69):
+                item = struct.unpack_from("<H", buf, p + (22 if op == 0x69 else 14))[0]
+                if item in RECOVERY_IDS:
+                    out["items"].append((RECOVERY_IDS[item], tag))
+            elif op in (0x44, 0x8E):
+                out["ems"].append((buf[p + 3], tag))
+            elif op in (0x3B, 0x68):
+                at = p + (30 if op == 0x68 else 22)
+                out["doors"].append((buf[at], buf[at + 1]))
+            p += sz
+            if op == 0x01:
+                break
+    return out
+
+
+def players_report(rooms: Dict[str, dict]) -> List[str]:
+    """One line a room that places a recovery item or an enemy, tests or hands over the player, for the sims' split
+    of Aya's rooms from Ada's and Sherry's: who/stage-room, Saves, partner tests, items and enemies (@p partner,
+    @a player), doors (stage-room)."""
+    lines = []
+    for key, r in sorted(rooms.items()):
+        m = re.search(r"ROOM([1-7])([0-9A-F]{2})([01])\.RDT$", key.upper())
+        if not m:
+            continue
+        doors = sorted({f"{s + 1}-{rm:02X}" for s, rm in r["doors"]})
+        part = [f"{'L' if m[3] == '0' else 'C'} {m[1]}-{m[2]}"]
+        if r["saves"]:
+            part.append("sv:" + ",".join(str(v) for v in r["saves"]))
+        if r["conds"]:
+            part.append(f"c:{r['conds']}")
+        if r["items"]:
+            part.append("it:" + ",".join(f"{n}@{t}" if t else n for n, t in r["items"]))
+        if r["ems"]:
+            part.append("em:" + ",".join(f"{k:02X}@{t}" if t else f"{k:02X}" for k, t in r["ems"]))
+        part.append("dr:" + ",".join(doors))
+        lines.append(" ".join(part))
+    return lines
+
+
 def recovery_by_stage(per_room: Dict[str, Counter]) -> Dict[str, Dict[int, Dict[str, int]]]:
     """Herbs and sprays placed (Item_aot_set*) by player file and stage, from room names ROOMsrrp.RDT (s stage,
     p 0 Leon, 1 Claire). Like the ammo tables in tools/sims/re2_balance_sim.py, a pickup a scenario flag hides counts
@@ -247,6 +338,8 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--disc", action="append", type=Path, default=[], help="RE2 PS1 .bin/.iso image(s) to scan")
     ap.add_argument("--rdt-dir", type=Path, default=None, help="Directory of extracted .RDT files to scan")
     ap.add_argument("--strict", action="store_true", help="Exit non-zero if any unhandled SCD opcode or zone kind is found")
+    ap.add_argument("--players", action="store_true",
+                    help="also print each room's items, enemies and doors, marked by who is played (Ada, Sherry)")
     ap.add_argument("--recovery", action="store_true",
                     help="also print herbs and sprays by stage, for tools/sims/re2_balance_sim.py *_RECOVERY_BY_STAGE")
     args = ap.parse_args(argv)
@@ -263,6 +356,7 @@ def main(argv: List[str] | None = None) -> int:
     esp_ids: Counter = Counter()
     rooms_seen: Set[str] = set()
     per_room: Dict[str, Counter] = {}
+    players: Dict[str, dict] = {}
     sources_scanned = 0
 
     def scan_rdt(room_key: str, data: bytes) -> None:
@@ -275,6 +369,11 @@ def main(argv: List[str] | None = None) -> int:
                 before = Counter(item_ids)
                 walk_scd_section(buf, room_key, op_counts, op_rooms, zone_sce, enemy_kinds, item_ids, door_tex, esp_ids)
                 per_room.setdefault(room_key, Counter()).update(item_ids - before)
+                got = walk_players(buf)
+                into = players.setdefault(room_key, {"saves": [], "conds": 0, "items": [], "ems": [], "doors": []})
+                for k in ("saves", "items", "ems", "doors"):
+                    into[k] += got[k]
+                into["conds"] += got["conds"]
 
     if args.rdt_dir:
         sources_scanned += 1
@@ -322,6 +421,12 @@ def main(argv: List[str] | None = None) -> int:
         for who, stages in sorted(recovery_by_stage(per_room).items()):
             for st, n in sorted(stages.items()):
                 print(f"    {who:<7} stage {st}: {({k: v for k, v in n.items() if v})}")
+
+    if args.players:
+        print("  Rooms by player (L/C file, stage-room; sv: Saves to Change_player; c: tests of who is played;"
+              " it/em: recovery items and enemy kinds, @p the partner's, @a the player's; dr: doors):")
+        for line in players_report(players):
+            print("    " + line)
 
     if args.strict and (unhandled_ops or unhandled_zones):
         return 1
