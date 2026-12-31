@@ -1451,6 +1451,7 @@ static void test_combat_tuning(void) {
     pe_re_tuning_enemy_stats(rpg, 5, 1, 900, 150, &hp, &exp);
     CHECK(hp == 2173 && exp == 43500);
     CHECK(pe_re_tuning_hearing_scale(rpg, 0) < 0.6f && rpg->attack_gap_ticks == 42);
+    CHECK(pe_re_tuning_hearing_scale(rpg, 2) == 0.5f);   /* stage 3: the kennels hear less */
     CHECK(pe_re_tuning_ammo_count(rpg, 15) == 15);
 
     /* Headshot hit, miss, boss cap, and zombie decapitation. */

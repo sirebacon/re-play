@@ -52,8 +52,10 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
          * St5 Lv28, St6 Lv33 (unlocks Liberate for the escape's bosses).
          * tools/re2_preset_check.py plays the fights and checks the levels. */
         .exp_scale = {0.25f, 1.5f, 3.5f, 18.0f, 125.0f, 290.0f, 300.0f, 300.0f},
-        /* Stage 1 tighter hearing_radius (4000 -> 2000) prevents 1-00/1-03 7-zombie wipes. */
-        .hearing_scale = {0.50f, 0.90f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+        /* Stage 1 tighter hearing_radius (4000 -> 2000) prevents 1-00/1-03 7-zombie wipes. Stage 3 the same,
+         * so the kennel's third dog joins later: with the discs' herbs (one Green Herb in stage 3), RPG lost most
+         * runs there (tools/sims/re2_bp_check.py --rooms). */
+        .hearing_scale = {0.50f, 0.90f, 0.50f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
         .ammo_pickup_scale = 1.0f,
         .ammo_cap_slots = 2,                    /* two slots' worth: fighting asks for more (inventory doc 7) */
         .melee_attack = 22,                     /* clears a lone zombie (doc 11.3, sim baton_scale 1.0) */
@@ -90,7 +92,7 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .hp_scale = {1.8f, 2.7f, 3.4f, 4.2f, 5.4f, 6.6f, 7.2f, 7.2f},
         .boss_hp_scale = {2.4f, 3.8f, 4.2f, 4.8f, 4.6f, 4.1f, 5.0f, 5.0f},
         .exp_scale = {0.25f, 1.5f, 3.5f, 18.0f, 125.0f, 290.0f, 300.0f, 300.0f},
-        .hearing_scale = {0.75f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+        .hearing_scale = {0.75f, 1.0f, 0.50f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},   /* stage 3: the kennels, as RPG */
         .ammo_pickup_scale = 0.80f,
         .ammo_cap_slots = 1,
         .melee_attack = 18,                     /* 80%: even melee costs health (doc 13.1, sim baton_scale 0.8) */
