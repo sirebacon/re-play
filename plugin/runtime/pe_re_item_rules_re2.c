@@ -179,6 +179,7 @@ const PeReItemRules pe_re_item_rules_re2 = {
     .save_token_item = PE_RE2_INK_RIBBON,
     .save_token_name = "Ink Ribbon",
     .pocket_slots = re2_pocket_slots,
+    .pocket_start = PE_RE2_POCKET_SLOTS,           /* the Side Pack's 2 more, a host's bag gets them too */
     .category = re2_category,
     .slot_width = re2_slot_width,
     .can_store_in_box = re2_can_store_in_box,

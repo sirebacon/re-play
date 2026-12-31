@@ -1,4 +1,5 @@
 #include "pe_re_play_report.h"
+#include "pe_re_bag_room.h"
 #include "pe_re_rules.h"
 #include "pe_re_item_rules.h"
 #include "re_host.h"
@@ -206,11 +207,7 @@ static int melee_record(int value) {
     return r->iconId && r->kind == MELEE_KIND;
 }
 
-static void melee_extra_slots(int n) {
-    if (g_InvExtraSlotCount == n) return;
-    g_InvExtraSlotCount = n;
-    if (g_InvItemPtr == g_AyaInventoryItems) g_InvSlotLimit = Inv_GetAyaSlotLimit();
-}
+static void melee_extra_slots(int n) { pe_re_bag_room_set(PE_RE_BAG_ROOM_BATON, n); }   /* beside the case's (pe_re_bag_room.h) */
 
 /* Each free-field frame: the baton carried, in its own slot, at the preset's Attack. */
 static void melee_keep(void) {

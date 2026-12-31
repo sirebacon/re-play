@@ -44,6 +44,10 @@ typedef struct PeReItemRules {
     const char *save_token_name;   /* its name in what RE-Play says ("Ink Ribbon"), with save_token_item */
 
     int (*pocket_slots)(const PeReProgress *p, unsigned player);
+    /* The pocket's size at a new game, before the game's own bag item (RE2's Side Pack) grows it; 0: PE_RE_POCKET_SLOTS.
+     * A host whose own bag holds the pocket (ReHost.items_in_bag) grows it by what the pocket has grown since
+     * (pe_re_inv_case_growth), so that item makes room there too. */
+    int pocket_start;
     PeReItemCategory (*category)(uint16_t item);
     int (*slot_width)(uint16_t item);                       /* 1 or 2; 0: takes no slot (a file) */
     int (*can_store_in_box)(uint16_t item);                 /* 1 if allowed in item box */

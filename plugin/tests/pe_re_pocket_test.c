@@ -29,6 +29,10 @@
 #include "pe_re_tuning.h"
 #include "re_host.h"
 #include "pe_re_weapon_names.h"
+#include "pe_re_bag_room.h"
+#include "pe_re_game_re2.h"
+#include "pe_re_inv.h"
+#include "pe_re_scd.h"
 
 enum { GREEN = 0x26, RED = 0x27, BLUE = 0x28, SPRAY = 0x23, MIXED_GR = 0x2A, HANDGUN_AMMO = 0x14, FLAME = 0x19, SLOTS = 10 };
 
@@ -50,7 +54,8 @@ static int s_rounds[16];
 static struct { int id; PeHookFn fn; } s_hook[16];
 static int s_hooks;
 
-int Inv_GetAyaSlotLimit(void) { return SLOTS; }
+int g_InvExtraSlotCount;                        /* what RE-Play adds: pe_re_bag_room.c */
+int Inv_GetAyaSlotLimit(void) { return SLOTS + g_InvExtraSlotCount; }
 ItemDataRecord *Inv_EquippedWeaponRecord(void) { return NULL; }
 void Menu_PlayCancelSound(void) {}
 void Menu_PlayConfirmSound(void) {}
@@ -694,6 +699,56 @@ static void icons(void) {
     memset(own, 0, sizeof *own);
 }
 
+/* The Side Pack grows the case to 10, and Aya's bag by the same 2, so the case's last two have a place in it; a
+ * level-up doesn't (pe_re_level_bag), only BP and the pack (Chris 2026-12-31). Her own things stay where they were. */
+static void side_pack_room(void) {
+    start();
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    p.pocket_slots = rules->pocket_slots;
+    assert(rules->pocket_start == PE_RE2_POCKET_SLOTS && !pe_re_inv_case_growth(&p, rules));
+    assert(!pe_re_inv_case_growth(NULL, rules));
+    s_rounds[0] = 12;                                /* one ammo row */
+    g_AyaInventoryItems[0] = 1;                      /* one thing of hers */
+    for (int i = 0; i < PE_RE2_POCKET_SLOTS; i++) p.pocket[i] = (PeReHeld){(uint16_t)(0x40 + i), 1};
+    p.held = PE_RE2_POCKET_SLOTS;
+    field();
+    assert(!g_InvExtraSlotCount && in_bag() == SLOTS && pe_re_pocket_all_in_bag());   /* a full bag of 10 */
+    assert(pe_re_give(&p, 0x50, 1) == -1);           /* and a full case */
+    pe_re_flag_set(&p.flags, PE_RE_FG_ITEM, PE_RE2_SIDE_PACK_FLAG, 1);          /* the Side Pack */
+    assert(pe_re_inv_case_growth(&p, rules) == 2);
+    assert(!pe_re_give(&p, 0x50, 1) && !pe_re_give(&p, 0x51, 1) && p.held == PE_RE2_POCKET_SIDE_PACK);
+    field();
+    assert(g_InvExtraSlotCount == 2 && pe_re_pocket_all_in_bag());
+    int n = 0;
+    for (int i = 0; i < SLOTS + 2; i++) n += g_AyaInventoryItems[i] != 0;
+    assert(n == SLOTS + 2 && g_AyaInventoryItems[0] == 1 && pe_re_pocket_free_bag_slots() == 0);
+    field();
+    assert(g_InvExtraSlotCount == 2);                /* asked again, nothing more */
+    p.aside.on = 1, p.aside.slots = PE_RE2_POCKET_SLOTS;                         /* another's case: not grown */
+    assert(!pe_re_inv_case_growth(&p, rules));
+    p.aside.on = 0, p.aside.slots = 0;
+    pe_re_pocket_unload(0);                          /* the session ends: the places go with the case */
+    assert(!g_InvExtraSlotCount && g_AyaInventoryItems[0] == 1);
+    for (int i = 1; i < SLOTS + 2; i++) assert(!g_AyaInventoryItems[i]);
+    /* A place given back with something in it: what is there moves down, or the place is kept while there is no room */
+    assert(pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, 2) == 2 && g_InvExtraSlotCount == 2);
+    g_AyaInventoryItems[SLOTS + 1] = 7;
+    g_AyaSaveState.equipped_weapon_slot = SLOTS + 1;
+    assert(!pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, 0) && !g_InvExtraSlotCount);
+    assert(g_AyaInventoryItems[1] == 7 && !g_AyaInventoryItems[SLOTS + 1] && g_AyaSaveState.equipped_weapon_slot == 1);
+    assert(pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, 2) == 2);
+    for (int i = 0; i < SLOTS; i++) g_AyaInventoryItems[i] = 1;
+    g_AyaInventoryItems[SLOTS] = 9;
+    assert(pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, 0) == 2 && g_InvExtraSlotCount == 2 && g_AyaInventoryItems[SLOTS] == 9);
+    /* the baton's place and the case's add up, and one going leaves the other */
+    assert(pe_re_bag_room_set(PE_RE_BAG_ROOM_BATON, 1) == 1 && g_InvExtraSlotCount == 3);
+    memset(g_AyaInventoryItems, 0, sizeof g_AyaInventoryItems);
+    g_AyaSaveState.equipped_weapon_slot = 0;
+    assert(!pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, 0) && g_InvExtraSlotCount == 1);
+    assert(!pe_re_bag_room_set(PE_RE_BAG_ROOM_BATON, 0) && !g_InvExtraSlotCount);
+    start();
+}
+
 int main(void) {
     pe_re_pocket_hooks();
     used_in_a_fight();
@@ -714,6 +769,7 @@ int main(void) {
     ammo();
     one_row_of_ammo();
     icons();
+    side_pack_room();
     puts("pe_re_pocket_test: passed");
     return 0;
 }

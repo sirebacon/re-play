@@ -60,6 +60,13 @@ int pe_re_inv_slots_max(const PeReProgress *p, unsigned player, const PeReItemRu
     return cap > 0 && cap <= PE_RE_POCKET_MAX ? cap : PE_RE_POCKET_SLOTS;
 }
 
+int pe_re_inv_case_growth(const PeReProgress *p, const PeReItemRules *rules) {
+    if (!p || (p->aside.on && p->aside.slots)) return 0;      /* the aside's case is its own: nothing has grown */
+    const int start = rules && rules->pocket_start > 0 ? rules->pocket_start : PE_RE_POCKET_SLOTS;
+    const int grown = pe_re_pocket_capacity(p) - start;
+    return grown > 0 ? grown : 0;
+}
+
 static void count_recovery(PeReProgress *p, const PeReHealSpec *heal) {
     if (heal->ranked && p->run.recoveries < 0xFFFF) p->run.recoveries++;
 }

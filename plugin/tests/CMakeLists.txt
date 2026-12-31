@@ -292,12 +292,12 @@ add_executable(test-re-recovery pe_re_recovery_test.c ../host-pe1/pe_re_recovery
 target_link_libraries(test-re-recovery PRIVATE re-play-core)
 target_include_directories(test-re-recovery PRIVATE ../host-pe1)
 # The points bought for a gun, through every way its PE copy is wiped
-add_executable(test-re-weapon-plus pe_re_weapon_plus_test.c ../host-pe1/pe_re_weapons.c ../host-pe1/pe_re_gear.c
+add_executable(test-re-weapon-plus pe_re_weapon_plus_test.c ../host-pe1/pe_re_weapons.c ../host-pe1/pe_re_gear.c ../host-pe1/pe_re_bag_room.c
     ../host-pe1/pe_re_gear_re2.c ../host-pe1/pe_re_row_fit.c ../host-pe1/pe_re_weapon_names.c re_host_none.c)
 target_link_libraries(test-re-weapon-plus PRIVATE re-play-core)
 target_include_directories(test-re-weapon-plus PRIVATE ../host-pe1 ../compat)
 # RE2's items and ammo in Aya's PE bag, and out of the item box
-add_executable(test-re-pocket pe_re_pocket_test.c ../host-pe1/pe_re_pocket_pe1.c ../host-pe1/pe_re_ammo.c
+add_executable(test-re-pocket pe_re_pocket_test.c ../host-pe1/pe_re_pocket_pe1.c ../host-pe1/pe_re_ammo.c ../host-pe1/pe_re_bag_room.c
     ../host-pe1/pe_re_gear.c ../host-pe1/pe_re_gear_re2.c ../host-pe1/pe_re_row_fit.c)
 target_link_libraries(test-re-pocket PRIVATE re-play-core)
 target_include_directories(test-re-pocket PRIVATE ../host-pe1 ../compat)

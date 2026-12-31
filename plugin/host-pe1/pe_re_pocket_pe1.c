@@ -5,6 +5,8 @@
  * and supports Use, Move, Discard, and RE2-style 2-step manual Combine directly from Aya's native
  * item popup. */
 #include "pe_re_ammo_types.h"
+#include "pe_re_bag_room.h"
+#include "pe_re_inv.h"
 #include "pe_re_pocket_pe1.h"
 #include "ammo_types_api.h"
 #include "pe_re_gear.h"
@@ -281,6 +283,9 @@ static void sync_pocket(void) {
     if (!s_progress || !s_game) return;
     if (!pe_in_battle()) take_used();                       /* in a fight a turn may still be waiting: on_item_use */
     keep_restored();
+    /* The game's own bag item (RE2's Side Pack) grows the case: her bag grows with it, before anything is put in
+     * it, so the case's last places have one here too. Only that item and BP's Item Capacity grow it. */
+    pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, pe_re_inv_case_growth(s_progress, pe_re_item_rules(s_game)));
     const unsigned held = s_progress->held < PE_RE_POCKET_MAX ? s_progress->held : PE_RE_POCKET_MAX;
     /* Pass 1: unmount removed or shifted slots first so freed bag slots are immediately
      * available to Pass 2 even when Aya's bag is 100% full. */
@@ -1119,6 +1124,7 @@ void pe_re_pocket_unload(int inventory_replaced) {
         memset(s_ammo_count, 0, sizeof s_ammo_count);
         memset(s_ammo_name, 0, sizeof s_ammo_name);
     }
+    pe_re_bag_room_set(PE_RE_BAG_ROOM_CASE, 0);     /* the case's places go with it; PE's bag is hers again */
     cancel_combine();
     look_over(0);
     s_check_item = 0;

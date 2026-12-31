@@ -67,6 +67,10 @@ void pe_re_inv_touch(PeReInvState *st);
 /* Logical pocket slot usage and cap under `rules` (falls back to pe_re_pocket_capacity, the game hook the session set, without rules). */
 int pe_re_inv_slots_used(const PeReProgress *p, const PeReItemRules *rules);
 int pe_re_inv_slots_max(const PeReProgress *p, unsigned player, const PeReItemRules *rules);
+/* How many slots the pocket has gained over the game's start (PeReItemRules.pocket_start): 2 once RE2's Side Pack
+ * is on, 0 before it, for a game with no such item, while the case is someone else's (an aside part's own size)
+ * and with no progress. A host whose own bag holds the pocket adds this many places to it. */
+int pe_re_inv_case_growth(const PeReProgress *p, const PeReItemRules *rules);
 
 /* Read-only snapshots. Return total entries available (may exceed `max` if truncated). */
 int pe_re_inv_list_pocket(const PeReInvState *st, const PeReSession *s, const PeReItemRules *rules,
