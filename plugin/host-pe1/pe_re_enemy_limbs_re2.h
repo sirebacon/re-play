@@ -10,4 +10,4 @@ const PeImpMove *pe_enemy_source_move(const Foe *f, int own, int move);   /* of 
 /* Its parts turned on their joints until the next frame, with all that hangs on them: `turns` is asked for each part
  * how it stands on the one that carries it, and may change it */
 int pe_enemy_limbs_turned(const Foe *f, int part, PeEnemyBone3 *b);        /* where that left one, or where it stands; 0, or -1 */
-void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double on[3][3]), void *ctx);
+void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double on[3][3]), void *ctx, const double root[3]);   /* `root`: where its first part goes, NULL: it stays */

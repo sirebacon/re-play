@@ -19,6 +19,7 @@ typedef struct PeReGesture {
     unsigned poses, turns;
     const PeReGesturePose *pose;
     uint32_t stays;                             /* parts that keep their own way round whatever their parent does (bit n: part n) */
+    unsigned takes_over;                        /* for so many frames it comes out of the pose she was last seen in, a clip's; 0: out of her own */
     /* What she has in her hand till frame `leaves`, and that then flies the way she faces. NULL: nothing */
     const char *thing;                          /* its model, without the game's prefix */
     uint8_t hand;
@@ -32,6 +33,11 @@ typedef double PeReTurn[3][3];
  * her own ahead (+X) in the room. The others follow her first part. */
 void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces, unsigned bones, const int16_t *parent,
                         const int32_t (*rel)[3], PeReTurn *r, double (*t)[3]);
+/* From turn `a` to `b` the short way round, `k` of it */
+void pe_re_gesture_between(const PeReTurn a, const PeReTurn b, double k, PeReTurn out);
+/* She was last seen turned `was`, her first part at `at` (all in the room): `k` of the way from there to how she is now */
+void pe_re_gesture_out_of(double k, const PeReTurn *was, const double at[3], unsigned bones, const int16_t *parent,
+                          const int32_t (*rel)[3], PeReTurn *r, double (*t)[3]);
 /* What has left her hand at `from`, `frames` later: 1 and where, or 0 once it lies on the floor (y `floor`, down) */
 /* What has left her hand at `from` for `to` (as high as it is to strike), `frames` later: PE_RE_GESTURE_FLIES and where,
  * _MEETS on the frame it is there, then _FLIES as it falls back off that; _NONE once it lies on the floor */

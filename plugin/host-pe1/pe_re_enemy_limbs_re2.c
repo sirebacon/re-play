@@ -236,7 +236,7 @@ void pe_enemy_limbs_put(const Foe *f, int part, const Bone *now, const Bone *to)
 }
 
 /* What each corner moves by is kept in its part's own space, as the pack has it: torn parts and folded ones go along */
-void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double on[3][3]), void *ctx) {
+void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double on[3][3]), void *ctx, const double root[3]) {
     const PeEnemyPack *p = f->pack;
     Limbs *l = limbs_of(f);
     Bone now[PE_ENEMY_MAX_BONES], *const to = l->to;
@@ -245,6 +245,7 @@ void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double
         double on[3][3], rest[3], out[3];
         if (up >= b || bone_now(f, b, &now[b])) return;
         to[b] = now[b];
+        if (up < 0 && root) memcpy(to[b].at, root, sizeof to[b].at);
         if (up >= 0) {
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 3; c++)

@@ -79,6 +79,6 @@ static void petals(void *ctx, int part, double on[3][3]) {
 }
 void pe_enemy_flower_place(Foe *f) {
     Bloom *b = bloom_of(f);
-    if (pe_enemy_ivy_is(f)) { pe_enemy_ivy_poses(f), pe_enemy_limbs_turn(f, ivy_petals, b); return; }
-    if (pe_enemy_flower_has(f) && b->flower.shown && f->pack->bones >= PE_RE2_PETALS + PE_RE2_PETAL_PARTS) pe_enemy_limbs_turn(f, petals, b);
+    if (pe_enemy_ivy_is(f)) { pe_enemy_ivy_poses(f), pe_enemy_limbs_turn(f, ivy_petals, b, NULL); return; }
+    if (pe_enemy_flower_has(f) && b->flower.shown && f->pack->bones >= PE_RE2_PETALS + PE_RE2_PETAL_PARTS) pe_enemy_limbs_turn(f, petals, b, NULL);
 }

@@ -3372,6 +3372,9 @@ static struct {
     double from[3];
     int aimed, met, broken;                    /* it is thrown at `to`; it got there, or she was stopped, and nobody was told yet */
     double to[3];
+    unsigned seen;                             /* the bones she was last seen with as it began, and how (in the room): takes_over */
+    PeReTurn was[PE_RE_GESTURE_PARTS];
+    double was_at[3];
 } s_gesture;
 static FieldModelSlot s_thing_mesh;
 
@@ -3495,6 +3498,15 @@ int pe_re_stage_stand_in_gesture(const PeReGesture *gesture) {
         load_model_slot(&s_thing_mesh, asset, "Thing in her hand", 0);
     }
     s_gesture.is = gesture, s_gesture.frame = 0, s_gesture.thrown = 0, s_gesture.aimed = s_gesture.met = s_gesture.broken = 0;
+    s_gesture.seen = 0;
+    if (gesture->takes_over && s_stand_in.rig.bones > 0 && s_stand_in.rig.bones <= PE_RE_GESTURE_PARTS) {
+        s_gesture.seen = (unsigned)s_stand_in.rig.bones;
+        for (unsigned b = 0; b < s_gesture.seen; b++) pe_imp_mm(s_stand_in.rm, s_stand_in.pose[b].r, s_gesture.was[b]);
+        for (int r = 0; r < 3; r++) {
+            s_gesture.was_at[r] = s_stand_in.at[r];
+            for (int c = 0; c < 3; c++) s_gesture.was_at[r] += s_stand_in.rm[r][c] * s_stand_in.pose[0].t[c];
+        }
+    }
     return 1;
 }
 void pe_re_stage_gesture_to(double x, double z) {
@@ -3520,6 +3532,12 @@ static void gesture_posed(const PeImpModel *model, FieldBonePose *pose) {
     double at[PE_RE_GESTURE_PARTS][3];
     for (uint32_t b = 0; b < model->bones; b++) memcpy(turn[b], pose[b].r, sizeof turn[b]), memcpy(at[b], pose[b].t, sizeof at[b]);
     pe_re_gesture_pose(g, s_gesture.frame, s_gesture.faces, model->bones, model->parent, model->rel, turn, at);
+    if (s_gesture.seen == model->bones && s_gesture.frame < g->takes_over) {
+        const double k = (double)s_gesture.frame / g->takes_over;
+        double from[3];
+        for (int c = 0; c < 3; c++) from[c] = s_gesture.was_at[c] - s_stand_in.at[c];
+        pe_re_gesture_out_of(k * k * (3 - 2 * k), s_gesture.was, from, model->bones, model->parent, model->rel, turn, at);
+    }
     for (uint32_t b = 0; b < model->bones; b++) memcpy(pose[b].r, turn[b], sizeof turn[b]), memcpy(pose[b].t, at[b], sizeof at[b]);
 }
 /* What she throws, in her hand or on its way, and the movement a frame on */

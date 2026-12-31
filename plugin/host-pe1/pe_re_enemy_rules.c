@@ -770,8 +770,7 @@ static void step_hold(Foe *f) {
         s_ctl->hold(s_cur, 0);
         pe_enemy_pair_parts(f);
         f->holding = f->took = 0, f->lost = LOST_FRAMES, s_re.slipped = 1;
-        idle(f);
-        pe_enemy_flinch_lets_slip(f);
+        if (!pe_enemy_flinch_lets_slip(f)) idle(f);
         pe_re_slip_from(s_cur);
         pe_mod_log(MOD_ID, "battle: %s loses her", f->pack->name);
         return;

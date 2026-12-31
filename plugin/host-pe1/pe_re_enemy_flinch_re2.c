@@ -11,7 +11,9 @@
 #include "pe_enemy_limbs_re2.h"
 #include "pe_enemy_rush_re2.h"
 #include "pe_mod_api.h"
+#include "pe_re_gesture.h"
 
+#define CONST3(m) ((const double (*)[3])(m))
 enum { CHEST = 0, HIPS = 1, FLAMETHROWER = 16, NO_NEW_NERVE = 0x40 };   /* its Type's bit */
 
 typedef struct {
@@ -29,7 +31,10 @@ typedef struct {
     double from;                               /* the way it is driven, in the field */
     int quiet;                                 /* frames before it may cry out again (EM10.C's 150) */
     double lean;                               /* its chest's, this frame */
+    int eases;                                 /* the frames it still comes out of the pose below, its parts' turns on their parents */
+    double held[PE_ENEMY_MAX_BONES][3][3], held_at[3];
 } Flinch;
+static void keeps_pose(const Foe *f, Flinch *k);
 static Flinch s_flinch[PE_ENEMY_FOES];
 static Flinch *flinch_of(const Foe *f) { return &s_flinch[f - pe_enemy_foes()]; }
 static int rnd256(void *ctx) { (void)ctx; return (int)(pe_enemy_rnd() * 256) & 0xFF; }
@@ -232,13 +237,14 @@ int pe_enemy_flinch_thrown(Foe *f) {
     return thrown(f, k);
 }
 /* (RE-Play's own: in RE2 whoever it held always throws it off, pe_enemy_flinch_thrown) */
-void pe_enemy_flinch_lets_slip(Foe *f) {
+int pe_enemy_flinch_lets_slip(Foe *f) {
     Flinch *k = flinch_of(f);
-    if (!on_its_feet(f) || !can_reel(f)) return;
+    if (!on_its_feet(f) || !can_reel(f)) return 0;
+    keeps_pose(f, k);
     stops_for(f, k);
     k->reels = 1;
     pe_re2_reel_begin(&k->reel, 1);
-    reeling(f, k);
+    return reeling(f, k);
 }
 /* It goes down as from a hit that drops it (Em10_dm00) */
 int pe_enemy_flinch_knocked(Foe *f) {
@@ -389,9 +395,38 @@ static void leans(void *ctx, int part, double on[3][3]) {
             on[0][k] = x * c + y * s, on[1][k] = y * c - x * s;
         }
 }
+enum { EASES = 9 };
+static double eased(const Flinch *k) { const double t = 1 - (double)k->eases / (EASES + 1); return t * t * (3 - 2 * t); }
+static void eases(void *ctx, int part, double on[3][3]) {
+    const Flinch *k = ctx;
+    pe_re_gesture_between(k->held[part], CONST3(on), eased(k), on);
+}
+/* The pose it is in now, for the next to come out of */
+static void keeps_pose(const Foe *f, Flinch *k) {
+    PeEnemyBone3 b[PE_ENEMY_MAX_BONES];
+    k->eases = 0;
+    for (int i = 0; i < f->pack->bones; i++) {
+        const int up = f->pack->bone[i].parent;
+        if (up >= i || pe_enemy_limbs_bone(f, i, &b[i])) return;
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                k->held[i][r][c] = up < 0 ? b[i].m[r][c] : b[up].m[0][r] * b[i].m[0][c] + b[up].m[1][r] * b[i].m[1][c] + b[up].m[2][r] * b[i].m[2][c];
+    }
+    memcpy(k->held_at, b[0].at, sizeof k->held_at);
+    k->eases = EASES;
+}
 void pe_enemy_flinch_place(Foe *f) {
     Flinch *k = flinch_of(f);
-    if (k->lean) pe_enemy_limbs_turn(f, leans, &k->lean);
+    PeEnemyBone3 now;
+    if (k->eases > 0 && k->reel.on && !pe_enemy_limbs_bone(f, 0, &now)) {
+        double at[3];
+        for (int c = 0; c < 3; c++) at[c] = k->held_at[c] + (now.at[c] - k->held_at[c]) * eased(k);
+        pe_enemy_limbs_turn(f, eases, k, at);
+        k->eases--;
+        return;
+    }
+    k->eases = 0;
+    if (k->lean) pe_enemy_limbs_turn(f, leans, &k->lean, NULL);
 }
 
 /* Unified RE2 elemental & weapon hit-reaction effects (spawned on v->hurt):

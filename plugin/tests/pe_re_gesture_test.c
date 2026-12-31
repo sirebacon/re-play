@@ -68,6 +68,19 @@ int main(void) {
         }
         memcpy(was, r, sizeof was);
     }
+    /* out of a pose she was last seen in: that one at first, her own at last, and each part still at the end of its parent */
+    PeReTurn held[BONES], now[BONES];
+    double held_at[BONES][3], now_at[BONES][3];
+    stand(held, held_at), pe_re_gesture_pose(&k_wave, 10, behind, BONES, k_parent, k_rel, held, held_at);
+    held_at[0][0] += 300;
+    for (int i = 0; i <= 4; i++) {
+        stand(now, now_at), pe_re_gesture_out_of(i / 4.0, held, held_at[0], BONES, k_parent, k_rel, now, now_at);
+        assert(near(now_at[0][0], 300 - 75 * i) && near(hypot(hypot(now_at[3][0] - now_at[2][0], now_at[3][1] - now_at[2][1]), now_at[3][2] - now_at[2][2]), 300));
+        for (int b = 0; b < BONES; b++) {
+            turned(now[b]);
+            for (int c = 0; c < 9 && !(i % 4); c++) assert(fabs(now[b][c / 3][c % 3] - (i ? r0 : held)[b][c / 3][c % 3]) < 1e-6);
+        }
+    }
     /* what she lets go of goes ahead, up, then down to the floor */
     const double from[3] = {0, -1000, 0};
     double at[3];
@@ -90,7 +103,7 @@ int main(void) {
     const PeReSubPlayer *sherry = pe_re_sub_player(&pe_re_game_pack_re2, 0x0F), *ada = pe_re_sub_player(&pe_re_game_pack_re2, 0x0E);
     assert(sherry && ada && sherry->throws && !ada->throws);
     const PeReGesture *g = sherry->slips;
-    assert(g && !ada->slips && !g->thing && g->frames <= 30);       /* she lets go of nothing, and is soon up again */
+    assert(g && !ada->slips && !g->thing && g->frames <= 40);       /* she lets go of nothing, and is soon up again */
     for (unsigned p = 0; p < g->poses; p++) assert(g->pose[p].frame < g->frames && (!p || g->pose[p].frame > g->pose[p - 1].frame) && g->pose[p].height < 1254);
     g = sherry->throws;
     assert(g->thing && g->leaves < g->frames && g->hand < PE_RE_GESTURE_PARTS);

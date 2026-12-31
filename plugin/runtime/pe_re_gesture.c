@@ -37,8 +37,7 @@ static void to_quat(const PeReTurn m, Quat q) {
     const double size = 2 * sqrt(d[most]);
     for (int k = 0; k < 4; k++) q[k] = all[most][k] / size;
 }
-/* From turn `a` to `b` the short way round, `k` of it */
-static void between(const PeReTurn a, const PeReTurn b, double k, PeReTurn out) {
+void pe_re_gesture_between(const PeReTurn a, const PeReTurn b, double k, PeReTurn out) {
     Quat p, q;
     to_quat(a, p), to_quat(b, q);
     double same = 0, size = 0;
@@ -82,7 +81,7 @@ void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces
         const int room = parent[n] < 0 || (g->stays >> n & 1);
         if (a && room) times(faces, left, left);
         if (b && room) times(faces, right, right);
-        between(left, right, k, own[n]);
+        pe_re_gesture_between(left, right, k, own[n]);
     }
     const double ahead = (a ? a->ahead : 0) * (1 - k) + (b ? b->ahead : 0) * k, stood = t[0][1];
     for (int c = 0; c < 3; c++) t[0][c] += faces[c][0] * ahead;
@@ -92,6 +91,27 @@ void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces
         if (p < 0) { memcpy(r[n], own[n], sizeof r[n]); continue; }
         if (g->stays >> n & 1) memcpy(r[n], own[n], sizeof r[n]);
         else times(r[p], own[n], r[n]);
+        for (int c = 0; c < 3; c++) t[n][c] = t[p][c] + r[p][c][0] * rel[n][0] + r[p][c][1] * rel[n][1] + r[p][c][2] * rel[n][2];
+    }
+}
+
+void pe_re_gesture_out_of(double k, const PeReTurn *was, const double at[3], unsigned bones, const int16_t *parent,
+                          const int32_t (*rel)[3], PeReTurn *r, double (*t)[3]) {
+    if (k >= 1 || bones > PE_RE_GESTURE_PARTS) return;
+    PeReTurn now[PE_RE_GESTURE_PARTS];
+    memcpy(now, r, bones * sizeof *now);
+    for (unsigned n = 0; n < bones; n++) {      /* each part on its parent, or an arm would cut across her */
+        const int p = parent[n];
+        if (p < 0) {
+            pe_re_gesture_between(was[n], now[n], k, r[n]);
+            for (int c = 0; c < 3; c++) t[n][c] = at[c] + (t[n][c] - at[c]) * k;
+            continue;
+        }
+        PeReTurn up, then, is;
+        back(was[p], up), times(up, was[n], then);
+        back(now[p], up), times(up, now[n], is);
+        pe_re_gesture_between(then, is, k, is);
+        times(r[p], is, r[n]);
         for (int c = 0; c < 3; c++) t[n][c] = t[p][c] + r[p][c][0] * rel[n][0] + r[p][c][1] * rel[n][1] + r[p][c][2] * rel[n][2];
     }
 }

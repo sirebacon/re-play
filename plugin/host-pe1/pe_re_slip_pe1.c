@@ -13,13 +13,14 @@
 #define PI 3.14159265358979323846
 #define FARTHER 1.5             /* and how much farther off she ends */
 #define HER_RADIUS 350.0        /* the room's units */
-/* the movement's frames she runs in; for how many she turns the way she runs; and how long one may be in coming (a clip of the hold's still has her) */
-enum { FOES = 7, RUNS_FROM = 2, RUNS_TO = 19, TURNS_IN = 3, WAITS_MOST = 8 };
+/* the movement's frames she runs in; in how many she comes round to the way she runs; and how long one may be in coming (a clip of the hold's still has her) */
+enum { FOES = 7, RUNS_FROM = 3, RUNS_TO = 27, TURNS_IN = 10, WAITS_MOST = 8 };
 
 static const PeReGesture *s_how;
 static struct {
     int on, started, frame, waits, locked;
     double x, z, from, off;                         /* what she slips from; her bearing and how far, from it */
+    int turned;                                     /* how far from the way she runs she faced as it began (4096 a turn) */
     double round;                                   /* how far round it she gets, either way */
 } s;
 
@@ -31,11 +32,20 @@ void pe_re_slip_over(void) {
     s.on = s.locked = 0;
 }
 
-/* Where she is after `frame` frames of it, off the one she slips from */
-static void way(double round, int frame, double at[2]) {
-    const double k = frame <= RUNS_FROM ? 0 : frame >= RUNS_TO ? 1 : (double)(frame - RUNS_FROM) / (RUNS_TO - RUNS_FROM);
+static double eased(double k) { return k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k); }
+/* `k` of the way, off the one she slips from */
+static void along(double round, double k, double at[2]) {
     const double a = s.from + round * k, r = s.off * (1 + (FARTHER - 1) * k);
     at[0] = sin(a) * r, at[1] = cos(a) * r;
+}
+/* Where she is after `frame` frames of it: she gathers speed, and loses it again */
+static void way(double round, int frame, double at[2]) { along(round, eased((double)(frame - RUNS_FROM) / (RUNS_TO - RUNS_FROM)), at); }
+/* The way she faces, running there */
+static int faces(double round, int frame) {
+    const double k = fmin(eased((double)(frame - RUNS_FROM) / (RUNS_TO - RUNS_FROM)), 0.999);
+    double a[2], b[2];
+    along(round, k, a), along(round, k + 0.001, b);
+    return (int)lrint(atan2(b[0] - a[0], b[1] - a[1]) * 2048 / PI) - 0x800;
 }
 /* How far from the nearest of the others she comes out that way; less than nothing when a wall is in it, the less the sooner */
 static double worth(double round, int foe) {
@@ -66,6 +76,7 @@ void pe_re_slip_from(int foe) {
         const double round = k_round[i] * PI / 6, is = worth(round, foe);
         if (is > best) best = is, s.round = round;
     }
+    s.turned = ((her->rot_y - faces(s.round, 0) + 0x800) & 0xFFF) - 0x800;
     pe_mod_log("pe_re_play", "battle: she slips away");
 }
 
@@ -86,11 +97,7 @@ void pe_re_slip_frame(int runs) {
     double was[2], at[2];
     way(s.round, s.frame, was), way(s.round, ++s.frame, at);
     double step[2] = {at[0] - was[0], at[1] - was[1]};
-    if (step[0] != 0 || step[1] != 0) {
-        const int want = (int)lrint(atan2(step[0], step[1]) * 2048 / PI) - 0x800, left = s.frame - RUNS_FROM;
-        const int off = ((want - her->rot_y + 0x800) & 0xFFF) - 0x800;
-        her->rot_y = (short)((her->rot_y + (left < TURNS_IN ? off / (TURNS_IN + 1 - left) : off)) & 0xFFF);
-        pe_re_stage_battle_slide(her->pos_x / 65536.0, her->pos_z / 65536.0, HER_RADIUS, step);
-        her->pos_x += (int)lrint(step[0] * 65536), her->pos_z += (int)lrint(step[1] * 65536);
-    }
+    her->rot_y = (short)((faces(s.round, s.frame) + (int)lrint(s.turned * (1 - eased((double)s.frame / TURNS_IN)))) & 0xFFF);
+    pe_re_stage_battle_slide(her->pos_x / 65536.0, her->pos_z / 65536.0, HER_RADIUS, step);
+    her->pos_x += (int)lrint(step[0] * 65536), her->pos_z += (int)lrint(step[1] * 65536);
 }

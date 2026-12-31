@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "pe1/battle_runtime.h"
 #include "pe_game.h"
@@ -12,7 +13,7 @@
 FieldActor *g_PlayerEntity;
 int g_FieldMoveLock;
 static FieldActor s_her;
-static const PeReGesture k_duck = {.frames = 23};
+static const PeReGesture k_duck = {.frames = 34};
 static double s_foe[3][2], s_wall = 1e9;            /* where they are; a wall along x, beyond it */
 static int s_foes, s_can = 1, s_left, s_does;
 
@@ -24,7 +25,7 @@ int pe_re_enemy_rules_where(int foe, double *x, double *z) {
 int pe_re_stage_stand_in_gesture(const PeReGesture *g) {
     assert(g == &k_duck);
     if (!s_can) return 0;
-    s_left = 23, s_does = PE_RE_GESTURE_HELD;
+    s_left = 34, s_does = PE_RE_GESTURE_HELD;
     return 1;
 }
 int pe_re_stage_gesture_state(void) { return s_does = s_left-- > 0 ? s_does : PE_RE_GESTURE_NONE; }
@@ -42,9 +43,21 @@ static void held(void) {                            /* it is at 0, 0 and has her
     s_her.pos_x = 0, s_her.pos_z = 400 * 65536, s_her.rot_y = 0;
     pe_re_slip_from(0);
 }
+static double s_jolt;                               /* the most her step changed from a frame to the next */
+static int s_spin;                                  /* and the most she turned in one */
 static int runs(void) {
     int frames = 0;
-    while (pe_re_slip_busy() && frames < 100) { pe_re_slip_frame(1), frames++; assert(at_x() <= s_wall + 1); }
+    double was[2] = {0, 0};
+    s_jolt = s_spin = 0;
+    while (pe_re_slip_busy() && frames < 100) {
+        const double x = at_x(), z = at_z();
+        const int faced = s_her.rot_y;
+        pe_re_slip_frame(1), frames++;
+        assert(at_x() <= s_wall + 1);
+        const int spun = abs((((s_her.rot_y - faced) + 0x800) & 0xFFF) - 0x800);
+        s_jolt = fmax(s_jolt, hypot(at_x() - x - was[0], at_z() - z - was[1])), s_spin = spun > s_spin ? spun : s_spin;
+        was[0] = at_x() - x, was[1] = at_z() - z;
+    }
     return frames;
 }
 
@@ -61,8 +74,10 @@ int main(void) {
     const double x = at_x(), z = at_z();
     pe_re_slip_frame(0);
     assert(at_x() == x && at_z() == z);                         /* and time that stands still doesn't move her */
-    assert(runs() < 40 && !(g_FieldMoveLock & 1));
+    assert(runs() < 45 && !(g_FieldMoveLock & 1));
     assert(at_z() < -300 && hypot(at_x(), at_z()) > 500);       /* behind it, and farther off */
+
+    assert(s_jolt < 18 && s_spin < 256);                        /* no jump on the way (it is some 1400 long), and no spin */
 
     s_wall = 200;                                               /* a wall on one side: by the other */
     held(), runs();
