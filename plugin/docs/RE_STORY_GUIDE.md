@@ -221,6 +221,8 @@ What the sheet's columns are called is at the top of the tool.
 
 RE-Play's own story comes built into the mod, made the same way. It shows on Your story packs as
 `(built in) re_play`: turn it off there to play RE2's words, or write a pack of your own, which wins over it.
+A pack written for one hero can say so with `--host pe1` (Parasite Eve's Aya): when RE-Play runs inside another
+game, it is left out.
 
 ## 7. Share it
 

@@ -36,14 +36,14 @@ include(pe_import_sources.cmake OPTIONAL)   # the game's import library files co
 set(pack_sources ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_build.c ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_pack.c
     ${PE_SOURCE}/mods/pe_enemy_import/pe_enemy_target.c)
 
-# The story packs RE-Play ships (story/<pack>/*.txt), built in: host-pe1/pe_re_story_builtin.h
-file(GLOB story_builtin_files CONFIGURE_DEPENDS story/*/*.txt)
+# The story packs RE-Play ships (story/<host>/<pack>/*.txt), built in: runtime/pe_re_story_builtin.h
+file(GLOB story_builtin_files CONFIGURE_DEPENDS story/*/*/*.txt)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/pe_re_story_builtin_data.c
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_story_builtin.py ${CMAKE_CURRENT_SOURCE_DIR}/story
             ${CMAKE_CURRENT_BINARY_DIR}/pe_re_story_builtin_data.c
     DEPENDS tools/gen_story_builtin.py ${story_builtin_files})
 add_library(re-story-builtin STATIC ${CMAKE_CURRENT_BINARY_DIR}/pe_re_story_builtin_data.c)
-target_include_directories(re-story-builtin PRIVATE host-pe1)
+target_include_directories(re-story-builtin PRIVATE runtime)
 set_target_properties(re-story-builtin PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
 add_library(re_play MODULE ${runtime_sources} ${import_sources} ${adapter_sources} ${shim_sources} ${enemy_sources} ${reader_sources} ${pe_import_sources} ${pack_sources}

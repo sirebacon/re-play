@@ -26,7 +26,9 @@ int pe_re_story_pack_rules(const char *pack);      /* and of one pack */
 /* After end: what only shows in play otherwise. Messages and voices the game doesn't have, looks that can't be
  * worn (`drawable`: the host's own limits, or NULL). Slower: it opens rooms and models. How many problems. */
 int pe_re_story_check(const char *store, int (*drawable)(const PeImpModel *), PeReStoryProblem say, void *user);
-/* What a file says of its pack above its first change: "" where it doesn't. */
+/* What a file says of its pack above its first change: "" where it doesn't. `host = <id>` names the host game
+ * whose hero says its words (ReHostGame.id, such as pe1); the host leaves out a pack made for another. */
+void pe_re_story_setting(const char *text, size_t size, const char *key, char *out, size_t out_size);
 void pe_re_story_about(const char *text, size_t size, char *name, size_t name_size, char *author, size_t author_size);
 
 /* A name as packs write it: "Ada (NPC)" is ada_npc. */

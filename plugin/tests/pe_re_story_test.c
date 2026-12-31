@@ -153,6 +153,7 @@ static void wrong(const char *text, int rules, int problems, int line, const cha
 static void test_mistakes(const char *store) {
     char big[400];
     wrong("[text 1-01/1]\nsay = x\n", 0, 1, 1, "starts with", store);
+    wrong(TOP "host = PE 1\n[text 1-01/2]\nsay = y\n", 1, 1, 3, "host = PE 1 isn't a game's id", store);
     wrong("format = 2\ngame = re2\n[text 1-01/1]\nsay = x\n", 0, 2, 3, "format = 2", store);
     wrong("format = 1\ngame = re9\n[text 1-01/1]\nsay = x\n", 0, 2, 3, "re9", store);
     wrong(TOP "[text one]\nsay = x\n[text 1-01/2]\nsay = y\n", 1, 1, 3, "[text one]", store);   /* the next is still read */
@@ -354,17 +355,23 @@ static void test_files(void) {
     CHECK(strstr(s_toast, "No list written"));
 }
 
-/* The packs that come with the plugin: read first, so the player's own win; turned off like the others */
+/* The packs that come with the plugin: the host game's own, read first so the player's own win; turned off like the others */
 static void test_builtin(void) {
     static const char apple[] = TOP "name = Brought along\n[text 1-01/0]\nsay = built in\n[text 1-01/2]\nsay = only here\n";
     static const char more[] = TOP "[text 1-01/0]\nsay = second file\n";
-    static const PeReStoryBuiltin packs[] = {{"brought", "a.txt", (const unsigned char *)apple, sizeof apple - 1},
-                                             {"brought", "b.txt", (const unsigned char *)more, sizeof more - 1}};
+    static const char other[] = TOP "host = pe2\nname = Another hero\n[text 1-01/0]\nsay = not here\n";
+    static const PeReStoryBuiltin packs[] = {{"pe1", "brought", "a.txt", (const unsigned char *)apple, sizeof apple - 1},
+                                             {"pe1", "brought", "b.txt", (const unsigned char *)more, sizeof more - 1},
+                                             {"pe2", "brought", "a.txt", (const unsigned char *)other, sizeof other - 1},
+                                             {"pe2", "theirs", "a.txt", (const unsigned char *)other, sizeof other - 1}};
     PeReSession s = {.game = pe_re_game_named("re2"), .stage = 0, .room = 1};
     char out[400];
     clear_home();
     SDL_CreateDirectory(STORE "/home/import");
-    pe_re_story_files_builtin(packs, 2);
+    pe_re_story_files_builtin(packs, 4);
+    pe_re_story_files_load();                                          /* no host game: none of them */
+    CHECK(pe_re_story_files_count() == 0);
+    pe_re_story_files_host("pe1");
     pe_re_story_files_load();
     CHECK(pe_re_story_files_count() == 1 && !strcmp(pe_re_story_files_name(0), "Brought along"));
     CHECK(!pe_re_story_text(&s, 0, out, sizeof out) && !strcmp(out, "second file"));   /* its files in their order */
@@ -373,12 +380,17 @@ static void test_builtin(void) {
     SDL_CreateDirectory(STORE "/home/re_story/(built in) brought");
     CHECK(wrote(STORE "/home/re_story/pear/pack.txt", TOP "[text 1-01/0]\nsay = pear\n"));
     CHECK(wrote(STORE "/home/re_story/(built in) brought/pack.txt", TOP "[text 1-01/2]\nsay = taken\n"));
+    SDL_CreateDirectory(STORE "/home/re_story/kyle");                 /* a pack of the player's for another host game */
+    CHECK(wrote(STORE "/home/re_story/kyle/pack.txt", TOP "host = pe2\nname = Kyle's\n[text 1-01/2]\nsay = Kyle\n"));
     pe_re_story_files_load();
-    CHECK(pe_re_story_files_count() == 2 && !strcmp(pe_re_story_files_name(1), "pear"));
+    CHECK(pe_re_story_files_count() == 3 && !strcmp(pe_re_story_files_name(1), "Kyle's") && !strcmp(pe_re_story_files_name(2), "pear"));
+    *pe_re_story_files_chosen() = 1;
+    pe_re_story_files_about(out, sizeof out);
+    CHECK(!strcmp(out, "Made for pe2, not this game, so left out"));
     CHECK(!pe_re_story_text(&s, 0, out, sizeof out) && !strcmp(out, "pear"));          /* the player's own wins */
     CHECK(!pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));     /* not the made-up one */
     pe_re_story_files_text(out, sizeof out);
-    CHECK(!strcmp(out, "2 packs, 2 changes, 3 mistakes"));   /* its two files, pear over it, the made-up folder */
+    CHECK(!strcmp(out, "3 packs, 2 changes, 3 mistakes"));   /* its two files, pear over it, the made-up folder */
     *pe_re_story_files_chosen() = 0;
     pe_re_story_files_use(0);                                          /* off, and it stays off */
     pe_re_story_files_load();
@@ -389,7 +401,13 @@ static void test_builtin(void) {
     CHECK(!pe_re_story_files_used());
     pe_re_story_files_use(1);
     CHECK(pe_re_story_files_used() && !pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));
+    pe_re_story_files_host("pe2");                                     /* another host game: its own, and Kyle's */
+    pe_re_story_files_load();
+    CHECK(pe_re_story_files_count() == 4 && !strcmp(pe_re_story_files_name(0), "Another hero") && !strcmp(pe_re_story_files_name(1), "Another hero"));
+    CHECK(!pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "Kyle"));
+    pe_re_story_files_host(NULL);
     pe_re_story_files_builtin(NULL, 0);
+    SDL_RemovePath(STORE "/home/re_story/kyle/pack.txt"), SDL_RemovePath(STORE "/home/re_story/kyle");
     SDL_RemovePath(STORE "/home/re_story/(built in) brought/pack.txt"), SDL_RemovePath(STORE "/home/re_story/(built in) brought");
     clear_home();
     pe_re_story_files_load();

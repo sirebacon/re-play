@@ -312,6 +312,8 @@ int pe_re_story_add(const char *pack, const char *file, const char *text, size_t
         } else if (!strcmp(key, "game")) {
             if (!pe_re_game_pack(value)) problem(&rep, "game = %s isn't a game packs can change", value);
             else snprintf(game, sizeof game, "%s", value);
+        } else if (!strcmp(key, "host")) {
+            if (!*value || value[strspn(value, "abcdefghijklmnopqrstuvwxyz0123456789_-")]) problem(&rep, "host = %s isn't a game's id", value);
         } else if (strcmp(key, "name") && strcmp(key, "author")) problem(&rep, "%s isn't a setting here", key);
     }
     return took + close_rule(open, rep);
@@ -418,9 +420,9 @@ void pe_re_story_end(const char *store, PeReStoryProblem say, void *user) {
     s_version++;
 }
 
-void pe_re_story_about(const char *text, size_t size, char *name, size_t name_size, char *author, size_t author_size) {
+void pe_re_story_setting(const char *text, size_t size, const char *want, char *out, size_t out_size) {
     char line[256];
-    *name = *author = 0;
+    *out = 0;
     if (size >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3)) text += 3, size -= 3;
     for (size_t at = 0; at < size;) {
         size_t n = 0;
@@ -433,10 +435,13 @@ void pe_re_story_about(const char *text, size_t size, char *name, size_t name_si
         if (*s == '[') return;
         if (!eq || *s == ';' || *s == '#') continue;
         *eq = 0;
-        const char *key = trim(s), *value = trim(eq + 1);
-        if (!strcmp(key, "name")) snprintf(name, name_size, "%s", value);
-        else if (!strcmp(key, "author")) snprintf(author, author_size, "%s", value);
+        if (!strcmp(trim(s), want)) { snprintf(out, out_size, "%s", trim(eq + 1)); return; }
     }
+}
+
+void pe_re_story_about(const char *text, size_t size, char *name, size_t name_size, char *author, size_t author_size) {
+    pe_re_story_setting(text, size, "name", name, name_size);
+    pe_re_story_setting(text, size, "author", author, author_size);
 }
 
 /* ---- checking ---- */

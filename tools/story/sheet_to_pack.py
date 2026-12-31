@@ -2,6 +2,10 @@
 """Turns writers' dialogue sheets (.xlsx) into a story pack.
 
   python3 sheet_to_pack.py "Leon A.xlsx" "Claire B.xlsx" --name "Our script" --author "Us" --out <folder of packs>
+  python3 sheet_to_pack.py "RE2 Leon.xlsx" "RE2 Claire.xlsx" --name "RE-Play" --host pe1 --out plugin/story/pe1
+
+--host names the host game whose hero says the new words (its adapter's id, such as pe1): another host game leaves
+the pack out. The packs built into RE-Play go in plugin/story/<host>.
 
 Each writer can send back their own copy: only cells somebody filled in are used. The pack is a new folder in --out
 (the game's re_story folder, or anywhere). Python 3.8 or later, nothing else to install.
@@ -175,8 +179,8 @@ class Pack:
                 return name
         return 'off'
 
-    def write(self, name, author):
-        out = [MARK, 'format = 1', 'game = re2', f'name = {plain(name)}']
+    def write(self, name, author, host=''):
+        out = [MARK, 'format = 1', 'game = re2', *([f'host = {host}'] if host else []), f'name = {plain(name)}']
         if author:
             out.append(f'author = {plain(author)}')
         def order(k):
@@ -209,11 +213,19 @@ def folder_name(name):
     return re.sub('[^a-z0-9]+', '_', name.lower()).strip('_') or 'pack'
 
 
+def host_id(text):
+    if text and not re.fullmatch(r'[a-z0-9_-]+', text):
+        raise argparse.ArgumentTypeError(f'{text!r} isn\'t a host game\'s id, such as pe1')
+    return text
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Turns writers' dialogue sheets into a story pack.")
     p.add_argument('sheets', nargs='+', help='.xlsx files; one for each writer, or one for all')
     p.add_argument('--name', default='New dialogue', help='what the game calls the pack')
     p.add_argument('--author', default='')
+    p.add_argument('--host', default='', type=host_id,
+                   help='the host game whose hero says the words, by its id (pe1): other host games leave the pack out')
     p.add_argument('--out', default='.', help='the folder the pack goes in, such as the game\'s re_story folder')
     a = p.parse_args(argv)
     folder = os.path.join(a.out, folder_name(a.name))
@@ -235,7 +247,7 @@ def main(argv=None):
     if not pack.lines:
         print('No new lines were found, so no pack was written.')
         return 1
-    text = pack.write(a.name, a.author)
+    text = pack.write(a.name, a.author, a.host)
     os.makedirs(folder, exist_ok=True)
     with open(path + '.new', 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)

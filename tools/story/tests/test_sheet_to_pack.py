@@ -49,14 +49,14 @@ class Sheets(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.at = self.tmp.name
 
-    def run_tool(self, *books, shared=False, name='My pack'):
+    def run_tool(self, *books, shared=False, name='My pack', more=()):
         paths = []
         for i, sheets in enumerate(books):
             paths.append(os.path.join(self.at, f'{i}.xlsx'))
             book(paths[-1], sheets, shared)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            code = tool.main([*paths, '--name', name, '--author', 'Us', '--out', self.at])
+            code = tool.main([*paths, '--name', name, '--author', 'Us', '--out', self.at, *more])
         path = os.path.join(self.at, tool.folder_name(name), 'pack.txt')
         text = ''
         if os.path.exists(path):
@@ -79,6 +79,14 @@ class Sheets(unittest.TestCase):
                              '\n[voice leon/1/10]\nplay = off\nsubtitle = Kendo: Same\n')
             self.assertIn('format = 1\ngame = re2\nname = My pack\nauthor = Us\n', text)
             self.assertIn('7 new lines, 0 to look at', said)
+
+    def test_host(self):
+        rows = [('Spoken lines', [SPOKEN, ['A and B', 4, 'Aya', 'Hello.', '', '', '[voice leon/1/3]']])]
+        code, text, said = self.run_tool(rows, more=('--host', 'pe1'))
+        self.assertEqual(code, 0, said)
+        self.assertIn('format = 1\ngame = re2\nhost = pe1\nname = My pack\n', text)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_tool(rows, more=('--host', 'PE 1'))
 
     def test_mistakes(self):
         code, text, said = self.run_tool([

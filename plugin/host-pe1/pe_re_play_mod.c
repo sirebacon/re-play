@@ -129,6 +129,8 @@ static int init(void)
     pe_hook_add(pe_event_id(PE_EVENT_IMPORT_PUBLISHED), on_imported, (void *)controls, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_re_scan_notice_start();
     pe_hook_add(PE_HOOK_FRAME, on_field_frame, NULL, PE_PRIORITY_LATE, "pe_re_play");
+    const ReHost *host = re_host();
+    pe_re_story_files_host(host && RE_HOST_HAS(host, game) ? host->game->id : NULL);   /* its hero's words */
     pe_re_story_files_builtin(pe_re_story_builtin_packs, pe_re_story_builtin_count);
     pe_re_story_files_load();
     pe_re_hd_install();

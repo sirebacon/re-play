@@ -19,6 +19,7 @@ enum { STORY_FILE_MAX = 1 << 20,                   /* a pack file is text: this 
 
 typedef struct {
     char folder[128], name[64], author[48];
+    char elsewhere[32];                            /* the host game it is made for, when not this one: left out */
     int off, problems;
     char first[320];                               /* the first of them */
 } Pack;
@@ -28,10 +29,22 @@ static int (*s_drawable)(const PeImpModel *);
 static char s_root[1100], s_store[1100];
 static const PeReStoryBuiltin *s_builtin;
 static int s_builtins;
+static char s_host[32];                            /* the host game's id: its own packs, and those for any */
 
 void pe_re_story_files_builtin(const PeReStoryBuiltin *packs, int count) {
     s_builtin = packs;
     s_builtins = packs && count > 0 ? count : 0;
+}
+
+void pe_re_story_files_host(const char *id) { snprintf(s_host, sizeof s_host, "%s", id ? id : ""); }
+
+/* Whether a file's words are for another host game's hero: its `host`, kept in the pack, leaves it out */
+static int elsewhere(Pack *pack, const char *text, size_t size) {
+    char host[32];
+    pe_re_story_setting(text, size, "host", host, sizeof host);
+    if (!host[0] || !strcmp(host, s_host)) return 0;
+    snprintf(pack->elsewhere, sizeof pack->elsewhere, "%s", host);
+    return 1;
 }
 
 typedef struct { char *text; size_t size, cap; } Text;
@@ -107,7 +120,7 @@ static void read_pack(Pack *pack) {
         pe_re_story_about(text, size, name, sizeof name, author, sizeof author);
         if (name[0] && !strcmp(pack->name, pack->folder)) snprintf(pack->name, sizeof pack->name, "%s", name);
         if (author[0] && !pack->author[0]) snprintf(pack->author, sizeof pack->author, "%s", author);
-        if (!pack->off) pe_re_story_add(pack->folder, shown, text, size, problem, NULL);
+        if (!pack->off && !elsewhere(pack, text, size)) pe_re_story_add(pack->folder, shown, text, size, problem, NULL);
         SDL_free(text);
     }
     SDL_free(file);
@@ -124,7 +137,7 @@ static void read_builtin(Pack *pack, int from, int to) {
         pe_re_story_about((const char *)b->text, b->size, name, sizeof name, author, sizeof author);
         if (name[0] && !strcmp(pack->name, pack->folder)) snprintf(pack->name, sizeof pack->name, "%s", name);
         if (author[0] && !pack->author[0]) snprintf(pack->author, sizeof pack->author, "%s", author);
-        if (!pack->off) pe_re_story_add(pack->folder, shown, (const char *)b->text, b->size, problem, NULL);
+        if (!pack->off && !elsewhere(pack, (const char *)b->text, b->size)) pe_re_story_add(pack->folder, shown, (const char *)b->text, b->size, problem, NULL);
     }
 }
 
@@ -139,8 +152,9 @@ void pe_re_story_files_load(void) {
     pe_re_story_folder(s_root);
     snprintf(path, sizeof path, "%s/" TURNED_OFF, s_root);
     char *off = SDL_LoadFile(path, NULL), **name = list(s_root, "*", &names);
-    for (int i = 0, j; i < s_builtins; i = j) {    /* first, so that the player's own win */
-        for (j = i + 1; j < s_builtins && !strcmp(s_builtin[j].folder, s_builtin[i].folder); j++) {}
+    for (int i = 0, j; i < s_builtins; i = j) {    /* first, so that the player's own win; this host's only */
+        for (j = i + 1; j < s_builtins && !strcmp(s_builtin[j].folder, s_builtin[i].folder) && !strcmp(s_builtin[j].host, s_builtin[i].host); j++) {}
+        if (!s_host[0] || strcmp(s_builtin[i].host, s_host)) continue;
         if (s_packs == PACKS_MAX) break;
         Pack *p = &s_pack[s_packs++];
         memset(p, 0, sizeof *p);
@@ -216,6 +230,7 @@ void pe_re_story_files_about(char *out, unsigned size) {
     if (!p) { snprintf(out, size, "-"); return; }
     const int n = pe_re_story_pack_rules(p->folder);
     if (p->off) snprintf(out, size, "Off%s%s", p->author[0] ? ", by " : "", p->author);
+    else if (p->elsewhere[0] && !n) snprintf(out, size, "Made for %s, not this game, so left out%s%s", p->elsewhere, p->author[0] ? ", by " : "", p->author);
     else snprintf(out, size, "%d change%s, %d mistake%s%s%s", n, plural(n), p->problems, plural(p->problems), p->author[0] ? ", by " : "", p->author);
 }
 
@@ -245,6 +260,7 @@ void pe_re_story_files_check(void) {
         const Pack *p = &s_pack[i];
         const int n = pe_re_story_pack_rules(p->folder);
         if (p->off) snprintf(line, sizeof line, "%s (%s): turned off, not checked\n", p->name, p->folder);
+        else if (p->elsewhere[0] && !n) snprintf(line, sizeof line, "%s (%s): made for %s, not this game, so left out\n", p->name, p->folder, p->elsewhere);
         else snprintf(line, sizeof line, "%s (%s): %d change%s, %d mistake%s\n", p->name, p->folder, n, plural(n), p->problems, plural(p->problems));
         append(&report, line);
     }

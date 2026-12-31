@@ -58,6 +58,9 @@ page = Don't wait for me.
   player; `both` is the same as leaving it out. The closest change is used, and the player counts more than the scenario.
   Two packs only conflict over a change with the same player and scenario. An extra run (the 4th Survivor) is neither A
   nor B. One that can't be read leaves the whole change out, so it never shows where it wasn't meant to.
+- `host = pe1`, above the first change, names the host game whose hero says the pack's words, by its adapter's id
+  (`ReHostGame.id`). A host game leaves out a pack made for another and says so on the menu's page; without `host`, a
+  pack is for any.
 - A line starting with `;` or `#` is a comment.
 
 **Using a pack.** Put its folder in `re_story`, beside `import` in the game's settings folder, then choose
@@ -68,13 +71,16 @@ and writes the list of names. **Story packs**, on the page above it, turns them 
 
 **From spreadsheets.** `tools/story/list_to_sheets.py` makes the writers' blank `.xlsx` workbooks from the list of names, and `tools/story/sheet_to_pack.py` makes a pack from the filled-in ones (the guide, part 6).
 
-**Built into the mod.** RE-Play's own story, the lines Aya says in place of Leon's and Claire's, comes inside the
-plugin: every folder in `plugin/story` is a pack, and every `.txt` right in it is one of its files
-(`plugin/tools/gen_story_builtin.py` turns them into `pe_re_story_builtin.c` when the plugin builds). They are read
-before the packs in `re_story`, so a player's own pack wins over them. Each shows on the menu's page as
+**Built into the mod.** RE-Play's own story, the lines its hero says in place of Leon's and Claire's, comes inside
+the plugin, one set for each host game: `plugin/story/<host>/<pack>/`, where `<host>` is the adapter's id (`pe1`,
+Aya's lines, is the first). Every `.txt` right in a pack's folder is one of its files
+(`plugin/tools/gen_story_builtin.py` turns them into `pe_re_story_builtin_data.c` when the plugin builds), and a host
+reads only its own folder (`runtime/pe_re_story_builtin.h`), so a new adapter, PE2's say, brings its hero's lines in
+`plugin/story/pe2` and changes no code. They are read before the packs in `re_story`, so a player's own pack wins over
+them. Each shows on the menu's page as
 `(built in) <folder>` under its `name`, and can be turned off and checked like the others; a folder in `re_story` named
 so is left out. Writers make it from the workbooks, as any pack:
-`python3 tools/story/sheet_to_pack.py "RE2 Leon.xlsx" "RE2 Claire.xlsx" --name "RE-Play" --out plugin/story`.
+`python3 tools/story/sheet_to_pack.py "RE2 Leon.xlsx" "RE2 Claire.xlsx" --name "RE-Play" --host pe1 --out plugin/story/pe1`.
 Only the project's own words go in it, never a line of the game's. A built-in pack has text and `play = off` only, no
 recordings yet: a recording is read from the pack's folder in `re_story`, and a built-in pack has none.
 
