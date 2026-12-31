@@ -24,6 +24,8 @@ typedef struct PeReSubPlayer {
     unsigned count;
     int pocket;                                 /* how many slots she has */
     unsigned traits;                            /* RE_STAND_IN_*, what is different in the host's fights */
+    const char *face;                           /* the picture her portrait is in, without the prefix; NULL: none */
+    uint8_t face_at[5];                         /* and where in it: the palette, u, v, w, h */
 } PeReSubPlayer;
 
 enum { PE_RE_ASIDE_DONE, PE_RE_ASIDE_TAKE, PE_RE_ASIDE_BACK };   /* PeReAside.due */

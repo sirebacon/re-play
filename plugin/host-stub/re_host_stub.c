@@ -327,6 +327,12 @@ static void stub_set_player_life(int life, int poisoned) { s.life = life, s.is_p
 static void stub_set_stand_in(unsigned body, unsigned id, unsigned main, unsigned traits) {
     s.stand_in_calls++, s.stand_in_body = body, s.stand_in_id = id, s.stand_in_main = main, s.stand_in_traits = traits;
 }
+static void stub_stand_in_look(const char *name, const char *picture, const uint8_t at[5]) {
+    (void)at;
+    s.look_calls++;
+    snprintf(s.look_name, sizeof s.look_name, "%s", name ? name : "");
+    snprintf(s.look_picture, sizeof s.look_picture, "%s", picture ? picture : "");
+}
 static int stub_battle_player_part(unsigned part, double *x, double *z, double *up) {
     (void)part;
     s.part_calls++;
@@ -552,6 +558,7 @@ const ReHost *re_host(void) {
         .set_player_life = stub_set_player_life,
         .set_stand_in = stub_set_stand_in,
         .battle_player_part = stub_battle_player_part,
+        .stand_in_look = stub_stand_in_look,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

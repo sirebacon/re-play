@@ -471,6 +471,9 @@ typedef struct ReHost {
      * 1, or 0 with no battle or no joint of hers for it. Blood a blow starts on her goes there and moves with it
      * (pe_re_ride.h); without it, at the game's own height over her feet. */
     int (*battle_player_part)(unsigned part, double *x, double *z, double *up);
+    /* Optional. How the host's own menus are to show who is played, sent with set_stand_in: her name, and her portrait:
+     * the first picture of the imported record `picture`, `at`: which of its palettes, then u, v, w, h. All NULL: the player is herself. */
+    void (*stand_in_look)(const char *name, const char *picture, const uint8_t at[5]);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

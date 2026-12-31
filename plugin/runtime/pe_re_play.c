@@ -247,6 +247,10 @@ static void show_stand_in(const ReHost *host) {
     if (!RE_HOST_HAS(host, set_stand_in)) return;
     const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
     host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits : 0);
+    if (!RE_HOST_HAS(host, stand_in_look)) return;
+    char picture[PE_RE_PICS_ID] = "";
+    if (sub && sub->face) snprintf(picture, sizeof picture, "%s:%s", s_session.game->game, sub->face);
+    host->stand_in_look(picture[0] ? sub->name : NULL, picture[0] ? picture : NULL, picture[0] ? sub->face_at : NULL);
 }
 static void sync_scene_controls(void) {
     const ReHost *host = re_host();

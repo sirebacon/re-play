@@ -361,6 +361,10 @@ add_executable(test-re-host-sprites pe_re_host_sprites_test.c ../host-pe1/pe_re_
 target_link_libraries(test-re-host-sprites PRIVATE re-play-core)
 target_include_directories(test-re-host-sprites PRIVATE ../host-pe1)
 add_test(NAME re-host-sprites COMMAND test-re-host-sprites)
+add_executable(test-re-status-page pe_re_status_page_test.c ../host-pe1/pe_re_status_page.c)
+target_link_libraries(test-re-status-page PRIVATE re-play-core)
+target_include_directories(test-re-status-page PRIVATE ../host-pe1)
+add_test(NAME re-status-page COMMAND test-re-status-page)
 # A script's neck turn on the host's skeleton
 add_executable(test-re-neck-turn pe_re_neck_turn_test.c ../host-pe1/pe_re_neck_turn.c)
 target_link_libraries(test-re-neck-turn PRIVATE re-play-core)

@@ -9,6 +9,7 @@
 #include "pe_re_menu_rows.h"
 #include "pe_re_shop_row.h"
 #include "pe_re_stand_in_pe1.h"
+#include "pe_re_status_page.h"
 #include "pe_re_pocket_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
@@ -147,6 +148,7 @@ static void init(const char *mod_id, const char *store) {
     pe_re_look_init(mod_id);
     pe_re_weapon_hooks();
     pe_re_pocket_hooks();
+    pe_re_status_page_hooks();
     pe_re_shop_hooks();
     pe_re_rewards_hooks(mod_id);
 }
@@ -544,6 +546,7 @@ static void gear_unload(int inventory_replaced) {
     pe_re_key_pocket_leave();
     pe_re_menu_rows_leave();
     pe_re_stand_in_traits(0);
+    pe_re_status_page_leave();
 }
 
 static void shutdown_host(void) {
@@ -551,6 +554,7 @@ static void shutdown_host(void) {
     pe_re_key_pocket_leave();
     pe_re_menu_rows_leave();
     pe_re_stand_in_traits(0);
+    pe_re_status_page_leave();
     pe_re_look_close();
     pe_re_words_shutdown();
     pe_re_ui_pe1_shutdown();
@@ -722,6 +726,7 @@ const ReHost *re_host(void) {
         .set_player_life = pe1_set_player_life,
         .set_stand_in = set_stand_in,
         .battle_player_part = pe_re_stage_battle_player_part,
+        .stand_in_look = pe_re_status_page_look,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,
