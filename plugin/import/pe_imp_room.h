@@ -91,6 +91,8 @@ int pe_imp_re2_ground(const PeRe2RoomCollision *room, double x, double z, double
 /* Walk across a ramp or staircase while keeping collision on a passable floor. */
 void pe_imp_re2_walk(const PeRe2RoomCollision *room, int *floor, double *x, double *y,
                      double *z, double dx, double dz, double radius);
+/* A frame in a round trough (a sewer pipe): she slips back down from high up its side, y down. Nothing elsewhere. */
+void pe_imp_re2_slip(const PeRe2RoomCollision *room, double x, double *y, double *z);
 int pe_imp_re2_image_collision(const PeImpImageSet *set, PeRe2RoomCollision *out);
 int pe_imp_re2_blocked(const PeRe2RoomCollision *room, double x, double z, double radius);
 void pe_imp_re2_slide(const PeRe2RoomCollision *room, double *x, double *z,

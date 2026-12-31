@@ -656,6 +656,7 @@ static int on_move(void *ctx, void *user) {
     int analog_x = g_PadPackets[0].leftX - 128, analog_y = g_PadPackets[0].leftY - 128;
     if ((g_PadPackets[0].header & 0xF000) != 0x7000 || (abs(analog_x) <= 16 && abs(analog_y) <= 16))
         analog_x = analog_y = 0;
+    if (!s_walk.ghost) pe_imp_re2_slip(&s_walk.collision, s_walk.x, &s_walk.y, &s_walk.z);
     const unsigned buttons = g_FieldPadBits & (FIELD_PAD_UP | FIELD_PAD_DOWN | FIELD_PAD_LEFT | FIELD_PAD_RIGHT);
     if (s_tank_rule) {
         /* a quick turn under way runs to its end with the pad let go */

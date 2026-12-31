@@ -579,6 +579,26 @@ int pe_imp_re2_ground(const PeRe2RoomCollision *room, double x, double z, double
     return ground_span(room, x, z, y, &low, &high);
 }
 
+/* SCA.C Sca_hit_curve: in a trough whoever is over half way out from its middle slips down, the faster the farther out
+ * (`slips`: once a frame), and is pulled onto the round of it when more than 10 off. 1 when (x, z) is in one. */
+static int in_trough(const PeRe2RoomCollision *room, double x, double *y, double *z, int slips) {
+    for (unsigned i = 0; i < room->count; i++) {
+        const PeRe2Collider *c = &room->entries[i];
+        if (c->shape != 13 || !(c->id & k_player.stops) || x < c->x0 || x > c->x1 || *z < c->z0 || *z > c->z1) continue;
+        double low = 0;
+        uint32_t f = c->floors;
+        for (int k = 0; f && !(f & 1) && k < 31; k++, f >>= 1) low -= PE_RE2_FLOOR_HEIGHT;
+        const double r = (c->z1 - c->z0) / 2, middle = c->z0 + r, out = fabs(*z - middle);
+        if (r <= 0) return 0;
+        if (slips && out > r / 2) *y += (out * 2 - r) * 160 / r;
+        const double dz = *z - middle, dy = *y - (low - r), d = hypot(dz, dy), off = r - d;
+        if (fabs(off) > 10) *z += dz * off / (d + 1), *y += dy * off / (d + 1);
+        return 1;
+    }
+    return 0;
+}
+void pe_imp_re2_slip(const PeRe2RoomCollision *room, double x, double *y, double *z) { in_trough(room, x, y, z, 1); }
+
 static void walk_step(const PeRe2RoomCollision *room, int *floor, double *x, double *y,
                       double *z, double dx, double dz, double radius) {
     int low, high;
@@ -597,6 +617,7 @@ static void walk_step(const PeRe2RoomCollision *room, int *floor, double *x, dou
             *floor = other;
     }
     pe_imp_re2_slide_on(room, (unsigned)*floor, x, z, dx, dz, radius);
+    if (in_trough(room, *x, y, z, 0)) return;                  /* all of it is its own floor's */
     if (ground_span(room, *x, *z, y, &low, &high)) {
         int sampled = (int)lround(-*y / PE_RE2_FLOOR_HEIGHT);
         if (sampled < 0) sampled = 0;

@@ -143,6 +143,18 @@ int main(void) {
     double cy = 1234.0;
     assert(pe_imp_re2_ground(&room, 500, 1000, &cy) && cy > -1.0 && cy < 1.0);   /* center: Low_y - 1000 + 1000 = 0 */
     assert(pe_imp_re2_ground(&room, 500, 0, &cy) && cy > -1001.0 && cy < -999.0); /* rim: -1000 */
+    /* and walked in (Sca_hit_curve): up its side as far as she runs faster than she slips, and down again when she stands */
+    double tx = 500, ty = 0, tz = 1000;
+    int on = 0;
+    for (int i = 0; i < 200; i++) pe_imp_re2_slip(&room, tx, &ty, &tz), pe_imp_re2_walk(&room, &on, &tx, &ty, &tz, 0, 60, 100);
+    const double up = ty;
+    assert(tz > 1500 && tz < 1950 && up < -130 && up > -700 && !on);
+    assert(fabs(hypot(tz - 1000, ty + 1000) - 1000) < 12);
+    for (int i = 0; i < 400; i++) pe_imp_re2_slip(&room, tx, &ty, &tz);
+    assert(ty > up && tz > 1480 && tz < 1560 && ty > -180);
+    double ox = 3000, oy = -5, oz = 1000;
+    pe_imp_re2_slip(&room, ox, &oy, &oz);
+    assert(oy == -5 && oz == 1000);
     /* which side of a wall: by the box's diagonals, on the ground plan and in the plane of each surface */
     PeRe2Collider box = wall(0, 0, 4000, 2000, 0, 0x8200, 1, 20);         /* 2000 high */
     box.slot = 7;
