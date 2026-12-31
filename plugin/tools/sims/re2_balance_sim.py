@@ -237,7 +237,7 @@ PE_RPG_STAGE_BANDS = {
 }
 
 # Per-stage multipliers for the Parasite Eve RPG preset (regular HP, boss HP, bystander delay).
-PE_RPG_STAGE_HP = {1: 1.5, 2: 2.2, 3: 2.8, 4: 3.5, 5: 4.5, 6: 5.5, 7: 6.0}
+PE_RPG_STAGE_HP = {1: 1.5, 2: 2.2, 3: 2.24, 4: 3.5, 5: 4.5, 6: 5.5, 7: 6.0}
 PE_RPG_BOSS_HP  = {1: 2.0, 2: 3.2, 3: 3.6, 4: 4.0, 5: 3.5, 6: 2.4, 7: 3.8}
 # Stage 1 tighter hearing_radius (4000 -> 2200) slows distant zombie swarm joins in 1-00 / 1-03.
 PE_RPG_JOIN_DELAY = {1: 2.4, 2: 1.1, 3: 1.0, 4: 1.0, 5: 1.0, 6: 1.0, 7: 1.0}
