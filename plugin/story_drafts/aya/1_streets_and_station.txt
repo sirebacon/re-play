@@ -322,11 +322,11 @@ say = The shelf's no help.
 
 [text 1-15/17]
 player = claire
-say = Shooting trophies. This one says Chris Redfield, first place.
+say = Shooting trophies. Chris Redfield, first place. He never let me forget it.
 
 [text 1-15/17]
 player = leon
-say = Shooting trophies. This one says Chris Redfield, first place.
+say = Shooting trophies. Chris Redfield, first place. He never let me forget it.
 
 [text 1-15/18]
 player = claire
@@ -346,11 +346,11 @@ say = Old case files, one for every victim. In New York, we lost count.
 
 [text 1-15/21]
 player = claire
-say = Everyone in S.T.A.R.S. is smiling. The mansion came later.
+say = Everyone is smiling. I met them in those woods, after the smiling stopped.
 
 [text 1-15/21]
 player = leon
-say = S.T.A.R.S., all together. That was before the mansion.
+say = S.T.A.R.S., before the mansion. Most of Bravo team never came out of those woods.
 
 [text 1-15/22]
 player = claire
@@ -584,7 +584,7 @@ time = read
 [voice leon/1/24]
 scenario = a
 play = off
-subtitle = Aya: Your brother's desk is cold, Claire. He hasn't been here in days.
+subtitle = Aya: Your brother's desk is cold, Claire. He's been gone a month. He got out of those woods with me. He'll get out of this.
 time = read
 
 [voice claire/1/25]

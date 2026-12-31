@@ -94,7 +94,7 @@ say = Sherry's still back there!
 
 [voice claire/3/0]
 play = off
-subtitle = Irons: Well, the lady from New York. You got further than my own officers. I made sure of that.
+subtitle = Irons: Well. The New York observer who walked out of those woods. You got further than my own officers. I made sure of that.
 time = read
 
 [voice leon/3/0]
@@ -124,7 +124,7 @@ subtitle = Ada: You went to city hall with a story, Ben. You said you knew how a
 
 [voice claire/3/4]
 play = off
-subtitle = Aya: After New York, you knew what a warning like that meant. You let this happen. Now tell me what G is.
+subtitle = Aya: We came out of that house and told you what was coming. You buried it. You let this happen. Now tell me what G is.
 
 [voice leon/3/4]
 play = off
@@ -184,7 +184,7 @@ time = read
 
 [voice claire/3/12]
 play = off
-subtitle = Aya: You looked the other way with S.T.A.R.S., too.
+subtitle = Aya: You buried our report, too.
 
 [voice leon/3/12]
 play = off

@@ -348,7 +348,7 @@ time = read
 [voice leon/2/2]
 scenario = a
 play = off
-subtitle = Marvin: You're not the new guy.
+subtitle = Marvin: You're not the new guy. ...Brea? From the mansion report?
 time = read
 
 [voice claire/2/3]
@@ -365,7 +365,7 @@ subtitle = Aya: Oh, no... Officer!
 [voice claire/2/4]
 scenario = a
 play = off
-subtitle = Aya: I came to find out what's left of S.T.A.R.S.
+subtitle = Aya: I came back for what's left of S.T.A.R.S.
 
 [voice leon/2/4]
 scenario = a
@@ -375,7 +375,7 @@ subtitle = Marvin: We had a welcome party all planned for him. Streamers and eve
 [voice claire/2/5]
 scenario = a
 play = off
-subtitle = Marvin: Then you're ten days late. They're gone.
+subtitle = Marvin: Brea. You're in the mansion report. You're a month late. They're gone.
 
 [voice claire/2/6]
 scenario = a
@@ -391,28 +391,28 @@ subtitle = Aya: Who did this?
 [voice claire/2/7]
 scenario = a
 play = off
-subtitle = Aya: About the mansion?
+subtitle = Aya: About what we found out there?
 
 [voice leon/2/7]
 scenario = a
 play = off
-subtitle = Marvin: Two months back, S.T.A.R.S. came home from a mansion in the woods. What was left of them. They said the dead got up and walked.
+subtitle = Marvin: Two months back you came out of that mansion with S.T.A.R.S. What was left of them. You all said the dead got up and walked.
 
 [voice claire/2/8]
 scenario = a
 play = off
-subtitle = Marvin: So you've heard. Zombies, out in the woods. S.T.A.R.S. swore Umbrella was behind it. They nearly died getting that story home. Even after New York, we called them crazy.
+subtitle = Marvin: Zombies in the woods, and Umbrella behind it. I read every word. You nearly died getting that story home. Even after New York, we called you all crazy.
 
 [voice leon/2/8]
 scenario = a
 play = off
-subtitle = Marvin: They said Umbrella was behind it. I typed up that report myself. Then I filed it with the prank calls.
+subtitle = Marvin: You all said Umbrella was behind it. I typed up that report myself. Then I filed it with the prank calls.
 time = read
 
 [voice claire/2/9]
 scenario = a
 play = off
-subtitle = Marvin: Then people got sick. Then they got hungry. ...Wait. You didn't just hear about it. You were in there, weren't you?
+subtitle = Marvin: Then people got sick. Then they got hungry. You tried to warn us, and we laughed. I'm sorry.
 
 [voice leon/2/9]
 scenario = a
