@@ -107,13 +107,15 @@ class Band(unittest.TestCase):
             self.assertEqual(p.band, (band.width, round(band.down_step * 100), round(band.down_cap * 100)), name)
             self.assertEqual(p.expected_level, tuple(levels[min(i, len(levels) - 1)] for i in range(8)), name)
 
-    def test_game_hp_cut_is_the_half_bp_compensation(self):
-        # pe_re_tuning_re2.c hp_cut is upgrade_compensation with BP buying half the gap (doc 13.4); Classic none
-        want = d.upgrade_compensation(bp=(2, 5, 9, 14, 20, 27, 32))
+    def test_game_hp_cut_is_the_bp_held_compensation(self):
+        # pe_re_tuning_re2.c hp_cut is upgrade_compensation with the points BP_HELD says the gun in hand holds
+        # (doc 13.4); Classic none
         ps = presets()
         self.assertEqual(ps["Classic RE2"].hp_cut, (1.0,) * 8)
-        self.assertEqual(ps["RPG Balanced"].hp_cut, want)
-        self.assertEqual(ps["Survival Hard"].hp_cut, want)
+        for name in ("RPG Balanced", "Survival Hard"):
+            self.assertEqual(ps[name].hp_cut, d.game_hp_cut(name), name)
+        # from stage 5 Hard keeps more of its enemies' life than RPG, as its points cost more and it should stay hard
+        self.assertTrue(all(h > r for h, r in zip(ps["Survival Hard"].hp_cut[4:], ps["RPG Balanced"].hp_cut[4:])))
         self.assertEqual(d.with_hp_cut(ps["Classic RE2"]), ps["Classic RE2"])
         self.assertLess(d.with_hp_cut(ps["RPG Balanced"]).boss_hp[5], ps["RPG Balanced"].boss_hp[5])
 

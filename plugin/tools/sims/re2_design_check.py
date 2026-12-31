@@ -310,6 +310,23 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
             "ammo": {k: (t.spent.get(k, 0) / n, t.found[k] / n, t.dry.get(k, 0) * 100 / n) for k in t.found if t.found[k]}}
 
 
+# The gun Attack points the build's HP cut (pe_re_tuning_re2.c hp_cut) counts on, by the end of each stage: what BP
+# buys back of PE's missing gun upgrades, the rest the cut makes up ("a bit of both", doc 13.4). Gun points stay on
+# the gun they were bought for, so this is what the gun in hand really holds, not all BP earned (re2_bp_check.py's
+# "hand" plan, 2026-12-31: about 4,750 BP a clear, yet only ~12 points on the handgun by stage 6). Survival Hard's
+# cut is its own, half way between that and the old 2,5,9,14,20,27,32 guess, so it stays about as hard as before BP.
+# Rerun re2_bp_check.py and set these again when the disc row "BP per kill" is done.
+BP_HELD = {
+    "RPG Balanced": (2, 5, 7, 10, 12, 12, 12),
+    "Survival Hard": (2, 4, 7, 10, 13, 17, 20),
+}
+
+
+def game_hp_cut(preset: str) -> tuple[float, ...]:
+    """The HP cut pe_re_tuning_re2.c should carry for a preset (Classic, with no shop, none)."""
+    return upgrade_compensation(bp=BP_HELD[preset]) if preset in BP_HELD else (1.0,) * 8
+
+
 def upgrade_compensation(stages: int = 8, bp: tuple = ()) -> tuple[float, ...]:
     """Per stage, the share of a handgun shot left once PE's gun upgrades are gone (no workbench, no Tools), at the
     level RPG Balanced expects. Enemy HP times this keeps fights as long as the presets were tuned for. With bp (gun

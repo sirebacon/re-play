@@ -63,9 +63,10 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .bp_capacity = 100,
         .bp_other = 100,
         .bag_cap = 20,                          /* RE-Play's guess: leaves a choice of what to carry late on */
-        /* HP times this for PE's gun upgrades RE-Play leaves out, the half BP doesn't buy back (doc 13.4;
-         * tools/re2_design_check.py upgrade_compensation with BP 2,5,9,14,20,27,32 points). */
-        .hp_cut = {0.94f, 0.91f, 0.87f, 0.84f, 0.84f, 0.81f, 0.81f, 0.81f},
+        /* HP times this for PE's gun upgrades RE-Play leaves out, the part BP doesn't buy back (doc 13.4;
+         * tools/sims/re2_design_check.py game_hp_cut: BP_HELD, the 2,5,7,10,12,12,12 points the gun in hand holds,
+         * as gun points stay on the gun they were bought for). */
+        .hp_cut = {0.94f, 0.91f, 0.84f, 0.79f, 0.77f, 0.71f, 0.69f, 0.69f},
         /* The level band's lower half (doc 13.4): the levels re2_preset_check.py's LEVELS expects. */
         .expected_level = {7, 13, 18, 23, 28, 33, 33, 33},
         .band_width = 3, .band_step_pct = 5, .band_cap_pct = 25,   /* a wide band, re2_design_check.py BANDS */
@@ -99,9 +100,10 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
         .bp_capacity = 150,
         .bp_other = 150,
         .bag_cap = 16,                          /* a smaller cap than RPG's */
-        /* HP times this for PE's gun upgrades RE-Play leaves out, the half BP doesn't buy back (doc 13.4;
-         * tools/re2_design_check.py upgrade_compensation with BP 2,5,9,14,20,27,32 points). */
-        .hp_cut = {0.94f, 0.91f, 0.87f, 0.84f, 0.84f, 0.81f, 0.81f, 0.81f},
+        /* HP times this for PE's gun upgrades RE-Play leaves out, Hard's own (tools/sims/re2_design_check.py
+         * game_hp_cut: BP_HELD 2,4,7,10,13,17,20), half way between what BP holds at Hard's price and the old cut,
+         * so Hard stays about as hard as before BP. */
+        .hp_cut = {0.94f, 0.89f, 0.84f, 0.79f, 0.78f, 0.74f, 0.74f, 0.74f},
         /* The level band's lower half (doc 13.4): the levels re2_preset_check.py's LEVELS expects. */
         .expected_level = {7, 13, 18, 23, 28, 33, 33, 33},
         .band_width = 2, .band_step_pct = 4, .band_cap_pct = 15,   /* narrow and weaker, re2_design_check.py BANDS */

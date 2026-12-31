@@ -1259,9 +1259,10 @@ static void test_level_band(void) {
     const PeReCombatTuning *classic = pe_re_tuning_for("re2", PE_RE_TUNING_CLASSIC);
     const PeReCombatTuning *rpg = pe_re_tuning_for("re2", PE_RE_TUNING_PE_RPG);
     const PeReCombatTuning *hard = pe_re_tuning_for("re2", PE_RE_TUNING_SURVIVAL_HARD);
-    static const float cut[PE_RE_TUNING_STAGES] = {0.94f, 0.91f, 0.87f, 0.84f, 0.84f, 0.81f, 0.81f, 0.81f};
+    static const float rpg_cut[PE_RE_TUNING_STAGES] = {0.94f, 0.91f, 0.84f, 0.79f, 0.77f, 0.71f, 0.69f, 0.69f};
+    static const float hard_cut[PE_RE_TUNING_STAGES] = {0.94f, 0.89f, 0.84f, 0.79f, 0.78f, 0.74f, 0.74f, 0.74f};
     for (int st = 0; st < PE_RE_TUNING_STAGES; st++) {
-        CHECK(rpg->hp_cut[st] == cut[st] && hard->hp_cut[st] == cut[st] && classic->hp_cut[st] == 0.0f);
+        CHECK(rpg->hp_cut[st] == rpg_cut[st] && hard->hp_cut[st] == hard_cut[st] && classic->hp_cut[st] == 0.0f);
         CHECK(classic->expected_level[st] == 0);
     }
     /* the middle of a stage: stage 1 from level 1 to 7, stage 3 from 13 to 18 */
@@ -1283,9 +1284,9 @@ static void test_level_band(void) {
     int hp = 0, exp = 0, hp_in = 0, exp_in = 0;
     pe_re_tuning_enemy_stats_at(rpg, 2, 0, 8, 100, 10, &hp, &exp);
     pe_re_tuning_enemy_stats_at(rpg, 2, 0, 16, 100, 10, &hp_in, &exp_in);
-    CHECK(hp == 189 && hp_in == 244 && exp == 35 && exp_in == 35);
+    CHECK(hp == 182 && hp_in == 235 && exp == 35 && exp_in == 35);
     pe_re_tuning_enemy_stats_at(rpg, 5, 1, 1, 900, 150, &hp, &exp);  /* bosses too, down to the cap */
-    CHECK(hp == 1859 && exp == 43500);
+    CHECK(hp == 1629 && exp == 43500);
     pe_re_tuning_enemy_stats_at(classic, 5, 1, 1, 900, 150, &hp, &exp);
     CHECK(hp == 2340 && exp == 150);
 }
@@ -1444,11 +1445,11 @@ static void test_combat_tuning(void) {
 
     /* Parasite Eve RPG: St 1 slows EXP + tighter hearing; St 6 boosts EXP for Liberate + scales boss HP. */
     const PeReCombatTuning *rpg = pe_re_tuning_for("re2", PE_RE_TUNING_PE_RPG);
-    /* with the HP cut for PE gun upgrades BP doesn't buy back (inventory doc 13.4): 0.94 at stage 1, 0.81 at 6 */
+    /* with the HP cut for PE gun upgrades BP doesn't buy back (inventory doc 13.4): 0.94 at stage 1, 0.71 at 6 */
     pe_re_tuning_enemy_stats(rpg, 0, 0, 80, 13, &hp, &exp);
     CHECK(hp == 113 && exp == 3);
     pe_re_tuning_enemy_stats(rpg, 5, 1, 900, 150, &hp, &exp);
-    CHECK(hp == 2479 && exp == 43500);
+    CHECK(hp == 2173 && exp == 43500);
     CHECK(pe_re_tuning_hearing_scale(rpg, 0) < 0.6f && rpg->attack_gap_ticks == 42);
     CHECK(pe_re_tuning_ammo_count(rpg, 15) == 15);
 
