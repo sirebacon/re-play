@@ -1936,7 +1936,7 @@ static void tick_time_up(void) {
         pe_re_play_battle_show_clock(0);
     }
     if (demo.rules) host->death_scene(&step, picture);
-    else if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(3, 1, (uint8_t)step.white, (uint8_t)step.white, (uint8_t)step.white);
+    else if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(0, 1, (uint8_t)step.white, (uint8_t)step.white, (uint8_t)step.white);
     if (!step.done) return;
     if (!demo.rules) {
         if (s_time_up == 2) {

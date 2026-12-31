@@ -382,6 +382,8 @@ static void test_effect_volume(void) {
 /* Screen fades, as MAIN.C System_trans steps them: fade 0 rises from 0 in red only (subtract), fade 1
  * falls from the top in white (add) and goes off once it passes 0; fade_adjust sets a brightness. */
 static void test_screen_fades(void) {
+    /* a flash (0) lights the foreground and the actors with the picture; only 3 stays behind them */
+    CHECK(pe_re_scd_fade_over(0) && pe_re_scd_fade_over(1) && pe_re_scd_fade_over(2) && !pe_re_scd_fade_over(3));
     static uint8_t rdt[200];
     memset(rdt, 0, sizeof rdt);
     rdt[8 + 17 * 4] = 100;

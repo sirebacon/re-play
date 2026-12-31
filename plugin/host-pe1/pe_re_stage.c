@@ -124,8 +124,7 @@ static double s_scale, s_aya_height;
 static RenderTexturedQuad s_quads[2][2];               /* per draw slot: left and right halves */
 static RenderTexturedQuad s_curtain_quads[2][2];       /* black, in front of everything */
 /* The scripts' screen fades (re_host screen_fade): a blended full-screen tile each, as RE2's
- * System_trans draws them: 0 and 1 over the picture and under the actors, 2 and 3 over everything but the
- * text. */
+ * System_trans draws them: 0 to 2 over everything but the text, 3 over the picture and under the actors. */
 static struct { int on, blend; u8 r, g, b; } s_fade[4];
 static RenderModeTilePacket s_fade_tiles[2][4];
 /* The scripts' screen shake (re_host screen_shake): the room picture and its foreground masks move by it
@@ -1754,6 +1753,13 @@ static void link_fade(RenderNativeTag *entry, int slot, int i) {
     p->tile.x0 = 0, p->tile.y0 = 0, p->tile.w = PIC_W, p->tile.h = FIELD_H;
     p->mode.tag.address = entry->address;
     entry->address = (uintptr_t)p;
+}
+
+/* All of them. Each goes in ahead of what its entry holds, so it draws after what is linked there later, and the
+ * lowest draws last, as RE2's AddPrim stacks them. */
+static void link_fades(RenderNativeTag *ordering, int slot) {
+    for (int i = 0; i < 4; i++)
+        link_fade(&ordering[pe_re_scd_fade_over((unsigned)i) ? FIELD_UI_OT_LAST + 1 : ROOM_BACKGROUND_OT], slot, i);
 }
 
 static int project_field_point(double x, double y, double z, double screen[3]) {
@@ -3946,19 +3952,7 @@ static int on_background(void *ctx, void *user) {
         if (b->stage == 0) return 1;
         if (b->slot < 0 || b->slot > 1 || !b->ordering) return 1;
         RenderNativeTag *ordering = b->ordering;
-        for (int i = 0; i < 4; i++) {                  /* the door script's fades, over its models */
-            if (!s_fade[i].on) continue;
-            RenderModeTilePacket *p = &s_fade_tiles[b->slot][i];
-            memset(p, 0, sizeof *p);
-            SetDrawTPage(&p->mode, 0, 1, GetTPage(0, s_fade[i].blend, 0, 0));
-            SetTile(&p->tile);
-            MargePrim(&p->mode, &p->tile);
-            SetSemiTrans(&p->tile, 1);
-            p->tile.r0 = s_fade[i].r, p->tile.g0 = s_fade[i].g, p->tile.b0 = s_fade[i].b;
-            p->tile.x0 = 0, p->tile.y0 = 0, p->tile.w = PIC_W, p->tile.h = FIELD_H;
-            p->mode.tag.address = ordering[FIELD_UI_OT_LAST + 1].address;
-            ordering[FIELD_UI_OT_LAST + 1].address = (uintptr_t)p;
-        }
+        link_fades(ordering, b->slot);                 /* the door script's */
         draw_door_scene(ordering, b->slot);
         return 1;
     }
@@ -4040,9 +4034,8 @@ static int on_background(void *ctx, void *user) {
     picture_quad(&quads[1], PIC_SPLIT, PIC_TOP, PIC_W, PIC_TOP + FIELD_H);
     for (int k = 0; k < 2; k++) quads[k].color.bytes.r = quads[k].color.bytes.g = quads[k].color.bytes.b = shade;
     for (int k = 0; k < 2; k++) shift_quad(&quads[k], s_shake[0], s_shake[1]);
-    /* System_trans puts fades 0 and 1 in the background's ordering (pOt2): over the picture, under the
-     * actors and masks. Linked ahead of the picture, they draw after it; 0 last, as AddPrim stacks them. */
-    for (int i = 0; i < 2; i++) link_fade(&ordering[ROOM_BACKGROUND_OT], b->slot, i);
+    pe_re_stage_overlays_draw_clock(ordering, b->slot);                      /* linked first: drawn last */
+    link_fades(ordering, b->slot);
     /* HD pieces for the picture (including while scrolling; line moves still draw native) */
     pe_re_hd_set_scroll(s_scroll_rows);
     pe_re_hd_begin(b->slot, !s_lines_on);
@@ -4075,8 +4068,6 @@ static int on_background(void *ctx, void *user) {
         }
     }
     pe_re_stage_death_draw(ordering, b->slot, ROOM_BACKGROUND_OT);
-    pe_re_stage_overlays_draw_clock(ordering, b->slot);                      /* linked first: drawn last */
-    for (int i = 2; i < 4; i++) link_fade(&ordering[FIELD_UI_OT_LAST + 1], b->slot, i);   /* over everything */
     if (s_curtain) {                                   /* the picture's texels at colour 0: black, Aya too */
         RenderTexturedQuad *c = s_curtain_quads[b->slot];
         picture_quad(&c[0], 0, PIC_TOP, PIC_SPLIT, PIC_TOP + FIELD_H);

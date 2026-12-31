@@ -222,9 +222,8 @@ typedef struct ReHost {
     /* Optional. A script's Weapon_chg: equip the carried weapon `item` of `game`, or 0 for the host's
      * own weapon, and keep progress->equipped_weapon in step. An item not carried changes nothing. */
     void (*equip_weapon)(const char *game, uint16_t item);
-    /* Optional. A script's screen fade layer `layer` (0-3) this frame (0 and 1 over the room's picture and
-     * under its actors and masks, 2 and 3 over everything but the host's text, as RE2's System_trans orders
-     * them): a full-screen tile of colour r, g, b in the PS1 GPU's semi-transparency mode `blend` (0 half
+    /* Optional. A script's screen fade layer `layer` (0-3) this frame (0 to 2 over everything but the
+     * host's text, 0 on top; 3 over the room's picture and under its actors and masks: pe_re_scd_fade_over): a full-screen tile of colour r, g, b in the PS1 GPU's semi-transparency mode `blend` (0 half
      * each, 1 add, 2 subtract, 3 add a quarter), or blend -1 for none. Sent every frame the room runs. */
     void (*screen_fade)(unsigned layer, int blend, uint8_t r, uint8_t g, uint8_t b);
     /* Optional. A script's screen shake this frame: the picture moved dx pixels (negative left) and dy
