@@ -6,10 +6,13 @@
 
 #include "pe1/render_packets.h"
 #include "pe1/render_prim.h"
+#include "pe_game.h"
 #include "pe_hooks.h"
 #include "pe_mod_api.h"
 #include "pe_re_canvas.h"
+#include "pe_re_own_things.h"
 #include "pe_re_pics.h"
+#include "pe_re_row_icon.h"
 #include "pe_re_stage.h"
 #include "pe_tex_api.h"
 
@@ -18,7 +21,7 @@
 enum { HOOK_MENU_DRAW = PE_HOOK_WEAPON_SHOT + 2 };
 typedef struct { void *order; int buffer; } MenuDraw;
 
-enum { SPRITE = 0x64, QUAD = 0x2C, QUAD_WORDS = 9, TRIANGLE = 0x22, MOST = 65536, LETTERS = 12 };
+enum { SPRITE = 0x64, QUAD = 0x2C, QUAD_WORDS = 9, TRIANGLE = 0x22, MOST = 65536, LETTERS = 12, MENU_ENTRY = 1 };
 /* Aya's portrait, glyph 0x47 of PE's menu */
 enum { FACE_U = 0, FACE_V = 152, FACE_CLUT = 0x38DC, FACE = 32 };
 /* From the portrait's corner: her name, the two rows of levels, and the two panels beside hers */
@@ -145,17 +148,52 @@ int pe_re_status_page_change(RenderNativeTag *order, int buffer, const char *nam
 
 static char s_name[16], s_picture[PE_RE_PICS_ID];
 static uint8_t s_at[5];                                                  /* the palette, u, v, w, h */
-static PeTexHold s_hold;
-static PeReFacePic s_face;
+/* Two cuts of it, square: the portrait, and her face alone as a small icon */
+enum { PORTRAIT, ICON, CUTS, ICON_SIZE = 14, ICON_OFF = 5 };
+static struct { PeTexHold hold; PeReFacePic pic; } s_cut[CUTS];
 static int s_tried;
 
 static void drop(void) {
-    pe_tex_drop(&s_hold);
-    memset(&s_face, 0, sizeof s_face);
+    for (int k = 0; k < CUTS; k++) pe_tex_drop(&s_cut[k].hold), memset(&s_cut[k].pic, 0, sizeof s_cut[k].pic);
     s_tried = 0;
 }
 
-/* The square top of the portrait, in PE's place for one. */
+/* The square of `side` at u, v of her sheet, `size` texels wide: each the average of what it covers. */
+static void cut(int k, const PeReTexture *sheet, int u, int v, int side, int size) {
+    static uint8_t rgba[256 * 256 * 4];
+    uint16_t texels[FACE * FACE];
+    if (side <= 0 || side > 256 || (unsigned)(u + side) > sheet->w || (unsigned)(v + side) > sheet->h) return;
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++) {
+            const uint8_t *c = sheet->palette + 2 * sheet->pixels[(size_t)(v + y) * sheet->stride + u + x];
+            const unsigned colour = c[0] | c[1] << 8;
+            uint8_t *to = rgba + 4 * (size_t)(y * side + x);
+            for (int i = 0; i < 3; i++) { const unsigned five = colour >> 5 * i & 31; to[i] = (uint8_t)(five << 3 | five >> 2); }
+            to[3] = 255;
+        }
+    for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++) {
+            const int x0 = x * side / size, y0 = y * side / size;
+            const int x1 = (x + 1) * side / size > x0 ? (x + 1) * side / size : x0 + 1, y1 = (y + 1) * side / size > y0 ? (y + 1) * side / size : y0 + 1;
+            unsigned sum[3] = {0}, n = 0;
+            for (int j = y0; j < y1; j++)
+                for (int i = x0; i < x1; i++, n++)
+                    for (int q = 0; q < 3; q++) sum[q] += rgba[4 * (j * side + i) + q];
+            n *= 8;                                                     /* 8 bits to 5 */
+            texels[y * size + x] = (uint16_t)(0x8000 | sum[0] / n | sum[1] / n << 5 | sum[2] / n << 10);
+        }
+    const PeTexRequest request = {
+        .struct_size = sizeof request, .owner = "pe_re_play", .tag = k == ICON ? "face icon" : "portrait", .scope = PE_TEX_SCOPE_SESSION,
+        .flags = PE_TEX_FLAG_ALLOW_SUBPAGE, .bpp = PE_TEX_15BPP, .tex_w = (uint16_t)size, .tex_h = (uint16_t)size, .pixels = texels,
+    };
+    if (!pe_tex_hold(&s_cut[k].hold, &request)) return;
+    const PeTexPlacement *to = &s_cut[k].hold.at;
+    s_cut[k].pic = (PeReFacePic){to->tpage, (uint8_t)to->u_offset, (uint8_t)to->v_offset, (uint8_t)size, (uint8_t)size};
+    const PeTexHd hd = {.struct_size = sizeof hd, .w = size, .h = size, .rgba = rgba, .width = side, .height = side, .pitch = side * 4};
+    pe_tex_hd(&s_cut[k].hold, &hd);
+}
+
+/* The square top of the portrait, in PE's place for one; and that without the hair around it. */
 static void hold(void) {
     PeRePics pics = {0};
     PeReTexture sheet;
@@ -163,36 +201,17 @@ static void hold(void) {
     const uint8_t *tim = pe_re_pics_tim(&pics, pe_re_stage_store(), s_picture, 0, &size);
     const int side = s_at[3] < s_at[4] ? s_at[3] : s_at[4];
     s_tried = 1;
-    if (side && tim && pe_re_texture(&sheet, tim, size, s_at[0]) && sheet.bits == 8 && (unsigned)s_at[1] + side <= sheet.w &&
-        (unsigned)s_at[2] + side <= sheet.h) {
-        static uint8_t rgba[256 * 256 * 4];
-        uint16_t texels[FACE * FACE];
-        for (int y = 0; y < side; y++)
-            for (int x = 0; x < side; x++) {
-                const uint8_t *c = sheet.palette + 2 * sheet.pixels[(size_t)(s_at[2] + y) * sheet.stride + s_at[1] + x];
-                const unsigned colour = c[0] | c[1] << 8;
-                uint8_t *to = rgba + 4 * (size_t)(y * side + x);
-                for (int k = 0; k < 3; k++) { const unsigned five = colour >> 5 * k & 31; to[k] = (uint8_t)(five << 3 | five >> 2); }
-                to[3] = 255;
-            }
-        for (int y = 0; y < FACE; y++)
-            for (int x = 0; x < FACE; x++) {
-                const uint8_t *p = rgba + 4 * (size_t)(y * side / FACE * side + x * side / FACE);
-                texels[y * FACE + x] = (uint16_t)(0x8000 | p[0] >> 3 | p[1] >> 3 << 5 | p[2] >> 3 << 10);
-            }
-        const PeTexRequest request = {
-            .struct_size = sizeof request, .owner = "pe_re_play", .tag = "portrait", .scope = PE_TEX_SCOPE_SESSION,
-            .flags = PE_TEX_FLAG_ALLOW_SUBPAGE, .bpp = PE_TEX_15BPP, .tex_w = FACE, .tex_h = FACE, .pixels = texels,
-        };
-        if (pe_tex_hold(&s_hold, &request)) {
-            const PeTexPlacement *to = &s_hold.at;
-            s_face = (PeReFacePic){to->tpage, (uint8_t)to->u_offset, (uint8_t)to->v_offset, FACE, FACE};
-            const PeTexHd hd = {.struct_size = sizeof hd, .w = FACE, .h = FACE, .rgba = rgba, .width = side, .height = side, .pitch = side * 4};
-            pe_tex_hd(&s_hold, &hd);
-        }
+    if (tim && pe_re_texture(&sheet, tim, size, s_at[0]) && sheet.bits == 8) {
+        cut(PORTRAIT, &sheet, s_at[1], s_at[2], side, FACE);
+        cut(ICON, &sheet, s_at[1] + ICON_OFF, s_at[2] + ICON_OFF, side - 2 * ICON_OFF, ICON_SIZE);
     }
-    if (!s_face.w) pe_mod_log("pe_re_play", "status page: no picture of %s (%s)", s_name, s_picture);
+    if (!s_cut[PORTRAIT].pic.w) pe_mod_log("pe_re_play", "status page: no picture of %s (%s)", s_name, s_picture);
     pe_re_pics_clear(&pics);
+}
+
+static void keep(void) {
+    for (int k = 0; k < CUTS; k++) if (s_cut[k].pic.w && !pe_tex_held(&s_cut[k].hold)) { drop(); break; }   /* the host took it back */
+    if (!s_tried) hold();
 }
 
 void pe_re_status_page_look(const char *name, const char *picture, const uint8_t at[5]) {
@@ -213,12 +232,24 @@ static int on_menu_draw(void *ctx, void *user) {
     const MenuDraw *m = ctx;
     (void)user;
     if (!s_name[0] || !m || !m->order) return 0;
-    if (s_face.w && !pe_tex_held(&s_hold)) drop();                       /* the host took it back */
-    if (!s_tried) hold();
-    pe_re_status_page_change(m->order, m->buffer, s_name, &s_face);
+    keep();
+    pe_re_status_page_change(m->order, m->buffer, s_name, &s_cut[PORTRAIT].pic);
+    return 0;
+}
+
+/* PE has drawn a row's icon: what she has in place of a weapon is shown by her own face (pe_re_own_things.h) */
+static int on_row(void *ctx, void *user) {
+    const PeHookEquipRow *row = ctx;
+    (void)user;
+    if (!s_name[0] || !row || !row->entry || !pe_re_own_things_is_hands(row->entry) || g_ActiveDrawSlot < 0 || g_ActiveDrawSlot > 1) return 0;
+    keep();
+    const PeReFacePic *icon = &s_cut[ICON].pic;
+    RenderNativeTag *list = g_GameState.render_buffers.ordering[g_ActiveDrawSlot];
+    if (icon->w && list) pe_re_row_icon_swap(&list[MENU_ENTRY], &(PeReRowPic){icon->tpage, icon->u, icon->v, icon->w, icon->h});
     return 0;
 }
 
 void pe_re_status_page_hooks(void) {
     pe_hook_add((PeHookId)HOOK_MENU_DRAW, on_menu_draw, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_EQUIP_ROW, on_row, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
 }

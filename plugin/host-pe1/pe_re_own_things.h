@@ -16,6 +16,7 @@ void pe_re_own_things_armor(const char *name, const char *about);
 /* ReHost.stand_in_hands: and, for one with no weapon, what is in its place: a PE weapon record that reaches nobody. */
 void pe_re_own_things_hands(const char *name, const char *about);
 int pe_re_own_things_unarmed(void);                 /* 1 while that is what she holds */
+int pe_re_own_things_is_hands(const void *record);  /* 1: this record of PE's is that */
 int pe_re_own_things_made(int value);               /* 1: this bag value is one of the two */
 void pe_re_own_things_hooks(void);
 

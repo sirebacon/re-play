@@ -90,6 +90,8 @@ int pe_re_own_things_made(int value) {
     return 0;
 }
 
+int pe_re_own_things_is_hands(const void *record) { return s_piece[HANDS].made && record == record_of(HANDS); }
+
 static int held(void) {
     const int slot = g_AyaSaveState.equipped_weapon_slot;
     return slot >= 0 && slot < SLOTS ? (u16)g_AyaInventoryItems[slot] : 0;

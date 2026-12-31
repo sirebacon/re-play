@@ -6,10 +6,13 @@
 
 #include "pe1/render_packets.h"
 #include "pe1/render_prim.h"
+#include "pe_game.h"
 #include "pe_hooks.h"
 #include "pe_mod_api.h"
 #include "pe_re_pics.h"
 #include "pe_re_stage.h"
+#include "pe_re_own_things.h"
+#include "pe_re_row_icon.h"
 #include "pe_re_status_page.h"
 #include "pe_tex_api.h"
 #include "re_host.h"
@@ -17,8 +20,16 @@
 const ReHost *re_host(void) { return 0; }
 const char *pe_re_stage_store(void) { return ""; }
 void pe_mod_log(const char *mod, const char *fmt, ...) { (void)mod, (void)fmt; }
+Pe1GameState g_GameState;
+int g_ActiveDrawSlot;
+static PeHookFn s_row;
+static int s_asked, s_swaps;
+static const struct ItemDataRecord *const HANDS = (const void *)&s_asked, *const GUN = (const void *)&s_swaps;
+int pe_re_own_things_is_hands(const void *record) { s_asked++; return record == HANDS; }
+int pe_re_row_icon_swap(RenderNativeTag *entry, const PeReRowPic *pic) { (void)entry, (void)pic; return s_swaps++, 1; }
 int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod) {
-    (void)id, (void)fn, (void)user, (void)priority, (void)mod;
+    (void)user, (void)priority, (void)mod;
+    if (id == PE_HOOK_EQUIP_ROW) s_row = fn;
     return 0;
 }
 const void *pe_service_get(const char *name, int version) { (void)name, (void)version; return 0; }
@@ -100,5 +111,16 @@ int main(void) {
     s_n = 0;
     Packet *stat = glyph(253, 136, 108, 0);
     assert(!pe_re_status_page_change(&s_order[1], 0, "Ada", &face) && listed(stat) == 1);
+
+    /* a row of a list: Aya's aren't looked at, and with no picture of the other's face PE's icon stays */
+    static const uint8_t at[5] = {2, 44, 214, 39, 40};
+    PeHookEquipRow gun = {GUN, 0}, hands = {HANDS, 0};
+    pe_re_status_page_hooks();
+    s_row(&hands, 0);
+    assert(!s_asked);
+    pe_re_status_page_look("Sherry", "re2:status/none", at);
+    s_row(&gun, 0), s_row(&hands, 0), s_row(&hands, 0);
+    assert(s_asked == 3 && !s_swaps);
+    pe_re_status_page_leave();
     return 0;
 }

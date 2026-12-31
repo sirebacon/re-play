@@ -174,6 +174,7 @@ int main(void) {
     pe_re_own_things_play(1), pe_re_own_things_check();
     const ItemDataRecord *hands = &g_InventoryRuntime.equipment[HANDS - 0x100];
     assert(pe_re_own_things_away() && ARMED == find(HANDS) && pe_re_own_things_unarmed() && !hands->baseStats[0] && !hands->baseStats[1]);
+    assert(pe_re_own_things_is_hands(hands) && !pe_re_own_things_is_hands(&g_InventoryRuntime.equipment[SLIP - 0x100]));
     assert(pe_re_own_things_made(HANDS) && pe_re_own_things_made(SLIP) && !pe_re_own_things_made(GUN) && !pe_re_own_things_made(0));
     PeHookTargetPreview blow = {.mode = 3}, drawn = {.mode = 3, .phase = 1}, item = {.mode = 6};
     g_FieldPadPressed = 0x200, s_aim(&item, 0), s_aim(&drawn, 0);
@@ -186,7 +187,7 @@ int main(void) {
     assert(s_guard(&mine, 0));
     pe_re_own_things_play(0);
     all_back();
-    assert(!hands->iconId && !pe_re_own_things_unarmed());
+    assert(!hands->iconId && !pe_re_own_things_unarmed() && !pe_re_own_things_is_hands(hands));
     g_FieldPadPressed = 0x200, s_aim(&blow, 0);
     assert(g_FieldPadPressed == 0x200);                         /* Aya strikes */
     return 0;
