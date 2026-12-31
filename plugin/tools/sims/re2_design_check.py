@@ -88,6 +88,7 @@ class Design:
     bp_attack: tuple = ()                # gun Attack points bought with BP by the end of each stage (none by default)
     bp_baton: tuple = ()                 # baton Attack points bought with BP by the end of each stage (melee upgrades)
     bp_plan: object = None               # BP earned kill by kill and spent by a plan (re2_bp_check.py's Wallet)
+    recovery: bool = True                # carry Aya's life between rooms and spend the herbs and sprays she finds
 
 
 # The design's values per preset (doc sections 5.3, 11.2, 11.3, 11.5 and 12.3). Starting points.
@@ -175,6 +176,34 @@ def refill(ammo: dict, bank: dict, caps: dict) -> None:
         bank[kind] = n - take
 
 
+HEAL_GREEN, HEAL_GG, HEAL_FULL = 0.25, 0.5, 1.0     # pe_re_item_rules_re2.c re2_heal_spec: shares of Max_life
+
+
+def add_recovery(kit: list, loose: dict, found: dict) -> None:
+    """Put found herbs and sprays in the bag the way a player mixes them: G+R and G+G+G heal fully, a spare G+G half,
+    a lone Green a quarter; a Red waits for a Green."""
+    kit.extend([HEAL_FULL] * found.get("spray", 0))
+    green = loose.get("green", 0) + found.get("green", 0)
+    red = loose.get("red", 0) + found.get("red", 0)
+    pairs = min(green, red)
+    kit.extend([HEAL_FULL] * pairs)
+    green, red = green - pairs, red - pairs
+    kit.extend([HEAL_FULL] * (green // 3))
+    green %= 3
+    kit.extend([HEAL_GG] * (green // 2) + [HEAL_GREEN] * (green % 2))
+    loose.update(green=0, red=red)
+
+
+def field_heal(hp: float, kit: list, below: float = 0.6, up_to: float = 0.75) -> tuple[float, int]:
+    """Between rooms: while she is under `below`, the smallest item that gets her to `up_to`, else the biggest."""
+    used = 0
+    while hp < below and kit:
+        pick = min((x for x in kit if hp + x >= up_to), default=max(kit))
+        kit.remove(pick)
+        hp, used = min(1.0, hp + pick), used + 1
+    return hp, used
+
+
 @dataclass
 class Tally:
     st1: float = 0.0
@@ -186,6 +215,10 @@ class Tally:
     behind: float = 0.0
     fights: float = 0.0
     earned: float = 0.0
+    items: float = 0.0
+    taken: float = 0.0
+    secs: float = 0.0
+    late_runs: list = field(default_factory=list)
     boss_s: list = field(default_factory=list)
     levels: dict = field(default_factory=dict)
     spent: dict = field(default_factory=dict)
@@ -203,15 +236,18 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
     hunk, claire = scenario == "hunk", scenario.startswith("claire")
     leon = not hunk and not claire
     if hunk:
-        table, unlocks = sim.HUNK_AMMO_BY_STAGE, {}
+        table, unlocks, heals = sim.HUNK_AMMO_BY_STAGE, {}, sim.HUNK_RECOVERY_BY_STAGE
     elif claire:
         table, unlocks = sim.CLAIRE_AMMO_BY_STAGE, {1: {"bolts", "grenade"}, 2: {"smg"}, 5: {"spark"}}
+        heals = sim.CLAIRE_RECOVERY_BY_STAGE
     else:
         table, unlocks = sim.LEON_A_AMMO_BY_STAGE, {1: {"shotgun"}, 2: {"magnum", "smg"}}
+        heals = sim.LEON_A_RECOVERY_BY_STAGE
     caps = {k: round(v * design.cap_mult) for k, v in RE2_ITEM_MAX.items()} if design.cap_mult else {}
     t = Tally(levels={st: [] for st in fights})
     for _ in range(trials):
         ammo, bank, ran_dry, customs = {}, {}, set(), set()
+        life, kit, loose, late0 = 1.0, [], {}, t.late
         wallet = design.bp_plan(preset.name) if design.bp_plan else None
         owned = {"handgun", "none"} | ({"shotgun", "magnum"} if hunk else set())
         total = float(pc.LEVEL_EXP[(23 if pc.TARGETS[preset.name]["levels"] else 13) - 1]) if hunk else 0.0
@@ -222,6 +258,9 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                 gain = n if hunk else round(n * find_rate * preset.ammo)
                 t.found[k] = t.found.get(k, 0) + gain
                 add_ammo(ammo, bank, k, gain, caps.get(k))
+            if design.recovery:
+                add_recovery(kit, loose, {k: n if hunk else round(n * find_rate)
+                                          for k, n in heals.get(st, {}).items()})
             if leon and design.parts:
                 for gun, at in PARTS_STAGE.items():
                     if st >= at and (gun != "handgun" or design.take_box_handgun):
@@ -252,13 +291,24 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                 if wallet:
                     wallet.stage(st)
                     band = replace(band, gun_plus=wallet.points(gun.ammo_type))
+                if design.recovery:
+                    life, n = field_heal(life, kit)
+                    t.items += n
+                before = (life, list(kit))
                 r = sim.simulate_encounter(
                     enc, enemies, gun, band, rules, 1, rng.randint(1, 10**9),
                     headshot_scale=1.0, hp_scale=preset.hp[at] * hp_mult, boss_hp_scale=preset.boss_hp[at] * hp_mult,
                     attack_gap_override=preset.gap or None, bystander_delay_mult=preset.hearing[at] ** -1.25,
                     use_pe_offense=True, boss_cap=preset.boss_cap,
+                    **({"start_hp": life, "kit": kit} if design.recovery else {}),
                     **(wallet.powers() if wallet else {}))
                 t.fights += 1
+                t.items += r["items_used"]
+                t.taken += r["hp_taken"]
+                t.secs += r["avg_s"]
+                if design.recovery:
+                    # a lost fight is played again from the save and won: she leaves it as she came in
+                    life, kit[:] = (before[0], before[1]) if r["death_pct"] else (r["end_hp"], kit)
                 turns = round(r["avg_turns"])
                 if gun.ammo_type == "none":
                     t.club += turns
@@ -268,7 +318,8 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                     t.spent[gun.ammo_type] = t.spent.get(gun.ammo_type, 0) + used
                     if ammo[gun.ammo_type] < gun.shots:
                         ran_dry.add(gun.ammo_type)
-                t.heals += r["avg_hp_lost"] / 50.0
+                if not design.recovery:
+                    t.heals += r["avg_hp_lost"] / 50.0
                 boss = any(enemies[em].boss for em in enc.initial_foes)
                 if boss:
                     t.boss_s.append(r["avg_s"])
@@ -297,13 +348,17 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                         t.found[kind] = t.found.get(kind, 0) + took
             t.levels[st].append(pc.level_of(total))
         t.earned += wallet.earned if wallet else 0
+        t.late_runs.append(t.late - late0)
         t.behind += sum(bank.values())
         for k in ran_dry:
             t.dry[k] = t.dry.get(k, 0) + 1
     n = trials
-    return {"st1": t.st1 / n, "late": t.late / n, "boss_lost": t.boss_lost / n, "heals": t.heals / n,
+    return {"st1": t.st1 / n, "late": t.late / n, "boss_lost": t.boss_lost / n,
+            "heals": (t.items if design.recovery else t.heals) / n,
             "club": t.club / n, "drops": t.drops / n, "behind": t.behind / n, "fights": t.fights / n,
             "earned": t.earned / n,
+            "items": t.items / n, "taken": t.taken / n, "minutes": t.secs / 60 / n,
+            "late_sd": statistics.pstdev(t.late_runs) if len(t.late_runs) > 1 else 0.0,
             "boss_s": statistics.mean(t.boss_s) if t.boss_s else 0.0,
             "levels": [round(statistics.mean(t.levels[st])) for st in sorted(t.levels)],
             "lost": {k: v / n for k, v in sorted(t.lost.items(), key=lambda kv: -kv[1])},

@@ -10,6 +10,9 @@ import re2_design_check as d  # noqa: E402
 import re2_preset_check as pc  # noqa: E402
 import re2_bp_check as bc  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "audit"))
+import re_play_rdt_audit as audit  # noqa: E402
+
 
 def presets():
     return {p.name: p for p in pc.parse_presets(pc.TUNING_C.read_text(encoding="utf-8"))}
@@ -217,6 +220,70 @@ class Wallet(unittest.TestCase):
         w = bc.Wallet("hand", "Classic RE2")
         w.earn((0x10, 0x30), "handgun")
         self.assertEqual((w.earned, w.points("handgun")), (0, 0))
+
+    def test_spread_plans_buy_what_they_say(self):
+        heal = bc.Wallet("heal", "RPG Balanced")
+        heal.earn((0x10,) * 100, "handgun")                 # 1,200 BP: Heal's three ranks cost 750
+        self.assertEqual((heal.ranks, heal.points("handgun"), heal.bp), ({"heal": 3, "shot": 0}, 0, 450))
+        mix = bc.Wallet("mix", "RPG Balanced")
+        mix.earn((0x10,) * 100, "handgun")
+        self.assertTrue(mix.ranks["heal"] and mix.ranks["shot"] and mix.points("handgun"))
+
+    def test_overhaul_scale_raises_its_prices(self):
+        bc.OVERHAUL_SCALE["Survival Hard"] = 2.0
+        try:
+            w = bc.Wallet("heal", "Survival Hard")
+            self.assertEqual(w.offers("handgun")["heal"], 2 * bc.overhaul_prices()[0]["heal"][0])
+        finally:
+            bc.OVERHAUL_SCALE.clear()
+
+    def test_the_copied_overhaul_prices_match_the_kit(self):
+        prices, where = bc.overhaul_prices()
+        if not where.startswith("read"):
+            self.skipTest("no kit: " + where)
+        self.assertEqual(prices, bc.COPIED_PRICES)
+
+
+class Recovery(unittest.TestCase):
+    """Life carried between rooms, and the herbs and sprays she finds (re2_design_check.py)."""
+
+    def test_herbs_mix_the_way_a_player_mixes_them(self):
+        kit, loose = [], {}
+        d.add_recovery(kit, loose, {"green": 2, "red": 1, "spray": 1})
+        self.assertEqual(sorted(kit), [0.25, 1.0, 1.0])
+        d.add_recovery(kit, loose, {"red": 1})
+        self.assertEqual(loose["red"], 1)                   # a Red waits for a Green
+        d.add_recovery(kit, loose, {"green": 1})
+        self.assertEqual(sorted(kit), [0.25, 1.0, 1.0, 1.0])
+
+    def test_field_heal_uses_the_smallest_item_that_does(self):
+        kit = [0.25, 0.5, 1.0]
+        life, used = d.field_heal(0.3, kit)
+        self.assertEqual((life, used, kit), (0.8, 1, [0.25, 1.0]))
+        self.assertEqual(d.field_heal(0.9, kit), (0.9, 0))
+
+    def test_she_walks_in_hurt_and_uses_her_items(self):
+        enemies, rules = sim.build_enemy_table(sim.parse_re2_life()), sim.parse_re2_rules()
+        enc = next(e for e in sim.ENCOUNTERS if e.room == "3-00")
+        band, gun = pc.band_at(7, 3), next(w for w in sim.WEAPONS if w.ammo_type == "handgun")
+        hurt = [sim.simulate_encounter(enc, enemies, gun, band, rules, 1, s, start_hp=0.2, use_pe_heal=False)
+                for s in range(30)]
+        whole = [sim.simulate_encounter(enc, enemies, gun, band, rules, 1, s, use_pe_heal=False) for s in range(30)]
+        self.assertGreater(sum(r["death_pct"] for r in hurt), sum(r["death_pct"] for r in whole))
+        kit = [1.0] * 10
+        sim.simulate_encounter(enc, enemies, gun, band, rules, 1, 1, start_hp=0.2, use_pe_heal=False, kit=kit)
+        self.assertLess(len(kit), 10)
+
+    def test_recovery_scan_reads_the_room_names(self):
+        from collections import Counter
+        got = audit.recovery_by_stage({"x:PL0/RDT/ROOM1030.RDT": Counter({0x26: 2, 0x23: 1, 0x10: 5}),
+                                       "ROOM20A1.RDT": Counter({0x27: 1}), "ROOMX.RDT": Counter({0x26: 1})})
+        self.assertEqual(got["leon"][1], {"green": 2, "red": 0, "spray": 1, "blue": 0})
+        self.assertEqual(got["claire"][2]["red"], 1)
+
+    def test_the_range_shrinks_with_more_runs(self):
+        rs = [{"late_sd": 0.5}] * 4
+        self.assertGreater(bc.spread_of(rs, 10), bc.spread_of(rs, 100))
 
 
 if __name__ == "__main__":

@@ -207,6 +207,26 @@ def walk_scd_section(
                 break
 
 
+RECOVERY_IDS = {0x23: "spray", 0x26: "green", 0x27: "red", 0x28: "blue"}   # pe_re_game_re2.h / item rules
+
+
+def recovery_by_stage(per_room: Dict[str, Counter]) -> Dict[str, Dict[int, Dict[str, int]]]:
+    """Herbs and sprays placed (Item_aot_set*) by player file and stage, from room names ROOMsrrp.RDT (s stage,
+    p 0 Leon, 1 Claire). Like the ammo tables in tools/sims/re2_balance_sim.py, a pickup a scenario flag hides counts
+    too."""
+    out: Dict[str, Dict[int, Dict[str, int]]] = {}
+    for key, items in per_room.items():
+        m = re.search(r"ROOM([1-7])([0-9A-F]{2})([01])\.RDT$", key.upper())
+        if not m:
+            continue
+        who = "leon" if m[3] == "0" else "claire"
+        stage = out.setdefault(who, {}).setdefault(int(m[1]), {k: 0 for k in ("green", "red", "spray", "blue")})
+        for item, n in items.items():
+            if item in RECOVERY_IDS:
+                stage[RECOVERY_IDS[item]] += n
+    return out
+
+
 def default_discs(replay_root: Path) -> List[Path]:
     ext = next((d for d in (replay_root.parent / "External Games", replay_root.parent / "Parasite Eve Project" / "External Games")
                 if d.is_dir()), None)
@@ -225,6 +245,8 @@ def main(argv: List[str] | None = None) -> int:
     ap.add_argument("--disc", action="append", type=Path, default=[], help="RE2 PS1 .bin/.iso image(s) to scan")
     ap.add_argument("--rdt-dir", type=Path, default=None, help="Directory of extracted .RDT files to scan")
     ap.add_argument("--strict", action="store_true", help="Exit non-zero if any unhandled SCD opcode or zone kind is found")
+    ap.add_argument("--recovery", action="store_true",
+                    help="also print herbs and sprays by stage, for tools/sims/re2_balance_sim.py *_RECOVERY_BY_STAGE")
     args = ap.parse_args(argv)
 
     op_names = load_op_names(replay_root)
@@ -238,6 +260,7 @@ def main(argv: List[str] | None = None) -> int:
     door_tex: Counter = Counter()
     esp_ids: Counter = Counter()
     rooms_seen: Set[str] = set()
+    per_room: Dict[str, Counter] = {}
     sources_scanned = 0
 
     def scan_rdt(room_key: str, data: bytes) -> None:
@@ -247,7 +270,9 @@ def main(argv: List[str] | None = None) -> int:
         for sec_idx in (16, 17):  # SCRIPT_INIT, SCRIPT_MAIN
             buf = rdt_section(data, sec_idx)
             if buf:
+                before = Counter(item_ids)
                 walk_scd_section(buf, room_key, op_counts, op_rooms, zone_sce, enemy_kinds, item_ids, door_tex, esp_ids)
+                per_room.setdefault(room_key, Counter()).update(item_ids - before)
 
     if args.rdt_dir:
         sources_scanned += 1
@@ -289,6 +314,12 @@ def main(argv: List[str] | None = None) -> int:
     print(f"  Pickup item IDs:    {len(item_ids)} distinct ({sum(item_ids.values())} pickups)")
     print(f"  Door textures:      {len(door_tex)} distinct (max 0x{max(door_tex, default=0):02X})")
     print(f"  ESP effect IDs:     {len(esp_ids)} distinct ({sum(esp_ids.values())} script calls)")
+
+    if args.recovery:
+        print("  Recovery items by stage (green, red, spray, blue):")
+        for who, stages in sorted(recovery_by_stage(per_room).items()):
+            for st, n in sorted(stages.items()):
+                print(f"    {who:<7} stage {st}: {n}")
 
     if args.strict and (unhandled_ops or unhandled_zones):
         return 1

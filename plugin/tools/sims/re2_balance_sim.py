@@ -143,6 +143,17 @@ CLAIRE_AMMO_BY_STAGE: dict[int, dict[str, int]] = {
     7: {"handgun": 0,        "bolts": 0,  "grenade": 0,         "smg": 0,   "spark": 0},
 }
 
+# Recovery items by stage (Green Herb, Red Herb, First Aid Spray): GUESSES until a disc scan, like the ammo tables
+# above (tools/audit/re_play_rdt_audit.py --recovery prints them from PL0/PL1 RDT Item_aot_set; disc row "Recovery
+# items by stage"). re2_design_check.py spends them when it carries Aya's life between rooms.
+LEON_A_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {
+    1: {"green": 3, "red": 0, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 2}, 3: {"green": 4, "red": 2, "spray": 1},
+    4: {"green": 3, "red": 1, "spray": 1}, 5: {"green": 2, "red": 1, "spray": 1}, 6: {"green": 3, "red": 1, "spray": 1},
+    7: {"green": 0, "red": 0, "spray": 0},
+}
+CLAIRE_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = dict(LEON_A_RECOVERY_BY_STAGE)
+HUNK_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {1: {"green": 0, "red": 0, "spray": 3}}
+
 # HUNK (4th Survivor): fixed starting kit (no pickups along route: 60 HG, 12 SG, 16 Magnum).
 HUNK_AMMO_BY_STAGE: dict[int, dict[str, int]] = {
     1: {"handgun": 60, "shotgun": 12, "magnum": 16, "smg": 0},
@@ -329,7 +340,11 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                        bystander_delay_mult: float = 1.0,
                        use_pe_heal: bool = True,
                        use_pe_offense: bool = False, boss_cap: float = 0.65,
-                       heal_bonus: float = 0.0, heal_cut: float = 0.0, shot_bonus: float = 0.0) -> dict:
+                       heal_bonus: float = 0.0, heal_cut: float = 0.0, shot_bonus: float = 0.0,
+                       start_hp: float = 1.0, kit: list | None = None) -> dict:
+    """start_hp: the share of her life she walks in with (life carried between rooms). kit: the recovery items she
+    carries, each the share of Max_life it gives (Green Herb .25, G+G .5, spray and G+R 1.0); she uses one on her
+    turn when PE's Heal can't save her, and the list is spent as she goes (pass a list only with trials=1)."""
     rng = random.Random(seed)
     gap_s = (attack_gap_override if attack_gap_override is not None else rules.attack_gap) / 60.0
     alert_s = rules.alert_ticks / 60.0
@@ -344,6 +359,9 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
     total_shots = 0
     joined_counts = []
     max_active_list = []
+    end_hp = []
+    items_used = 0
+    hp_lost_abs = []
 
     for _ in range(trials):
         # Active foes: [enemy, hp, max_hp, attack_cd]
@@ -361,7 +379,8 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
             pending.append([em, jt])
 
         t = 0.0
-        aya_hp = float(band.aya_max_hp)
+        aya_hp = float(band.aya_max_hp) * max(0.01, min(1.0, start_hp))
+        taken = 0.0
         aya_pe = float(band.aya_max_pe)
         pe_heals = 0
         aya_cd = weapon.atb_s * 0.6  # opening ATB head-start
@@ -408,6 +427,14 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                         aya_hp = min(float(band.aya_max_hp), aya_hp + band.aya_max_hp * heal_frac)
                         pe_heals += 1
                         aya_cd = weapon.atb_s * 0.9
+                    elif kit and aya_hp < band.aya_max_hp * 0.30:
+                        # a recovery item from the bag (Triangle, Items, Use): the smallest that lifts her past half
+                        need = 0.5 - aya_hp / band.aya_max_hp
+                        pick = min((x for x in kit if x >= need), default=max(kit))
+                        kit.remove(pick)
+                        items_used += 1
+                        aya_hp = min(float(band.aya_max_hp), aya_hp + band.aya_max_hp * pick)
+                        aya_cd = weapon.atb_s
                     elif use_pe_offense and band.aya_level >= 33 and has_boss_live and aya_pe >= band.aya_max_pe * 0.95:
                         # Liberate (Lv 33, full PE bar): ~910-1030 burst damage, 0 ammo
                         aya_pe = 0.0
@@ -459,6 +486,7 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                     if rng.random() >= eff_dodge:
                         blow_hp = band.aya_max_hp * (f[0].blow_re2 / 200.0)
                         aya_hp -= blow_hp
+                        taken += blow_hp
                     f[3] = f[0].attack_cycle_s * rng.uniform(0.85, 1.15)
                     global_attack_cd = gap_s
                     if aya_hp <= 0:
@@ -469,6 +497,8 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
             hp_lost_pcts.append(100.0)
         else:
             hp_lost_pcts.append(max(0.0, (band.aya_max_hp - aya_hp) / band.aya_max_hp * 100.0))
+        end_hp.append(max(0.0, aya_hp) / band.aya_max_hp)
+        hp_lost_abs.append(taken / band.aya_max_hp * 100.0)
         ttks_s.append(t)
         turns_list.append(turns)
         joined_counts.append(joined)
@@ -485,6 +515,9 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
         "decap_pct": decaps * 100.0 / trials,
         "avg_joins": statistics.mean(joined_counts),
         "avg_max_foes": statistics.mean(max_active_list),
+        "end_hp": statistics.mean(end_hp),
+        "items_used": items_used / trials,
+        "hp_taken": statistics.mean(hp_lost_abs),   # every blow she took, % of Max_life, before any healing
     }
 
 
