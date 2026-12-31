@@ -509,6 +509,7 @@ add_test(NAME re-host-stub COMMAND test-re-host-stub)
 add_test(NAME re-sims COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_re2_design_check.py)
 set_tests_properties(re-sims PROPERTIES ENVIRONMENT "PE_SOURCE=${PE_SOURCE}")   # checks the Overhaul prices copied in re2_bp_check.py
 add_test(NAME re-sims-balance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_balance_sim.py --trials 5)
+add_test(NAME re-sims-partner COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_partner_check.py --trials 5)
 add_test(NAME re-sims-design COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/sims/re2_design_check.py --trials 3)
 # The balance check (tools/balance/), its sums only: playing needs the game
 if(NOT WIN32)

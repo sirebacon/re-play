@@ -27,6 +27,9 @@ What the design adds on top of plugin/tools/sims/re2_preset_check.py (the preset
 Three play styles: "fight" clears every room with guns, "melee" clears every room but takes small zombie
 groups with the baton, "avoid" plays RE2's way and fights only bosses and rooms that block the way.
 
+Every figure is Aya's. The rooms where Ada or Sherry is played are fought by them, with their own life and things
+(re2_partner_check.py), and counted on lines of their own.
+
 A model, like the simulator it builds on: it orders choices and finds outliers. Where the design leaves a
 value open (drop rate, cap, baton, band, how strong a custom gun is, which stage a part lies in), the value
 here is a starting point marked as such, and a playtest has the last word.
@@ -41,6 +44,7 @@ import random
 import statistics
 
 import re2_balance_sim as sim
+import re2_partner_check as partner
 import re2_preset_check as pc
 
 STYLES = ("fight", "melee", "avoid")
@@ -88,6 +92,7 @@ class Design:
     bp_attack: tuple = ()                # gun Attack points bought with BP by the end of each stage (none by default)
     bp_baton: tuple = ()                 # baton Attack points bought with BP by the end of each stage (melee upgrades)
     bp_plan: object = None               # BP earned kill by kill and spent by a plan (re2_bp_check.py's Wallet)
+    partners: bool = True                # Ada and Sherry fight their own rooms, and take what lies in them
     recovery: bool = True                # carry Aya's life between rooms and spend the herbs and sprays she finds
 
 
@@ -231,11 +236,13 @@ class Tally:
     found: dict = field(default_factory=dict)
     dry: dict = field(default_factory=dict)
     lost: dict = field(default_factory=dict)
+    others: dict = field(default_factory=dict)
 
 
 def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: int, seed: int,
          find_rate: float) -> dict:
     enemies, rules, rng = sim.build_enemy_table(sim.parse_re2_life()), sim.parse_re2_rules(), random.Random(seed)
+    others_rng = random.Random(seed + 1)         # Aya's own rolls stay the same with and without them
     rooms = {e.room: e for e in sim.ENCOUNTERS}
     base_guns = {w.ammo_type: pc.with_headshots(w, preset) for w in sim.WEAPONS}
     fights = route(scenario, style)
@@ -264,9 +271,13 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                 gain = n if hunk else round(n * find_rate * preset.ammo)
                 t.found[k] = t.found.get(k, 0) + gain
                 add_ammo(ammo, bank, k, gain, caps.get(k))
+            parts = partner.parts_of(scenario, st) if design.partners else []
             if design.recovery:
-                add_recovery(kit, loose, {k: n if hunk else round(n * find_rate)
-                                          for k, n in heals.get(st, {}).items()})
+                lying = dict(heals.get(st, {}))
+                for part in parts:                          # what they pick up never reaches Aya
+                    for k, n in part.reach:
+                        lying[k] = max(0, lying.get(k, 0) - n)
+                add_recovery(kit, loose, {k: n if hunk else round(n * find_rate) for k, n in lying.items()})
             if leon and design.parts:
                 for gun, at in PARTS_STAGE.items():
                     if st >= at and (gun != "handgun" or design.take_box_handgun):
@@ -352,6 +363,17 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
                         took = add_ammo(ammo, {}, kind, n, caps.get(kind))   # a full type gets nothing
                         t.drops += took
                         t.found[kind] = t.found.get(kind, 0) + took
+            for part in parts:
+                level = pc.level_of(total)
+                hp_mult, exp_mult = band_effect(design.band, level, expected_level(preset.name, st, 0.5))
+                r = partner.play_part(part, preset, level, hp_mult, enemies, rules, others_rng, style == "avoid")
+                row = t.others.setdefault(r["who"], {})
+                for k in ("fights", "deaths", "ran", "items", "taken", "rounds"):
+                    row[k] = row.get(k, 0) + r[k]
+                total += sum(max(1, round(min(999, max(5, enemies[em].hp // 6)) * preset.exp[st - 1] * exp_mult))
+                             for em in r["beaten"])
+                if wallet:
+                    wallet.earn(r["beaten"], "handgun")
             t.levels[st].append(pc.level_of(total))
         t.earned += wallet.earned if wallet else 0
         t.late_runs.append(t.late - late0)
@@ -366,6 +388,7 @@ def play(preset: pc.Preset, design: Design, scenario: str, style: str, trials: i
             "items": t.items / n, "taken": t.taken / n, "minutes": t.secs / 60 / n,
             "late_sd": statistics.pstdev(t.late_runs) if len(t.late_runs) > 1 else 0.0,
             "boss_s": statistics.mean(t.boss_s) if t.boss_s else 0.0,
+            "others": {who: {k: v / n for k, v in row.items()} for who, row in t.others.items()},
             "levels": [round(statistics.mean(t.levels[st])) for st in sorted(t.levels)],
             "lost": {k: v / n for k, v in sorted(t.lost.items(), key=lambda kv: -kv[1])},
             "ammo": {k: (t.spent.get(k, 0) / n, t.found[k] / n, t.dry.get(k, 0) * 100 / n) for k in t.found if t.found[k]}}
@@ -465,6 +488,18 @@ def summarise(rows: list[dict]) -> dict:
     return out
 
 
+def others_lines(rows: list[dict]) -> list[str]:
+    """A line for Ada and one for Sherry, each over the playthroughs she is in."""
+    out = []
+    for who in ("Ada", "Sherry"):
+        got = [r["others"][who] for r in rows if who in r["others"]]
+        if got:
+            m = {k: statistics.mean(r[k] for r in got) for k in got[0]}
+            out.append(f"{who:<7} {m['fights']:.0f} fights of her own, {m['deaths']:.2f} lost, {m['ran']:.2f} run from, "
+                       f"{m['taken'] / 100:.2f} bars of life lost, {m['items']:.2f} sprays, {m['rounds']:.0f} rounds")
+    return out
+
+
 def lost_text(s: dict) -> str:
     return " ".join(f"{room} {v:.2f}" for room, v in s["lost"] if v >= 0.05)
 
@@ -484,6 +519,7 @@ def main() -> None:
                     help="gun Attack points Aya buys with BP by the end of each stage, e.g. 2,5,9,14,20,27,32")
     ap.add_argument("--bp-baton", default="",
                     help="baton Attack points Aya buys with BP by the end of each stage (melee upgrades)")
+    ap.add_argument("--no-partners", action="store_true", help="leave Ada's and Sherry's fights and pickups out")
     ap.add_argument("--baton-check", action="store_true", help="also time the baton against a zombie and each boss")
     args = ap.parse_args()
     presets = pc.parse_presets(pc.TUNING_C.read_text(encoding="utf-8"))
@@ -506,7 +542,7 @@ def main() -> None:
                 for banded in (False, True):
                     if banded and BANDS[p.name] is None:
                         continue
-                    d = replace(DESIGNS[p.name], band=BANDS[p.name] if banded else None,
+                    d = replace(DESIGNS[p.name], band=BANDS[p.name] if banded else None, partners=not args.no_partners,
                                 bp_attack=tuple(int(x) for x in args.bp_attack.split(",") if x),
                                 bp_baton=tuple(int(x) for x in args.bp_baton.split(",") if x))
                     for sc in MAIN + ("hunk",):
@@ -537,6 +573,9 @@ def main() -> None:
                       f"{s['late_worst']:6.2f} {s['boss_lost']:5.2f} {s['heals']:5.1f} {s['club']:5.0f} {s['drops']:5.0f} "
                       f"{s['behind']:6.0f} {s['hg_spent']:7.0f}/{s['hg_found']:<7.0f} {s['hg_dry']:5.0f}  "
                       f"{'/'.join(map(str, s['levels']))}  {lost_text(s)}")
+                if not banded:
+                    for line in others_lines(rows):
+                        print(f"   {line}")
                 if args.detail:
                     for sc in MAIN:
                         r = done[p.name, style, banded, sc]

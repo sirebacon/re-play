@@ -122,10 +122,12 @@ CAMPAIGN_FIGHTS_BY_STAGE: dict[int, tuple[tuple[str, int], ...]] = {
 }
 
 # RPG full-clear playthrough (players fight most rooms for EXP/BP, using PE Heal & Baton fallback).
+# These are Aya's own fights, here and in SCENARIO_FIGHTS. The one in the basement corridor (3-05: dogs in scenario A,
+# zombies in B) is Ada's or Sherry's: re2_partner_check.py has it, and one kennel or corridor fight fewer is hers.
 RPG_FIGHTS_BY_STAGE: dict[int, tuple[tuple[str, int], ...]] = {
     1: (("1-00", 1), ("1-03", 1), ("2-0B", 4)),
     2: (("2-0B", 9), ("2-03", 3)),
-    3: (("3-00", 3), ("3-03", 3), ("2-0B", 5)),
+    3: (("3-00", 2), ("3-03", 3), ("2-0B", 5)),
     4: (("4-01", 3), ("4-0A", 1), ("4-0B", 1), ("2-0B", 2)),
     5: (("5-07", 2), ("5-08", 1), ("2-0B", 4)),
     6: (("6-05", 5), ("6-0E", 1), ("2-0B", 3)),
@@ -171,7 +173,7 @@ SCENARIO_FIGHTS: dict[str, dict[int, tuple[tuple[str, int], ...]]] = {
     "leon_b": {
         1: (("1-03", 1), ("2-0B", 4)),
         2: (("2-0B", 8), ("2-03", 3), ("5-07", 1)),
-        3: (("3-00", 3), ("3-03", 3), ("2-0B", 4), ("5-07", 1)),
+        3: (("3-00", 3), ("3-03", 3), ("2-0B", 3), ("5-07", 1)),
         4: (("4-01", 3), ("4-0A", 1), ("4-0B", 1)),
         5: (("5-07", 2), ("5-08", 1), ("2-0B", 4)),
         6: (("6-05", 5), ("6-0E", 1)),
@@ -180,7 +182,7 @@ SCENARIO_FIGHTS: dict[str, dict[int, tuple[tuple[str, int], ...]]] = {
     "claire_a": {
         1: (("1-00", 1), ("1-03", 1), ("2-0B", 4)),
         2: (("2-0B", 9), ("2-03", 3)),
-        3: (("3-00", 3), ("3-03", 3), ("2-0B", 5)),
+        3: (("3-00", 2), ("3-03", 3), ("2-0B", 5)),
         4: (("4-01", 3), ("4-0B", 1), ("2-0B", 2)),
         5: (("5-08", 1), ("2-0B", 4)),
         6: (("6-05", 5), ("6-0E", 1), ("2-0B", 3)),
@@ -189,7 +191,7 @@ SCENARIO_FIGHTS: dict[str, dict[int, tuple[tuple[str, int], ...]]] = {
     "claire_b": {
         1: (("1-03", 1), ("2-0B", 4)),
         2: (("2-0B", 8), ("2-03", 3), ("5-07", 1)),
-        3: (("3-00", 3), ("3-03", 3), ("2-0B", 4), ("5-07", 1)),
+        3: (("3-00", 3), ("3-03", 3), ("2-0B", 3), ("5-07", 1)),
         4: (("4-01", 3), ("4-0A", 1), ("4-0B", 1)),
         5: (("5-07", 2), ("5-08", 1), ("2-0B", 4)),
         6: (("6-05", 5), ("6-0E", 1)),
@@ -347,10 +349,13 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
                        use_pe_heal: bool = True,
                        use_pe_offense: bool = False, boss_cap: float = 0.65,
                        heal_bonus: float = 0.0, heal_cut: float = 0.0, shot_bonus: float = 0.0,
-                       start_hp: float = 1.0, kit: list | None = None) -> dict:
+                       start_hp: float = 1.0, kit: list | None = None,
+                       run_below: float = 0.0, max_turns: int | None = None) -> dict:
     """start_hp: the share of her life she walks in with (life carried between rooms). kit: the recovery items she
     carries, each the share of Max_life it gives (Green Herb .25, G+G .5, spray and G+R 1.0); she uses one on her
-    turn when PE's Heal can't save her, and the list is spent as she goes (pass a list only with trials=1)."""
+    turn when PE's Heal can't save her, and the list is spent as she goes (pass a list only with trials=1).
+    run_below, max_turns: for somebody who gets away at the first try (Ada and Sherry, re2_partner_check.py): she
+    runs on her turn once her life is under that share with nothing left to heal with, or after so many shots."""
     rng = random.Random(seed)
     gap_s = (attack_gap_override if attack_gap_override is not None else rules.attack_gap) / 60.0
     alert_s = rules.alert_ticks / 60.0
@@ -368,6 +373,7 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
     end_hp = []
     items_used = 0
     hp_lost_abs = []
+    ran = 0
 
     for _ in range(trials):
         # Active foes: [enemy, hp, max_hp, attack_cd]
@@ -423,6 +429,10 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
             # Aya takes a turn when ATB fills
             if aya_cd <= 0.0:
                 live = [f for f in active if f[1] > 0]
+                if live and ((max_turns is not None and turns >= max_turns) or
+                             (not kit and aya_hp < band.aya_max_hp * run_below)):
+                    ran += 1
+                    break
                 if live:
                     heal_cost = 60.0 if band.aya_level < 14 else (120.0 if band.aya_level < 26 else 500.0)
                     heal_frac = 0.35 if band.aya_level < 14 else (0.45 if band.aya_level < 26 else 0.65)
@@ -517,6 +527,7 @@ def simulate_encounter(enc: RoomEncounter, enemies: dict[int, Re2Enemy],
         "avg_turns": statistics.mean(turns_list),
         "avg_hp_lost": statistics.mean(hp_lost_pcts),
         "death_pct": deaths * 100.0 / trials,
+        "ran_pct": ran * 100.0 / trials,
         "hs_pct": headshots * 100.0 / max(1, total_shots),
         "decap_pct": decaps * 100.0 / trials,
         "avg_joins": statistics.mean(joined_counts),

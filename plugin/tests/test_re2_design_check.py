@@ -9,6 +9,7 @@ import re2_balance_sim as sim  # noqa: E402
 import re2_design_check as d  # noqa: E402
 import re2_preset_check as pc  # noqa: E402
 import re2_bp_check as bc  # noqa: E402
+import re2_partner_check as partner  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "audit"))
 import re_play_rdt_audit as audit  # noqa: E402
@@ -244,6 +245,62 @@ class Wallet(unittest.TestCase):
         self.assertEqual(prices, bc.COPIED_PRICES)
 
 
+class Partners(unittest.TestCase):
+    """Ada's and Sherry's rooms are theirs: nothing in them is Aya's (re2_partner_check.py)."""
+    def test_their_things_match_the_game(self):
+        import re
+        text = (pc.TUNING_C.parent / "pe_re_game_re2.c").read_text(encoding="utf-8")
+        held = {who: {int(i, 16): int(n) for i, n in re.findall(r"\{(0x\w+), (\d+)\}", row)}
+                for who, row in re.findall(r"k_(ada|sherry)\[\] = \{(.*?)\};?(?=, k_|;|\n)", text)}
+        loaded = int(re.search(r'"player/ada", 0x41, \{0x03, (\d+), 0x14', text)[1])
+        self.assertEqual(partner.ADA.rounds, loaded + held["ada"][0x14])
+        for who, p in (("ada", partner.ADA), ("sherry", partner.SHERRY)):
+            self.assertEqual(held[who][0x23], len(p.kit), who)             # First Aid Sprays
+        self.assertRegex(text, r'"player/sherry", 0x45, \{0\}')            # no weapon: she runs
+        self.assertEqual(partner.SHERRY.rounds, 0)
+
+    def test_each_scenario_has_the_right_one(self):
+        for sc, parts in partner.PARTS.items():
+            who = {"leon": {"Ada"}, "clai": {"Sherry"}, "hunk": set()}[sc[:4]]
+            self.assertEqual({p.who.name for p in parts}, who, sc)
+        self.assertFalse(set(partner.ROOMS) & {e.room for e in sim.ENCOUNTERS})
+
+    def test_only_their_kills_and_pickups_reach_aya(self):
+        # Take away what their kills pay and what they pick up, and her game is the same with and without them
+        p, base = presets()["Classic RE2"], d.DESIGNS["Classic RE2"]
+        real_play, real_parts = partner.play_part, partner.parts_of
+        partner.play_part = lambda *a, **k: {**real_play(*a, **k), "beaten": []}
+        partner.parts_of = lambda *a: [replace(x, reach=()) for x in real_parts(*a)]
+        try:
+            on, off = (d.play(p, replace(base, partners=x), "leon_b", "fight", 3, 1, 0.75) for x in (True, False))
+        finally:
+            partner.play_part, partner.parts_of = real_play, real_parts
+        self.assertEqual(on.pop("others")["Ada"]["fights"], 2)
+        self.assertEqual(off.pop("others"), {})
+        self.assertEqual(on, off)
+
+    def test_what_they_pick_up_is_not_ayas(self):
+        seen, real = [], d.add_recovery
+        d.add_recovery = lambda kit, loose, found: (seen.append(found.get("spray", 0)), real(kit, loose, found))
+        try:
+            for on in (True, False):
+                d.play(presets()["Classic RE2"], replace(d.DESIGNS["Classic RE2"], partners=on), "leon_a", "avoid", 1, 1, 1.0)
+        finally:
+            d.add_recovery = real
+        self.assertEqual(seen[7 + 3] - seen[3], 2)                         # stage 4: the two sprays of 4-10
+
+    def test_sherry_runs_and_ada_runs_when_out_of_rounds(self):
+        import random
+        enemies, rules, p = sim.build_enemy_table(sim.parse_re2_life()), sim.parse_re2_rules(), presets()["RPG Balanced"]
+        run = lambda part: partner.play_part(part, p, 18, 1.0, enemies, rules, random.Random(3))  # noqa: E731
+        s = run(partner.PARTS["claire_a"][0])
+        self.assertEqual((s["ran"], s["rounds"], s["beaten"]), (1, 0, []))
+        a = run(replace(partner.PARTS["leon_a"][0], who=replace(partner.ADA, rounds=2)))
+        self.assertEqual((a["ran"], a["rounds"]), (1, 2))
+        a = run(partner.PARTS["leon_a"][0])
+        self.assertLessEqual(a["rounds"], partner.ADA.rounds)
+
+
 class Recovery(unittest.TestCase):
     """Life carried between rooms, and the herbs and sprays she finds (re2_design_check.py)."""
 
@@ -306,6 +363,14 @@ class Recovery(unittest.TestCase):
         self.assertEqual((got["saves"], got["doors"]), ([0], [(2, 0x0A)]))
         self.assertEqual(audit.players_report({"x:PL0/RDT/ROOM2050.RDT": got}),
                          ["L 2-05 sv:0 c:1 it:spray@p,green@a dr:3-0A"])
+
+    def test_player_scan_reads_the_players_own_id(self):
+        # Ifel_ck, Member_cmp (member 6 is not 14, Ada), a First Aid Spray placed for the player herself
+        import struct
+        item = bytes([0x4E]) + bytes(13) + struct.pack("<H", 0x23) + bytes(6)
+        code = bytes([0x06, 0]) + struct.pack("<H", 6 + len(item)) + bytes([0x3E, 0, 6, 5]) + struct.pack("<h", 14) + item
+        got = audit.walk_players(struct.pack("<H", 2) + code + bytes([1, 0]))
+        self.assertEqual((got["items"], got["conds"]), ([("spray", "a")], 1))
 
     def test_the_range_shrinks_with_more_runs(self):
         rs = [{"late_sd": 0.5}] * 4

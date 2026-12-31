@@ -214,8 +214,10 @@ RECOVERY_IDS = {0x23: "spray", 0x26: "green", 0x27: "red", 0x28: "blue", 0x29: "
 
 # Who is played in a room (RE2's Ada and Sherry). SaveData.Change_player is Sce_work variable 0x20
 # (pe_re_game_re2.c sub_player_var) and the partner's status flag Common 0x7F (sub_player_flag): a room's script
-# picks what it places by testing either, and a Save to 0x20 hands the player over.
+# picks what it places by testing either, or the player's own Id (Member_cmp, member 6: 14 Ada, 15 Sherry), and a Save
+# to 0x20 hands the player over. The same variable is scratch in some rooms (2-08, 2-14, 5-09): only 14 and 15 are they.
 SUB_PLAYER_VAR, SUB_PLAYER_FLAG = 0x20, (4, 0x7F)
+SUB_PLAYER_IDS, MEMBER_ID = (14, 15), 6
 
 
 def walk_players(buf: bytes) -> dict:
@@ -240,7 +242,7 @@ def walk_players(buf: bytes) -> dict:
             if sz <= 0 or p + sz > end:
                 break
             ranges = [r for r in ranges if r[1] > p]
-            if ranges and ranges[-1][3] and op not in (0x21, 0x23):
+            if ranges and ranges[-1][3] and op not in (0x21, 0x23, 0x3E):
                 ranges[-1][3] = False
             tag = next((r[2] for r in reversed(ranges) if r[2]), "")
             if op == 0x06:                                         # Ifel_ck
@@ -249,6 +251,11 @@ def walk_players(buf: bytes) -> dict:
                 last = next((r for r in reversed(ranges) if r[0] <= p), None)
                 flip = {"p": "a", "a": "p"}.get(last[2], "") if last else ""
                 ranges.append([p + 4, p + struct.unpack_from("<H", buf, p + 2)[0], flip, False])
+            elif op == 0x3E and ranges and ranges[-1][3]:          # Member_cmp: is the player herself Ada or Sherry
+                member, cmp_op, val = struct.unpack_from("<BBh", buf, p + 2)
+                if member == MEMBER_ID and val in SUB_PLAYER_IDS and cmp_op in (0, 5):
+                    ranges[-1][2] = "p" if cmp_op == 0 else "a"
+                    out["conds"] += 1
             elif op in (0x21, 0x23) and ranges and ranges[-1][3]:  # Ck / Cmp, an If's conditions
                 if op == 0x21:
                     bit = struct.unpack_from("<H", buf, p + 2)[0]
