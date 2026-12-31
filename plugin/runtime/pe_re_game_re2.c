@@ -298,11 +298,12 @@ static int re2_moves_stand(const char *asset, char *out, size_t n) {
 }
 
 /* The clips in which the player holds or touches someone, by the script's Plc_motion */
-static int re2_scene_touch(const char *asset, unsigned move, int *back) {
-    static const struct { const char *asset; uint8_t first, last, back; } k_touch[] = {
-        /* he kneels by Ada and holds her, and they kiss. His hand sinks up to 19 into her arm; hers, drawn back 12,
-         * lies on it all through (measured against Ada's bent skin) */
-        {"re2:roomanim/604-0-p0", 0x1C, 0x1D, 12},
+static int re2_scene_touch(const char *asset, unsigned move, PeReSceneHold *hold) {
+    static const struct { const char *asset; uint8_t first, last; PeReSceneHold hold; } k_touch[] = {
+        /* he kneels by Ada and holds her, and they kiss. His hand is on the gash in her arm, and sinks into it;
+         * hers lies on the shoulder above it (set by eye) */
+        {"re2:roomanim/604-0-p0", 0x1C, 0x1C, {12, {4, -38, -6}}},
+        {"re2:roomanim/604-0-p0", 0x1D, 0x1D, {12, {24, -32, -6}}},
         {"re2:roomanim/611-0-p0", 0x15, 0x16},     /* she hangs over the shaft by his hand, and falls */
         {"re2:roomanim/611-0-p0", 0x1C, 0x1C},
         {"re2:roomanim/505-0-p0", 0x15, 0x16},     /* he leans over her and shakes her awake */
@@ -313,7 +314,7 @@ static int re2_scene_touch(const char *asset, unsigned move, int *back) {
     };
     for (unsigned i = 0; i < sizeof k_touch / sizeof *k_touch; i++)
         if (move >= k_touch[i].first && move <= k_touch[i].last && !strcmp(asset, k_touch[i].asset)) {
-            *back = k_touch[i].back;
+            *hold = k_touch[i].hold;
             return 1;
         }
     return 0;

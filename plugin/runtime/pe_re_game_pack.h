@@ -70,6 +70,9 @@ typedef struct PeReGameOption {
     int (*set)(int value);                         /* optional live setter (0 on ok) */
 } PeReGameOption;
 
+/* How her hands differ from the source's person's where they touch someone, in her units: both drawn `back` along
+ * themselves, where that person's sink into who they hold; her left one moved by `left`, in her model */
+typedef struct { int back, left[3]; } PeReSceneHold;
 typedef struct PeReGamePack {
     const char *game;                              /* the store's game id: "re2" */
 
@@ -198,9 +201,8 @@ typedef struct PeReGamePack {
      * first frame is that person standing with empty arms; -1: they start from standing. NULL: all do. */
     int (*moves_stand)(const char *asset, char *out, size_t size);
     /* does the player touch someone in move `move` of a room's clip set `asset`? Then her face, hands and feet go where
-     * the source's person has theirs, not only their turns; `back`: how far her hands are
-     * drawn back along themselves, in her units, where that person's sink into who they hold. NULL: never */
-    int (*scene_touch)(const char *asset, unsigned move, int *back);
+     * the source's person has theirs, not only their turns, but for what `hold` says. NULL: never */
+    int (*scene_touch)(const char *asset, unsigned move, PeReSceneHold *hold);
     /* the BP a kill of this enemy kind pays where the preset has a BP shop (pe_re_shop.h), 0: none; NULL:
      * kills pay no BP */
     int (*kill_points)(int kind);
