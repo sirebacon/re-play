@@ -532,7 +532,8 @@ time = read
 
 [voice claire/1/20]
 play = off
-subtitle = Sherry: I'm Sherry.
+subtitle = Sherry: Sherry. Just Sherry.
+time = read
 
 [voice leon/1/20]
 scenario = b
@@ -547,7 +548,7 @@ time = read
 
 [voice claire/1/22]
 play = off
-subtitle = Sherry: At work. The Umbrella plant, on the edge of town.
+subtitle = Sherry: At work. They're always at work. It's the Umbrella plant, outside of town.
 time = read
 
 [voice leon/1/22]
@@ -574,7 +575,8 @@ time = read
 
 [voice claire/1/24]
 play = off
-subtitle = Sherry: My mom phoned. She said home wasn't safe, and the police would look after me.
+subtitle = Sherry: I'm used to it. Mom phoned and said to wait here. She said she'd come and get me soon. She always says soon.
+time = read
 
 [voice leon/1/24]
 scenario = a
@@ -584,7 +586,7 @@ time = read
 
 [voice claire/1/25]
 play = off
-subtitle = Aya: That was smart of her. But it's not safe here, either. So you stick with me, okay?
+subtitle = Aya: Well, I'm here now. Not soon. Now. And you're sticking with me, okay?
 
 [voice leon/1/25]
 scenario = a
@@ -594,7 +596,7 @@ time = read
 
 [voice claire/1/26]
 play = off
-subtitle = Sherry: You don't understand. There's something out there. It's bigger than the zombies, and it's looking for me. I saw it!
+subtitle = Sherry: You can't. There's something out there, bigger than the zombies. It knows my name. It's looking for me!
 
 [voice leon/1/26]
 scenario = a

@@ -59,7 +59,8 @@ subtitle = Aya: Let's move.
 [voice claire/5/2]
 scenario = b
 play = off
-subtitle = Sherry: Okay. But come back fast.
+subtitle = Sherry: Back soon? ...Really soon, or Mom soon?
+time = read
 
 [voice claire/5/3]
 play = off
@@ -178,7 +179,7 @@ subtitle = Aya: Then don't. We walk out of here together.
 [voice claire/5/16]
 scenario = b
 play = off
-subtitle = Sherry: Mom and Dad were always at work. I got used to being by myself.
+subtitle = Sherry: Mom and Dad were always at work. I got used to eating dinner by myself.
 
 [voice leon/5/16]
 scenario = b
@@ -188,7 +189,7 @@ subtitle = Aya: Wait for me. I won't be long.
 [voice claire/5/17]
 scenario = b
 play = off
-subtitle = Sherry: But I've got you now. It's like having a big sister.
+subtitle = Sherry: But you always come back. It's like having a big sister.
 
 [voice leon/5/17]
 scenario = b

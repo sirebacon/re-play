@@ -230,7 +230,7 @@ subtitle = Claire: You're on my monitor. Listen. Sherry's in the security office
 
 [voice claire/6/14]
 play = off
-subtitle = Sherry: Aya? Is that you?
+subtitle = Sherry: Aya? Did I miss something?
 
 [voice leon/6/14]
 scenario = b
@@ -240,7 +240,8 @@ time = read
 
 [voice claire/6/15]
 play = off
-subtitle = Aya: Hey, sleepyhead.
+subtitle = Aya: Nothing good, sleepyhead.
+time = read
 
 [voice leon/6/15]
 scenario = b
@@ -280,7 +281,7 @@ subtitle = Aya: Ada!
 [voice claire/6/19]
 scenario = a
 play = off
-subtitle = Sherry: Mom and Dad were always at work. I got used to being by myself.
+subtitle = Sherry: Mom and Dad were always at work. I got used to eating dinner by myself.
 
 [voice leon/6/19]
 scenario = b
@@ -290,7 +291,7 @@ subtitle = Aya: Ada, no!
 [voice claire/6/20]
 scenario = a
 play = off
-subtitle = Sherry: But I've got you now. It's like having a big sister.
+subtitle = Sherry: But you always come back. It's like having a big sister.
 
 [voice leon/6/20]
 scenario = b
@@ -300,7 +301,7 @@ subtitle = Ada: Go, Aya. Please. While you still can.
 [voice claire/6/21]
 scenario = a
 play = off
-subtitle = Aya: I'll be back the moment I have your antidote.
+subtitle = Aya: Start counting. I'll be back with your antidote.
 
 [voice leon/6/21]
 scenario = b
@@ -330,7 +331,7 @@ subtitle = Aya: ADAAAAAAAAAA!
 [voice claire/6/25]
 scenario = b
 play = off
-subtitle = Annette: Sherry... run. I was never much of a mother. I was always too busy. But I love you. I always did.
+subtitle = Annette: Sherry... I always said I'd be home soon, and I was always late. I'm so sorry. I love you. Go with her now. Run.
 
 [voice leon/6/26]
 scenario = b
@@ -340,7 +341,7 @@ subtitle = Aya: You always leave first. ...Goodbye, Ada.
 [voice claire/6/27]
 scenario = b
 play = off
-subtitle = Aya: Sherry. We have to go.
+subtitle = Aya: Take my hand, Sherry.
 time = read
 
 [voice claire/6/29]
@@ -460,12 +461,13 @@ time = read
 [voice claire/6/40]
 scenario = b
 play = off
-subtitle = Annette: It's in her pendant! She's been wearing it all along!
+subtitle = Annette: In her pendant! I hung it around her neck myself. What have I done?
 time = read
 
 [voice leon/6/40]
 play = off
-subtitle = Sherry: Claire did?
+subtitle = Sherry: She didn't forget?
+time = read
 
 [voice claire/6/41]
 scenario = b
@@ -613,8 +615,7 @@ subtitle = Ada: I always do. We both know how this ends.
 [voice claire/6/56]
 scenario = a
 play = off
-subtitle = Annette: Save my little girl. Tell her I'm sorry. I should have been there.
-time = read
+subtitle = Annette: Save my little girl. Tell her... tell her I was on my way.
 
 [voice leon/6/56]
 scenario = a

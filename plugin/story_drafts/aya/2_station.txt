@@ -562,12 +562,13 @@ subtitle = Ada: I'm fine.
 
 [voice claire/2/31]
 play = off
-subtitle = Aya: I'm going down there first. Wait right here for me.
+subtitle = Aya: I'll look down there first. Ten minutes. You can count them.
 time = read
 
 [voice claire/2/32]
 play = off
-subtitle = Sherry: Aya! You're back!
+subtitle = Sherry: You're back! I counted and everything!
+time = read
 
 [voice claire/2/33]
 play = off
@@ -576,7 +577,8 @@ time = read
 
 [voice claire/2/34]
 play = off
-subtitle = Sherry: What is it?
+subtitle = Sherry: You went all quiet.
+time = read
 
 [voice claire/2/35]
 play = off
@@ -584,11 +586,11 @@ subtitle = Aya: Nothing, sweetheart. I think I've found us a way out. Once we're
 
 [voice claire/2/36]
 play = off
-subtitle = Sherry: Um...
+subtitle = Sherry: And Mom?
 
 [voice claire/2/37]
 play = off
-subtitle = Aya: I know you're scared. I won't let anything hurt you. Just don't let go of my hand.
+subtitle = Aya: We'll look for her, too. I won't let anything hurt you. Just don't let go of my hand.
 time = read
 
 [voice claire/2/38]
@@ -621,7 +623,7 @@ time = read
 
 [voice claire/2/43]
 play = off
-subtitle = Sherry: I'm okay. I knew you'd come, Aya.
+subtitle = Sherry: I'm okay. I'm good at hiding.
 time = read
 
 [voice claire/2/44]

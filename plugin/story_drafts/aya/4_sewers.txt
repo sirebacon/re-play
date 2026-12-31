@@ -225,7 +225,8 @@ subtitle = Annette: That thing is my husband.
 [voice claire/4/17]
 scenario = a
 play = off
-subtitle = Annette: No. I sent her to the police. She can't be here. William will come for her!
+subtitle = Annette: No. She's at the police station. I phoned her. She's safe there. If she's down here, William will find her!
+time = read
 
 [voice leon/4/17]
 play = off
@@ -244,7 +245,7 @@ time = read
 [voice claire/4/19]
 scenario = a
 play = off
-subtitle = Annette: The creature that's killing everyone in this city. That's him. That's my husband.
+subtitle = Annette: That thing out there, killing everyone. He used to hum while he worked. That's my husband.
 time = read
 
 [voice leon/4/19]
@@ -297,7 +298,7 @@ time = read
 [voice claire/4/24]
 scenario = a
 play = off
-subtitle = Annette: There's nothing left in there that remembers us. All G wants now is to make more of itself, and it's picky about who carries them.
+subtitle = Annette: There's nothing left in there that remembers us. I've tried calling to him. All G wants now is to make more of itself, and it's picky about who carries them.
 
 [voice claire/4/25]
 scenario = a
@@ -321,7 +322,8 @@ subtitle = Ada: One drop...
 [voice claire/4/27]
 scenario = a
 play = off
-subtitle = Annette: But his own blood wouldn't fight it. Sherry is his daughter. That's why he's hunting her.
+subtitle = Annette: But a child of his wouldn't fight it. He can smell Sherry from here. I did that research myself, and I never once thought of her.
+time = read
 
 [voice leon/4/27]
 scenario = b
@@ -368,7 +370,8 @@ time = read
 [voice claire/4/32]
 scenario = b
 play = off
-subtitle = Annette: Stay back! You're here for my husband's G sample, like all the rest. Nobody takes it from me!
+subtitle = Annette: Stay back! You're here for my husband's G sample, like all the rest. It's the only thing I saved. You can't have it!
+time = read
 
 [voice leon/4/32]
 play = off
@@ -462,23 +465,26 @@ time = read
 [voice claire/4/44]
 scenario = b
 play = off
-subtitle = Sherry: The what? No. I don't know what that is.
+subtitle = Sherry: No. Mom doesn't talk to me about work. Is it bad?
+time = read
 
 [voice claire/4/45]
 scenario = b
 play = off
-subtitle = Aya: You're sure? You're not in trouble. I could keep it safe for you.
+subtitle = Aya: It's very bad. But you're not in trouble. If you have it, I can keep it safe for you.
 time = read
 
 [voice claire/4/46]
 scenario = b
 play = off
-subtitle = Sherry: I'm sure. I don't have anything.
+subtitle = Sherry: I don't have anything. I'd tell you.
+time = read
 
 [voice claire/4/47]
 scenario = b
 play = off
-subtitle = Sherry: I'm not lying, Aya.
+subtitle = Sherry: You're the only one I'd tell.
+time = read
 
 [voice claire/4/48]
 scenario = b

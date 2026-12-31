@@ -271,7 +271,8 @@ subtitle = Sherry: It's not you, Aya. It's my dad. I heard him. He was calling m
 
 [voice claire/3/25]
 play = off
-subtitle = Sherry: The monsters must have got him. He needs me!
+subtitle = Sherry: He never calls for me. He must be in trouble. He needs me!
+time = read
 
 [voice leon/3/25]
 play = off
@@ -302,7 +303,7 @@ time = read
 
 [voice claire/3/29]
 play = off
-subtitle = Sherry: I'm okay. He wasn't there. But I found something you can use. Here.
+subtitle = Sherry: I'm okay. It wasn't him. ...I don't think it was him. But I found you something. Here.
 
 [voice claire/3/30]
 play = off
@@ -335,7 +336,7 @@ time = read
 
 [voice claire/3/33]
 play = off
-subtitle = Sherry: I'm not a baby.
+subtitle = Sherry: I always do.
 
 [voice leon/3/33]
 scenario = b
@@ -344,7 +345,7 @@ subtitle = Ada: It's over, Aya.
 
 [voice claire/3/34]
 play = off
-subtitle = Aya: I know, but... Sherry, wait! Sherry!
+subtitle = Aya: You shouldn't have to. Sherry, wait! Sherry!
 
 [voice leon/3/34]
 play = off
