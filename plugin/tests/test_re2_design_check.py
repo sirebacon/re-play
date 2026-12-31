@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import re2_balance_sim as sim  # noqa: E402
 import re2_design_check as d  # noqa: E402
 import re2_preset_check as pc  # noqa: E402
+import re2_bp_check as bc  # noqa: E402
 
 
 def presets():
@@ -179,6 +180,43 @@ class Parts(unittest.TestCase):
         ps = presets()
         self.assertEqual(d.compensate(ps["Classic RE2"]), ps["Classic RE2"])
         self.assertLess(d.compensate(ps["RPG Balanced"]).hp[3], ps["RPG Balanced"].hp[3])
+
+
+class Wallet(unittest.TestCase):
+    """re2_bp_check.py's BP: earned kill by kill, spent by a plan at the preset's prices."""
+
+    def test_prices_come_from_the_presets(self):
+        _, gun, baton = bc.tables()
+        self.assertEqual((gun["Classic RE2"], gun["RPG Balanced"], gun["Survival Hard"]), (0, 100, 150))
+        self.assertEqual((baton["Classic RE2"], baton["RPG Balanced"], baton["Survival Hard"]), (0, 50, 75))
+
+    def test_baton_points_cost_the_melee_price(self):
+        w = bc.Wallet("baton", "RPG Balanced")
+        w.earn((0x10,) * 25, "handgun")                     # 25 zombies, 300 BP
+        self.assertEqual((w.points("none"), w.points("handgun"), w.bp), (6, 0, 0))
+        hand = bc.Wallet("hand", "RPG Balanced")
+        hand.earn((0x10,) * 25, "none")                     # swinging the baton: the gun in hand is the baton
+        self.assertEqual(hand.points("none"), 6)
+
+    def test_points_stay_on_their_gun_unless_shared(self):
+        for shared, magnum in ((False, 0), (True, 3)):
+            w = bc.Wallet("hand", "RPG Balanced", shared=shared)
+            w.earn((0x10,) * 25, "handgun")
+            self.assertEqual((w.points("handgun"), w.points("magnum"), w.points("none")), (3, magnum, 0))
+
+    def test_held_keeps_each_stage(self):
+        sink = []
+        w = bc.Wallet("hand", "RPG Balanced", sink=sink)
+        w.earn((0x10,) * 9, "handgun")
+        w.stage(2)
+        w.earn((0x10,) * 9, "handgun")
+        self.assertIs(sink[0], w)
+        self.assertEqual(w.held(), {1: {"handgun": 1}, 2: {"handgun": 2}})
+
+    def test_classic_kills_pay_nothing(self):
+        w = bc.Wallet("hand", "Classic RE2")
+        w.earn((0x10, 0x30), "handgun")
+        self.assertEqual((w.earned, w.points("handgun")), (0, 0))
 
 
 if __name__ == "__main__":

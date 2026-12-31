@@ -2,11 +2,25 @@
 """What BP is worth in RE-Play: whole playthroughs with BP earned kill by kill and spent by different players.
 
 Kills pay the pack's points (runtime/pe_re_game_re2.c re2_kill_points), a gun point costs the preset's price
-(pe_re_tuning_re2.c bp_gun_attack), and every gun keeps its own points. PE's BP Overhaul (mods/pe_bp) is
-counted for the two lines this model plays: Heal and Energy Shot. Its other lines, and its poison resistance, aren't
-in the model; its Fortitude answers effects no RE2 enemy has.
+(pe_re_tuning_re2.c bp_gun_attack), a baton point its own (bp_melee_attack), and every gun keeps its own points
+(PE's Bonus Point screen raises one weapon). PE's BP Overhaul (mods/pe_bp, a preview build only) is counted for the
+two lines this model plays, Heal and Energy Shot, at the Overhaul's own prices: RE-Play's preset prices don't reach
+its screens, so Survival Hard pays for them what RPG pays.
 
-  python3 plugin/tools/sims/re2_bp_check.py [--trials 60] [--seed 42]
+Three play styles, as re2_design_check.py: "fight" clears every room with guns, "melee" takes small zombie groups
+with the baton, "avoid" fights only bosses and rooms that block the way.
+
+  python3 plugin/tools/sims/re2_bp_check.py [--trials 60] [--seed 42] [--shared] [--rooms] [--held]
+
+  --shared  gun Attack points count on every gun (a design choice to try; the game keeps them per gun)
+  --rooms   the rooms each plan loses most
+  --held    the points a player who spends on the gun in hand holds at each stage's end, set beside
+            re2_design_check.py BP_HELD (which sets the enemy life cut): rerun after the disc row "BP per kill"
+
+Not in the model yet: RE2's poison (spiders, poison ivy) and so the Overhaul's Poison Resistance and Detox, the
+Overhaul's other lines and the PE powers they lower (Medic, Barrier, Haste, Gene Heal, Preraise, Full Recover),
+Fortitude (no RE2 enemy halves her life or sets it to 1), and the shop's Item Capacity and gun Range/Bullets steps,
+which only spend BP here as far as a plan says so.
 """
 import argparse
 import functools
@@ -27,6 +41,7 @@ SHOT = ((100, {"shot_bonus": .10}), (200, {"shot_bonus": .20}), (300, {"shot_bon
 
 PLANS = {
     "none": "nothing spent",
+    "baton": "everything into the baton (melee style only)",
     "starter": "all of stages 1-2 into the starting pistol, then left behind; nothing after",
     "starter+": "the same, then points into the gun in hand",
     "handgun": "everything into the handgun, whatever else is found",
@@ -43,24 +58,38 @@ def tables() -> tuple:
     pays = {int(k, 16): int(v) for k, v in re.findall(r"case (0x\w+): return (\d+);", body)}
     zombie = int(re.search(r"0x1F\) return (\d+);", body)[1])
     pays.update({k: zombie for k in range(0x10, 0x20)})
-    tuning, prices = pc.TUNING_C.read_text(encoding="utf-8"), {}
+    tuning, prices, melee = pc.TUNING_C.read_text(encoding="utf-8"), {}, {}
     for block in re.split(r"(?=\.preset = )", tuning)[1:]:
+        name = re.match(r'\.preset = "([^"]+)"', block)[1]
         price = re.search(r"\.bp_gun_attack = (\d+)", block)
-        prices[re.match(r'\.preset = "([^"]+)"', block)[1]] = int(price[1]) if price else 0
-    return pays, prices
+        baton = re.search(r"\.bp_melee_attack = (\d+)", block)
+        prices[name] = int(price[1]) if price else 0
+        melee[name] = int(baton[1]) if baton else 0
+    return pays, prices, melee
 
 
 class Wallet:
-    def __init__(self, plan: str, preset: str):
+    def __init__(self, plan: str, preset: str, shared: bool = False, sink: list | None = None):
         self.plan, self.price, self.bp, self.earned, self.at = plan, tables()[1][preset], 0, 0, 1
-        self.guns, self.ranks = {}, {"heal": 0, "shot": 0}
+        self.melee, self.shared = tables()[2][preset], shared
+        self.guns, self.ranks, self.history = {}, {"heal": 0, "shot": 0}, {}
+        if sink is not None:
+            sink.append(self)
 
     def stage(self, st: int) -> None:
+        if st != self.at:
+            self.history[self.at] = dict(self.guns)
         if self.at < 3 <= st and self.plan.startswith("starter"):   # a better gun: its points stay behind with it
             self.guns, self.bp = {}, 0
         self.at = st
 
+    def held(self) -> dict:
+        """Points on each weapon at each stage's end (the last stage as the run ended)."""
+        return {**self.history, self.at: dict(self.guns)}
+
     def points(self, gun: str) -> int:
+        if self.shared and gun != "none":
+            return sum(n for g, n in self.guns.items() if g != "none")
         return self.guns.get(gun, 0)
 
     def powers(self) -> dict:
@@ -83,34 +112,84 @@ class Wallet:
         early = self.plan.startswith("starter") and self.at < 3
         if self.plan in ("none", "mod") or (self.plan == "starter" and not early) or not self.price:
             return
-        into = "handgun" if early or self.plan == "handgun" else gun
-        if into != "none":
-            self.guns[into] = self.guns.get(into, 0) + self.bp // self.price
-            self.bp %= self.price
+        into = "none" if self.plan == "baton" else "handgun" if early or self.plan == "handgun" else gun
+        if into == "none" and self.plan not in ("baton", "hand", "mod+hand", "starter+"):
+            return
+        price = self.melee if into == "none" else self.price
+        if price:
+            self.guns[into] = self.guns.get(into, 0) + self.bp // price
+            self.bp %= price
+
+
+STYLES = ("fight", "melee", "avoid")
+
+
+def plans_for(preset: str, style: str) -> tuple:
+    if not tables()[1][preset]:
+        return ("none",)                                                # no shop
+    return tuple(p for p in PLANS if p != "baton" or style == "melee")
+
+
+def held_report(presets: list, trials: int, seed: int, shared: bool) -> None:
+    """What a player who spends on the gun in hand holds at each stage's end, against BP_HELD."""
+    print("\nPoints held at each stage's end, fight style, the gun-in-hand plan (handgun / best gun):")
+    for p in presets:
+        if p.name not in dc.BP_HELD:
+            continue
+        wallets = []
+        d = replace(dc.DESIGNS[p.name], band=dc.BANDS[p.name],
+                    bp_plan=functools.partial(Wallet, "hand", shared=shared, sink=wallets))
+        for sc in dc.MAIN:
+            dc.play(p, d, sc, "fight", trials, seed, .75)
+        stages = sorted({st for w in wallets for st in w.held()})
+        hg = [statistics.mean(w.held().get(st, {}).get("handgun", 0) for w in wallets) for st in stages]
+        best = [statistics.mean(max((n for g, n in w.held().get(st, {}).items() if g != "none"), default=0)
+                                for w in wallets) for st in stages]
+        print(f"  {p.name:<14} handgun {','.join(str(round(x)) for x in hg):<22} best gun "
+              f"{','.join(str(round(x)) for x in best):<22} BP_HELD {','.join(map(str, dc.BP_HELD[p.name]))}")
+    print("  RPG Balanced's BP_HELD is the handgun row; Survival Hard's is set half way to the old guess on purpose")
+
+
+def lost_text(rs: list) -> str:
+    lost = {}
+    for r in rs:
+        for k, v in r["lost"].items():
+            lost[k] = lost.get(k, 0) + v / len(rs)
+    return " ".join(f"{k} {v:.2f}" for k, v in sorted(lost.items(), key=lambda kv: -kv[1])[:4] if v >= .03)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--trials", type=int, default=60)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--shared", action="store_true", help="gun Attack points count on every gun")
+    ap.add_argument("--rooms", action="store_true", help="the rooms each plan loses most")
+    ap.add_argument("--held", action="store_true", help="the points the gun in hand holds, beside BP_HELD")
     args = ap.parse_args()
     presets = [dc.with_hp_cut(p) for p in pc.parse_presets(pc.TUNING_C.read_text(encoding="utf-8"))]
     jobs = {}
     with ProcessPoolExecutor(max_workers=6) as pool:
         for p in presets:
-            for style in ("fight", "avoid"):
-                for plan in PLANS if tables()[1][p.name] else ("none",):
-                    d = replace(dc.DESIGNS[p.name], band=dc.BANDS[p.name], bp_plan=functools.partial(Wallet, plan))
+            for style in STYLES:
+                for plan in plans_for(p.name, style):
+                    d = replace(dc.DESIGNS[p.name], band=dc.BANDS[p.name],
+                                bp_plan=functools.partial(Wallet, plan, shared=args.shared))
                     for sc in dc.MAIN:
                         jobs[p.name, style, plan, sc] = pool.submit(dc.play, p, d, sc, style, args.trials, args.seed, .75)
         done = {k: f.result() for k, f in jobs.items()}
+    if args.shared:
+        print("Gun Attack points shared by every gun (--shared)")
     for p in presets:
-        for style in ("fight", "avoid"):
-            rows = {plan: [done[p.name, style, plan, sc] for sc in dc.MAIN] for plan in PLANS if (p.name, style, plan, dc.MAIN[0]) in done}
+        for style in STYLES:
+            rows = {plan: [done[p.name, style, plan, sc] for sc in dc.MAIN] for plan in plans_for(p.name, style)}
             print(f"\n{p.name}, {style}: {statistics.mean(r['earned'] for r in rows['none']):.0f} BP earned a playthrough")
             for plan, rs in rows.items():
                 late, first, boss = (statistics.mean(r[k] for r in rs) for k in ("late", "st1", "boss_lost"))
                 print(f"  {plan:<10} deaths after stage 1 {late:5.2f}  stage 1 {first:4.2f}  to bosses {boss:4.2f}   {PLANS[plan]}")
+                if args.rooms:
+                    print(f"  {'':<10} lost most: {lost_text(rs) or '-'}")
+    if args.held:
+        held_report(presets, max(10, args.trials // 2), args.seed, args.shared)
 
 
 if __name__ == "__main__":
