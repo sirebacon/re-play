@@ -14,6 +14,7 @@ What a sheet needs: a row of headings with "Pack name", whose cells hold a chang
   [voice leon/1/3]   "New line in A", "New line in B"; optional "Who speaks", "Scenario", "Seconds", "Time" (how long
                      the scene waits: seconds, or "read"; empty: as long as the old voice), "Checked by ear"
   [text 1-01/13]     "New: Leon A", "New: Claire B" and so on; optional "Leon sees it in", "Claire sees it in"
+  [note chris_diary] "New title", "New pages" (a line of --- between pages, a new line in the cell for each line)
 A spoken line's old voice is silenced. A recording takes its place when a WAV file called leon_1_3_a.wav (that scenario)
 or leon_1_3.wav (both) is in the pack's folder. The pack's format: plugin/docs/RE_STORY_PACKS.md.
 
@@ -28,6 +29,8 @@ import sys
 import zipfile
 import xml.etree.ElementTree as ET
 
+TITLE = 47                      # letters in a note's name (STORY_NAME in pe_re_story.c)
+PAGE_LINES, PAGE_WORDS, PAGES = 12, 600, 64   # a note's page and pages (STORY_PAGE_LINES, PE_RE_DOC_WORDS)
 MOST = 199                      # letters in a message or subtitle (PeReSession.said)
 FAST = 20                       # letters a second: more than most people read
 LONGEST = 120                   # seconds a line can take (STORY_TIME_MAX in pe_re_story.c)
@@ -37,6 +40,7 @@ MARK = '; Made from a sheet by sheet_to_pack.py. Changes here are lost when it i
 PLAIN = {'\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...', '\u00a0': ' '}
 VOICE = re.compile(r'\[voice ([a-z0-9_]+)/(\d+)/(\d+)\]$')
 TEXT = re.compile(r'\[text ([0-9A-F]+-[0-9A-F]+/\d+)\]$', re.I)
+NOTE = re.compile(r'\[note ([a-z0-9_]+)\]$')
 NEW_TEXT = re.compile(r'new: (.+) ([ab])$')
 NEW_VOICE = re.compile(r'new line in ([ab])$')
 MAIN = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -88,6 +92,8 @@ def tables(path):
         for n, cells in rows:
             if head is None:
                 found = {k: v.strip().lower() for k, v in cells.items() if v.strip()}
+                if 'note' in found.values() and {'new title', 'new pages'} & set(found.values()):
+                    found = {k: 'pack name' if v == 'note' else v for k, v in found.items()}   # a workbook made before
                 if 'pack name' in found.values():
                     head = found
                 continue
@@ -157,9 +163,11 @@ class Pack:
             if not name:
                 continue
             rows += 1
-            voice, text = VOICE.match(name), TEXT.match(name)
+            voice, text, note = VOICE.match(name), TEXT.match(name), NOTE.match(name)
             if voice:
                 self._voice(where, voice, row)
+            elif note:
+                self._note(where, note.group(1), row)
             elif text:
                 self._text(where, text.group(1).upper(), row)
             else:
@@ -223,6 +231,49 @@ class Pack:
             elif self.fits(at, words, True):
                 self.put(at, 'text', key, player, s, {'say': words})
 
+    def _note(self, where, name, row):
+        self.slots.add(('note', name, '', ''))
+        line = {}
+        title = plain(row.get('new title', ''))
+        if title:
+            at = f'{where}, "new title"'
+            if len(title) > TITLE:
+                self.problem(at, f'{len(title)} letters long, and the most is {TITLE}. Left out')
+            elif any(not ' ' <= c <= '~' for c in title):
+                self.problem(at, f'a title can\'t show {"".join(sorted({c for c in title if not " " <= c <= "~"}))}. Left out')
+            else:
+                line['title'] = title
+        cell = row.get('new pages', '').replace('\r\n', '\n').replace('\r', '\n')
+        pages, page = [], []
+        for text in cell.split('\n') + ['---']:
+            if text.strip() == '---':
+                while page and not page[-1]:
+                    page.pop()
+                if page:
+                    pages.append(page)
+                page = []
+            elif page or text.strip():
+                page.append(plain(text))
+        at = f'{where}, "new pages"'
+        for n, page in enumerate(pages, 1):
+            odd = {c for c in ''.join(page) if not ' ' <= c <= '~'}
+            if len(page) > PAGE_LINES:
+                self.problem(at, f'page {n} has {len(page)} lines, and a page holds {PAGE_LINES}. The note\'s pages are left out')
+            elif len('\n'.join(page)) > PAGE_WORDS:
+                self.problem(at, f'page {n} has {len(chr(10).join(page))} letters, and a page holds {PAGE_WORDS}. The note\'s pages are left out')
+            elif odd:
+                self.problem(at, f'page {n} can\'t show {"".join(sorted(odd))}. The note\'s pages are left out')
+            else:
+                continue
+            break
+        else:
+            if len(pages) > PAGES:
+                self.problem(at, f'{len(pages)} pages, and a note has at most {PAGES}. Left out')
+            elif pages:
+                line['pages'] = pages
+        if line:
+            self.put(where, 'note', name, '', '', line)
+
     def _play(self, player, key, scenario):
         for name in ([f'{player}_{key}_{scenario}'] if scenario else []) + [f'{player}_{key}']:
             name = name.replace('/', '_') + '.wav'
@@ -238,7 +289,7 @@ class Pack:
             return {'pack.txt': '\n'.join(top + about + self._lines(self.lines)) + '\n'}
         parts = {}
         for k in self.lines:
-            parts.setdefault(part_of(k[1]) + '.txt', []).append(k)
+            parts.setdefault('notes.txt' if k[0] == 'note' else part_of(k[1]) + '.txt', []).append(k)
         return {'pack.txt': '\n'.join(top + about) + '\n',
                 **{part: '\n'.join(top + self._lines(keys)) + '\n' for part, keys in sorted(parts.items())}}
 
@@ -248,7 +299,12 @@ class Pack:
         def order(k):
             return [k[0], *[int(x, 16) for x in re.split('[-/]', k[1])], k[2], k[3]]
         done = set()
-        for k in sorted(keys, key=order):
+        for k in sorted((k for k in keys if k[0] == 'note'), key=lambda k: k[1]):
+            line = self.lines[k][0]
+            out += ['', f'[note {k[1]}]'] + ([f'title = {line["title"]}'] if 'title' in line else [])
+            for page in line.get('pages', []):
+                out += [f'page = {page[0]}'.rstrip()] + [f'line = {text}'.rstrip() for text in page[1:]]
+        for k in sorted((k for k in keys if k[0] != 'note'), key=order):
             if k in done:
                 continue
             kind, key, player, scenario = k
@@ -272,7 +328,7 @@ class Pack:
     def report(self):
         """--check: what is written of each scenario, and what still needs a look."""
         out = []
-        for player in sorted({k[2] for k in self.slots}):
+        for player in sorted({k[2] for k in self.slots if k[0] != 'note'}):
             for s in 'ab':
                 done = []
                 for kind, what in (('voice', 'spoken lines'), ('text', 'messages')):
@@ -281,9 +337,14 @@ class Pack:
                         done.append(f'{len(slots & set(self.lines))} of {len(slots)} {what}')
                 if done:
                     out.append(f'{player.capitalize()} {s.upper()}: {", ".join(done)} written')
+        notes = {k for k in self.slots if k[0] == 'note'}
+        if notes:
+            out.append(f'Notes: {len(notes & set(self.lines))} of {len(notes)} written')
         look = []
         for k, (_, where) in sorted(self.lines.items(), key=lambda x: x[1][1]):
             kind, key, player, s = k
+            if kind == 'note':
+                continue
             other = (kind, key, player, 'b' if s == 'a' else 'a')
             if other in self.slots and other not in self.lines:
                 look.append(f'{where}: nothing for {other[3].upper()}, where the game\'s own line stays')

@@ -236,12 +236,18 @@ python3 sheet_to_pack.py "Leon A.xlsx" "Claire B.xlsx" --name "Our script" --aut
   named after the line, and run the tool again: `leon_1_3_a.wav` is Leon's line 1/3 in scenario A, `leon_1_3.wav` is
   for both.
 - Changes belong in the sheet: `pack.txt` is made again each time.
+- **Notes (files)** has a row for each note. **New title** renames it (at most 47 letters). **New pages** replaces all
+  of its pages: put each line on its own line in the cell (Alt+Enter in Excel, Ctrl+Enter in Google Sheets) and a
+  line of `---` between pages. A page holds 12 lines and 600 letters, and an empty line leaves a gap. The list has
+  only each note's name, so read the old pages in the game, and keep any code or hint a puzzle needs. A workbook made
+  before these columns can take them: add **New title** and **New pages** as headings on the notes sheet.
 
 - **Time** beside a spoken line is its `time` (part 3): seconds, or `read`. Empty is as long as the old voice.
 - `--check` writes nothing. It says how much of each scenario is written, which lines have words for A and not for B, and
   which nobody has marked as **Checked by ear**, besides what is too long.
 - `--split` makes a file for each part of the game (`1_streets_and_station.txt`, `4_sewers.txt`) and not one long
-  `pack.txt`. You can put files of your own beside them, for notes or people: the tool only changes the ones it made.
+  `pack.txt`, with the notes in `notes.txt`. You can put files of your own beside them, for people or more notes: the
+  tool only changes the ones it made.
 
 What the sheet's columns are called is at the top of the tool.
 

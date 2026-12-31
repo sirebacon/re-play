@@ -72,7 +72,7 @@ and writes the list of names. **Story packs**, on the page above it, turns them 
 **[RE_STORY_GUIDE.md](RE_STORY_GUIDE.md)**. A whole example is in
 [re_story_example/barry_at_kendos](re_story_example/barry_at_kendos/pack.txt).
 
-**From spreadsheets.** `tools/story/list_to_sheets.py` makes the writers' blank `.xlsx` workbooks from the list of names, and `tools/story/sheet_to_pack.py` makes a pack from the filled-in ones (the guide, part 6).
+**From spreadsheets.** `tools/story/list_to_sheets.py` makes the writers' blank `.xlsx` workbooks from the list of names, and `tools/story/sheet_to_pack.py` makes a pack from the filled-in ones (the guide, part 6), notes included: a note's new title and pages go in its row on the notes sheet.
 
 **Built into the mod.** RE-Play's own story, the lines its hero says in place of Leon's and Claire's, comes inside
 the plugin, one set for each host game: `plugin/story/<host>/<pack>/`, where `<host>` is the adapter's id (`pe1`,

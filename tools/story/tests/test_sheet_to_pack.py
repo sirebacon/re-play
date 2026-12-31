@@ -88,6 +88,34 @@ class Sheets(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.run_tool(rows, more=('--host', 'PE 1'))
 
+    def test_notes(self):
+        """A note's new title and pages; a workbook made before, whose first heading is Note, is read too."""
+        for first in ('Pack name', 'Note'):
+            head = ['Name', 'Item', 'Pages', 'New title', 'New pages', 'Ideas', first]
+            if first == 'Note':
+                head = [first] + head[:-1]
+            def row(*cells):
+                cells = list(cells)
+                return [cells[-1]] + cells[:-1] if first == 'Note' else cells
+            code, text, said = self.run_tool([('Notes (files)', [head,
+                row('Memo', 52, 2, 'Memo to Aya', '\nDear Aya,\r\n\nRoom 3.\n\n---\n\n  Bye.  \n---\n', '', '[note memo]'),
+                row('Diary', 53, 1, '', 'One page.', '', '[note diary]'),
+                row('Long', 54, 1, 'x' * 48, '\n'.join(['l'] * 13), '', '[note long]'),
+                row('Wide', 55, 1, 'Fine', 'y' * 601, '', '[note wide]'),
+                row('Untouched', 56, 1, '', '', 'just an idea', '[note untouched]')])])
+            self.assertEqual(code, 0, said)
+            self.assertIn('\n[note diary]\npage = One page.\n\n[note memo]\ntitle = Memo to Aya\npage = Dear Aya,\nline =\n'
+                          'line = Room 3.\npage = Bye.\n', text)
+            self.assertIn('\n[note wide]\ntitle = Fine\n', text)
+            self.assertNotIn('[note long]', text)
+            self.assertNotIn('untouched', text)
+            self.assertIn('48 letters long', said)
+            self.assertIn('page 1 has 13 lines', said)
+            self.assertIn('page 1 has 601 letters', said)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            tool.main([os.path.join(self.at, '0.xlsx'), '--check'])
+        self.assertIn('Notes: 3 of 5 written', said.getvalue())
+
     def test_mistakes(self):
         code, text, said = self.run_tool([
             ('S', [SPOKEN, ['A only', 1, 'Ada', '', 'never heard', '', '[voice leon/3/1]'],

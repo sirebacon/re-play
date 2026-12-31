@@ -93,8 +93,10 @@ class Sheets(unittest.TestCase):
         spoken[0][7], spoken[0][8], spoken[0][9] = 'Aya', 'Umbrella again.', 'Not again.'
         spoken[0][11], spoken[0][12] = 'read', 'yes'
         messages[0][6], messages[0][5] = 'A note on the counter.', 'A only'
+        notes_sheet = tool.notes_sheet(notes)
+        notes_sheet[2][0][3], notes_sheet[2][0][4] = 'Memo to Aya', 'Officer Brea,\n\nThe desk is yours.\n---\nSee you at roll call.'
         path = os.path.join(self.at, 'filled.xlsx')
-        tool.write_book(path, [('Read me', None, tool.README)] + sheets)
+        tool.write_book(path, [('Read me', None, tool.README)] + sheets + [notes_sheet])
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             self.assertEqual(pack.main([path, '--name', 'Aya', '--out', self.at]), 0, said.getvalue())
@@ -103,6 +105,8 @@ class Sheets(unittest.TestCase):
         self.assertIn('[voice leon/1/3]\nscenario = a\nplay = off\nsubtitle = Aya: Umbrella again.\ntime = read\n', text)
         self.assertIn('[voice leon/1/3]\nscenario = b\nplay = off\nsubtitle = Aya: Not again.\ntime = read\n', text)
         self.assertIn('[text 1-01/2]\nplayer = leon\nscenario = a\nsay = A note on the counter.\n', text)
+        self.assertIn('[note memo]\ntitle = Memo to Aya\npage = Officer Brea,\nline =\nline = The desk is yours.\n'
+                      'page = See you at roll call.\n', text)
         self.assertNotIn('Made-up words', text)                            # the disc's own words never go in the pack
 
     def test_never_written_over(self):

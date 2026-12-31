@@ -119,6 +119,13 @@ def sheets_for(player, rooms):
     return [('Spoken lines', spoken_cols, spoken), ('Messages', message_cols, messages)]
 
 
+def notes_sheet(notes):
+    """The notes' sheet: each note's name and pages as the list has them, with room for a new title and new pages."""
+    return ('Notes (files)', [('Name', 30, ''), ('Item', 7, ''), ('Pages', 7, ''), ('New title', 30, 'w'),
+                              ('New pages', 70, 'w'), ('Ideas', 40, 'w'), ('Pack name', 22, 'p')],
+            [[name, int(item), int(pages), '', '', '', f'[note {n}]'] for n, name, item, pages in notes])
+
+
 README = [
     'How to use this workbook',
     '',
@@ -127,6 +134,9 @@ README = [
     'Spoken lines: a new line silences the old voice and shows your words as a subtitle, with "Who speaks" before them. '
     'A WAV recording can take its place later (see the guide).',
     'Messages: at most 199 letters, plain letters only. A question keeps its own answers.',
+    'Notes (files): "New title" renames a note (at most 47 letters). "New pages" replaces all of its pages: one cell, a '
+    'new line in the cell (Alt+Enter) for each line, and a line of --- between pages. A page holds 12 lines and 600 '
+    'letters. Keep any code or hint a puzzle needs. Read the old pages in the game: the list has only their names.',
     'Scenario and "sees it in": the game\'s files don\'t say whether a line is heard in A, B or both, so every row starts '
     'as "A and B". Set "A only" or "B only" where a line belongs to one scenario; "never" leaves a message out.',
     '"Seconds" is how long the original voice runs, when the list was written with lengths. Scenes keep their time, so '
@@ -273,9 +283,7 @@ def main(argv=None):
         lines = sum(len(rows) for _, _, rows in sheets)
         book = [('Read me', None, README)] + sheets
         if notes:
-            book.append(('Notes (files)', [('Note', 22, ''), ('Name', 30, ''), ('Item', 7, ''), ('Pages', 7, ''),
-                                           ('Ideas', 60, 'w')],
-                         [[f'[note {n}]', name, int(item), int(pages), ''] for n, name, item, pages in notes]))
+            book.append(notes_sheet(notes))
         write_book(path, book)
         print(f'{path}: {len(sheets[0][2])} spoken lines, {len(sheets[1][2])} messages')
         made += lines > 0
