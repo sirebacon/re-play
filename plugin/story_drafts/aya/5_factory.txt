@@ -159,7 +159,7 @@ subtitle = Aya: Ada, I...
 [voice claire/5/14]
 scenario = b
 play = off
-subtitle = Aya: Keep it. My sister always took my things, too.
+subtitle = Aya: Keep it. My sister left me something too. I carry it with me every day.
 time = read
 
 [voice leon/5/14]

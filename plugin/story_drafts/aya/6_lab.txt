@@ -261,7 +261,7 @@ subtitle = Aya: Claire? Claire! ...The security office. Hang on, Sherry. I'm not
 [voice claire/6/17]
 scenario = a
 play = off
-subtitle = Aya: Keep it. My sister always took my things, too.
+subtitle = Aya: Keep it. My sister left me something too. I carry it with me every day.
 time = read
 
 [voice leon/6/17]
