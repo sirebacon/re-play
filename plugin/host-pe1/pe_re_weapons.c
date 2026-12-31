@@ -9,6 +9,7 @@
 #include "pe_re_play_runtime.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_melee.h"
+#include "pe_re_own_things.h"
 #include "pe_re_tuning.h"
 #include "pe_re_plus.h"
 #include "pe_re_run.h"
@@ -447,7 +448,7 @@ void pe_re_weapon_loadout(const char *game, PeReProgress *state) {
         sync();
     }
     restore();
-    melee_keep();
+    if (!pe_re_own_things_away()) melee_keep();     /* the baton is the player's own */
 }
 
 int pe_re_weapon_pickup(const char *game, uint16_t item, unsigned count) {

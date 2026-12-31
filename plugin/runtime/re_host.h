@@ -45,8 +45,8 @@ enum {
 };
 
 /* Of somebody else who is played (set_stand_in): she has none of the player's own powers; and she gets away easily, from a
- * fight as soon as she tries, and out of a hold for one press */
-enum { RE_STAND_IN_NO_POWERS = 1, RE_STAND_IN_SLIPS_AWAY = 2 };
+ * fight as soon as she tries, and out of a hold for one press; and she has only what is hers, none of the player's own weapons and things */
+enum { RE_STAND_IN_NO_POWERS = 1, RE_STAND_IN_SLIPS_AWAY = 2, RE_STAND_IN_OWN_THINGS = 4 };
 enum { RE_TITLE_SFX_MOVE = 0, RE_TITLE_SFX_CONFIRM = 1, RE_TITLE_SFX_CANCEL = 2 };
 
 typedef struct ReHostTitleEvent {

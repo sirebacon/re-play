@@ -25,6 +25,7 @@ void pe_re_stand_in_traits(unsigned traits) {
     s_traits = traits;
 }
 
+int pe_re_stand_in_own_things(void) { return (s_traits & RE_STAND_IN_OWN_THINGS) != 0; }
 int pe_re_stand_in_powerless(void) { return (s_traits & RE_STAND_IN_NO_POWERS) != 0; }
 
 void pe_re_stand_in_battle_frame(Combatant *her) {

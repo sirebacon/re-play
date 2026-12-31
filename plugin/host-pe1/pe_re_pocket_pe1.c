@@ -564,6 +564,7 @@ static int mounted_index_of_value(int value) {
         if (s_mounted[i] == value && pocket_record(i)) return (int)i;
     return -1;
 }
+int pe_re_pocket_holds(int value) { return mounted_index_of_value(value) >= 0 || mounted_ammo_index_of_value(value) >= 0; }
 
 static int mounted_index_of_record(const void *rec) {
     if (!rec) return -1;

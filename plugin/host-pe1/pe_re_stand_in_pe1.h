@@ -7,6 +7,8 @@
 void pe_re_stand_in_traits(unsigned traits);
 /* 1 while whoever is played has no powers of her own (RE_STAND_IN_NO_POWERS). */
 int pe_re_stand_in_powerless(void);
+/* 1 while she has only her own things (RE_STAND_IN_OWN_THINGS). */
+int pe_re_stand_in_own_things(void);
 /* Each frame of a battle, before the enemies' rules; `her`: the player's record in it */
 struct Combatant;
 void pe_re_stand_in_battle_frame(struct Combatant *her);
