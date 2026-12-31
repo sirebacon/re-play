@@ -11,7 +11,7 @@
 #include "pe_re_walls.h"
 #include "re_host.h"
 
-enum { SHERRY = 15, HER_ROOM_MOVE = 15, CRUSHED = 0x100C00, ITS_GROUND = 0x400, NOTHING_TOUCHES = 2 };
+enum { SHERRY = 15, HER_ROOM_MOVE = 15, HER_CRY = 0, CRUSHED = 0x100C00, ITS_GROUND = 0x400, NOTHING_TOUCHES = 2 };
 
 static struct {
     const PeReSession *of;
@@ -58,7 +58,7 @@ static void sounds(PeReSession *s, int n) {
 }
 
 /* How she takes it (Em29_Pl00, Em29_Pl0f): the clips they bring for her, the first once and then the other over and over;
- * Sherry has the room's own */
+ * Sherry has the room's own. It begins again, with her cry, as each one lands (Em29_fly). */
 static void holds_her(PeReSession *s, const PeReScdHost *host, int slot) {
     PeReHeldPlayer *h = &s->held;
     if (!s_pipe.all.on_her) { h->on = 0, s_pipe.held = 0; return; }
@@ -99,6 +99,11 @@ static PeRe2Roach *goes(From *from, int n) {
         const int16_t at[3] = {(int16_t)r->pos[0], (int16_t)r->pos[1], (int16_t)r->pos[2]};
         pe_re_session_effect(s, CRUSHED, 0, at);
         pe_re_scd_vibrate(&s->run, 0, 2, 1);
+    }
+    if (step.took && !s_pipe.all.fatal) {      /* not the one that is her death, nor any after it */
+        const int32_t at[3] = {v.her[0], v.her[1], v.her[2]};
+        pe_re_session_cry(s, HER_CRY, at);
+        s_pipe.held = 0;
     }
     if (step.took) pe_re_scd_vibrate(&s->run, 0, 4, 1), pe_re_scd_vibrate_fade(&s->run, 12, 140, 50, 1);
     return r;

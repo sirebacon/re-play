@@ -5176,6 +5176,14 @@ unsigned pe_re_scd_walk_se(const PeImpRoomLogic *logic, const PeReScdRun *run, d
     return ((type < 0 ? PE_RE_WALK_FLOOR_NONE : (unsigned)type) & 0x7Fu) + (running ? 1u : 0u);
 }
 
+int pe_re_scd_player_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, unsigned se, const int32_t pos[3]) {
+    Vm vm;
+    if (!run->ran || !setup(&vm, l, flags, host, run)) return 0;
+    const int was = run->sound_count;
+    esp_sound(&vm, 0x4000001u | (se & 0xFF) << 16, pos);
+    return run->sound_count - was;
+}
+
 int pe_re_scd_walk_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run,
                          const int32_t pos[3], int floor, int running, int tofu) {
     Vm vm;

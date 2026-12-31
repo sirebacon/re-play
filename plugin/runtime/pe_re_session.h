@@ -352,10 +352,13 @@ int pe_re_facing_of(int game_dir);
  * she pushes. */
 int pe_re_session_push(PeReSession *s, int asked, double *dx, double *dz);
 int pe_re_session_pushing(const PeReSession *s);
-/* The clip that shows it, 1, or 0: none now (she squares up as she walks) */
+/* Sound `se` of her own voice, at `pos`: for one of the game's people played as herself. The host's own heroine has no such
+ * bank, and the game's player's isn't hers. */
+void pe_re_session_cry(PeReSession *s, unsigned se, const int32_t pos[3]);
 /* The room's creatures hold her (PeReHeldPlayer), and the clip she plays for it: 1, or 0 with none */
 int pe_re_session_held(const PeReSession *s);
 int pe_re_session_held_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *loop);
+/* The clip that shows it, 1, or 0: none now (she squares up as she walks) */
 int pe_re_session_push_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
 /* A thing to climb onto in front of her, or (`down`) the edge of the one she stands on: 1 with where it takes
  * her. The room's own ledges are the host's. Then, once she is there, by either: pe_re_session_climbed. */

@@ -262,6 +262,10 @@ static void test_room_se_waves(void) {
     CHECK(run.sound_bank[4] == PE_RE_SOUND_CORE && run.sound_cues[4] == 6);
     CHECK(run.sound_semis[3] == -12 && run.sound_left[4] == 100);   /* each at its tone's note and volume */
     CHECK(run.sound_count == 5 && run.sound_cues[0] == 7 && run.sound_cues[1] == 8 && run.sound_cues[2] == 3);
+    /* and her own cry, asked for from outside the scripts (EM29.C Em29_Pl0f): the core bank's */
+    const int32_t at[3] = {0, 0, 0};
+    CHECK(pe_re_scd_player_sound(logic, &flags, &host, &run, 0, at) == 1 && run.sound_count == 6);
+    CHECK(run.sound_bank[5] == PE_RE_SOUND_CORE && run.sound_cues[5] == 0 && run.sound_semis[5] == -12);
     free(logic);
     printf("ok: Se_on plays the waves its EDT entry names\n");
 }

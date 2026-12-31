@@ -274,7 +274,8 @@ static unsigned bank_tones(void *ctx, unsigned bank, unsigned se, PeReSeTone out
     if (!s->store || !s->game || (bank != 1 && bank != 4)) return 0;
     const int k = bank == 4 ? 0 : 1;
     const unsigned weapon = s->run.scene_weapon ? s->run.scene_weapon : s->progress.equipped_weapon;
-    const uint8_t file = k == 0 ? k_core_file[s->player < 24 ? s->player : 0] : k_arms_file[weapon < 20 ? weapon : 0];
+    const unsigned who = s->player_id ? (unsigned)s->player_id : s->player;      /* Change_player: Ada and Sherry have their own */
+    const uint8_t file = k == 0 ? k_core_file[who < 24 ? who : 0] : k_arms_file[weapon < 20 ? weapon : 0];
     if (!s->sound_table_read[k] || s->sound_table_no[k] != file) {
         char id[40], why[120];
         free(s->sound_table[k]);
@@ -1013,6 +1014,13 @@ int pe_re_session_kneel_clip(const PeReSession *s, char *asset, size_t size, uns
     if (!pack || !pack->player_move || !pack->player_moves || !pe_re_kneel_clip(&s->kneel, frame, reverse)) return 0;
     *move = pack->player_move->kneel_move;
     return !pack->player_moves(s->player_id ? (unsigned)s->player_id : s->player, asset, size);
+}
+
+void pe_re_session_cry(PeReSession *s, unsigned se, const int32_t pos[3]) {
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    if (!pe_re_sub_player(pack, (unsigned)s->player_id)) return;
+    const PeReScdHost host = host_of(s);
+    pe_re_scd_player_sound(s->logic, &s->progress.flags, &host, &s->run, se, pos);
 }
 
 int pe_re_session_held(const PeReSession *s) { return s->held.on && s->held.loads == s->room_loads; }

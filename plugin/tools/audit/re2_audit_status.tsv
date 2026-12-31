@@ -562,8 +562,8 @@ EM29	Em29_fall	done	pe_enemy_roach_re2.c falls: pe_enemy_roach_test.c
 EM29	Em29_die1	done	pe_enemy_roach_re2.c PE_RE2_ROACH_CRUSHED: pe_enemy_roach_test.c crushed; seen: 4-0F, two on a run through
 EM29	Em29_Dir_set	done	pe_enemy_roach_re2.c to_the_wall: pe_enemy_roach_test.c off_the_wall
 EM29	Em29_sel_hold	done	pe_enemy_roach_re2.c picks: no two go for one place, pe_enemy_roach_test.c places
-EM29	Em29_Pl00	done	pe_re_roaches_re2.c holds_her: seen: 4-0B, Aya swats with their clips for her. Not her voice (core bank sound 1)
-EM29	Em29_Pl0f	done	pe_re_roaches_re2.c holds_her: seen: 4-0F, Sherry swats with the room's move 15. Not her voice (core bank sound 1)
+EM29	Em29_Pl00	done	pe_re_roaches_re2.c holds_her: seen: 4-0B, Aya swats with their clips for her. No cry: core bank sound 0 is Claire's voice, not hers
+EM29	Em29_Pl0f	done	pe_re_roaches_re2.c holds_her: seen: 4-0F, Sherry swats with the room's move 15 and cries out in her own voice (core0f sound 0)
 EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
 EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
 EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12

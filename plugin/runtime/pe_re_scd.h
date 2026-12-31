@@ -820,13 +820,15 @@ unsigned pe_re_scd_walk_se(const PeImpRoomLogic *logic, const PeReScdRun *run, d
 
 /* The pad's motors this tick (Vib_set0/1, Vib_fade_set): 1 when either runs, small 0/1, large 0-255. */
 int pe_re_scd_rumble(const PeReScdRun *run, int *small, int *large);
-/* Ask for a pad vibration from outside the scripts (as the game's engine code does, a hit say):
- * `motor` 0 the small one (on), 1 the large one at `pow` (0-255), for `frames` frames. 0, or -1 when
- * every request slot is taken. */
+/* SND.C Snd_se_stad: sound `se` of the player's core bank (4), at `pos` in the room. How many tones it cued */
+int pe_re_scd_player_sound(const PeImpRoomLogic *l, PeReFlags *flags, const PeReScdHost *host, PeReScdRun *run, unsigned se, const int32_t pos[3]);
 /* A body turned by `turn` on what it lies on (an enemy's em_lies, then its own angles), as one turn */
 void pe_re_scd_turn_on(const int16_t lies[3], const int turn[3], int16_t out[3]);
 /* The angles RotMatrix would build turn `r` from (an enemy's em_lies) */
 void pe_re_scd_turn_of(const double r[3][3], int16_t out[3]);
+/* Ask for a pad vibration from outside the scripts (as the game's engine code does, a hit say):
+ * `motor` 0 the small one (on), 1 the large one at `pow` (0-255), for `frames` frames. 0, or -1 when
+ * every request slot is taken. */
 int pe_re_scd_vibrate(PeReScdRun *run, int motor, int frames, int pow);
 /* The large motor from one power to another over `frames`, after `delay`: 0, or -1 */
 int pe_re_scd_vibrate_fade(PeReScdRun *run, int frames, int from, int to, int delay);
