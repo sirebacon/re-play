@@ -27,11 +27,6 @@ static void climb_source_tree(const PeImpModel *model, int bone, int8_t *command
     commands[(*count)++] = -2;
 }
 
-static int wrap_angle12(int d) {
-    d &= 0xFFF;
-    return d >= 0x800 ? d - 0x1000 : d;
-}
-
 /* Scale vertical root translation by Aya's live hip height vs the RE2 source rig's standing height
  * so crouching, stumbling, and floor-grabbed animations keep Aya's feet planted on the floor. */
 static double retarget_height_ratio(double idle_y, int src_up, double scale) {
@@ -42,16 +37,6 @@ static double retarget_height_ratio(double idle_y, int src_up, double scale) {
     if (r < 0.75) r = 0.75;
     if (r > 1.35) r = 1.35;
     return r;
-}
-
-/* When Aya's arm chain has a clavicle bone (skip > 0), blend 25% of the upper arm's angular delta
- * from idle onto the clavicle so shoulders follow arm raises, push-offs, and paired bite poses. */
-static void blend_clavicle(int clav_out[3], const int clav_idle[3],
-                           const int upper_out[3], const int upper_idle[3]) {
-    for (int a = 0; a < 3; a++) {
-        const int delta = wrap_angle12(upper_out[a] - upper_idle[a]);
-        clav_out[a] = (clav_idle[a] + delta / 4) & 0xFFF;
-    }
 }
 
 static void climb_source_angles(const int16_t *sample, unsigned bones, int angles[][3]) {
@@ -90,17 +75,18 @@ static int limb_starts(const PeImpMd *to, const PeImpChain *chain, int arm) {
     }
     return end > 2 ? end - 2 : 0;
 }
-/* The upper arm, the forearm, and the hand, which goes on the way its forearm does */
-static void arms_along(PeImpCorr *correction, const PeImpModel *model, const RenderObjectEntity *aya, const PeImpMd *to,
-                       const PeImpChain chains[CH_COUNT]) {
-    static const int first[] = {12, 9};
-    for (int arm = 0; arm < 2; arm++) {
-        const PeImpChain *chain = &chains[arm ? CH_ARMB : CH_ARMA];
-        const int skip = limb_starts(to, chain, 1);
-        for (int bone = 0; bone < 3 && bone + skip < chain->n; bone++) {
+/* The upper arm, the forearm, and the hand, which goes on the way its forearm does; or the thigh and the shin: a foot
+ * lies flat as she stands, whichever way her shin does */
+static void limbs_along(PeImpCorr *correction, const PeImpModel *model, const RenderObjectEntity *aya, const PeImpMd *to,
+                        const PeImpChain chains[CH_COUNT], int arms) {
+    static const int first[2][2] = {{5, 2}, {12, 9}}, chain_of[2][2] = {{CH_LEGA, CH_LEGB}, {CH_ARMA, CH_ARMB}};
+    for (int side = 0; side < 2; side++) {
+        const PeImpChain *chain = &chains[chain_of[arms][side]];
+        const int skip = limb_starts(to, chain, arms);
+        for (int bone = 0; bone < 2 + arms && bone + skip < chain->n; bone++) {
             const int part = chain->p[bone + skip], child = bone < 2 ? bone + 1 : 2;
             if (child + skip >= chain->n || !correction->has[part]) continue;
-            const int32_t *rel = model->rel[first[arm] + child];
+            const int32_t *rel = model->rel[first[arms][side] + child];
             const double far = sqrt((double)rel[0] * rel[0] + (double)rel[1] * rel[1] + (double)rel[2] * rel[2]);
             const double hers[3] = {0, 0, aya->parts[chain->p[child + skip]].translation_z < 0 ? -1 : 1};
             if (far > 0) lay_along(correction->m[part], hers, (const double[3]){rel[0] / far, rel[1] / far, rel[2] / far});
@@ -297,7 +283,7 @@ static void rig_match(Rig *g, const int16_t *still, double scale) {
         pe_imp_mm(inverse, target_rest[i], g->correction.m[i]);
         g->correction.has[i] = 1;
     }
-    arms_along(&g->correction, &g->model, &g_PlayerEntity->render_object, &g->to, g->chains);
+    limbs_along(&g->correction, &g->model, &g_PlayerEntity->render_object, &g->to, g->chains, 1);
     g->up = still[1];
     g->ratio = retarget_height_ratio(g->idle.tr[1], still[1], scale);
 }
@@ -353,6 +339,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
     const int stand = standing(store, pack, stands_as ? stands_as : asset, model->bones, still);
     if (stand < 0) goto done;
     rig_match(&rig, stand ? still : move->data, scale);
+    limbs_along(&rig.correction, model, aya, &rig.to, rig.chains, 0);
     const double up = rig.up, height_ratio = rig.ratio;
     double nose[3];
     PeReSceneHold hold = {0};
@@ -370,7 +357,7 @@ int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
         for (int side = 0; side < 2; side++) {
             const int cb = rig.clav_bone[side], ub = rig.upper_bone[side];
             if (cb >= 0 && ub >= 0 && cb < idle->n && ub < idle->n)
-                blend_clavicle(packed[f * parts + cb], idle->ang[cb], packed[f * parts + ub], idle->ang[ub]);
+                pe_re_touch_shoulder(packed[f * parts + cb], idle->ang[cb], packed[f * parts + ub], idle->ang[ub]);
         }
         for (int k = 0; k < 3; k++) root[f][k] = idle->tr[k];
         root[f][0] += (sample[2] - move->data[2]) / scale;

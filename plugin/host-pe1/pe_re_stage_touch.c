@@ -11,6 +11,25 @@ void pe_re_touch_pose(const PeImpMd *md, const int (*angle)[3], int parts, const
         for (int k = 0; out->has[i] && k < 3; k++) out->at[i][k] += root[k];
 }
 
+static int wrap_angle12(int d) {
+    d &= 0xFFF;
+    return d >= 0x800 ? d - 0x1000 : d;
+}
+void pe_re_touch_shoulder(int clav_out[3], const int clav_idle[3], int upper_out[3], const int upper_idle[3]) {
+    PeM3 was, now, arm;
+    pe_imp_rot_yxz(clav_out, was);
+    pe_imp_rot_yxz(upper_out, arm);
+    pe_imp_mm(was, arm, arm);
+    for (int a = 0; a < 3; a++) {
+        const int delta = wrap_angle12(upper_out[a] - upper_idle[a]);
+        clav_out[a] = (clav_idle[a] + delta / 4) & 0xFFF;
+    }
+    pe_imp_rot_yxz(clav_out, now);
+    pe_imp_transpose(now, now);
+    pe_imp_mm(now, arm, arm);
+    pe_imp_to_yxz(arm, upper_out);
+}
+
 static double dot(const double a[3], const double b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
 /* `turn` swung the shortest way that brings the direction `from` to `to` (neither needs length 1) */

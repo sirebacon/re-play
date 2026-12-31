@@ -14,6 +14,11 @@ typedef struct {
 } PeReTouchPose;
 void pe_re_touch_pose(const PeImpMd *md, const int (*angle)[3], int parts, const double root[3], PeReTouchPose *out);
 
+/* When Aya's arm chain has a clavicle bone (skip > 0), blend 25% of the upper arm's angular delta
+ * from idle onto the clavicle so shoulders follow arm raises, push-offs, and paired bite poses. The upper arm
+ * is turned back by as much: it hangs from the clavicle, and the arm points where the source's does. */
+void pe_re_touch_shoulder(int clav_out[3], const int clav_idle[3], int upper_out[3], const int upper_idle[3]);
+
 /* Bend the limb upper -> lower -> end so its end is at `to`, or as near as it reaches, its middle joint towards
  * `bend` (in the model; NULL or 0: on the side it was); the end keeps its turn. The three are parts of `pose`, each the next one's parent; `angle` gets their own turns. */
 void pe_re_touch_limb(PeReTouchPose *pose, int upper, int lower, int end, const double to[3], const double bend[3], int (*angle)[3]);

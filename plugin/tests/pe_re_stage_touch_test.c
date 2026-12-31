@@ -115,6 +115,19 @@ int main(void) {
     pe_re_touch_pose(&md, angle, 6, root, &was);
     CHECK(apart(is.at[3], was.at[3]) < 0.5);
 
+    /* a shoulder that follows its arm: the arm and what hangs from it point where they did (a leap with an arm thrown out
+     * had her forearm by her face) */
+    static const int idle[2][3] = {{40, 10, 0}, {300, 0, 0}};
+    memcpy(angle, k_bent, sizeof angle);
+    memcpy(angle[2], idle[0], sizeof angle[2]);
+    angle[3][0] = 1400, angle[3][1] = 500, angle[3][2] = 200;
+    pe_re_touch_pose(&md, angle, 6, root, &was);
+    pe_re_touch_shoulder(angle[2], idle[0], angle[3], idle[1]);
+    pe_re_touch_pose(&md, angle, 6, root, &is);
+    CHECK(angle[2][0] == 40 + 1100 / 4);
+    for (int part = 3; part < 5; part++)
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) CHECK(fabs(is.turn[part][r][c] - was.turn[part][r][c]) < 0.01);
+
     if (!failures) puts("ok");
     return failures != 0;
 }
