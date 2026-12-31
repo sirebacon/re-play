@@ -40,6 +40,7 @@
 #include "pe_re_host_sprites.h"
 #include "pe_re_hd.h"
 #include "pe_re_shapes.h"
+#include "pe_re_stand_in_pe1.h"
 #include "pe_re_mount.h"
 #include "pe_re_player_move.h"
 
@@ -3555,6 +3556,36 @@ static double stand_in_fade(RenderObjectEntity *object) {
     }
     return out ? left : 1 - left;
 }
+/* The quiet steps mark (pe_re_stand_in_pe1.h): two small steps in the field's top left corner, over the room and the
+ * actors, under the game's own top layers */
+static RenderColorTrianglePacket s_quiet_packets[2][4];
+static void draw_quiet_mark(RenderNativeTag *ordering, int slot) {
+    enum { X = 14, Y = 14, W = 4, H = 6 };
+    static const int step[2][2] = {{0, 6}, {9, 0}};               /* left foot lower, right foot ahead */
+    for (int i = 0; i < 2; i++) {
+        const int x = X + step[i][0], y = Y + step[i][1];
+        RenderColorTrianglePacket *p = &s_quiet_packets[slot][i * 2];
+        p[0] = (RenderColorTrianglePacket){
+            .color.bytes = {120, 200, 190, 0x22},                 /* soft teal, half see-through */
+            .x0 = (u16)x, .y0 = (u16)(y - H), .x1 = (u16)(x - W), .y1 = (u16)y, .x2 = (u16)(x + W), .y2 = (u16)y
+        };
+        p[1] = p[0];
+        p[1].y0 = (u16)(y + H);
+        link_field_triangle(&ordering[FIELD_UI_OT_LAST], &p[0]);
+        link_field_triangle(&ordering[FIELD_UI_OT_LAST], &p[1]);
+    }
+}
+
+/* Her Finesse's sign on her whole body (pe_re_stand_in_tint): every part in the one colour */
+static PeReShape s_sign_shape;
+static const PeReShape *sign_shape(void) {
+    uint8_t rgb[3];
+    if (!pe_re_stand_in_tint(rgb)) return NULL;
+    s_sign_shape.tinted = 0xFFFFFFFFu;
+    for (int b = 0; b < PE_RE_SHAPE_PARTS; b++) memcpy(s_sign_shape.rgb[b], rgb, 3);
+    return &s_sign_shape;
+}
+
 /* After every actor is posed, before the frame's lists are drawn */
 static int on_foreground(void *ctx, void *user) {
     (void)user;
@@ -3562,13 +3593,15 @@ static int on_foreground(void *ctx, void *user) {
     const int posed = s_stand_in.posed;
     const double shows = s_stand_in_shows;
     s_stand_in.posed = 0;
-    if (!posed || shows <= 0 || !stand_in_on() || !f->ordering || f->slot < 0 || f->slot > 1) return 0;
+    if (!stand_in_on() || !f->ordering || f->slot < 0 || f->slot > 1) return 0;
+    if (pe_re_stand_in_quiet_mark()) draw_quiet_mark(f->ordering, f->slot);
+    if (!posed || shows <= 0) return 0;
     const unsigned kind = s_stand_in.body;
     prepare_kind_texture(kind);
     const PeReEnemyPlacement as = {.kind = (__typeof__(as.kind))kind, .slot = 0xFF};
     const unsigned shade = s_backdrop.on ? 128 : (unsigned)(s_shade < 0 ? 0 : s_shade > 128 ? 128 : s_shade);
-    draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, NULL, &s_field_mesh[kind].model, s_stand_in.at,
-                    s_stand_in.rm, s_stand_in.pose, 1);
+    draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, sign_shape(), &s_field_mesh[kind].model,
+                    s_stand_in.at, s_stand_in.rm, s_stand_in.pose, 1);
     return 0;
 }
 

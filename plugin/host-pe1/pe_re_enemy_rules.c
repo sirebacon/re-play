@@ -265,7 +265,7 @@ void pe_enemy_turns_to(int partner) {
 /* A blow lands: RE2's damage (a share of her 200), none (-1), or the game's own rule (0, from power) */
 static int land(Foe *f, int damage200, int floor200, int power) {
     if (s_at_aya) return pe_enemy_partner_struck(f, damage200);
-    if (pe_re_stand_in_dodging()) return 0;                   /* she sidesteps it (Finesse) */
+    if (pe_re_stand_in_dodging()) return pe_re_stand_in_dodged(), 0;   /* she sidesteps it (Finesse) */
     const int loss = damage200 > 0 ? hp_of200(damage200) : damage200 < 0 ? 0 : -1;
     const int r = s_ctl->strike(s_cur, power > 0 ? power : 1, loss, floor200 > 0 ? hp_of200(floor200) : 0);
     if (r != 1) return 0;
@@ -668,6 +668,7 @@ static int angle_to(double fx, double fz, double tx, double tz, int same);
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
+    if (pe_re_stand_in_dodging() && !s_at_aya && !f->dmg.no_hold) pe_re_stand_in_dodged();
     if (f->dmg.no_hold || grab_busy(f) || s_at_aya || pe_re_stand_in_dodging()) return;   /* (none holds the partner, nor one sidestepping) */
     if (!h->cling && s_ctl->hold(s_cur, h->hold_at ? h->hold_at / f->per : f->pack->radius * 1.6)) return;   /* another holds her */
     f->hold_from = (int)(s_v->aya_dist * f->per);

@@ -138,6 +138,7 @@ typedef struct ReHostStubState {
     char hands_name[24];
     int finesse_calls;                       /* stand_in_finesse, and the name of the last rule ("": none) */
     char finesse_name[24];
+    int unnoticed_calls, unnoticed;          /* stand_in_unnoticed, and what it said last */
     int part_calls, part_known;              /* battle_player_part: calls, and whether it answers */
     double part_x, part_z, part_up;          /* where it says her part is */
     int points_calls;                        /* add_points: kills paid */

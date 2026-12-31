@@ -484,6 +484,10 @@ typedef struct ReHost {
     /* Optional. How somebody else who is played fights her own way in the host's fights, in place of powers she hasn't got:
      * aimed shot, sidestep (pe_re_finesse.h). NULL: as the host's player. Sent with set_stand_in. */
     void (*stand_in_finesse)(const struct PeReFinesseRule *rule);
+    /* Optional. Each field tick while somebody else with quiet steps is played (pe_re_finesse.h): 1 while none of the
+     * room's enemies has begun to notice her, 0 once one has. Not sent in a fight, a menu or a scene, nor for one
+     * without quiet steps: a host that shows it stops when it stops coming. */
+    void (*stand_in_unnoticed)(int unnoticed);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

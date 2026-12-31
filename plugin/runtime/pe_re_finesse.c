@@ -77,3 +77,32 @@ double pe_re_finesse_notice_reach(const PeReFinesseRule *r, double reach) {
 unsigned pe_re_finesse_notice_ticks(const PeReFinesseRule *r, unsigned ticks) {
     return r && r->notice_slow > 0 ? (unsigned)(((unsigned long long)ticks * (unsigned)r->notice_slow + 50) / 100) : ticks;
 }
+
+int pe_re_finesse_quiet(const PeReFinesseRule *r) { return r && (r->notice_reach > 0 || r->notice_slow > 0); }
+
+PeReFinesseSigns *pe_re_finesse_signs(void) {
+    static PeReFinesseSigns signs = {1, 1, 1};
+    return &signs;
+}
+
+static const uint8_t k_gold[3] = {176, 154, 96}, k_bright[3] = {204, 176, 92}, k_pale[3] = {184, 190, 236};
+
+PeReSign pe_re_finesse_sign(const PeReFinesseRule *r, const PeReAim *a, const PeReSidestep *s, unsigned frame,
+                            uint8_t rgb[3]) {
+    uint8_t dummy[3];
+    if (!rgb) rgb = dummy;
+    rgb[0] = rgb[1] = rgb[2] = 128;
+    if (!r) return PE_RE_SIGN_NONE;
+    if (pe_re_sidestep_dodging(s) && r->step_frames > 0) {
+        memcpy(rgb, k_pale, 3);
+        return PE_RE_SIGN_SIDESTEP;
+    }
+    if (!a || r->aim_frames <= 0 || r->aim_most <= 100 || a->steady <= 0) return PE_RE_SIGN_NONE;
+    if (pe_re_aim_ready(a, r)) {
+        const int t = (int)(frame % 48u), up = t < 24 ? t : 48 - t;      /* 0..24..0 over 48 frames */
+        for (int c = 0; c < 3; c++) rgb[c] = (uint8_t)(k_bright[c] + (k_bright[c] - 128) * (up - 12) / 48);
+        return PE_RE_SIGN_STEADY;
+    }
+    for (int c = 0; c < 3; c++) rgb[c] = (uint8_t)(128 + (k_gold[c] - 128) * a->steady / r->aim_frames);
+    return PE_RE_SIGN_STEADYING;
+}

@@ -60,6 +60,7 @@
 #include "pe_re_reaction.h"
 #include "pe_re_feedback.h"
 #include "pe_re_battle.h"
+#include "pe_re_finesse.h"
 #include "pe_re_walls.h"
 #include "pe_re_clock.h"
 #include "pe_re_check.h"
@@ -534,6 +535,7 @@ static void advance_enemies(double x, double z, int floor) {
     b->quiet = sub ? sub->finesse : NULL;                   /* quiet steps (pe_re_finesse.h) */
     const uint32_t alerts = pe_re_battle_field(b, &s_session, rules, s_enemies, s_nenemies, x, z, floor);
     s_session.strikes.may = b->may_strike;
+    if (pe_re_finesse_quiet(b->quiet) && RE_HOST_HAS(host, stand_in_unnoticed)) host->stand_in_unnoticed(alerts == 0);
     if (RE_HOST_HAS(host, battle_bystanders)) host->battle_bystanders(0, alerts | s_call_marks);
     if (pe_re_session_chase_field(&s_session, host->room_collision(), s_enemies, s_nenemies,
                                   x, z, floor, b->investigating, b->sound_x, b->sound_z,

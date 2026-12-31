@@ -38,4 +38,17 @@ void pe_re_stand_in_menu_shot(void);
 void pe_re_stand_in_menu_on(int on);
 const struct PeReFinesseRule *pe_re_stand_in_menu_rule(void);
 
+/* Signs of her Finesse at work, each with its switch in RE-Play's menu (pe_re_finesse_signs, on at first):
+ *   aim glow     her drawing in gold as she steadies, brighter once steady (pe_re_finesse_sign)
+ *   dodge flash  pale for the whole sidestep, and "Dodged!" when a blow misses because of it
+ *   quiet mark   a mark in the field's corner while no enemy has begun to notice her */
+/* Asked each frame she is drawn: 1 with the colour to tint her by (128ths), 0 to draw her as she is. Only in a fight
+ * that is on (her Finesse's frames still come). */
+int pe_re_stand_in_tint(uint8_t rgb[3]);
+/* A blow or a hold missed her because she was sidestepping. */
+void pe_re_stand_in_dodged(void);
+/* ReHost.stand_in_unnoticed; and asked each frame the field is drawn: 1 to show the quiet mark. */
+void pe_re_stand_in_unnoticed(int unnoticed);
+int pe_re_stand_in_quiet_mark(void);
+
 #endif

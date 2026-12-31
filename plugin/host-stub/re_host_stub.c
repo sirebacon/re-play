@@ -338,6 +338,11 @@ static void stub_stand_in_hands(const char *name, const char *about) {
     s.hands_calls++;
     snprintf(s.hands_name, sizeof s.hands_name, "%s", name ? name : "");
 }
+static void stub_stand_in_unnoticed(int unnoticed) {
+    s.unnoticed_calls++;
+    s.unnoticed = unnoticed;
+}
+
 static void stub_stand_in_finesse(const struct PeReFinesseRule *rule) {
     s.finesse_calls++;
     snprintf(s.finesse_name, sizeof s.finesse_name, "%s", rule && rule->name ? rule->name : "");
@@ -577,6 +582,7 @@ const ReHost *re_host(void) {
         .stand_in_armor = stub_stand_in_armor,
         .stand_in_hands = stub_stand_in_hands,
         .stand_in_finesse = stub_stand_in_finesse,
+        .stand_in_unnoticed = stub_stand_in_unnoticed,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

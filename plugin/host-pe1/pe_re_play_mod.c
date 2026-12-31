@@ -18,6 +18,7 @@
 #include "pe_src_re2.h"
 
 #include "pe_mod_api.h"
+#include "pe_re_finesse.h"
 #include "pe_mod_menu.h"
 #include "pe_hooks.h"
 #include "pe_shared_services.h"
@@ -163,6 +164,12 @@ static int init(void)
                             controls->assist, assist, PE_RE_ASSIST_LEVELS);
     pe_menu_register_toggle(GAMEPLAY, "Game's melee weapon", "Show the imported game's melee weapon in Aya's hand when a script gives it to her. Off keeps her own weapon there.",
                             controls->melee_look, NULL);
+    pe_menu_register_toggle(GAMEPLAY, "Finesse: aim glow", "When the one played has Finesse: she glows gold as her aim steadies, brighter once the aimed shot is ready, until she fires or moves.",
+                            &pe_re_finesse_signs()->aim, NULL);
+    pe_menu_register_toggle(GAMEPLAY, "Finesse: dodge flash", "When the one played has Finesse: she turns pale for the whole sidestep, and \"Dodged!\" shows when a blow misses because of it.",
+                            &pe_re_finesse_signs()->dodge, NULL);
+    pe_menu_register_toggle(GAMEPLAY, "Finesse: quiet steps mark", "When the one played has Finesse: a small mark of two steps in the top left corner while no enemy in the room has begun to notice her.",
+                            &pe_re_finesse_signs()->quiet, NULL);
     if (battles) {
         pe_menu_page("Battles", "When the room's enemies start a battle, and how long they leave you be after you run.", 2);
         pe_re_director_menu("Battles");

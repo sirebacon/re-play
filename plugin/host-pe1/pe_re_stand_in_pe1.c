@@ -69,6 +69,11 @@ int pe_re_struggles(uint32_t keys) {
 static PeReAim s_aim;
 static PeReSidestep s_step;
 static int s_last_x, s_last_z, s_placed, s_told, s_steady_said, s_hit_said, s_menu_shot;
+/* The signs (pe_re_stand_in_pe1.h): their switches, and how many more frames each may show without word from her
+ * fight or the field (they stop coming when either is over) */
+enum { SIGN_LASTS = 6 };
+static int s_tint_left, s_quiet_left, s_unnoticed, s_dodged_said;
+static unsigned s_frames;
 
 void pe_re_stand_in_finesse(const PeReFinesseRule *rule) {
     if (rule == s_finesse) return;
@@ -77,6 +82,7 @@ void pe_re_stand_in_finesse(const PeReFinesseRule *rule) {
     pe_re_aim_done(&s_aim);
     pe_re_sidestep_reset(&s_step);
     s_placed = s_told = s_steady_said = s_menu_shot = 0;
+    s_tint_left = s_quiet_left = s_unnoticed = s_dodged_said = 0;
     pe_re_stand_in_traits(s_traits);
 }
 
@@ -120,6 +126,8 @@ void pe_re_stand_in_finesse_frame(FieldActor *aya, Combatant *her, int free, dou
         aya->pos_x += (int)lround(sin(a) * v * 65536), aya->pos_z += (int)lround(cos(a) * v * 65536);
     }
     s_last_x = aya->pos_x, s_last_z = aya->pos_z, s_placed = 1;
+    if (!pe_re_sidestep_dodging(&s_step)) s_dodged_said = 0;
+    s_frames++, s_tint_left = SIGN_LASTS;
 }
 
 int pe_re_stand_in_dodging(void) { return s_finesse && pe_re_sidestep_dodging(&s_step); }
@@ -144,4 +152,35 @@ void pe_re_stand_in_acts(int starts) {
     }
     s_menu_shot = 0;
     s_steady_said = 0;
+}
+
+/* ---- signs ---- */
+
+int pe_re_stand_in_tint(uint8_t rgb[3]) {
+    if (!s_finesse || s_tint_left <= 0) return 0;
+    s_tint_left--;
+    uint8_t tint[3];
+    const PeReSign sign = pe_re_finesse_sign(s_finesse, &s_aim, &s_step, s_frames, tint);
+    const PeReFinesseSigns *want = pe_re_finesse_signs();
+    const int on = sign == PE_RE_SIGN_SIDESTEP ? want->dodge : sign != PE_RE_SIGN_NONE ? want->aim : 0;
+    if (!on) return 0;
+    if (rgb) rgb[0] = tint[0], rgb[1] = tint[1], rgb[2] = tint[2];
+    return 1;
+}
+
+void pe_re_stand_in_dodged(void) {
+    if (!s_finesse || s_dodged_said || !pe_re_sidestep_dodging(&s_step)) return;
+    s_dodged_said = 1;
+    pe_mod_log(MOD_ID, "battle: a blow misses her sidestep");
+    if (pe_re_finesse_signs()->dodge) pe_toast("Dodged!");
+}
+
+void pe_re_stand_in_unnoticed(int unnoticed) {
+    s_unnoticed = unnoticed != 0, s_quiet_left = SIGN_LASTS;
+}
+
+int pe_re_stand_in_quiet_mark(void) {
+    if (s_quiet_left <= 0) return 0;
+    s_quiet_left--;
+    return pe_re_finesse_signs()->quiet && s_finesse && pe_re_finesse_quiet(s_finesse) && s_unnoticed;
 }

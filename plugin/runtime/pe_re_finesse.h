@@ -1,6 +1,8 @@
 #ifndef PE_RE_FINESSE_H
 #define PE_RE_FINESSE_H
 
+#include <stdint.h>
+
 /* Finesse: how somebody else who is played (PeReGamePack.sub_players) fights her own way in the host's fights, in
  * place of powers she hasn't got. Three parts, each off when its numbers are 0, and all RE-Play's own (no source
  * game has them):
@@ -73,5 +75,19 @@ void pe_re_sidestep_reset(PeReSidestep *s);
  * (as they are with none, or with none for this). */
 double pe_re_finesse_notice_reach(const PeReFinesseRule *r, double reach);
 unsigned pe_re_finesse_notice_ticks(const PeReFinesseRule *r, unsigned ticks);
+/* 1 when the rule has quiet steps at all. */
+int pe_re_finesse_quiet(const PeReFinesseRule *r);
+
+/* ---- signs ----
+ * How she looks while a part is at work, so the player sees it: the host tints her drawing by `rgb` (128ths of
+ * each channel, 128 as she is). Steadying: from as she is toward gold as her aim steadies; steady: a brighter
+ * gold that breathes on `frame` (any count that goes up one a battle frame), until she acts or moves; sidestep:
+ * pale for the whole of it. */
+typedef enum { PE_RE_SIGN_NONE, PE_RE_SIGN_STEADYING, PE_RE_SIGN_STEADY, PE_RE_SIGN_SIDESTEP } PeReSign;
+/* Which signs the player wants, each a switch in RE-Play's menu, all on at first: the one setting for every host. */
+typedef struct { int aim, dodge, quiet; } PeReFinesseSigns;
+PeReFinesseSigns *pe_re_finesse_signs(void);
+PeReSign pe_re_finesse_sign(const PeReFinesseRule *r, const PeReAim *a, const PeReSidestep *s, unsigned frame,
+                            uint8_t rgb[3]);
 
 #endif

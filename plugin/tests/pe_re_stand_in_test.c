@@ -190,6 +190,90 @@ static void test_menu(void) {
     pe_re_stand_in_menu_on(0);
 }
 
+/* The signs: the shared colours, then the host's tint, "Dodged!" and the quiet mark, each with its switch */
+static void test_signs(void) {
+    uint8_t rgb[3];
+    PeReAim a = {0};
+    PeReSidestep st = {0};
+    assert(pe_re_finesse_sign(&k_rule, &a, &st, 0, rgb) == PE_RE_SIGN_NONE && rgb[0] == 128 && rgb[2] == 128);
+    for (int k = 0; k < 30; k++) pe_re_aim_step(&a, &k_rule, 1, 0);
+    assert(pe_re_finesse_sign(&k_rule, &a, &st, 0, rgb) == PE_RE_SIGN_STEADYING);
+    const uint8_t half[3] = {rgb[0], rgb[1], rgb[2]};
+    assert(half[0] > 128 && half[2] < 128);                                 /* toward gold */
+    for (int k = 0; k < 30; k++) pe_re_aim_step(&a, &k_rule, 1, 0);
+    assert(pe_re_finesse_sign(&k_rule, &a, &st, 0, rgb) == PE_RE_SIGN_STEADY && rgb[0] > half[0]);
+    uint8_t lo = 255, hi = 0;                                               /* it breathes */
+    for (unsigned f = 0; f < 48; f++) {
+        pe_re_finesse_sign(&k_rule, &a, &st, f, rgb);
+        if (rgb[0] < lo) lo = rgb[0];
+        if (rgb[0] > hi) hi = rgb[0];
+    }
+    assert(hi > lo && lo > half[0]);
+    int move;
+    pe_re_sidestep_step(&st, &k_rule, 1, 1, &move);                         /* the sidestep wins: pale */
+    assert(pe_re_finesse_sign(&k_rule, &a, &st, 0, rgb) == PE_RE_SIGN_SIDESTEP && rgb[2] > rgb[0] && rgb[0] > 128);
+    pe_re_aim_step(&a, &k_rule, 1, 1);                                      /* she moved: none */
+    pe_re_sidestep_reset(&st);
+    assert(pe_re_finesse_sign(&k_rule, &a, &st, 0, rgb) == PE_RE_SIGN_NONE);
+    assert(pe_re_finesse_sign(NULL, &a, &st, 0, rgb) == PE_RE_SIGN_NONE);
+    assert(pe_re_finesse_quiet(&k_rule) && !pe_re_finesse_quiet(NULL));
+    const PeReFinesseRule loud = {"x", 60, 200, 8, 20, 1000, 0, 0};
+    assert(!pe_re_finesse_quiet(&loud));
+
+    FieldActor aya = {0};
+    Combatant her = {0};
+    her.curHP = 100, her.atb = 0x2328;
+    pe_re_stand_in_finesse(NULL);
+    assert(!pe_re_stand_in_tint(rgb) && !pe_re_stand_in_quiet_mark());
+    pe_re_stand_in_finesse(&k_rule);
+    assert(!pe_re_stand_in_tint(rgb));                                      /* no fight yet */
+    for (int k = 0; k < 70; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    assert(pe_re_stand_in_tint(rgb) && rgb[0] > 128);                       /* steady: gold */
+    pe_re_finesse_signs()->aim = 0;
+    assert(!pe_re_stand_in_tint(rgb));
+    pe_re_finesse_signs()->aim = 1;
+    int shown = 0;                                                          /* the fight is over: it goes */
+    while (pe_re_stand_in_tint(rgb) && shown < 100) shown++;
+    assert(shown < 10);
+    g_FieldPadPressed = 0x2000;
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0;
+    assert(pe_re_stand_in_dodging() && pe_re_stand_in_tint(rgb) && rgb[2] > rgb[0]);   /* pale */
+    s_toasts = 0;
+    pe_re_stand_in_dodged();
+    pe_re_stand_in_dodged();
+    assert(s_toasts == 1);                                                  /* "Dodged!" once a sidestep */
+    pe_re_finesse_signs()->dodge = 0;
+    assert(!pe_re_stand_in_tint(rgb));
+    pe_re_finesse_signs()->dodge = 1;
+    for (int k = 0; k < 40; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0x2000;                                             /* the next sidestep says it again */
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0;
+    pe_re_stand_in_dodged();
+    assert(s_toasts == 2);
+    for (int k = 0; k < 10; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    pe_re_stand_in_dodged();                                                /* not sidestepping: nothing */
+    assert(s_toasts == 2);
+    /* the quiet mark: while no one notices her, from the field's word alone */
+    assert(!pe_re_stand_in_quiet_mark());
+    pe_re_stand_in_unnoticed(1);
+    assert(pe_re_stand_in_quiet_mark());
+    pe_re_stand_in_unnoticed(0);
+    assert(!pe_re_stand_in_quiet_mark());
+    pe_re_stand_in_unnoticed(1);
+    pe_re_finesse_signs()->quiet = 0;
+    assert(!pe_re_stand_in_quiet_mark());
+    pe_re_finesse_signs()->quiet = 1;
+    shown = 0;                                                              /* the field stops: it goes */
+    while (pe_re_stand_in_quiet_mark() && shown < 100) shown++;
+    assert(shown < 10);
+    pe_re_stand_in_finesse(&loud);
+    pe_re_stand_in_unnoticed(1);
+    assert(!pe_re_stand_in_quiet_mark());                                   /* no quiet steps: no mark */
+    pe_re_stand_in_finesse(NULL);
+}
+
 static unsigned tries(void) { return (unsigned)s_aya.stateFlags >> 25 & 7; }
 
 int main(void) {
@@ -198,6 +282,7 @@ int main(void) {
     test_notice();
     test_host();
     test_menu();
+    test_signs();
     /* Aya: nothing is touched, and a press is one frame's */
     pe_re_stand_in_traits(0);
     s_aya.stateFlags = 0x40;
