@@ -101,3 +101,13 @@ int pe_re_gesture_flies(const PeReGesture *g, double frames, const double from[3
     at[1] = from[1] - g->up * frames + g->gravity * frames * frames / 2;
     return at[1] < floor;
 }
+int pe_re_gesture_flies_to(const PeReGesture *g, unsigned frames, const double from[3], const double to[3], double floor, double at[3]) {
+    enum { LEAST = 3, MOST = 40, SLOWER = 6 };              /* the frames it takes; and what is left of its speed off what it hits */
+    const double dx = to[0] - from[0], dz = to[2] - from[2], takes = ceil(hypot(dx, dz) / g->ahead);
+    const double n = takes < LEAST ? LEAST : takes > MOST ? MOST : takes, back = frames > n ? frames - n : 0, t = frames > n ? n : frames;
+    const double up = (from[1] - to[1] + g->gravity * n * n / 2) / n;
+    at[0] = from[0] + dx / n * (t - back / SLOWER), at[2] = from[2] + dz / n * (t - back / SLOWER);
+    at[1] = from[1] - up * t + g->gravity * t * t / 2 - g->up * back + g->gravity * back * back / 2;
+    if (frames == (unsigned)n) return PE_RE_GESTURE_MEETS;
+    return at[1] < floor || !back ? PE_RE_GESTURE_FLIES : PE_RE_GESTURE_NONE;
+}

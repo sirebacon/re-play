@@ -12,7 +12,6 @@ field PeReEspWork.Clut	the PS1's palette address; the host takes the palette fro
 field PeReEspr3d.d0	the effect runs from ESP.C's own work; this list is for kills and tests
 field PeReEspr3d.on2	the effect runs from ESP.C's own work; this list is for kills and tests
 field PeReEspr3d.pos2	the effect runs from ESP.C's own work; this list is for kills and tests
-field PeReFieldPrompt.zone_id	for a host that keeps a prompt up; none does
 field PeReLooks.espr_ctrls	a count for tests
 field PeReLooks.item_action	bit 2 (no model until it is there) is acted on as the command runs; the rest not looked into
 field PeReLooks.line_on	every frame's line moves are gathered whether or not a start came first

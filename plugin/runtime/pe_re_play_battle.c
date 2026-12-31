@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pe_re_aside.h"
 #include "pe_re_battle_call.h"
 #include "pe_re_battle_pick.h"
 #include "pe_re_play_internal.h"
@@ -223,7 +224,9 @@ static void report_bystanders(const PeReBattle *b, const PeReEnemyPlacement *ene
 
 void pe_re_play_battle_cues_off(void);
 #define battle_cues_off pe_re_play_battle_cues_off
+static struct { int on, facing, clear; unsigned loads; } s_door_out;     /* api_battle_door */
 static int api_battle_begin(uint8_t lead_slot, uint8_t *slots, int max) {
+    s_door_out.on = s_door_out.clear = 0;
     PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
     if (!s_playing || !s_session.game) return -1;
     const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
@@ -1051,9 +1054,10 @@ static PeRePick s_pick;
 static int s_pick_adds;                          /* it is over a fight, and for that one */
 static uint8_t s_pick_kind[PE_RE_ENEMIES_MAX];   /* by room slot */
 static int s_add_marked;
+static int s_met;                                /* the fight called for is one that is on her as she comes in */
 static int api_battle_called(int on) {
     s_call_on = on != 0;
-    return s_playing && on ? pe_re_battle_called(battle()) : 0;
+    return s_playing && (on || s_met) ? pe_re_battle_called(battle()) : 0;
 }
 static void api_battle_call_rules(int choose, int only) {
     s_call_choose = choose != 0;
@@ -1253,6 +1257,63 @@ uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks) {
     for (int i = 0; i < n; i++) marks |= 1u << slots[i];
     return marks;
 }
+/* Some rooms' enemies are on whoever is played as she comes in (PeReSubPlayer.met_in): once a visit, as if she had called
+ * for it. All of them, the nearest first: one left out would stand before her, and be no target. */
+void pe_re_play_battle_met(void) {
+    static unsigned seen_to;
+    static unsigned serial;
+    const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
+    double x, z;
+    int floor;
+    s_met = s_met && pe_re_battle_called(battle()) > 0;
+    if (!sub || !sub->met_in || (seen_to == s_session.room_loads + 1 && serial == s_session_serial)) return;
+    const uint16_t *room = sub->met_in;
+    while (*room != 0xFFFF && *room != (s_session.stage << 8 | s_session.room)) room++;
+    if (*room == 0xFFFF || encounter_position(&x, &z, &floor)) return;
+    const PeReBattleRules *rules = pe_re_battle_rules(s_session.game->game);
+    uint8_t slots[PE_RE_ENEMIES_MAX];
+    double away[PE_RE_ENEMIES_MAX];
+    int n = 0;
+    for (int i = 0; rules && i < s_nenemies && n < PE_RE_ENEMIES_MAX; i++) {
+        const PeReEnemyPlacement *e = &s_enemies[i];
+        const double far = hypot(e->x - x, e->z - z);
+        if (e->floor != floor || !rules->combatant(&s_session, e)) continue;
+        int at = n++;
+        for (; at && away[at - 1] > far; at--) away[at] = away[at - 1], slots[at] = slots[at - 1];
+        away[at] = far, slots[at] = e->slot;
+    }
+    if (rules && n > rules->max_foes) n = rules->max_foes;
+    if (!n) return;                              /* nobody yet: the room may still bring them in */
+    seen_to = s_session.room_loads + 1, serial = s_session_serial, s_met = 1;
+    pe_re_battle_call(battle(), slots, n);
+    pe_mod_log(MOD_ID, "battle: %d of the room's are on her as she comes in", n);
+}
+
+/* The door she leaves a fight by: hers to go through once the room is back */
+static int api_battle_door(int can, double hx, double hz, int yaw) {
+    static int held;
+    const ReHost *h = re_host();
+    const int cross = (h->held_buttons() & RE_HOST_CROSS) != 0, pressed = cross && !held;
+    double x, z;
+    held = cross;
+    if (!battle_current() || !s_battle_paused || battle()->phase != PE_RE_BATTLE_RUNNING || battle()->boss_fight ||
+        api_battle_point(1, hx, hz, &x, &z)) return 0;
+    const int was = s_session.facing;
+    s_session.facing = yaw & 4095;
+    const int opens = pe_re_session_door_opens(&s_session, x, z);
+    s_session.facing = was;
+    if (!opens) s_door_out.clear = 1;            /* one she stood at as it began is no way out till she has left it: she means to act */
+    if (!opens || !pressed || !can || !s_door_out.clear) return 0;
+    s_door_out.on = 1, s_door_out.facing = yaw & 4095, s_door_out.loads = s_session.room_loads;
+    pe_mod_log(MOD_ID, "battle: she makes for the door");
+    return 1;
+}
+int pe_re_play_battle_door_out(int *facing) {
+    const int on = s_door_out.on && s_door_out.loads == s_session.room_loads;
+    s_door_out.on = 0;
+    if (on) *facing = s_door_out.facing;
+    return on;
+}
 static int api_battle_route(int look, double x, double z, double gx, double gz, int area, double *ox, double *oz) {
     double ax, az, bx, bz;
     int at[2];
@@ -1307,7 +1368,7 @@ static const PeRePlayApi s_api = {
     api_field_strikes, api_field_blow, api_battle_foe_stands, api_battle_spit, api_battle_spat,
     api_battle_partner, api_battle_partner_hurt, api_battle_partner_lost, api_battle_shot,
     api_battle_effect_on, api_battle_adds, api_notice,
-    api_battle_foe_wounded, api_battle_foe_wounds
+    api_battle_foe_wounded, api_battle_foe_wounds, api_battle_door
 };
 
 const PeRePlayApi *pe_re_play_battle_api(void) { return &s_api; }

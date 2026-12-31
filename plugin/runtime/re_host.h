@@ -483,6 +483,9 @@ typedef struct ReHost {
     void (*stand_in_hands)(const char *name, const char *about);
     /* Optional. Whoever is played does `gesture` now (pe_re_gesture.h), over whatever she is doing. 1, or 0 when she can't. */
     int (*stand_in_gesture)(const struct PeReGesture *gesture);
+    /* Optional. In the host's fights whoever is played throws something in place of a shot, with this movement, and an enemy
+     * it hits is out of the fight for a while. NULL: she doesn't. Sent with set_stand_in. */
+    void (*stand_in_throws)(const struct PeReGesture *gesture);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

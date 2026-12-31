@@ -132,6 +132,8 @@ void pe_enemy_beast_bit(Foe *f, const PeReFieldBlow *blow) {
     f->state = ST_ABOUT, f->dog_x = f->x, f->dog_z = f->z, f->dog_asked = 0;
 }
 
+int pe_enemy_dog_down(const Foe *f) { return f->dog.does == PE_RE2_DOG_IS_HURT; }
+
 /* 1 as it leaps */
 static int step_dog(Foe *f, int may) {
     const PeRePlayApi *api = re_api();
@@ -165,7 +167,8 @@ static int step_dog(Foe *f, int may) {
         .can_bite = open && (may || d->does == PE_RE2_DOG_LEAPS), .waits = open && !may,
         .runs = pe_re_stage_player_running(), .fires = pe_enemy_player_fired(),
         .still = f->dog_asked > 0 && came < f->dog_asked * 0.1, .walled = f->dog_asked > 0 && came < f->dog_asked * 0.5,
-        .count = (int)(f->frame * 30.0 / f->pack->fps), .clip_done = s_v->clip_done, .hit = s_v->hurt != 0};
+        .count = (int)(f->frame * 30.0 / f->pack->fps), .clip_done = s_v->clip_done, .hit = s_v->hurt != 0 || f->knocked, .kept_down = f->out > 0};
+    f->knocked = 0;
     if (!pe_enemy_part_xz(f, PE_RE2_DOG_HEAD, 0, head))
         v.head_dist = (int)(hypot(head[0] - s_v->aya_x, head[1] - s_v->aya_z) * f->per);
     const Foe *all = pe_enemy_foes();

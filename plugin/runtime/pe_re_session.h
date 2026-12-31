@@ -513,6 +513,8 @@ typedef struct PeReFieldPrompt {
     char hint[32];           /* e.g. "[X] Interact" */
 } PeReFieldPrompt;
 
+/* 1 when a press at (x, z), as she faces, would take her through a door */
+int pe_re_session_door_opens(const PeReSession *s, double x, double z);
 int pe_re_session_peek_prompt(const PeReSession *s, double x, double z, PeReFieldPrompt *out);
 /* "2 items still here", for when there's nothing else to say. 0: none left. */
 int pe_re_session_items_prompt(const PeReSession *s, PeReFieldPrompt *out);

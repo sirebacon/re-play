@@ -9,12 +9,14 @@
 #include "pe1/battle_saved_state.h"
 #include "pe1/inventory_slots.h"
 #include "pe1/item_ids.h"
+#include "pe1/game_state.h"
 #include "pe1/weapon_list_output.h"
 #include "pe_game.h"
 #include "pe_gametext.h"
 #include "pe_hooks.h"
 #include "pe_mod_api.h"
 #include "pe_re_pocket_pe1.h"
+#include "pe_re_throw_pe1.h"
 #include "pe_re_weapon_names.h"
 #include "re_play_api.h"
 
@@ -24,6 +26,7 @@ int pe_re_weapon_native_slot(void);
 /* g_FieldPadPressed, as Battle_HandleItemMenu reads it: take this target, open the item list */
 #define STRIKE 0x200u
 #define ITEMS 0x80u
+#define GO 0x400u               /* the panel closes: with nothing picked in it, that is all */
 
 enum { SLOTS = 50, RECORDS = 0x100, RECORDS_END = 0x180, NONE = -1 };   /* a bag slot: a plain item, 0x100 + a record, 0x200 + ammo */
 
@@ -99,12 +102,25 @@ static int held(void) {
 int pe_re_own_things_unarmed(void) { return s_piece[HANDS].made && held() == s_piece[HANDS].made; }
 
 /* She aims at someone (the panel's modes 0 to 3 are blows, the others what an item or a power is for), and PE looks at the
- * buttons next (Battle_HandleItemMenu): the one that strikes opens her items instead, as the other does */
+ * buttons next (Battle_HandleItemMenu): the one that strikes has her throw at them, or, for one who doesn't, opens her items as the other does */
 static int on_aim(void *ctx, void *user) {
     const PeHookTargetPreview *panel = ctx;
     (void)user;
     if (!panel || panel->phase || panel->mode > 3 || !pe_re_own_things_unarmed()) return 0;
-    if (g_FieldPadPressed & STRIKE) g_FieldPadPressed = (g_FieldPadPressed & ~STRIKE) | ITEMS;
+    if (!(g_FieldPadPressed & STRIKE)) return 0;
+    g_FieldPadPressed &= ~STRIKE;
+    if (!pe_re_throw_can()) g_FieldPadPressed |= ITEMS;
+    else if (pe_re_throw_at(panel->object)) g_FieldPadPressed |= GO;
+    return 0;
+}
+
+/* Her hand is empty in a fight too: what PE has set up in it isn't drawn. PE sets it up anew, drawn, for the next weapon */
+static int on_battle(void *ctx, void *user) {
+    static int hidden;
+    (void)ctx, (void)user;
+    const int empty = pe_re_own_things_unarmed();
+    if (empty || hidden) g_GameState.scene_object.variant_visible = !empty;
+    hidden = empty;
     return 0;
 }
 
@@ -224,5 +240,6 @@ void pe_re_own_things_hooks(void) {
     pe_hook_add(PE_HOOK_SAVE_INVENTORY, after_save, NULL, PE_PRIORITY_EARLY, "pe_re_play");
     pe_hook_add(PE_HOOK_TEXT_LOOKUP, name_piece, NULL, PE_PRIORITY_LATE, "pe_re_play");
     pe_hook_add(PE_HOOK_EQUIPMENT_GUARD, guard_pieces, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
+    pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
     pe_hook_add(PE_HOOK_TARGET_PREVIEW, on_aim, NULL, PE_PRIORITY_NORMAL, "pe_re_play");
 }

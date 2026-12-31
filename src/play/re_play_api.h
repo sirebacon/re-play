@@ -336,6 +336,10 @@ typedef struct PeRePlayApi {
     /* Optional. 1 with the wounds kept for that foe in this visit to the room (as battle_foe_wounded gave them), 0 with
      * none: its next fight starts with them. */
     int (*battle_foe_wounds)(uint8_t slot, int *life, int *most, uint32_t *limbs, uint32_t *parts, uint32_t *ways);
+    /* Optional. Each frame of a fight whoever is played may leave by a door of the room: 1 as the player presses the action
+     * button at one that opens, with her at that host place, turned `yaw`, and `can`: nothing keeps her. The host then ends the fight as run from, and she
+     * goes through the door once the room is back. */
+    int (*battle_door)(int can, double x, double z, int yaw);
 } PeRePlayApi;
 
 #define PE_RE_MARK_TARGET 1

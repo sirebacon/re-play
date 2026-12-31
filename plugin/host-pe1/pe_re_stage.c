@@ -3370,6 +3370,8 @@ static struct {
     int thrown;
     PeReTurn faces;
     double from[3];
+    int aimed, met, broken;                    /* it is thrown at `to`; it got there, or she was stopped, and nobody was told yet */
+    double to[3];
 } s_gesture;
 static FieldModelSlot s_thing_mesh;
 
@@ -3492,8 +3494,18 @@ int pe_re_stage_stand_in_gesture(const PeReGesture *gesture) {
         snprintf(asset, sizeof asset, "%s:%s", room_game(game, sizeof game), gesture->thing);
         load_model_slot(&s_thing_mesh, asset, "Thing in her hand", 0);
     }
-    s_gesture.is = gesture, s_gesture.frame = 0, s_gesture.thrown = 0;
+    s_gesture.is = gesture, s_gesture.frame = 0, s_gesture.thrown = 0, s_gesture.aimed = s_gesture.met = s_gesture.broken = 0;
     return 1;
+}
+void pe_re_stage_gesture_to(double x, double z) {
+    enum { STRIKES_AT = 700 };                 /* over the floor: a standing one's middle, a low one's back */
+    if (!s_gesture.is || s_gesture.thrown || pe_re_stage_battle_point(1, x, z, &s_gesture.to[0], &s_gesture.to[2])) return;
+    s_gesture.to[1] = s_stand_in.at[1] - STRIKES_AT, s_gesture.aimed = 1;
+}
+int pe_re_stage_gesture_state(void) {
+    if (s_gesture.met) return s_gesture.met = 0, PE_RE_GESTURE_MEETS;
+    if (s_gesture.broken) return s_gesture.broken = 0, PE_RE_GESTURE_BROKEN;
+    return !s_gesture.is ? PE_RE_GESTURE_NONE : s_gesture.thrown ? PE_RE_GESTURE_FLIES : PE_RE_GESTURE_HELD;
 }
 static void gesture_posed(const PeImpModel *model, FieldBonePose *pose) {
     const PeReGesture *g = s_gesture.is;
@@ -3531,7 +3543,10 @@ static void gesture_drawn(RenderNativeTag *ordering, int slot, unsigned shade) {
             s_gesture.thrown = 1;
             const double since = s_gesture.frame - g->leaves + 1, over = since * 0.5;      /* it turns end over end */
             const PeReTurn tumble = {{cos(over), -sin(over), 0}, {sin(over), cos(over), 0}, {0, 0, 1}};
-            flying = pe_re_gesture_flies(g, since, s_gesture.from, s_gesture.faces, s_stand_in.at[1], at);
+            if (s_gesture.aimed) {
+                flying = pe_re_gesture_flies_to(g, s_gesture.frame - g->leaves + 1, s_gesture.from, s_gesture.to, s_stand_in.at[1], at);
+                if (flying == PE_RE_GESTURE_MEETS) s_gesture.met = 1;
+            } else flying = pe_re_gesture_flies(g, since, s_gesture.from, s_gesture.faces, s_stand_in.at[1], at);
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 3; c++) {
                     double v = 0;
@@ -3559,7 +3574,7 @@ static void stand_in_posed(RenderObjectEntity *object, int clip) {
         pe_mod_log("pe_re_play", "EM%02x stands in for Aya%s", s_stand_in.body, s_stand_in.ready < 0 ? ": it can't follow her" : "");
     }
     if (s_stand_in.ready < 0) return;
-    if (clip && !s_gesture.thrown) s_gesture.is = NULL;      /* a scene, or a blow, has her */
+    if (clip && s_gesture.is && !s_gesture.thrown) s_gesture.is = NULL, s_gesture.broken = 1;      /* a scene, or a blow, has her */
     const PeReStandIn *rig = &s_stand_in.rig;
     const double k = RE_UNITS_PER_PE_UNIT, feet[3] = {aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0};
     FieldBonePose *pose = s_stand_in.pose;

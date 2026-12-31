@@ -194,6 +194,7 @@ struct Foe {
     int settling;                    /* off her: it goes back to the height it flies at */
     int crawl_turn;                  /* a crawling one's frames to its next double turn */
     int partner_shot;                /* the last hit on it was the partner's: frames that counts for */
+    int knocked, felled, out;        /* something thrown hit it just now; it is down from that; the frames it still lies */
     double partner_left;             /* what her shots took of its life beyond whole points */
 };
 
@@ -429,6 +430,8 @@ int pe_enemy_walk_clear(Foe *f, double step, double stop);
 void pe_enemy_flinch_begin(Foe *f);
 void pe_enemy_flinch_cries(Foe *f, int se);          /* unless it cried out just now */
 int pe_enemy_flinch_safe(const Foe *f);
+int pe_enemy_flinch_knocked(Foe *f);                 /* 1: it goes down, and lies while f->out counts */
+int pe_enemy_flinch_down(const Foe *f);
 int pe_enemy_flinch_lives(Foe *f, int damage, int hp);
 int pe_enemy_flinch_step(Foe *f, int takes, double pace, int *walks);
 int pe_enemy_flinch_shoved(Foe *f, const Foe *by);   /* `by` is thrown against it: 1 when it staggers */
@@ -485,6 +488,7 @@ int pe_enemy_beast_is(const Foe *f);
 /* its blow landed in the room and has just landed here: a dog is thrown back off her */
 void pe_enemy_beast_bit(Foe *f, const PeReFieldBlow *blow);
 int pe_enemy_beast_step(Foe *f, int may);
+int pe_enemy_dog_down(const Foe *f);
 int pe_enemy_dog_death(Foe *f);
 int pe_enemy_beast_lives(Foe *f, int damage, int hp);
 void pe_enemy_dog_after(Foe *f, int killer);

@@ -17,6 +17,7 @@
 #include "pe_re_battle_tally.h"
 #include "pe_re_enemy_rules.h"
 #include "pe_re_ahead.h"
+#include "pe_re_throw_pe1.h"
 #include "pe_re_enemy_packs.h"
 #include "pe_re_recovery_pe1.h"
 #include "pe_battle_space.h"
@@ -218,6 +219,7 @@ static void choose(int on) {
 
 static void end_trip(void) {
     choose(0);
+    pe_re_throw_over();
     /* a trip that ends without going home (a failed start): Aya back from off the map, unless the game
      * has gone to its title or a Game Over */
     if (s.anchored && pe_save_loaded() && (unsigned)g_SceneDispatchToken != TOKEN_TITLE) unanchor();
@@ -529,7 +531,7 @@ static int roster(const PeRePlayApi *api) {
     s.directed = 0, s.called = s.primed = 0, s.dead = 0, s.reported = 0, s.confirmed = 0;
     if (director(api)) {
         uint8_t slots[FOES];
-        s.called = s_call_button && HAS(api, battle_called) && api->battle_called(1) > 0;
+        s.called = HAS(api, battle_called) && api->battle_called(s_call_button) > 0;
         if (api->battle_settings) api->battle_settings(s_grace_seconds, s_grace_distance, s_grace_halve);
         lead = close[0].slot;
         const int n = api->battle_begin(close[0].slot, slots, FOES);
@@ -734,6 +736,7 @@ static void direct(const PeRePlayApi *api) {
 }
 
 static void fight_over(void) {
+    pe_re_throw_over();
     /* won only once its enemies were up and fell: one that closed before they were ever up beat nobody, and
      * those in it get away as from an escape (pe_re_battle_tally_won) */
     const int won = pe_re_battle_tally_won(&s.tally);
@@ -869,7 +872,7 @@ static void check_approach(void) {
         const Combatant *aya = pe_aya_core();
         api->field_strikes(s_starts == STARTS_HIT && aya, aya ? aya->curHP : 0, aya ? aya->maxHP : 0);
     }
-    if (calls && api->battle_called(fights && s_call_button)) s_ap.latched = s_ap.retry = 0;
+    if (calls && api->battle_called(fights && s_call_button) && fights) s_ap.latched = s_ap.retry = 0;
     if (!fights) {
         s_ap.latched = 0;
         if (!boss_anyway) return;
@@ -937,15 +940,28 @@ static int escape_time(void) {
     return s_clock_fight == CLOCK_FULL ? 2 : 1;
 }
 
+/* One who throws instead of shooting: her throw, and the door she may leave by, whatever the fight is doing */
+static void throws(const PeRePlayApi *api) {
+    const FieldActor *her = g_PlayerEntity;
+    const int runs = clock_runs() && !s.entering && !s.choosing;
+    pe_re_throw_frame(runs);
+    if (!api || !HAS(api, battle_door) || !her) return;
+    const int can = runs && !pe_re_throw_busy() && pe_re_enemy_rules_player_free();
+    if (!api->battle_door(can, her->pos_x / 65536.0, her->pos_z / 65536.0, her->rot_y)) return;
+    g_FieldPadPressed = 0;                                  /* (the same button would pick a target) */
+    g_BattleModeState = RUNNING_AWAY;
+}
+
 static int on_battle(void *ctx, void *user) {
     (void)ctx, (void)user;
     if (s.entering && pe_in_battle() && s_eb->here_step()) s.entering = 0;
     if (s.state != D_FIGHT) return 0;
     if (s.boss_rules & PE_RE_BOSS_RULE_NO_RUNNING) pe_re_enemy_rules_no_running();
-    if (s.called && s_call_ready && !s.primed && !s.entering && clock_runs()) {
+    if (s.called && (s_call_ready || pe_re_throw_can()) && !s.primed && !s.entering && clock_runs()) {
         Combatant *aya = pe_aya_core();
         if (aya) aya->atb = AT_FULL, s.primed = 1;
     }
+    if (pe_re_throw_can()) throws(api_of());
     if (g_BattleModeState == RUNNING_AWAY) pe_re_battle_tally(&s.tally, 0, 1);
     if (s.directed && s_eb->active()) direct(api_of());
     const PeRePlayApi *api = api_of();

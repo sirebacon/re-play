@@ -135,6 +135,8 @@ typedef struct ReHostStubState {
     int armor_calls;                         /* stand_in_armor, and the last one */
     char armor_name[24];
     int gesture_calls;                       /* stand_in_gesture */
+    int throws_calls;                        /* stand_in_throws, and the last one */
+    const struct PeReGesture *throws;
     int hands_calls;                         /* stand_in_hands, and the last one */
     char hands_name[24];
     int part_calls, part_known;              /* battle_player_part: calls, and whether it answers */

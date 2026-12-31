@@ -74,6 +74,17 @@ int main(void) {
     assert(pe_re_gesture_flies(&k_wave, 1, from, k_same, 0, at) && near(at[0], 100) && at[1] < -1000);
     assert(pe_re_gesture_flies(&k_wave, 5, from, behind, 0, at) && near(at[0], -500));
     assert(!pe_re_gesture_flies(&k_wave, 60, from, k_same, 0, at));
+    /* thrown at something: it meets it once, wherever that stands, then falls off it to the floor */
+    const double marks[][3] = {{1000, -700, 0}, {-600, -700, 800}, {0, -700, 0}, {90000, -700, 0}};
+    for (unsigned m = 0; m < sizeof marks / sizeof *marks; m++) {
+        int met = 0, f = 1, how;
+        for (; (how = pe_re_gesture_flies_to(&k_wave, f, from, marks[m], 0, at)) != PE_RE_GESTURE_NONE; f++) {
+            assert(f < 200);
+            if (how == PE_RE_GESTURE_MEETS) met++, assert(near(at[0], marks[m][0]) && near(at[1], marks[m][1]) && near(at[2], marks[m][2]));
+            else assert(how == PE_RE_GESTURE_FLIES);
+        }
+        assert(met == 1 && at[1] >= 0);
+    }
 
     /* Sherry's: only she has one, its poses are in order and it lets go before it ends */
     const PeReSubPlayer *sherry = pe_re_sub_player(&pe_re_game_pack_re2, 0x0F), *ada = pe_re_sub_player(&pe_re_game_pack_re2, 0x0E);

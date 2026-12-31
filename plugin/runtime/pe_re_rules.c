@@ -231,6 +231,11 @@ static void unlock(PeReProgress *p, uint8_t id) {
     pe_re_flag_set(&p->flags, PE_RE_FG_KEY, id & 0x3Fu, 1);
 }
 
+int pe_re_door_would_open(const PeReProgress *p, const PeImpDoor *d) {
+    if ((!d->lock_id && !d->lock_type) || unlocked(p, d->lock_id) || d->lock_type == PE_RE_LOCK_BOLT) return 1;
+    return d->lock_type != PE_RE_LOCK_OTHER_SIDE && pe_re_has(p, d->lock_type);
+}
+
 PeReDoorAnswer pe_re_door_try(PeReProgress *p, const PeImpDoor *d, const PeImpRoomLogic *items, char *say, size_t n) {
     char key[48];
     if (n) *say = 0;

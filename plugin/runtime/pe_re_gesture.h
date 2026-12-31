@@ -33,5 +33,9 @@ typedef double PeReTurn[3][3];
 void pe_re_gesture_pose(const PeReGesture *g, double frame, const PeReTurn faces, unsigned bones, const int16_t *parent,
                         const int32_t (*rel)[3], PeReTurn *r, double (*t)[3]);
 /* What has left her hand at `from`, `frames` later: 1 and where, or 0 once it lies on the floor (y `floor`, down) */
+/* What has left her hand at `from` for `to` (as high as it is to strike), `frames` later: PE_RE_GESTURE_FLIES and where,
+ * _MEETS on the frame it is there, then _FLIES as it falls back off that; _NONE once it lies on the floor */
+enum { PE_RE_GESTURE_NONE, PE_RE_GESTURE_HELD, PE_RE_GESTURE_FLIES, PE_RE_GESTURE_MEETS, PE_RE_GESTURE_BROKEN };
+int pe_re_gesture_flies_to(const PeReGesture *g, unsigned frames, const double from[3], const double to[3], double floor, double at[3]);
 int pe_re_gesture_flies(const PeReGesture *g, double frames, const double from[3], const PeReTurn faces, double floor, double at[3]);
 #endif

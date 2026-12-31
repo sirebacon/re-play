@@ -40,6 +40,12 @@ int pe_re_enemy_rules_walled(int foe);
 /* It is falling dead or in two, and can't be hurt or aimed at. */
 int pe_re_enemy_rules_dying(int foe);
 int pe_re_enemy_rules_beaten(int foe);
+/* Something thrown hits it: it goes down, is out of the fight (walled: no target) for a while, and gets up. 1, or 0 when
+ * that does nothing to it now */
+int pe_re_enemy_rules_knock(int foe);
+int pe_re_enemy_rules_foe_of(const void *object);                       /* the foe drawn by that render object, -1 none */
+int pe_re_enemy_rules_where(int foe, double *x, double *z);             /* 1 and its place, while it lives */
+int pe_re_enemy_rules_player_free(void);                                /* nothing holds her, or knocks her about */
 /* The fight ended with the player running, and foe number `foe` lives: its wounds stay with it until she leaves the room */
 void pe_re_enemy_rules_fled(int foe);     /* dead but for its twitching: beaten, if the fight ends now */
 /* How near one of `kind`, placed with `behaviour`, takes her (RE2 units; 0: its rules give no one distance), and the turn

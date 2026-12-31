@@ -2320,6 +2320,18 @@ static void fill_door_prompt(const PeReSession *s, const PeImpDoor *d, PeReField
     }
 }
 
+int pe_re_session_door_opens(const PeReSession *s, double x, double z) {
+    PeReFieldPrompt at;
+    PeImpDoor d;
+    if (!pe_re_session_peek_prompt(s, x, z, &at) || at.kind != PE_RE_PROMPT_DOOR) return 0;
+    uint32_t n = 0;
+    if (!pe_imp_logic_section(s->logic, PE_IMP_LOGIC_DOOR, &n, NULL)) return 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (!pe_imp_logic_door(s->logic, i, &d) && d.zone.id == at.zone_id && pe_re_scd_live(&s->run, d.at))
+            return pe_re_door_would_open(&s->progress, &d);
+    return 0;
+}
+
 int pe_re_session_items_prompt(const PeReSession *s, PeReFieldPrompt *out) {
     memset(out, 0, sizeof *out);
     if (!s || !s->game || !s->logic || pe_re_session_controls_locked(s)) return 0;

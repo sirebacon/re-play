@@ -1793,6 +1793,10 @@ int pe_re_enemy_rules_walled(int foe) {
  * up in its jump has that mark for itself. */
 static void step_walled(Foe *f) {
     pe_enemy_neck_step(f);
+    if (f->felled && f->actor) {
+        if (!f->walled) ((FieldActor *)(uintptr_t)f->actor)->flags |= 0x4000, f->walled = 1;
+        return;
+    }
     if (!f->actor || unhurt(f) || f->g5 == G5_DIES || f->g5 == G5_GONE || pe_enemy_g23_aloft(f)) { f->walled = 0; return; }
     const int walled = !f->holding && !f->gripping && f->hp > 0 && pe_enemy_walled(f);
     FieldActor *a = (FieldActor *)(uintptr_t)f->actor;
@@ -1822,6 +1826,47 @@ int pe_re_enemy_rules_grab(unsigned kind, int behaviour, int *cone) {
     const int reach = pe_re2_zombie_grab(kind, behaviour, cone);
     return reach ? reach : pe_re_enemy_rules_reach(kind, behaviour, cone);
 }
+/* How long what is thrown at it keeps it down, in the battle's frames: a dog is soon up, the dead are not. What has no
+ * fall of its own is only stopped by it */
+static int lies_out(const Foe *f) {
+    enum { DEAD = 240, DOG = 120, STOPPED = 60 };
+    return room_zombie(f) ? DEAD : f->kind == 0x20 ? DOG : STOPPED;
+}
+int pe_re_enemy_rules_knock(int foe) {
+    Foe *f = foe >= 0 && foe < FOES ? &s_foe[foe] : NULL;
+    if (s_active_ops || !f || !f->used || !f->actor || f->hp <= 0 || f->felled || f->holding || f->gripping || unhurt(f) || pe_enemy_dying(f))
+        return 0;
+    return f->knocked = 1;
+}
+static void step_knocked(Foe *f) {
+    if (f->knocked) {
+        f->knocked = 0, f->felled = 1, f->out = lies_out(f);
+        pe_mod_log(MOD_ID, "battle: %s is knocked out of the fight", f->pack->name);
+        if (f->kind == 0x20) {                     /* its own rules take it up (step_dog) */
+            if (f->state != ST_ABOUT) idle(f);
+            f->knocked = 1;
+            return;
+        }
+        if (pe_enemy_flinch_knocked(f)) return;
+        if (f->pack->role[PE_ANIM_HURT] >= 0) restart(f, f->pack->role[PE_ANIM_HURT], 0);
+    }
+    if (!f->felled) return;
+    if (f->out > 0) f->out--;
+    if (f->out || (room_zombie(f) ? pe_enemy_flinch_down(f) : f->kind == 0x20 && pe_enemy_dog_down(f))) return;
+    f->felled = 0;
+    pe_mod_log(MOD_ID, "battle: %s comes back into it", f->pack->name);
+}
+int pe_re_enemy_rules_foe_of(const void *object) {
+    for (int i = 0; object && i < FOES; i++)
+        if (s_foe[i].used && s_foe[i].actor && object == &((const FieldActor *)s_foe[i].actor)->render_object) return i;
+    return -1;
+}
+int pe_re_enemy_rules_where(int foe, double *x, double *z) {
+    if (foe < 0 || foe >= FOES || !s_foe[foe].used || !s_foe[foe].actor || s_foe[foe].hp <= 0) return 0;
+    *x = s_foe[foe].x, *z = s_foe[foe].z;
+    return 1;
+}
+int pe_re_enemy_rules_player_free(void) { return s_re.state == PE_RE_PLAYER_FREE; }
 int pe_re_enemy_rules_beaten(int foe) {
     if (s_active_ops) return s_active_ops->beaten ? s_active_ops->beaten(foe) : 0;
     return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_crow_beaten(&s_foe[foe]);
@@ -1921,7 +1966,7 @@ static void keep_rounds(void) {
 static void step_dying(Foe *f) {
     const int dying = pe_enemy_dying(f) || pe_enemy_flinch_safe(f);
     FieldActor *a = (FieldActor *)(uintptr_t)f->actor;
-    if (!a || (!dying && !f->marked)) return;
+    if (!a || (!dying && !f->marked) || (f->felled && !pe_enemy_dying(f))) return;      /* (one knocked out: step_walled) */
     if (dying) a->flags |= 0x4000, f->walled = 0, keep_rounds();
     else a->flags &= ~0x4000u;
     if (dying != f->marked) pe_mod_log(MOD_ID, "battle: %s is %s", f->pack->name, dying ? "no target now" : "a target again");
@@ -3399,7 +3444,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
 
     if (f->grip.rest > 0) f->grip.rest--;
     if (f->gripping) { step_grip(f); pe_enemy_crow_grips(f); return PE_CONTROL_DONE; }
-    if (!pe_enemy_climb_aloft(f) && !pe_enemy_moth_away(f) && takes_her(f)) return PE_CONTROL_DONE;
+    step_knocked(f);
+    if (!f->felled && !pe_enemy_climb_aloft(f) && !pe_enemy_moth_away(f) && takes_her(f)) return PE_CONTROL_DONE;
     if (f->holding) { step_hold(f), pe_enemy_ivy_holds(f); return PE_CONTROL_DONE; }
     if (f->state == ST_SPENT) { step_spent(f); return PE_CONTROL_DONE; }
     if (f->settling) {   /* back up, or down, to where it flies: RE2's 60 a frame */
@@ -3410,6 +3456,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     const int own_way = pe_enemy_climb_aloft(f) || pe_enemy_crow_flies(f) || pe_enemy_moth_away(f) || pe_enemy_ivy_is(f);
     int sways = 0;
     if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
+    if (f->felled && f->kind != 0x20) return PE_CONTROL_DONE;      /* stopped where it is */
     if (pe_enemy_flower_step(f, f->state == ST_IDLE || f->state == ST_WALK)) return PE_CONTROL_DONE;
     if (pe_enemy_licker_hit(f, v->hurt)) return PE_CONTROL_DONE;
     if (pe_enemy_mr_x_step(f, v->hurt)) return PE_CONTROL_DONE;

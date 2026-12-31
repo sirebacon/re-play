@@ -56,6 +56,7 @@ typedef struct {
     int walled;                 /* a wall stopped it last frame */
     int count, clip_done;       /* its clip's frame, and whether that was its last */
     int hit;                    /* it was hit since its last step */
+    int kept_down;              /* once down it lies there */
 } PeRe2DogView;
 
 typedef struct {

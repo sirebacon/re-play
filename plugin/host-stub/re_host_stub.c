@@ -337,6 +337,7 @@ static void stub_stand_in_hands(const char *name, const char *about) {
     s.hands_calls++;
     snprintf(s.hands_name, sizeof s.hands_name, "%s", name ? name : "");
 }
+static void stub_stand_in_throws(const struct PeReGesture *gesture) { s.throws_calls++, s.throws = gesture; }
 static int stub_stand_in_gesture(const struct PeReGesture *gesture) {
     s.gesture_calls++;
     return gesture != NULL;
@@ -576,6 +577,7 @@ const ReHost *re_host(void) {
         .stand_in_armor = stub_stand_in_armor,
         .stand_in_hands = stub_stand_in_hands,
         .stand_in_gesture = stub_stand_in_gesture,
+        .stand_in_throws = stub_stand_in_throws,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

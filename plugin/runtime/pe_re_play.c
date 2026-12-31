@@ -249,6 +249,7 @@ static void show_stand_in(const ReHost *host) {
     host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits : 0);
     if (RE_HOST_HAS(host, stand_in_armor)) host->stand_in_armor(sub ? sub->armor : NULL, sub ? sub->armor_about : NULL);
     if (RE_HOST_HAS(host, stand_in_hands)) host->stand_in_hands(sub ? sub->hands : NULL, sub ? sub->hands_about : NULL);
+    if (RE_HOST_HAS(host, stand_in_throws)) host->stand_in_throws(sub ? sub->throws : NULL);
     if (!RE_HOST_HAS(host, stand_in_look)) return;
     char picture[PE_RE_PICS_ID] = "";
     if (sub && sub->face) snprintf(picture, sizeof picture, "%s:%s", s_session.game->game, sub->face);
@@ -2648,6 +2649,7 @@ static int room_frame(void) {
     int facing;
     char why[200] = "";
     re_host()->player_pose(&x, &z, &facing);
+    if (pe_re_play_battle_door_out(&facing)) pressed = 1;   /* the fight she left by a door is over: through it */
     s_session.facing = facing, s_session.floor = re_host()->player_floor();
     if (climb == 2) {                                       /* on a crate, perhaps: well onto it */
         pe_re_session_climbed(&s_session, x, z, s_session.floor);
@@ -2707,6 +2709,7 @@ static int room_frame(void) {
         s_call_marks = pe_re_play_battle_call_step(s_room_buttons, hers, (int)lasts);
         if (hers) {
             advance_enemies(x, z, s_session.floor);
+            pe_re_play_battle_met();            /* (once the room's fights know the room) */
             static double foot_x, foot_z, foot_dist;
             static int foot_valid;
             static unsigned foot_room_loads, foot_cd;

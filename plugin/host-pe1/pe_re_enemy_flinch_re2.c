@@ -98,6 +98,7 @@ static int lies(Foe *f, Flinch *k) {
     const PeEnemyControlApi *ctl = pe_enemy_ctl();
     const int me = pe_enemy_cur_index(), was = k->fall.stage;
     int frame = 0;
+    if (f->out > 0 && was == PE_RE2_FALL_LYING) k->fall.wait = 1;                  /* (what she threw keeps it down) */
     if (v->hurt && was == PE_RE2_FALL_RISING) sways(f, k, pe_enemy_weapon());     /* Em10_dm07: it goes on getting up */
     const int move = pe_re2_fall_step(&k->fall, v->hurt, &frame, frames_of, rnd256, f);
     if (move < 0) {
@@ -230,6 +231,20 @@ int pe_enemy_flinch_thrown(Foe *f) {
     k->thrown = (PeRe2Thrown){.on = 1};
     return thrown(f, k);
 }
+/* It goes down as from a hit that drops it (Em10_dm00) */
+int pe_enemy_flinch_knocked(Foe *f) {
+    Flinch *k = flinch_of(f);
+    if (!on_its_feet(f) || !can_fall(f)) return 0;
+    if (k->down) return 1;
+    k->rush.on = 0;
+    stops_for(f, k);
+    k->down = 1;
+    pe_re2_fall_begin(&k->fall, rnd256, NULL);
+    cries_out(f, k, rnd256(NULL) & 1 ? 12 : 13);
+    f->state = ST_STAGGER;
+    return 1;
+}
+int pe_enemy_flinch_down(const Foe *f) { return flinch_of(f)->down; }
 /* `by`: the one thrown against it (Cdir_ck: facing the same way, it is thrown on its back) */
 int pe_enemy_flinch_shoved(Foe *f, const Foe *by) {
     Flinch *k = flinch_of(f);

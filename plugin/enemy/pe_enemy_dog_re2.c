@@ -243,7 +243,7 @@ static void is_hurt(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*r
         if (v->clip_done) d->at = HURT_LIES, d->downed = 2, play(d, s, PE_RE2_DOG_LIES, 0);
         return;
     case HURT_LIES:
-        if (v->clip_done) d->at = HURT_RISES, d->downed = 2, play(d, s, PE_RE2_DOG_UP, 0);
+        if (v->clip_done && !v->kept_down) d->at = HURT_RISES, d->downed = 2, play(d, s, PE_RE2_DOG_UP, 0);
         return;
     case HURT_RISES:
         if (!v->clip_done) return;

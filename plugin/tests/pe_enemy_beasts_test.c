@@ -165,6 +165,7 @@ static void test_dog_hurt(void) {
         assert(slid == 3000 && !d.spd);                               /* 240, 230 ... 10 */
         v.clip_done = 1;
         assert(pe_re2_dog_step(&d, &v, rnd).clip == PE_RE2_DOG_LIES);
+        v.kept_down = 1, assert(pe_re2_dog_step(&d, &v, rnd).clip != PE_RE2_DOG_UP), v.kept_down = 0;   /* knocked out: it lies there */
         assert(pe_re2_dog_step(&d, &v, rnd).clip == PE_RE2_DOG_UP);
         pe_re2_dog_step(&d, &v, rnd);
         assert(d.does == (side ? PE_RE2_DOG_BACKS_OFF : PE_RE2_DOG_THREATENS));

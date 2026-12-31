@@ -58,6 +58,8 @@ int pe_re_play_death_picture(char *out, size_t size);   /* the YOU DIED picture'
 void pe_re_play_battle_cues_off(void);
 /* The ready button in a room, once a room frame of `blanks`: whom it marks, by slot (pe_re_battle_call.h) */
 uint32_t pe_re_play_battle_call_step(uint16_t buttons, int free, int blanks);
+void pe_re_play_battle_met(void);               /* each field frame she is free */
+int pe_re_play_battle_door_out(int *facing);    /* once: 1, she left the fight by the door she faced so */
 void pe_re_play_battle_call_drop(void);
 void pe_re_play_battle_close_open(void);           /* a fight the host never closed ends, as nobody's escape */
 /* 1 while she chooses whom to fight (pe_re_battle_pick.h): the room waits. `ours`: the room had the pad the frame before. */

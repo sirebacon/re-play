@@ -132,6 +132,9 @@ void pe_re_stage_battle_onlookers(uint32_t slots);
 int pe_re_stage_battle_facing(void);
 struct PeReGesture;
 int pe_re_stage_stand_in_gesture(const struct PeReGesture *gesture);      /* ReHost.stand_in_gesture */
+/* What she throws in it goes for this place in the battle (the host's), as long as it is in her hand */
+void pe_re_stage_gesture_to(double x, double z);
+int pe_re_stage_gesture_state(void);            /* PE_RE_GESTURE_*, MEETS and BROKEN told once */
 #define PE_RE_STAGE_MARKS 8
 #ifndef PE_RE_MARK_TARGET
 #define PE_RE_MARK_TARGET 1   /* the chosen target: an edge arrow while it is off the picture (D10) */

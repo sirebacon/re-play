@@ -24,7 +24,13 @@ const ReHost *re_host(void) { return 0; }
 SaveRuntimeState g_SaveRuntimeState;
 BattleStateTail g_SavedBattleStateTail;
 void BattleCmd_LoadWeaponModifiers(void) {}
+#include "pe1/game_state.h"
+Pe1GameState g_GameState;
 unsigned int g_FieldPadPressed;
+static int (*s_fight)(void *, void *);
+static int s_throws, s_hits;                     /* pe_re_throw_pe1.h: she can throw; at this one */
+int pe_re_throw_can(void) { return s_throws; }
+int pe_re_throw_at(const void *object) { (void)object; return s_hits; }
 void Inv_BuildWeaponList(int slot, WeaponListOutput *out) { (void)slot, (void)out; }
 void pe_mod_log(const char *mod, const char *fmt, ...) { (void)mod, (void)fmt; }
 
@@ -35,6 +41,7 @@ int pe_hook_add(int id, PeHookFn fn, void *user, int priority, const char *mod) 
     (void)user, (void)mod;
     if (id == PE_HOOK_TEXT_LOOKUP) return s_name = fn, 0;
     if (id == PE_HOOK_TARGET_PREVIEW) return s_aim = fn, 0;
+    if (id == PE_HOOK_BATTLE_UPDATE) return s_fight = fn, 0;
     if (id == PE_HOOK_EQUIPMENT_GUARD) return s_guard = fn, 0;
     assert(id == PE_HOOK_SAVE_INVENTORY);
     s_hook[s_hooks].fn = fn, s_hook[s_hooks++].priority = priority;
@@ -183,6 +190,13 @@ int main(void) {
     assert(g_FieldPadPressed == 0x80);                          /* a blow's isn't: her items open */
     g_FieldPadPressed = 0x400, s_aim(&blow, 0);
     assert(g_FieldPadPressed == 0x400);
+    g_GameState.scene_object.variant_visible = 1, s_fight(0, 0);
+    assert(!g_GameState.scene_object.variant_visible);          /* and nothing is in her hand */
+    s_throws = 1, s_hits = 1, g_FieldPadPressed = 0x200, s_aim(&blow, 0);
+    assert(g_FieldPadPressed == 0x400);                         /* one who throws: the panel closes, and she does */
+    s_hits = 0, g_FieldPadPressed = 0x200, s_aim(&blow, 0);
+    assert(g_FieldPadPressed == 0);                             /* at one that is down: nothing */
+    s_throws = 0;
     mine.value = HANDS;
     assert(s_guard(&mine, 0));
     pe_re_own_things_play(0);
@@ -190,5 +204,7 @@ int main(void) {
     assert(!hands->iconId && !pe_re_own_things_unarmed() && !pe_re_own_things_is_hands(hands));
     g_FieldPadPressed = 0x200, s_aim(&blow, 0);
     assert(g_FieldPadPressed == 0x200);                         /* Aya strikes */
+    s_fight(0, 0);
+    assert(g_GameState.scene_object.variant_visible == 1);      /* with what she holds */
     return 0;
 }
