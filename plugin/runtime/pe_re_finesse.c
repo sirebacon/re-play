@@ -1,6 +1,25 @@
 #include "pe_re_finesse.h"
 
+#include <stdio.h>
 #include <string.h>
+
+static int out(char *why, size_t n, const char *what, int value) {
+    if (why && n) snprintf(why, n, "%s %d", what, value);
+    return 1;
+}
+
+const PeReFinesseRule *pe_re_finesse_usable(const PeReFinesseRule *r, char *why, size_t n) {
+    if (why && n) why[0] = 0;
+    if (!r) return NULL;
+    if ((r->aim_frames < 0 || r->aim_frames > 600) && out(why, n, "aim_frames", r->aim_frames)) return NULL;
+    if (r->aim_frames > 0 && (r->aim_most <= 100 || r->aim_most > 500) && out(why, n, "aim_most", r->aim_most)) return NULL;
+    if ((r->step_frames < 0 || r->step_frames > 60) && out(why, n, "step_frames", r->step_frames)) return NULL;
+    if ((r->step_rest < 0 || r->step_rest > 600) && out(why, n, "step_rest", r->step_rest)) return NULL;
+    if ((r->step_reach < 0 || r->step_reach > 5000) && out(why, n, "step_reach", r->step_reach)) return NULL;
+    if ((r->notice_reach < 0 || r->notice_reach > 200) && out(why, n, "notice_reach", r->notice_reach)) return NULL;
+    if ((r->notice_slow < 0 || r->notice_slow > 1000) && out(why, n, "notice_slow", r->notice_slow)) return NULL;
+    return r;
+}
 
 int pe_re_aim_percent(const PeReFinesseRule *r, int steady) {
     if (!r || r->aim_frames <= 0 || r->aim_most <= 100 || steady <= 0) return 100;

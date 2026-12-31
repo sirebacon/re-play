@@ -274,6 +274,77 @@ static void test_signs(void) {
     pe_re_stand_in_finesse(NULL);
 }
 
+/* Hardening: a fight's end takes what is left of her aim and sidestep with it, no sidestep while her act is under way
+ * (and the act let go if its end never comes), and a rule with numbers out of range is refused */
+static void test_hardening(void) {
+    FieldActor aya = {0};
+    Combatant her = {0};
+    her.curHP = 100, her.atb = 0x2328;
+    pe_re_stand_in_finesse(&k_rule);
+    pe_re_stand_in_fight(1);
+    g_FieldPadPressed = 0x2000;                                             /* a sidestep the fight's end cuts off */
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0;
+    assert(pe_re_stand_in_dodging());
+    pe_re_stand_in_fight(0);
+    assert(!pe_re_stand_in_dodging());
+    pe_re_stand_in_fight(1);
+    const int z = aya.pos_z;
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    assert(aya.pos_z == z && !pe_re_stand_in_dodging());                    /* the next fight doesn't slide her */
+    for (int k = 0; k < 70; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    pe_re_stand_in_acts(1);                                                 /* an aimed act the fight's end cuts off */
+    assert(pe_re_stand_in_aimed(40) == 80);
+    pe_re_stand_in_fight(0);
+    pe_re_stand_in_fight(1);
+    assert(pe_re_stand_in_aimed(40) == 40 && !pe_re_stand_in_aim_ready());
+    /* her act under way: Square stays the game's, and a sidestep under way ends */
+    for (int k = 0; k < 30; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0x2000;
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    assert(pe_re_stand_in_dodging());
+    g_FieldPadPressed = 0;
+    pe_re_stand_in_acts(1);
+    assert(!pe_re_stand_in_dodging());
+    for (int k = 0; k < 30; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0x2000;
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    assert((g_FieldPadPressed & 0x2000) && !pe_re_stand_in_dodging());
+    pe_re_stand_in_acts(0);                                                 /* the act is over: Square is hers */
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    assert(!(g_FieldPadPressed & 0x2000) && pe_re_stand_in_dodging());
+    g_FieldPadPressed = 0;
+    for (int k = 0; k < 40; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    pe_re_stand_in_acts(1);                                                 /* an end that never comes */
+    for (int k = 0; k < 600; k++) pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    g_FieldPadPressed = 0x2000;
+    pe_re_stand_in_finesse_frame(&aya, &her, 1, 1.0);
+    assert(pe_re_stand_in_dodging());
+    g_FieldPadPressed = 0;
+    pe_re_stand_in_fight(0);
+    pe_re_stand_in_finesse(NULL);
+
+    /* the rule's numbers */
+    char why[48];
+    assert(pe_re_finesse_usable(&k_rule, why, sizeof why) == &k_rule && !why[0]);
+    assert(pe_re_finesse_usable(&k_menu, NULL, 0) == &k_menu && !pe_re_finesse_usable(NULL, why, sizeof why));
+    const PeReFinesseRule none = {"x", 0, 0, 0, 0, 0, 0, 0};                /* nothing at all: fine */
+    assert(pe_re_finesse_usable(&none, why, sizeof why) == &none);
+    const struct { PeReFinesseRule r; const char *why; } bad[] = {
+        {{"x", -1, 200}, "aim_frames -1"},     {{"x", 601, 200}, "aim_frames 601"},
+        {{"x", 60, 100}, "aim_most 100"},      {{"x", 60, 501}, "aim_most 501"},
+        {{"x", 0, 0, -8}, "step_frames -8"},   {{"x", 0, 0, 61}, "step_frames 61"},
+        {{"x", 0, 0, 8, -1}, "step_rest -1"},  {{"x", 0, 0, 8, 20, 5001}, "step_reach 5001"},
+        {{"x", 0, 0, 8, 20, -1}, "step_reach -1"},
+        {{"x", 0, 0, 0, 0, 0, 201}, "notice_reach 201"}, {{"x", 0, 0, 0, 0, 0, 70, -2}, "notice_slow -2"},
+        {{"x", 0, 0, 0, 0, 0, 70, 1001}, "notice_slow 1001"},
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        assert(!pe_re_finesse_usable(&bad[i].r, why, sizeof why));
+        if (strcmp(why, bad[i].why)) fprintf(stderr, "rule %zu: %s\n", i, why), assert(0);
+    }
+}
+
 static unsigned tries(void) { return (unsigned)s_aya.stateFlags >> 25 & 7; }
 
 int main(void) {
@@ -283,6 +354,7 @@ int main(void) {
     test_host();
     test_menu();
     test_signs();
+    test_hardening();
     /* Aya: nothing is touched, and a press is one frame's */
     pe_re_stand_in_traits(0);
     s_aya.stateFlags = 0x40;

@@ -1611,6 +1611,7 @@ static int on_frame(void *ctx, void *user) {
     if (!s_re.active || pe_in_battle()) return 0;
     const FieldActor *aya = g_PlayerEntity;
     tell_free(aya ? (const Combatant *)aya->state : NULL);
+    pe_re_stand_in_fight(0);
     memset(&s_re, 0, sizeof s_re);
     memset(s_foe, 0, sizeof s_foe);
     memset(&s_pace, 0, sizeof s_pace);
@@ -3197,6 +3198,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
         memset(&s_re, 0, sizeof s_re);
         s_re.active = 1, s_re.foe = s_re.blow = s_re.strike = s_re.killer = s_re.last = s_re.freed = -1;
         s_let_go_by = -1, s_fired_at = ~0u;
+        pe_re_stand_in_fight(1);
     }
     pe_mod_log(MOD_ID, "battle: %s fights as RE2's %s", pack->name, f->habit->name);
     return 1;

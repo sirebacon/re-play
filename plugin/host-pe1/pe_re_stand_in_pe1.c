@@ -74,15 +74,24 @@ static int s_last_x, s_last_z, s_placed, s_told, s_steady_said, s_hit_said, s_me
 enum { SIGN_LASTS = 6 };
 static int s_tint_left, s_quiet_left, s_unnoticed, s_dodged_said;
 static unsigned s_frames;
+/* Her act is under way (pe_re_stand_in_acts): no sidestep then, so she isn't slid about mid-shot. Should the game's end of
+ * the act never come, it is let go after so many frames */
+enum { ACT_LASTS = 600 };
+static int s_acting;
+
+/* What one fight leaves goes with it: a sidestep under way, an aim, an act the fight's end cut off */
+static void fight_clear(void) {
+    s_aim = (PeReAim){0};
+    pe_re_aim_done(&s_aim);
+    pe_re_sidestep_reset(&s_step);
+    s_placed = s_steady_said = s_hit_said = s_menu_shot = s_acting = s_dodged_said = s_tint_left = 0;
+}
 
 void pe_re_stand_in_finesse(const PeReFinesseRule *rule) {
     if (rule == s_finesse) return;
     s_finesse = rule;
-    s_aim = (PeReAim){0};
-    pe_re_aim_done(&s_aim);
-    pe_re_sidestep_reset(&s_step);
-    s_placed = s_told = s_steady_said = s_menu_shot = 0;
-    s_tint_left = s_quiet_left = s_unnoticed = s_dodged_said = 0;
+    fight_clear();
+    s_told = s_quiet_left = s_unnoticed = 0;
     pe_re_stand_in_traits(s_traits);
 }
 
@@ -118,7 +127,8 @@ void pe_re_stand_in_finesse_frame(FieldActor *aya, Combatant *her, int free, dou
         else snprintf(line, sizeof line, "Steady aim.");
         s_steady_said = 1, pe_toast(line);
     }
-    const int press = (g_FieldPadPressed & DODGE) != 0;
+    if (s_acting > 0 && --s_acting == 0) pe_mod_log(MOD_ID, "battle: her act never ended; sidestep free again");
+    const int press = (g_FieldPadPressed & DODGE) != 0 && !s_acting;
     int move = 0;
     if (pe_re_sidestep_step(&s_step, r, press && free, free && her->curHP > 0, &move) && move && per > 0) {
         if (press) g_FieldPadPressed &= ~DODGE;
@@ -146,12 +156,19 @@ void pe_re_stand_in_acts(int starts) {
     if (!s_finesse) return;
     if (starts) {
         pe_re_aim_act_as(&s_aim, s_finesse, by_menu() ? s_menu_shot : 1);   /* no menu: every shot takes the aim */
-        s_hit_said = 0;
+        s_hit_said = 0, s_acting = ACT_LASTS;
+        pe_re_sidestep_reset(&s_step);                                     /* acting ends a sidestep */
     } else {
         pe_re_aim_done(&s_aim);
+        s_acting = 0;
     }
     s_menu_shot = 0;
     s_steady_said = 0;
+}
+
+void pe_re_stand_in_fight(int on) {
+    (void)on;
+    fight_clear();
 }
 
 /* ---- signs ---- */

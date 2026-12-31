@@ -441,6 +441,7 @@ static void test_quiet_steps(void) {
     const PeReSubPlayer *ada = pe_re_sub_player(pack, 0x0E), *sherry = pe_re_sub_player(pack, 0x0F);
     CHECK(ada && ada->finesse && sherry && !sherry->finesse);
     const PeReFinesseRule *q = ada->finesse;
+    CHECK(pe_re_finesse_usable(q, NULL, 0) == q);                          /* the pack's numbers can be played */
     CHECK(q->name && !strcmp(q->name, "Finesse"));
     PeReBattle b = {0};
     PeReEnemyPlacement foe = lead_at(0, 1500);

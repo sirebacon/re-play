@@ -27,7 +27,9 @@ void pe_re_stand_in_finesse_frame(struct FieldActor *aya, struct Combatant *her,
 int pe_re_stand_in_dodging(void);
 /* What a hit of hers does in place of `damage`, with the aim she had as she acted. */
 int pe_re_stand_in_aimed(int damage);
-/* Her act starts (her turn spent), or is over or given up. */
+/* A fight starts (1) or is over (0): what the one before left of her aim, sidestep and act goes. */
+void pe_re_stand_in_fight(int on);
+/* Her act starts (her turn spent), or is over or given up. While it is under way she doesn't sidestep. */
 void pe_re_stand_in_acts(int starts);
 /* 1 once her aim is at its steadiest (the menu's entry can be picked); the act about to start is the menu's aimed
  * shot (called before pe_re_stand_in_acts(1)). */

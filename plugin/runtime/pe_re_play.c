@@ -243,6 +243,19 @@ static int scene_move_mode(void) {
     if (m->active && m->bank == PE_RE_CLIP_SUB0) return m->move == 0 ? 4 : m->move == 1 ? 5 : 0;
     return 0;
 }
+/* Her Finesse, if its numbers can be played (pe_re_finesse_usable); a broken one is logged once and left out */
+static const PeReFinesseRule *finesse_of(const PeReSubPlayer *sub) {
+    static const PeReFinesseRule *told;
+    if (!sub || !sub->finesse) return NULL;
+    char why[48];
+    const PeReFinesseRule *r = pe_re_finesse_usable(sub->finesse, why, sizeof why);
+    if (!r && told != sub->finesse) {
+        told = sub->finesse;
+        pe_mod_log(MOD_ID, "finesse: %s's rule is left out (%s is out of range)", sub->name ? sub->name : "?", why);
+    }
+    return r;
+}
+
 static void hand_empty(void);
 static void show_stand_in(const ReHost *host) {
     if (!RE_HOST_HAS(host, set_stand_in)) return;
@@ -250,7 +263,7 @@ static void show_stand_in(const ReHost *host) {
     host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits : 0);
     if (RE_HOST_HAS(host, stand_in_armor)) host->stand_in_armor(sub ? sub->armor : NULL, sub ? sub->armor_about : NULL);
     if (RE_HOST_HAS(host, stand_in_hands)) host->stand_in_hands(sub ? sub->hands : NULL, sub ? sub->hands_about : NULL);
-    if (RE_HOST_HAS(host, stand_in_finesse)) host->stand_in_finesse(sub ? sub->finesse : NULL);
+    if (RE_HOST_HAS(host, stand_in_finesse)) host->stand_in_finesse(finesse_of(sub));
     if (!RE_HOST_HAS(host, stand_in_look)) return;
     char picture[PE_RE_PICS_ID] = "";
     if (sub && sub->face) snprintf(picture, sizeof picture, "%s:%s", s_session.game->game, sub->face);
@@ -532,7 +545,7 @@ static void advance_enemies(double x, double z, int floor) {
     b->struck = s_session.strikes.struck;
     b->waits = pe_re_session_waiters(&s_session, s_enemies, s_nenemies) & ~b->strikers;
     const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
-    b->quiet = sub ? sub->finesse : NULL;                   /* quiet steps (pe_re_finesse.h) */
+    b->quiet = finesse_of(sub);                             /* quiet steps (pe_re_finesse.h) */
     const uint32_t alerts = pe_re_battle_field(b, &s_session, rules, s_enemies, s_nenemies, x, z, floor);
     s_session.strikes.may = b->may_strike;
     if (pe_re_finesse_quiet(b->quiet) && RE_HOST_HAS(host, stand_in_unnoticed)) host->stand_in_unnoticed(alerts == 0);

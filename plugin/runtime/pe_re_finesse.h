@@ -1,6 +1,7 @@
 #ifndef PE_RE_FINESSE_H
 #define PE_RE_FINESSE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Finesse: how somebody else who is played (PeReGamePack.sub_players) fights her own way in the host's fights, in
@@ -31,6 +32,12 @@ typedef struct PeReFinesseRule {
     const char *aim_menu;       /* the menu entry that fires the aimed shot; NULL: her plain attacks take the aim */
     const char *aim_about;      /* the help line the menu shows for it */
 } PeReFinesseRule;
+
+/* The rule as it can be played, or NULL when a number is out of what RE-Play can show and test: a wait of up to 10 s
+ * (600 frames) to aim, from 101 to 500 percent; a sidestep of up to 60 frames, 600 frames' rest and 5000 units; noticed
+ * at up to 200 percent of the reach and 1000 percent of the time. No part may be negative. With NULL, `why` (n bytes)
+ * says which number, for the log. */
+const PeReFinesseRule *pe_re_finesse_usable(const PeReFinesseRule *r, char *why, size_t n);
 
 /* ---- aimed shot ---- */
 typedef struct {
