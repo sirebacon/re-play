@@ -1284,7 +1284,7 @@ static void test_level_band(void) {
     int hp = 0, exp = 0, hp_in = 0, exp_in = 0;
     pe_re_tuning_enemy_stats_at(rpg, 2, 0, 8, 100, 10, &hp, &exp);
     pe_re_tuning_enemy_stats_at(rpg, 2, 0, 16, 100, 10, &hp_in, &exp_in);
-    CHECK(hp == 182 && hp_in == 235 && exp == 35 && exp_in == 35);
+    CHECK(hp == 146 && hp_in == 188 && exp == 35 && exp_in == 35);
     pe_re_tuning_enemy_stats_at(rpg, 5, 1, 1, 900, 150, &hp, &exp);  /* bosses too, down to the cap */
     CHECK(hp == 1629 && exp == 43500);
     pe_re_tuning_enemy_stats_at(classic, 5, 1, 1, 900, 150, &hp, &exp);

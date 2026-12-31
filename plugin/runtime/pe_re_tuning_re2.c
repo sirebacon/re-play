@@ -45,8 +45,9 @@ const PeReCombatTuning pe_re_tuning_re2_presets[PE_RE_TUNING_PRESETS] = {
     [PE_RE_TUNING_PE_RPG] = {
         .preset = "RPG Balanced",
         /* Stage 1..7 (0-based 0..6): scales regular & boss HP with Aya's Lv 7 -> 34 curve
-         * so Energyshot and Liberate feel impactful without trivializing late bosses. */
-        .hp_scale = {1.5f, 2.2f, 2.8f, 3.5f, 4.5f, 5.5f, 6.0f, 6.0f},
+         * so Energyshot and Liberate feel impactful without trivializing late bosses. Stage 3's regular
+         * enemies are 20% below the curve (2.8): with one Green Herb there, the kennels lost most runs. */
+        .hp_scale = {1.5f, 2.2f, 2.24f, 3.5f, 4.5f, 5.5f, 6.0f, 6.0f},
         .boss_hp_scale = {2.0f, 3.2f, 3.6f, 4.0f, 3.8f, 3.4f, 4.2f, 4.2f},
         /* Matches PE1's exponential LEVEL_EXP table: St1 Lv7, St2 Lv13, St3 Lv18, St4 Lv23,
          * St5 Lv28, St6 Lv33 (unlocks Liberate for the escape's bosses).

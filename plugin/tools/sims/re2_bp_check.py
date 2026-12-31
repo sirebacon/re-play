@@ -26,6 +26,9 @@ deaths after stage 1 with its 90% range, then herbs used, life lost (in full bar
 which is where baton points show: they shorten melee fights and spare herbs rather than save lives. The plans
 "heal", "shot" and "mix" check that no one buy wins out: a mixed spend should do about as well as any single line.
 
+Deaths, herbs and life are Aya's alone. Ada and Sherry fight their own rooms (re2_partner_check.py) and get a line of
+their own under each style.
+
 Not in the model yet: the bag's slots (herbs are carried without a limit), PE that runs low between rooms (every fight
 starts with a full PE bar), RE2's poison (spiders, poison ivy) and so the Overhaul's Poison Resistance and Detox, the
 Overhaul's other lines and the PE powers they lower (Medic, Barrier, Haste, Gene Heal, Preraise, Full Recover),
@@ -293,6 +296,8 @@ def main() -> None:
                       f"{items:5.1f} {taken / 100:5.1f} {mins:4.0f}   {PLANS[plan]}")
                 if args.rooms:
                     print(f"  {'':<10} lost most: {lost_text(rs) or '-'}")
+            for line in dc.others_lines(rows["none"]):
+                print(f"  {line}")
     if args.held:
         held_report(presets, max(10, args.trials // 2), args.seed, args.shared)
 

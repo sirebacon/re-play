@@ -214,14 +214,17 @@ RECOVERY_IDS = {0x23: "spray", 0x26: "green", 0x27: "red", 0x28: "blue", 0x29: "
 
 # Who is played in a room (RE2's Ada and Sherry). SaveData.Change_player is Sce_work variable 0x20
 # (pe_re_game_re2.c sub_player_var) and the partner's status flag Common 0x7F (sub_player_flag): a room's script
-# picks what it places by testing either, and a Save to 0x20 hands the player over.
+# picks what it places by testing either, or the player's own Id (Member_cmp, member 6: 14 Ada, 15 Sherry), and a Save
+# to 0x20 hands the player over. The same variable is scratch in some rooms (2-08, 2-14, 5-09): only 14 and 15 are they.
 SUB_PLAYER_VAR, SUB_PLAYER_FLAG = 0x20, (4, 0x7F)
+SUB_PLAYER_IDS, MEMBER_ID = (14, 15), 6
 
 
 def walk_players(buf: bytes) -> dict:
     """One script section: the recovery items and enemies it places, each marked with who the If around it is for
-    ("p" the partner, "a" the player, "" anyone), the Saves to Change_player, and the rooms its doors lead to."""
-    out = {"saves": [], "conds": 0, "items": [], "ems": [], "doors": []}
+    ("p" the partner, "a" the player, "" anyone), the Saves to Change_player, and the rooms its doors lead to. `picks`
+    holds each recovery item once by its pickup flag: a script may place the same one on both sides of an If."""
+    out = {"saves": [], "conds": 0, "items": [], "picks": set(), "ems": [], "doors": []}
     if len(buf) < 2:
         return out
     first = struct.unpack_from("<H", buf, 0)[0]
@@ -240,7 +243,7 @@ def walk_players(buf: bytes) -> dict:
             if sz <= 0 or p + sz > end:
                 break
             ranges = [r for r in ranges if r[1] > p]
-            if ranges and ranges[-1][3] and op not in (0x21, 0x23):
+            if ranges and ranges[-1][3] and op not in (0x21, 0x23, 0x3E):
                 ranges[-1][3] = False
             tag = next((r[2] for r in reversed(ranges) if r[2]), "")
             if op == 0x06:                                         # Ifel_ck
@@ -249,6 +252,11 @@ def walk_players(buf: bytes) -> dict:
                 last = next((r for r in reversed(ranges) if r[0] <= p), None)
                 flip = {"p": "a", "a": "p"}.get(last[2], "") if last else ""
                 ranges.append([p + 4, p + struct.unpack_from("<H", buf, p + 2)[0], flip, False])
+            elif op == 0x3E and ranges and ranges[-1][3]:          # Member_cmp: is the player herself Ada or Sherry
+                member, cmp_op, val = struct.unpack_from("<BBh", buf, p + 2)
+                if member == MEMBER_ID and val in SUB_PLAYER_IDS and cmp_op in (0, 5):
+                    ranges[-1][2] = "p" if cmp_op == 0 else "a"
+                    out["conds"] += 1
             elif op in (0x21, 0x23) and ranges and ranges[-1][3]:  # Ck / Cmp, an If's conditions
                 if op == 0x21:
                     bit = struct.unpack_from("<H", buf, p + 2)[0]
@@ -265,8 +273,9 @@ def walk_players(buf: bytes) -> dict:
             elif op == 0x24 and buf[p + 1] == SUB_PLAYER_VAR:      # Save to Change_player
                 out["saves"].append(struct.unpack_from("<h", buf, p + 2)[0])
             elif op in (0x4E, 0x8D, 0x69):
-                item = struct.unpack_from("<H", buf, p + (22 if op == 0x69 else 14))[0]
+                item, _, flag = struct.unpack_from("<3H", buf, p + (22 if op == 0x69 else 14))
                 if item in RECOVERY_IDS:
+                    out["picks"].add((flag, item))
                     out["items"].append((RECOVERY_IDS[item], tag))
             elif op in (0x44, 0x8E):
                 out["ems"].append((buf[p + 3], tag))
@@ -355,7 +364,7 @@ def main(argv: List[str] | None = None) -> int:
     door_tex: Counter = Counter()
     esp_ids: Counter = Counter()
     rooms_seen: Set[str] = set()
-    per_room: Dict[str, Counter] = {}
+    picks: Dict[str, Set[tuple]] = {}         # (pickup flag, item) of each room's recovery items
     players: Dict[str, dict] = {}
     sources_scanned = 0
 
@@ -366,10 +375,9 @@ def main(argv: List[str] | None = None) -> int:
         for sec_idx in (16, 17):  # SCRIPT_INIT, SCRIPT_MAIN
             buf = rdt_section(data, sec_idx)
             if buf:
-                before = Counter(item_ids)
                 walk_scd_section(buf, room_key, op_counts, op_rooms, zone_sce, enemy_kinds, item_ids, door_tex, esp_ids)
-                per_room.setdefault(room_key, Counter()).update(item_ids - before)
                 got = walk_players(buf)
+                picks.setdefault(room_key, set()).update(got["picks"])
                 into = players.setdefault(room_key, {"saves": [], "conds": 0, "items": [], "ems": [], "doors": []})
                 for k in ("saves", "items", "ems", "doors"):
                     into[k] += got[k]
@@ -418,6 +426,7 @@ def main(argv: List[str] | None = None) -> int:
 
     if args.recovery:
         print("  Recovery items by stage (herbs, sprays and any mix a room holds), for *_RECOVERY_BY_STAGE:")
+        per_room = {room: Counter(item for _, item in got) for room, got in picks.items()}
         for who, stages in sorted(recovery_by_stage(per_room).items()):
             for st, n in sorted(stages.items()):
                 print(f"    {who:<7} stage {st}: {({k: v for k, v in n.items() if v})}")
