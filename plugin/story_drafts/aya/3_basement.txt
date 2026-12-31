@@ -94,7 +94,8 @@ say = Sherry's still back there!
 
 [voice claire/3/0]
 play = off
-subtitle = Irons: Well, the lady from New York. You got further than my own men did.
+subtitle = Irons: Well, the lady from New York. You got further than my own officers. I made sure of that.
+time = read
 
 [voice leon/3/0]
 play = off
@@ -102,7 +103,7 @@ subtitle = Aya: You must be Ben. On your feet. I've got questions.
 
 [voice claire/3/1]
 play = off
-subtitle = Irons: Nobody leaves my town alive. Not one of you.
+subtitle = Irons: Nobody leaves. This is my town, and I keep what is mine.
 
 [voice claire/3/2]
 play = off
@@ -114,7 +115,7 @@ subtitle = Aya: This is him?
 
 [voice claire/3/3]
 play = off
-subtitle = Irons: Talk? Umbrella has ruined my beautiful town! All those years of favors, and this is how they pay me back!
+subtitle = Irons: Look what Umbrella has done to it! My beautiful town! All those years I looked the other way for them, and this is my thank-you!
 
 [voice leon/3/3]
 play = off
@@ -182,7 +183,7 @@ time = read
 
 [voice claire/3/12]
 play = off
-subtitle = Aya: Favors. Like burying what S.T.A.R.S. told you.
+subtitle = Aya: You looked the other way with S.T.A.R.S., too.
 
 [voice leon/3/12]
 play = off
@@ -204,12 +205,14 @@ time = read
 
 [voice leon/3/15]
 play = off
-subtitle = Ben: There's worse than zombies walking around out there.
+subtitle = Ben: Zombies can't work a lock. What I heard last night was no zombie.
+time = read
 
 [voice claire/3/16]
 scenario = a
 play = off
-subtitle = Irons: Well, I'm not going alone. You're coming with me, Officer Brea.
+subtitle = Irons: But I won't be buried alone. You're staying, Officer Brea. You'll look right at home down here.
+time = read
 
 [voice leon/3/16]
 play = off
@@ -223,7 +226,8 @@ subtitle = Irons: My chest... it's moving... make it stop!
 
 [voice leon/3/17]
 play = off
-subtitle = Ben: See? I like it fine in here.
+subtitle = Ben: See? Safest room in the city. It's even got a toilet.
+time = read
 
 [voice claire/3/18]
 scenario = b
@@ -241,7 +245,7 @@ subtitle = Ben: There's a manhole in there. It takes you down to the sewer entra
 
 [voice leon/3/20]
 play = off
-subtitle = Ben: Nobody said it's a nice walk.
+subtitle = Ben: Write and tell me how it goes.
 time = read
 
 [voice leon/3/21]
@@ -255,7 +259,7 @@ time = read
 
 [voice leon/3/22]
 play = off
-subtitle = Ben: So close... I had the whole story...
+subtitle = Ben: The biggest story of my life... and I'm going to miss the deadline.
 
 [voice claire/3/23]
 play = off
@@ -285,7 +289,8 @@ subtitle = Aya: Not by yourself!
 
 [voice leon/3/26]
 play = off
-subtitle = Ben: Don't let him walk.
+subtitle = Ben: Make sure they print it.
+time = read
 
 [voice claire/3/27]
 play = off

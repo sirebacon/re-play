@@ -342,7 +342,7 @@ time = read
 [voice claire/2/2]
 scenario = a
 play = off
-subtitle = Marvin: I don't know you. Who are you?
+subtitle = Marvin: You can talk. That's a good start. Who are you?
 time = read
 
 [voice leon/2/2]
@@ -380,7 +380,8 @@ subtitle = Marvin: Then you're ten days late. They're gone.
 [voice claire/2/6]
 scenario = a
 play = off
-subtitle = Marvin: Every last one of them just vanished. They tried to tell us. We should have listened.
+subtitle = Marvin: They vanished, one after another. They tried to tell us first. We bought them a beer and told them to get some sleep.
+time = read
 
 [voice leon/2/6]
 scenario = a
@@ -405,7 +406,8 @@ subtitle = Marvin: So you've heard. Zombies, out in the woods. S.T.A.R.S. swore 
 [voice leon/2/8]
 scenario = a
 play = off
-subtitle = Marvin: They said Umbrella was behind it. We figured they'd cracked.
+subtitle = Marvin: They said Umbrella was behind it. I typed up that report myself. Then I filed it with the prank calls.
+time = read
 
 [voice claire/2/9]
 scenario = a
@@ -426,7 +428,7 @@ time = read
 [voice leon/2/10]
 scenario = a
 play = off
-subtitle = Marvin: Now look at us. You're not laughing either, are you?
+subtitle = Marvin: We all laughed. I laughed the loudest. ...You're not laughing.
 
 [voice claire/2/11]
 scenario = a
@@ -449,7 +451,7 @@ time = read
 [voice leon/2/12]
 scenario = a
 play = off
-subtitle = Marvin: Then forget about me. There are people alive in the other rooms.
+subtitle = Marvin: Then you know what happens to me next. Go. There are people alive in the other rooms.
 time = read
 
 [voice claire/2/13]
@@ -460,7 +462,7 @@ subtitle = Aya: Officer...
 [voice leon/2/13]
 scenario = a
 play = off
-subtitle = Marvin: Take my keycard. It opens the doors in the main hall. Now go!
+subtitle = Marvin: Here, my keycard. It opens the doors in the main hall. I won't be needing it.
 
 [voice claire/2/14]
 scenario = a
@@ -480,12 +482,12 @@ subtitle = Aya: Okay.
 [voice leon/2/15]
 scenario = a
 play = off
-subtitle = Marvin: I said go!
+subtitle = Marvin: That's an order.
 
 [voice claire/2/16]
 scenario = a
 play = off
-subtitle = Aya: Hold on. I'll be back soon.
+subtitle = Aya: Hold on. I'm not leaving you here.
 time = read
 
 [voice leon/2/16]
