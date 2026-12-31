@@ -85,7 +85,7 @@ If RE-Play isn't there, see [When it doesn't show up](#when-it-doesnt-show-up).
 ### Gameplay
 - **Combat preset:**
   - **Classic RE2:** Vanilla RE2 regular enemy HP, EXP, and ammo with boss HP scaled to match vanilla RE2 fight lengths.
-  - **RPG Balanced:** Full Parasite Eve RPG progression (Lv 1–34, unlocks Liberate for late bosses), headshots/decapitations, BP shop, and scaled enemy/boss curves.
+  - **RPG Balanced** (the default)**:** Full Parasite Eve RPG progression (Lv 1–34, unlocks Liberate for late bosses), headshots/decapitations, BP shop, and scaled enemy/boss curves.
   - **Survival Hard:** Tougher enemies and bosses, 0.8× ammo pickups, tighter enemy attack gaps, and reduced melee damage.
 - **Assist:** *Off*, *Easier* (weaker enemies, less damage, more ammo), or *Very easy* (story mode) — can be changed mid-run in any preset.
 - **Game's melee weapon:** Show RE2's melee weapon in Aya's hand when scripted, or keep Aya's own weapon.

@@ -1489,6 +1489,7 @@ static void test_combat_tuning(void) {
 }
 
 int main(void) {
+    pe_re_tuning_set_preset(PE_RE_TUNING_CLASSIC);   /* RE2's own distances and numbers, unless a test asks for others */
     test_anchor();
     test_round_trip();
     test_battle_scale();

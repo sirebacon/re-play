@@ -25,6 +25,8 @@ void pe_re_stand_in_traits(unsigned traits) {
     s_traits = traits;
 }
 
+int pe_re_stand_in_powerless(void) { return (s_traits & RE_STAND_IN_NO_POWERS) != 0; }
+
 void pe_re_stand_in_battle_frame(Combatant *her) {
     const int slips = (s_traits & RE_STAND_IN_SLIPS_AWAY) != 0;
     /* the enemies nobody runs from still say so: that is asked before this is. Aya starts from none again */

@@ -5,6 +5,8 @@
 
 /* RE_STAND_IN_* of who is played, 0 for Aya. Called every frame the room runs, as PE's menus and loads set the same words. */
 void pe_re_stand_in_traits(unsigned traits);
+/* 1 while whoever is played has no powers of her own (RE_STAND_IN_NO_POWERS). */
+int pe_re_stand_in_powerless(void);
 /* Each frame of a battle, before the enemies' rules; `her`: the player's record in it */
 struct Combatant;
 void pe_re_stand_in_battle_frame(struct Combatant *her);

@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <string.h>
 
-static int s_preset = PE_RE_TUNING_CLASSIC;
+static int s_preset = PE_RE_TUNING_PE_RPG;   /* a new player's; F1's choice is kept */
 
 static const char *const k_preset_names[PE_RE_TUNING_PRESETS] = {
     "Classic RE2",
