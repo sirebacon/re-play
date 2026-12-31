@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/sirebacon/re-play/main/installer/install-latest.ps1 | iex
 # Optional env vars:
 #   $env:RE_PLAY_REPO    GitHub owner/repo (default: sirebacon/re-play)
-#   $env:RE_PLAY_VERSION Specific tag such as v0.6.4 (default: latest release)
+#   $env:RE_PLAY_VERSION Specific tag such as v0.7.0 (default: latest release)
 $ErrorActionPreference = "Stop"
 
 $repo = if ($env:RE_PLAY_REPO) { $env:RE_PLAY_REPO } else { "sirebacon/re-play" }

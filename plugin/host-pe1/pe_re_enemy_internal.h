@@ -44,6 +44,7 @@ typedef struct {
 } PeStill;
 
 /* Keys that count as struggling in a hold: aim, run, fire and d-pad, or any button. */
+#include "pe_re_stand_in_pe1.h"
 enum { PE_KEYS_GACHA = 1, PE_KEYS_ANY };
 #define PE_PAD_GACHA (0x08u | 0x10u | 0x20u | 0x40u | 0x200u | 0x400u | 0x08000000u | 0x20000000u | 0x40000000u)
 

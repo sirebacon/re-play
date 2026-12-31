@@ -743,6 +743,9 @@ void pe_re_scd_trace(PeReScdTrace fn);
 /* Layer `i`'s tile this frame: 1 with its blend mode (0 half each, 1 add, 2 subtract, 3 add a quarter)
  * and colour, or 0 when it isn't drawn. */
 int pe_re_scd_fade(const PeReScdRun *run, unsigned i, int *blend, uint8_t rgb[3]);
+/* MAIN.C System_trans: fade `i` goes over the actors and the foreground too (its count runs down from 4, so 0 to 2:
+ * pOt0), or only over the room's picture, behind them (3: pOt2) */
+static inline int pe_re_scd_fade_over(unsigned i) { return i < 3; }
 
 /* Sce_shake_on this frame: 1 with how far the picture moves (dx < 0 left, dy < 0 up), or 0. */
 int pe_re_scd_shake(const PeReScdRun *run, int *dx, int *dy);

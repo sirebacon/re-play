@@ -50,7 +50,9 @@ typedef struct {
     int mute;                                      /* plays silent, so the scene keeps its time */
     const char *subtitle;                          /* "" for none */
     const char *recording;                         /* a WAV file to play in its place; NULL: none */
+    int hold;                                      /* how long the scene waits: frames, PE_RE_STORY_READ (until the subtitle can be read), or 0: as long as the voice */
 } PeReStoryVoice;
+enum { PE_RE_STORY_READ = -1, PE_RE_STORY_FRAMES = 30 /* a second */ };
 /* How voice `id` ("<game>:voice/<player>/<group>/<track>") plays in `scenario` (pe_re_story_scenario): 0, or -1 as it is. */
 int pe_re_story_voice(const char *id, int scenario, PeReStoryVoice *out);
 
@@ -74,8 +76,9 @@ void pe_re_story_legs(const PeImpModel *person, const PeImpModel *look, int32_t 
  * the floor. */
 void pe_re_story_fit_moves(PeImpAnimation *moves, int32_t from, int32_t to);
 
-/* A subtitle: up while its voice plays, and long enough to read when that is short. */
-void pe_re_caption_start(PeReCaption *c, const char *text);
-void pe_re_caption_tick(PeReCaption *c, int voice_busy);   /* once a frame */
+/* A line: its subtitle is up while its voice plays, and long enough to read when that is short. `hold`
+ * (PeReStoryVoice) keeps the scene waiting: a number of frames is also how long the subtitle is up. */
+void pe_re_caption_start(PeReCaption *c, const char *text, int hold);
+int pe_re_caption_tick(PeReCaption *c, int voice_busy);    /* once a frame; 1 while the scripts wait for the line */
 
 #endif

@@ -163,6 +163,9 @@ void pe_re2_shape_g5_darkens(PeReShape *s, PeReShapeMotion *m);
 int pe_re2_shape_g5_sink(PeReShape *s);
 int pe_re2_shape_g5_sunk(const PeReShape *s);
 
+/* The points of one part of the model whose mesh starts at `mesh`, as its file numbers them: how many, or -1.
+ * The caller frees them. */
+int pe_re2_mesh_points(const uint8_t *b, uint32_t size, uint32_t mesh, unsigned part, int16_t (**out)[3]);
 /* The key shapes in an enemy's file: section 0 at `at` (SABUN.C), `len` bytes, beside its mesh (MD1) at `mesh`,
  * both in `b`. 0, or -1 when there are none or they don't read; `out` is then empty. */
 int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t len, uint32_t mesh, uint32_t bones,

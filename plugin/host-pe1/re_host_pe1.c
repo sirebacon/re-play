@@ -6,6 +6,7 @@
 #include "pe_re_game_pack.h"
 #include "pe_re_key_pocket.h"
 #include "pe_re_menu_rows.h"
+#include "pe_re_stand_in_pe1.h"
 #include "pe_re_pocket_pe1.h"
 #include "pe_re_stage.h"
 #include "pe_re_ui_pe1.h"
@@ -331,6 +332,11 @@ static void ensure_parasite_energy_unlocked(void) {
         g_AyaSaveState.parasite_spell_flags = 1;
 }
 
+static void set_stand_in(unsigned body, unsigned id, unsigned main, unsigned traits) {
+    pe_re_stand_in_traits(body ? traits : 0);
+    pe_re_stage_set_stand_in(body, id, main);
+}
+
 static int show_room(const char *room_id, const PeImpRoomLogic *logic, int camera, int floor, int place,
                      double x, double z, int facing, char *why, size_t n) {
     ensure_parasite_energy_unlocked();
@@ -453,6 +459,18 @@ static void pe1_player_cure_poison(void) {
     if (aya && (aya->stateFlags & AYA_POISON_MASK) == AYA_POISON) aya->stateFlags &= ~AYA_POISON_MASK;
 }
 
+static int pe1_player_life(void) {
+    const Combatant *aya = pe_aya_core();
+    return aya ? aya->curHP : 0;
+}
+static void pe1_set_player_life(int life, int poisoned) {
+    Combatant *aya = pe_aya_core();
+    if (!aya || aya->maxHP <= 0) return;
+    aya->curHP = (s16)(life < 1 ? 1 : life > aya->maxHP ? aya->maxHP : life);
+    g_AyaSaveState.current_hp = aya->curHP;
+    aya->stateFlags = (aya->stateFlags & ~AYA_POISON_MASK) | (poisoned ? AYA_POISON : 0);
+}
+
 static int pe1_player_recover(int heal_pct, int cure_poison, int in_battle, char *say, size_t n) {
     if (say && n) say[0] = 0;
     Combatant *aya = pe_aya_core();
@@ -518,11 +536,13 @@ static void gear_unload(int inventory_replaced) {
     pe_re_weapon_unload(inventory_replaced);
     pe_re_key_pocket_leave();
     pe_re_menu_rows_leave();
+    pe_re_stand_in_traits(0);
 }
 
 static void shutdown_host(void) {
     pe_re_key_pocket_leave();
     pe_re_menu_rows_leave();
+    pe_re_stand_in_traits(0);
     pe_re_look_close();
     pe_re_words_shutdown();
     pe_re_ui_pe1_shutdown();
@@ -690,6 +710,10 @@ const ReHost *re_host(void) {
         .set_steer = pe_re_stage_set_steer,
         .part_angles = pe_re_stage_part_angles,
         .set_player_neck = pe_re_stage_set_player_neck,
+        .player_life = pe1_player_life,
+        .set_player_life = pe1_set_player_life,
+        .set_stand_in = set_stand_in,
+        .battle_player_part = pe_re_stage_battle_player_part,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

@@ -71,8 +71,21 @@ int pe_re_stage_overlays_on_menu_bar(void *ctx, void *user);
 #include "pe_re_neck_turn.h"
 int pe_re_stage_retarget_row(const char *store, const char *game, double scale,
                              const char *asset, unsigned move_index, unsigned player,
-                             unsigned expected_frames, PeImpBuf *out_row, unsigned *out_frames,
+                             unsigned expected_frames,
+                             const char *stands_as,      /* whose standing pose is matched to hers; NULL: the asset's own */
+                             PeImpBuf *out_row, unsigned *out_frames,
                              int16_t (**out_look)[6]);   /* or NULL: each frame's own turn of root and head; free it */
+/* The other way about: how the body of `player`, one of the source's people, follows her as she is posed. She stands as
+ * frame 0 of `stands` does. */
+typedef struct PeReStandIn {
+    int bones, root;                          /* the source's bones; her part that bears the root's height */
+    int part[PE_IMP_MODEL_BONES_MAX];         /* her part for each bone, -1: it goes with its parent */
+    double back[PE_IMP_MODEL_BONES_MAX][3][3];   /* from that part's turn to the bone's */
+    double up, idle_up;                       /* the root's height as each of them stands, in their own units */
+} PeReStandIn;
+struct RenderAnimationDataHeader;
+int pe_re_stage_stand_in(const char *store, const char *game, double scale, unsigned player,
+                         struct RenderAnimationDataHeader *stands, PeReStandIn *out);
 
 /* Movie submodule (pe_re_stage_movie.c) */
 int pe_re_stage_movie_active(void);

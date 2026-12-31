@@ -47,6 +47,23 @@ typedef struct {
     uint8_t known;                               /* counted since the run began: it can be ranked */
 } PeReRun;
 
+/* What the player carried before somebody else was played (pe_re_aside.h) */
+#define PE_RE_ASIDE_ITEMS 32
+#define PE_RE_ASIDE_AMMO 16
+typedef struct PeReAside {
+    uint8_t on;                                  /* somebody else is played now */
+    uint8_t due;                                 /* the host's part of the change is still to do (PE_RE_ASIDE_*) */
+    uint8_t slots;                               /* how many the pocket has meanwhile */
+    uint8_t poisoned;
+    int32_t life;                                /* in the host's own points */
+    PeReHeld pocket[PE_RE_ASIDE_ITEMS];
+    int held;
+    PeReOwnedWeapon weapons[PE_RE_OWNED_WEAPONS];   /* from the first on */
+    uint16_t equipped;
+    PeReHeld ammo[PE_RE_ASIDE_AMMO];             /* the host's reserve */
+    int ammos;
+} PeReAside;
+
 /* What the player has done in the imported game so far. */
 typedef struct PeReProgress {
     uint8_t unlocked[PE_RE_LOCKS / 8];
@@ -63,6 +80,7 @@ typedef struct PeReProgress {
     uint16_t save_count;                           /* RE2 SaveData.Save_cnt: card saves made (MEM_CARD.C) */
     uint8_t save_area;                             /* RE2 SaveData.Save_area: the last typewriter's (Sce_Save) */
     PeReRun run;
+    PeReAside aside;
     uint8_t item_group;                            /* the taken-item flags for this room's stage (not saved:
                                                     * set on each room's load; 0 reads as Item_flg) */
     /* How many pocket slots an item takes: 1 or 2, 0 for none (a file). Not saved: the session sets it from

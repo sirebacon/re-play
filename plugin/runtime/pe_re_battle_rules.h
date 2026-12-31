@@ -42,7 +42,7 @@ typedef struct PeReBattleRules {
     /* ---- what rides on what (pe_re_mount.h): RE2's G arms on G's last form; NULL: nothing does ---- */
     const struct PeReMount *mounts;
     unsigned nmounts;
-    const struct PeReBend *bends;     /* the kinds whose skin bends along their parts */
+    const struct PeReBend *const *bends;   /* the kinds whose skin bends along their parts */
     unsigned nbends;
 
     /* ---- the room's own rules, for a host that has the room and no session (pe_trip_result.h) ---- */

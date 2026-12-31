@@ -814,7 +814,7 @@ static void step_hold(Foe *f) {
         else if (spare_bite(f, h->bite_damage)) f->hold = -1;
     }
     const uint32_t keys = h->hold_keys == PE_KEYS_ANY ? 0xFFFFFFFFu : PE_PAD_GACHA;
-    f->hold -= h->hold_fall + ((g_FieldPadPressed & keys) ? h->hold_press : 0);
+    f->hold -= h->hold_fall + pe_re_struggles(keys) * h->hold_press;
     f->hold_frame++;
 }
 
@@ -836,7 +836,7 @@ static void grip_in(const Foe *f, PeGripIn *in) {
     const PeReEnemyPlacement *e = f->slot >= 0 ? placed_at(f->slot) : NULL;
     const int together = f->habit->grip->together;
     *in = (PeGripIn){0};
-    in->press = (g_FieldPadPressed & PE_PAD_GACHA) != 0;
+    in->press = pe_re_struggles(PE_PAD_GACHA) != 0;
     in->shot = s_fired_at == (unsigned)g_BattleFrameCounter;
     in->clip_done = s_v->clip_done;
     in->life = life200();
@@ -1497,7 +1497,7 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
             if (from >= 0) s_re.frames = from, aya->pos_x = (s32)lround(her[0] * 65536), aya->pos_z = (s32)lround(her[1] * 65536);
         }
     }
-    if (g_FieldPadPressed & PE_PAD_GACHA) s_re.presses++;
+    s_re.presses += (unsigned)pe_re_struggles(PE_PAD_GACHA);
     if (state == PE_RE_PLAYER_FREE) {
         if (s_re.shown) tell_free(ayc);
         return;
@@ -1555,6 +1555,7 @@ static int on_battle_update(void *ctx, void *user) {
     Combatant *ayc = aya ? (Combatant *)aya->state : NULL;
     if (!s_re.active || !ayc) return 0;
     pe_re_death_bars_begin();
+    pe_re_stand_in_battle_frame(ayc);
     if (pe_re_death_stands()) return 0;
     step_poison(ayc);
     step_reaction(aya, ayc);

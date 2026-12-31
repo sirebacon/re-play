@@ -736,6 +736,23 @@ static void test_player_struck(void) {
         /* a room's moves for her: 2-02's go on from her crouch, so their first frame is no standing pose */
         CHECK(pack->moves_stand("re2:roomanim/202-0-p0", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl00w00/moves"));
         CHECK(pack->moves_stand("re2:roomanim/202-0-p1", stand, sizeof stand) == 2 && !strcmp(stand, "re2:weapon/pl01w00/moves"));
+        /* 6-04: Leon holds Ada (0x1C) and they kiss (0x1D); not his other moves there, nor Claire's */
+        PeReSceneHold hold = {-1, {-1, -1, -1}};
+        CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1C, &hold) && pack->scene_touch("re2:roomanim/604-0-p0", 0x1D, &hold));
+        CHECK(!pack->scene_touch("re2:roomanim/604-0-p0", 0x11, &hold) && !pack->scene_touch("re2:roomanim/604-0-p1", 0x1D, &hold));
+        CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1D, &hold) && hold.back == 12 && hold.left[1] < 0 && hold.close_up);
+        const int kiss = hold.left[0];
+        CHECK(pack->scene_touch("re2:roomanim/604-0-p0", 0x1C, &hold) && hold.left[1] < 0 && hold.left[0] < kiss && hold.palm[1] > 0);
+        CHECK(hold.lean[0] < 0 && hold.elbow[1] > 0 && hold.close_up);            /* in towards her, the elbow down */
+        CHECK(pack->scene_touch("re2:roomanim/611-0-p0", 0x15, &hold) && !hold.back && !hold.left[0] && !hold.left[1] && !hold.left[2] && !hold.fingers[0] && !hold.palm[1] && !hold.lean[0] && !hold.elbow[1] && !hold.close_up);
+        static const struct { const char *asset; int first, last; } held[] = {
+            {"re2:roomanim/611-0-p0", 0x15, 0x16}, {"re2:roomanim/611-0-p0", 0x1C, 0x1C}, {"re2:roomanim/505-0-p0", 0x15, 0x16},
+            {"re2:roomanim/10e-0-p1", 0x0E, 0x13}, {"re2:roomanim/21b-0-p1", 0x1E, 0x23}, {"re2:roomanim/21b-0-p1", 0x12, 0x12},
+            {"re2:roomanim/40e-0-p1", 0x18, 0x1A}};
+        for (size_t i = 0; i < sizeof held / sizeof *held; i++) {
+            for (int m = held[i].first; m <= held[i].last; m++) CHECK(pack->scene_touch(held[i].asset, (unsigned)m, &hold));
+            CHECK(!pack->scene_touch(held[i].asset, (unsigned)held[i].first - 1, &hold) && !pack->scene_touch(held[i].asset, (unsigned)held[i].last + 1, &hold));
+        }
         CHECK(pack->moves_stand("re2:roomanim/202-0", stand, sizeof stand) < 0);
         CHECK(pack->moves_stand("re2:enemy/em30/own", stand, sizeof stand) < 0);
         /* a script's move from her sub set 0 is the gun's in her hand, or the empty hand's */
@@ -1045,13 +1062,13 @@ static void test_battle_feedback(void) {
     CHECK(n == 1 && due[0]->e == 10);
     st.state = PE_RE_PLAYER_DIED_HELD;
     n = pe_re_cues_due("re2", &st, 0x10, &memo, due, 16);
-    CHECK(n == 1 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x1000);
+    CHECK(n == 1 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x1000 && due[0]->c == 8 + 1);   /* on her neck */
     st.state = PE_RE_PLAYER_STRUCK, st.blow = 32;
     n = pe_re_cues_due("re2", &st, 0x24, &memo, due, 16);
     CHECK(n == 4 && due[0]->what == PE_RE_CUE_SOUND && due[0]->bank == 9 && due[0]->a == 10);
     st.blow = 15, st.hits = 2;                              /* a claw on EM24: blood and shakes */
     n = pe_re_cues_due("re2", &st, 0x24, &memo, due, 16);
-    CHECK(n == 3 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x2400);
+    CHECK(n == 3 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x2400 && due[0]->c == 0 + 1);   /* on her chest */
     st.blow = 12;
     n = pe_re_cues_due("re2", &st, 0x2A, &memo, due, 16);
     CHECK(n == 1 && due[0]->bank == 12 && due[0]->a == 2);

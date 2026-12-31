@@ -2,6 +2,22 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
+**New in v0.7.0: play as Ada and Sherry, and RE2's items in Aya's bag**
+
+**Scan your discs again after updating:** press F1, open Import and choose Scan again. The item box's art, the items' full names and what RE2 says of each item are read from your disc then.
+
+- **Play as Ada and Sherry** where RE2 has you play them, with their own look, items and moves. Aya's things are put aside and come back afterwards. They have no Parasite Energy, but one button press breaks a hold and running away works at the first try, except from bosses nobody escapes.
+- **RE2's items are in Aya's own bag,** with RE2's pictures and names. Use, Combine and Check them there, in fights too. Ammo boxes take a slot, and Use on grenade rounds loads them into the launcher.
+- **The item box looks and works as in RE2,** and holds ammo. Ammo you carry is counted correctly, and a very full box no longer hides things.
+- **Messages, questions and subtitles use RE2's own letters.** For the older look, set Menu style to Plain.
+- **Choosing whom to fight** shows a card for each enemy. During a fight, tap R1 to bring in the nearest enemy, or hold it to choose. This can be turned off in F1 > Play imported games > Battles.
+- **Enemies you run from stay hurt** until you leave the room.
+- **Fights:** one that fails to open no longer blocks all the later ones, beaten enemies no longer leave a solid spot behind, a boss win is no longer lost if you stop right after it, and you can't run from bosses.
+- **Holds and boss kills** move Aya and the enemy together, frame by frame, as RE2 does. Zombies she breaks free of are thrown back.
+- **Controls:** a quick turn (back and run together, with tank controls), easier examining of things a little to the side, and smoother walking round corners with tank controls off. Each has its own switch.
+- **Scenes:** Aya's head, hands, arms and legs go where RE2's scenes have them, people who touch line up, Ada's joints no longer come apart, and lightning and fades cover the whole picture.
+- **Story packs** can set how long each line stays up and split a pack into several files. Tools for writers turn a list of the game's lines into workbooks and back into a pack.
+
 **New in v0.6.4**
 
 - **Install and update from the terminal.** The one-line installers in the README download the release for your system, verify its SHA-256 checksum and run the bundled installer.
@@ -56,7 +72,7 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 
 **Good to know**
 - This version's new parts were tried in test runs without sound or a gamepad, not played through. Please report what you find, with your `pe_mods.log`.
-- **Updating from v0.5 or older? Scan your discs again:** press F1, open Import and choose Scan again. The sounds of rooms, enemies and RE2's death scene are read from your disc then, and from versions before v0.5 also Aya's knock-downs, holds and deaths.
+- **Updating from any older version? Scan your discs again:** press F1, open Import and choose Scan again.
 - Three parts need a change to Parasite Eve PC that isn't in 0.18 yet. RE-Play runs without them:
   - HD pictures for enemies, people, doors, objects and weapons. On 0.18 the original pictures show. HD room pictures work.
   - Hiding the game's gunfire while the Flamethrower fires. On 0.18 you see and hear it along with the flames.

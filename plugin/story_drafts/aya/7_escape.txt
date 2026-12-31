@@ -1,0 +1,68 @@
+; Made from a sheet by sheet_to_pack.py. Changes here are lost when it is made again.
+format = 1
+game = re2
+
+[text 7-04/0]
+player = claire
+say = Research notes. Let them burn.
+
+[text 7-04/0]
+player = leon
+say = Research notes. Let them burn.
+
+[text 7-04/1]
+player = claire
+say = That thing's not getting near my friends. It ends here!
+
+[text 7-04/1]
+player = leon
+say = That thing's not getting near my friends. It ends here!
+
+[voice claire/7/0]
+play = off
+subtitle = Ada: Here, Officer Brea!
+
+[voice leon/7/0]
+play = off
+subtitle = Ada: Aya! Catch!
+
+[voice claire/7/1]
+play = off
+subtitle = Aya: Who's there?
+
+[voice leon/7/1]
+play = off
+subtitle = Aya: That voice... Ada?!
+
+[voice leon/7/2]
+play = off
+subtitle = Aya: Game over, big guy.
+
+[voice claire/7/7]
+play = off
+subtitle = Leon: Tell me that was the brakes.
+time = read
+
+[voice leon/7/7]
+play = off
+subtitle = Aya: You felt that?
+
+[voice claire/7/9]
+play = off
+subtitle = Aya: Come on, what's the matter with this thing?
+time = read
+
+[voice leon/7/9]
+play = off
+subtitle = Claire: Please say that was nothing.
+time = read
+
+[voice claire/7/10]
+play = off
+subtitle = Leon: The door's jammed! It won't budge!
+time = read
+
+[voice leon/7/10]
+play = off
+subtitle = Aya: The door's stuck! It won't open!
+time = read

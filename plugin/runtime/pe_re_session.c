@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "pe_re_aside.h"
 #include "pe_re_assist.h"
 #include "pe_re_session.h"
 #include "pe_re_solid.h"
@@ -622,6 +623,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     memset(s->progress.flags.bits[PE_RE_FG_STOP], 0, 4);
     memset(&s->question, 0, sizeof s->question);
     s->raised = s->put = 0;                        /* on the new room's own floor */
+    pe_re_session_sub_player(s);
     s->entry = s->progress;
     const int map_bit = map_bit_of(s, stage, room);
     s->first_visit = map_bit >= 0 && !pe_re_flag(&s->progress.flags, PE_RE_FG_MAP, (unsigned)map_bit);
@@ -1264,32 +1266,22 @@ void pe_re_session_climb_frame(PeReSession *s, const PeReClimbFrame *at, double 
         pe_re_floor_climb_step(&s->floor_climb, at->frame + at->left + 1, NULL, NULL);
 }
 
-/* STATUS.C St_chenge_pl: swap the main player's pocket for a sub-player's starting kit and back,
- * tracking the active swap in Common_flg 0x7F. */
-int pe_re_session_sub_player(PeReSession *s, unsigned pl_id) {
+/* ROOM.C's change of player, as a room starts: whoever the game's variable names is played from here, with her own things. */
+int pe_re_session_sub_player(PeReSession *s) {
     const PeReGamePack *pack = s ? pe_re_session_pack(s) : NULL;
-    if (!pack || !pack->sub_player_items) return 0;
-    const int is_sub = pack->sub_player_items(pl_id, NULL, 0) > 0;
-    const int active = pe_re_flag(&s->progress.flags, 4, 0x7F) != 0;
-    if (is_sub && !active) {
-        memcpy(s->sub_backup, s->progress.pocket, sizeof s->sub_backup);
-        s->sub_backup_held = s->progress.held;
-        memset(s->progress.pocket, 0, sizeof s->progress.pocket);
-        s->progress.held = 0;
-        PeReHeld kit[PE_RE_POCKET_MAX];
-        const int n = pack->sub_player_items(pl_id, kit, PE_RE_POCKET_MAX);
-        for (int i = 0; i < n; i++) pe_re_give(&s->progress, kit[i].item, kit[i].count);
-        pe_re_flag_set(&s->progress.flags, 4, 0x7F, 1);
-        return 1;
+    if (!pack || !pack->sub_player_count) return 0;
+    PeReProgress *p = &s->progress;
+    const PeReSubPlayer *sub = pe_re_sub_player(pack, (uint16_t)p->flags.work[pack->sub_player_var]);
+    const int was = pe_re_sub_player(pack, (uint16_t)s->player_id) != NULL;
+    int changed = 0;
+    if ((sub != NULL) != (p->aside.on != 0)) {
+        if (s->let_go) s->let_go();
+        changed = sub ? pe_re_aside_put(p, sub) : pe_re_aside_back(p) * 2;
     }
-    if (!is_sub && active) {
-        memcpy(s->progress.pocket, s->sub_backup, sizeof s->progress.pocket);
-        s->progress.held = s->sub_backup_held;
-        s->sub_backup_held = 0;
-        pe_re_flag_set(&s->progress.flags, 4, 0x7F, 0);
-        return 2;
-    }
-    return 0;
+    pe_re_flag_set(&p->flags, pack->sub_player_flag[0], pack->sub_player_flag[1], sub != NULL);
+    if (sub) s->player_id = (int16_t)sub->id;
+    else if (was) s->player_id = 0;
+    return changed;
 }
 
 static void step_objects(PeReSession *s, double old_x, double old_z) {
@@ -1558,6 +1550,13 @@ int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const
     return pe_re_scd_effect_start(s->logic, &s->progress.flags, &host, &s->run, bit, dir, pos) < 0 ? -1 : 0;
 }
 
+int pe_re_session_effect_slot(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]) {
+    if (!s->game || !s->logic) return -1;
+    const PeReScdHost host = host_of(s);
+    const int slot = pe_re_scd_effect_start(s->logic, &s->progress.flags, &host, &s->run, bit, dir, pos);
+    return slot < 0 ? -1 : slot;
+}
+
 int pe_re_session_spit_start(PeReSession *s, unsigned slot, uint32_t bit, uint32_t dir, const int16_t pos[3]) {
     if (!s->game || !s->logic) return -1;
     const PeReScdHost host = host_of(s);
@@ -1621,7 +1620,6 @@ PeReChange pe_re_session_tick(PeReSession *s) {
     if (s->run.stop_held && s->run.message < 0 && !s->run.asking && !(s->talking && s->talking()))
         vm_message_closed(s);
     vm_tick(s, &host);
-    pe_re_session_sub_player(s, (uint16_t)s->run.works[0][PE_RE_MEMBER_ID]);
     const PeReChange fixture = fixtures_frame(s);
     if (s->run.player_set) {                               /* a script put her somewhere */
         const int16_t *me = s->run.works[0];

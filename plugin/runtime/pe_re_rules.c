@@ -41,7 +41,7 @@ int pe_re_slots_used(const PeReProgress *p) {
 }
 
 int pe_re_pocket_capacity(const PeReProgress *p) {
-    const int cap = p && p->pocket_slots ? p->pocket_slots(p, p->player) : PE_RE_POCKET_SLOTS;
+    const int cap = p && p->aside.on && p->aside.slots ? p->aside.slots : p && p->pocket_slots ? p->pocket_slots(p, p->player) : PE_RE_POCKET_SLOTS;
     return cap > 0 && cap <= PE_RE_POCKET_MAX ? cap : PE_RE_POCKET_SLOTS;
 }
 

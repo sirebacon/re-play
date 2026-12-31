@@ -63,6 +63,7 @@
 #include "pe_re_walls.h"
 #include "pe_re_clock.h"
 #include "pe_re_check.h"
+#include "pe_re_aside.h"
 #include "pe_re_plus.h"
 #include "pe_re_run.h"
 #include "pe_re_results.h"
@@ -86,12 +87,14 @@ static PeReSession s_session;
 static uint8_t s_saved[PE_RE_SAVE_SIZE];
 static uint8_t s_saved_run[PE_RE_RUN_SIZE];    /* beside it: what the run is ranked by (pe_re_run.h) */
 static uint8_t s_saved_plus[PE_RE_PLUS_SIZE];  /* and the points bought for the weapons (pe_re_plus.h) */
+static uint8_t s_saved_aside[PE_RE_ASIDE_SIZE];   /* and what waits while somebody else is played (pe_re_aside.h) */
 static PeReRunTimer s_run_timer;
 static unsigned s_held_room;                   /* the room load whose weapon in hand was looked at */
 static void encode_saved(int playing) {
     pe_re_save_encode(&s_session, playing, s_saved);
     pe_re_run_encode(&s_session.progress, s_saved_run);
     pe_re_plus_encode(&s_session.progress, s_saved_plus);
+    pe_re_aside_encode(&s_session.progress, s_saved_aside);
 }
 /* Each frame's: not in the middle of a scene (pe_re_save_keep) */
 static PeReSaveKeep s_keep;
@@ -101,6 +104,7 @@ static void keep_saved(void) {
     const PeReProgress *p = entry ? &s_session.entry : &s_session.progress;
     pe_re_run_encode(p, s_saved_run);
     pe_re_plus_encode(p, s_saved_plus);
+    pe_re_aside_encode(p, s_saved_aside);
     if (entry) {                               /* the points are paid for already: hers now, not the entry's */
         uint8_t now[PE_RE_PLUS_SIZE];
         pe_re_plus_encode(&s_session.progress, now);
@@ -116,13 +120,16 @@ static void load_settings(void) { pe_re_play_load_settings(s_store, &s_settings)
 static void save_settings(void) { pe_re_play_save_settings(s_store, &s_settings); }
 static PeReRewards load_rewards(const char *game) { return pe_re_play_load_rewards(s_store, game); }
 static void save_rewards(const char *game, const PeReRewards *kept) { pe_re_play_save_rewards(s_store, game, kept); }
+static const ReHostProgress s_aside_progress = {PE_RE_ASIDE_KEY, PE_RE_ASIDE_VERSION, PE_RE_ASIDE_READER,
+                                                sizeof s_saved_aside, s_saved_aside, NULL, NULL};
 static const ReHostProgress s_plus_progress = {PE_RE_PLUS_KEY, PE_RE_PLUS_VERSION, PE_RE_PLUS_READER,
-                                               sizeof s_saved_plus, s_saved_plus, NULL, NULL};
+                                               sizeof s_saved_plus, s_saved_plus, NULL, &s_aside_progress};
 static const ReHostProgress s_run_progress = {PE_RE_RUN_KEY, PE_RE_RUN_VERSION, PE_RE_RUN_READER,
                                               sizeof s_saved_run, s_saved_run, NULL, &s_plus_progress};
 static const ReHostProgress s_progress = {PE_RE_SAVE_KEY, PE_RE_SAVE_VERSION, PE_RE_SAVE_READER,
                                           sizeof s_saved, s_saved, pe_re_save_upgrade, &s_run_progress};
 static int s_registered, s_enabled, s_resume;
+static int s_checkpoint_key = -1;              /* the room last written (below), so a room is written once a visit */
 static int s_playing, s_cross_held, s_square_held, s_reshown, s_start_pending;
 static int s_start_held, s_select_held;          /* Start: the status screen; Select: the pause menu */
 static const unsigned *s_opening_movies;
@@ -245,8 +252,14 @@ static int scene_move_mode(void) {
     return 0;
 }
 static void hand_empty(void);
+static void show_stand_in(const ReHost *host) {
+    if (!RE_HOST_HAS(host, set_stand_in)) return;
+    const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
+    host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits : 0);
+}
 static void sync_scene_controls(void) {
     const ReHost *host = re_host();
+    show_stand_in(host);
     if (host->struct_size >= offsetof(ReHost, scene_controls) + sizeof host->scene_controls && host->scene_controls)
         host->scene_controls(scene_locked(), scene_move_mode());
     if (RE_HOST_HAS(host, hide_player)) host->hide_player(s_session.run.player_hidden);
@@ -563,6 +576,22 @@ static int pause_for_battle(void) {
 }
 
 static PeReInvState s_inv = {.session_generation = 1, .revision = 1};
+
+/* Somebody else is played, or the player is back (pe_re_aside.h) */
+static void guns_down(void) { if (RE_HOST_HAS(re_host(), weapon_unload)) re_host()->weapon_unload(0); }
+static void sub_player_host(void) {
+    PeReProgress *p = &s_session.progress;
+    s_session.let_go = guns_down;
+    const int due = p->aside.due;
+    if (due && pe_re_aside_host(p, s_session.game->game, re_host())) {
+        if (s_session.entry.aside.due == due) s_session.entry.aside = p->aside;    /* she came in so */
+        pe_re_inv_touch(&s_inv);
+        s_checkpoint_key = -1;
+        const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
+        pe_mod_log(MOD_ID, "player: %s", sub ? sub->name : "herself again");
+    }
+}
+
 static PeReMenu s_menu;
 static PeReMenuPage s_menu_page;
 static PeReUiFrame s_ui_frame;
@@ -1467,9 +1496,9 @@ static void stop(void) {
     pe_mod_crash_note("pe_re_play", "");
 }
 
-/* A checkpoint file: the progress, the run, the weapons' points. Older ones end sooner. */
-enum { CHECKPOINT_PLUS = PE_RE_SAVE_SIZE + PE_RE_RUN_SIZE, CHECKPOINT_SIZE = CHECKPOINT_PLUS + PE_RE_PLUS_SIZE };
-static int s_checkpoint_key = -1;              /* the room last written, so a room is written once a visit */
+/* A checkpoint file: the progress, the run, the weapons' points, what is put aside. Older ones end sooner. */
+enum { CHECKPOINT_PLUS = PE_RE_SAVE_SIZE + PE_RE_RUN_SIZE, CHECKPOINT_ASIDE = CHECKPOINT_PLUS + PE_RE_PLUS_SIZE,
+       CHECKPOINT_SIZE = CHECKPOINT_ASIDE + PE_RE_ASIDE_SIZE };
 /* at_entry: made on the way into a room, with the progress she came in with (a typewriter's: as it is) */
 static void write_checkpoint(int at_entry) {
     char path[1200];
@@ -1479,6 +1508,7 @@ static void write_checkpoint(int at_entry) {
     else pe_re_save_encode(&s_session, 1, bytes);
     pe_re_run_encode(at_entry ? &s_session.entry : &s_session.progress, bytes + PE_RE_SAVE_SIZE);
     pe_re_plus_encode(at_entry ? &s_session.entry : &s_session.progress, bytes + CHECKPOINT_PLUS);
+    pe_re_aside_encode(at_entry ? &s_session.entry : &s_session.progress, bytes + CHECKPOINT_ASIDE);
     checkpoint_path(path, sizeof path);
     FILE *f = fopen(path, "wb");
     if (!f) { pe_mod_log("pe_re_play", "checkpoint: can't write %s", path); return; }
@@ -1506,12 +1536,13 @@ static int load_checkpoint(void) {
     const int complete = fgetc(f) == EOF && !ferror(f);
     fclose(f);
     memset(bytes + got, 0, sizeof bytes - got);                  /* an older one: no points, or no run either */
-    if (got == sizeof bytes || got == CHECKPOINT_PLUS) got = PE_RE_SAVE_SIZE;
+    if (got == sizeof bytes || got == CHECKPOINT_ASIDE || got == CHECKPOINT_PLUS) got = PE_RE_SAVE_SIZE;
     if (!complete || pe_re_save_decode_checkpoint(bytes, got, &saved) || saved.game != title_game() || !saved.playing) return -1;
     memcpy(s_saved, bytes, sizeof s_saved);
     memcpy(s_saved_run, bytes + PE_RE_SAVE_SIZE, sizeof s_saved_run);
     pe_re_plus_merge(bytes + CHECKPOINT_PLUS, s_saved_plus);     /* and those bought since */
     memcpy(s_saved_plus, bytes + CHECKPOINT_PLUS, sizeof s_saved_plus);
+    memcpy(s_saved_aside, bytes + CHECKPOINT_ASIDE, sizeof s_saved_aside);
     return 0;
 }
 
@@ -1638,6 +1669,7 @@ static void resume(void) {
     }
     pe_re_run_decode(s_saved_run, &saved.progress);
     pe_re_plus_decode(s_saved_plus, &saved.progress);
+    pe_re_aside_decode(s_saved_aside, &saved.progress);
     if (!pe_re_imported(s_store, saved.game)) {
         snprintf(s_status, sizeof s_status, "This save is in %s, which isn't imported here.", saved.game->title);
         return;
@@ -1891,6 +1923,7 @@ static int on_new_game(void *ctx, void *user) {    /* the host has cleared the s
     memset(s_saved, 0, sizeof s_saved);
     memset(s_saved_run, 0, sizeof s_saved_run);
     memset(s_saved_plus, 0, sizeof s_saved_plus);
+    memset(s_saved_aside, 0, sizeof s_saved_aside);
     s_resume = 0;
     s_enabled = 0;
     return 0;
@@ -1936,7 +1969,7 @@ static void tick_time_up(void) {
         pe_re_play_battle_show_clock(0);
     }
     if (demo.rules) host->death_scene(&step, picture);
-    else if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(3, 1, (uint8_t)step.white, (uint8_t)step.white, (uint8_t)step.white);
+    else if (RE_HOST_HAS(host, screen_fade)) host->screen_fade(0, 1, (uint8_t)step.white, (uint8_t)step.white, (uint8_t)step.white);
     if (!step.done) return;
     if (!demo.rules) {
         if (s_time_up == 2) {
@@ -2252,7 +2285,7 @@ static void tick_run(void) {
 static int climb_frame(const ReHost *host, int pressed) {
     if (!RE_HOST_HAS(host, climb)) return 0;
     char asset[PE_IMP_ID_MAX] = "";
-    const unsigned player = s_session.player_id == 12 ? 12 : s_session.player;
+    const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : s_session.player;
     const int may = pressed && !s_climbing && host->field_free(), things = may && RE_HOST_HAS(host, climb_to);
     double x, z;
     int floor, facing;
@@ -2357,6 +2390,7 @@ static int room_frame(void) {
         s_native_menu_was_up = 0;
         pe_re_inv_touch(&s_inv); /* invalidate any stale refs after returning from native menu */
     }
+    if (music_host->room_active() && music_host->field_free()) sub_player_host();   /* before the guns are handed over */
     if (RE_HOST_HAS(music_host, weapon_loadout) && music_host->field_free())
         music_host->weapon_loadout(s_session.game->game, &s_session.progress);
     if (s_carry_weapons && s_session.pickup_weapon && RE_HOST_HAS(music_host, weapon_loadout) && music_host->field_free()) {

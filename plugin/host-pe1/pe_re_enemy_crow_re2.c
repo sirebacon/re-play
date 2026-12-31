@@ -166,7 +166,7 @@ int pe_enemy_crow_step(Foe *f, int may) {
     PeRe2CrowView v = {.room = pe_re_stage_collision(), .floor = (unsigned)k->level, .dist = (int)(s_v->aya_dist * f->per),
                        .runs = pe_re_stage_player_running(), .shot = pe_enemy_player_fired(), .alive = s_v->aya_hp > 0, .may = may,
                        .hurry = c->last && waited_for(f), .flying = pe_enemy_limbs_flying(f), .taken = pe_enemy_grab_busy(f) || another_has_her(f), .player = HAS(api, player) ? api->player() : 0,
-                       .press = (g_FieldPadPressed & PE_PAD_GACHA) != 0, .frames = pe_enemy_off_frames, .route = route, .ctx = f, .rnd = rnd_byte};
+                       .press = pe_re_struggles(PE_PAD_GACHA) != 0, .frames = pe_enemy_off_frames, .route = route, .ctx = f, .rnd = rnd_byte};
     her_place(f, k, v.her);
     v.touches = v.dist < SHE_IS_THIS_WIDE + c->radius && v.her[1] - c->pos[1] < SHE_IS_THIS_HIGH + PE_RE2_CROW_SITS_UP;
     stride(f, k, v.stride);

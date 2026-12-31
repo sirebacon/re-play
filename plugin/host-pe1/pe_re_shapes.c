@@ -142,6 +142,55 @@ const PeImpModel *pe_re_shaped_model(PeReShaped *m, const PeReShape *shape) {
     return &m->model;
 }
 
+/* ---- a skin that bends point by point ---- */
+
+struct PeReBent {
+    const PeReBend *bend;
+    int16_t (*row[2])[4];                          /* triangles, quads: each corner's row, -1 none */
+    uint32_t faces[2];
+};
+
+PeReBent *pe_re_bent_new(const char *store, const char *game, unsigned kind, const PeImpModel *model, const PeReBend *bend) {
+    const PeReShapeSource *source = NULL;
+    for (unsigned i = 0; game && i < sizeof k_sources / sizeof *k_sources; i++)
+        if (!strcmp(k_sources[i]->game, game)) source = k_sources[i];
+    if (!source || !store || !*store || !bend || !bend->points || bend->mesh >= model->parts) return NULL;
+    char asset[PE_IMP_ID_MAX], why[200] = "out of memory";
+    int16_t (*at)[3] = NULL;
+    snprintf(asset, sizeof asset, "%s:enemy/em%02x", game, kind);
+    const int count = source->points(store, asset, kind, bend->mesh, &at, why, sizeof why);
+    PeReBent *b = count > 0 ? calloc(1, sizeof *b) : NULL;
+    const PeImpPart *part = &model->part[bend->mesh];
+    unsigned lost = 0;
+    if (b) b->bend = bend;
+    for (int quad = 0; b && quad < 2; quad++) {
+        const PeImpFace *f = quad ? part->quad : part->tri;
+        const uint32_t faces = quad ? part->quads : part->tris;
+        if (faces && !(b->row[quad] = malloc(faces * sizeof *b->row[quad]))) { pe_re_bent_free(b), b = NULL; break; }
+        b->faces[quad] = faces;
+        for (uint32_t i = 0; i < faces; i++)
+            for (int k = 0; k < 4; k++) {
+                b->row[quad][i][k] = k < 3 + quad ? (int16_t)pe_re_bend_point_at(bend, at, (unsigned)count, f[i].v[k]) : -1;
+                if (k < 3 + quad && b->row[quad][i][k] < 0) lost++;
+            }
+    }
+    free(at);
+    if (!b) pe_mod_log("pe_re_play", "%s: its skin won't bend (%s)", asset, why);
+    else if (lost) pe_mod_log("pe_re_play", "%s: %u corners of its skin don't bend", asset, lost);
+    return b;
+}
+
+const PeReBendPoint *pe_re_bent_point(const PeReBent *b, int quad, uint32_t face, int corner) {
+    const int row = face < b->faces[quad] ? b->row[quad][face][corner] : -1;
+    return row < 0 ? NULL : &b->bend->point[row];
+}
+
+void pe_re_bent_free(PeReBent *b) {
+    if (!b) return;
+    free(b->row[0]), free(b->row[1]);
+    free(b);
+}
+
 /* ---- a fight's pack ---- */
 
 static int16_t scaled(double v) {                  /* as the pack's builder rounds */

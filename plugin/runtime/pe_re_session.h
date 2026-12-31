@@ -109,10 +109,11 @@ enum { PE_RE_BGM_ROOMS_MAX = 142 };
 
 /* Move_cnt is a byte: no enemy move is read past its 256th frame. */
 
-/* A voice line's subtitle (pe_re_story.h), "" for none, and the frames it stays up at least. */
+/* A voice line's subtitle (pe_re_story.h), "" for none, and the frames it stays up at least; the frames a story
+ * pack still holds the scene for the line, whether its voice sounds or not. */
 typedef struct {
     char text[200];
-    unsigned left;
+    unsigned left, hold;
 } PeReCaption;
 
 typedef struct PeReSession {
@@ -232,8 +233,7 @@ typedef struct PeReSession {
     PeReKneel kneel;                  /* she kneels to a pickup (pe_re_player_move.h) */
     PeImpPickup kneel_for;
     PeReFloorClimb floor_climb;       /* multi-floor climb state (PLAYER.C pl_mv07) */
-    PeReHeld sub_backup[PE_RE_POCKET_MAX]; /* STATUS.C St_chenge_pl: saved main-player pocket */
-    int sub_backup_held;
+    void (*let_go)(void);             /* the host gives back the guns it holds for the player: they are about to change */
     PeReZoneHit zone;                 /* the last zone acted on (PE_RE_ZONE: what the mod handles) */
     int auto_message;                 /* the walk-in message zone she's in (shown once), -1 */
     int events;                       /* events zones started */
@@ -350,9 +350,9 @@ int pe_re_session_climb(const PeReSession *s, int down, double *x, double *z, in
 void pe_re_session_climbed(PeReSession *s, double x, double z, int floor);
 /* A frame of the climb the host shows, she at (x, z): her steps, the thud and the splashes. */
 void pe_re_session_climb_frame(PeReSession *s, const struct PeReClimbFrame *at, double x, double z);
-/* STATUS.C St_chenge_pl: swap to a sub-player's starting pocket (1) or restore the main player's pocket (2),
- * toggling Common_flg 0x7F. Returns 0 when no swap occurs. */
-int pe_re_session_sub_player(PeReSession *s, unsigned pl_id);
+/* Whoever the game's scripts have the player be in the room about to start (pe_re_aside.h): 1 when somebody else is
+ * played from here, 2 when the player is back, 0 for no change. */
+int pe_re_session_sub_player(PeReSession *s);
 /* Kneeling to a pickup: the clip that shows it (1, or 0 when she stands); and she is up at once, the pickup left
  * where it is (a fight starts). */
 int pe_re_session_kneel_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
@@ -464,6 +464,8 @@ int pe_re_session_room_sound(PeReSession *s, uint32_t code, const int16_t pos[3]
 /* The room's effect pool while a battle holds the room (pe_re_scd_effect_start, pe_re_scd_effects_step);
  * the start gives 0, or -1 */
 int pe_re_session_effect_start(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
+/* The same, and the pool slot it started in (pe_re_ride.h carries it with a part of her), or -1. */
+int pe_re_session_effect_slot(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);
 int pe_re_session_flame_burst(PeReSession *s, const int16_t pos[3], int dir);
 int pe_re_session_flamethrower(PeReSession *s, int frame, const int16_t pos[3], int dir, int rise);
 int pe_re_session_gun_effect(PeReSession *s, const PeReGunEffect *e, const PeReEspMatrix *hand);

@@ -1123,6 +1123,14 @@ static int parse_mesh_part(const uint8_t *b, uint32_t size, uint32_t mesh, unsig
     return 0;
 }
 
+int pe_re2_mesh_points(const uint8_t *b, uint32_t size, uint32_t mesh, unsigned part, int16_t (**out)[3]) {
+    const uint64_t base = (uint64_t)mesh + 12;
+    if (!inside(mesh, 12, size) || part >= pe_le32(b + mesh + 8) / 2 || !inside(base + 56ull * part, 56, size)) return -1;
+    const uint32_t vo = pe_le32(b + base + 56 * part), vc = pe_le32(b + base + 56 * part + 4);
+    if (!vc || vc > 4096 || !inside(base + vo, 8ull * vc, size)) return -1;
+    return (*out = vectors(b + base + vo, vc, 8)) ? (int)vc : -1;
+}
+
 int pe_re2_shapes_parse(const uint8_t *b, uint32_t size, uint32_t at, uint32_t len, uint32_t mesh, uint32_t bones,
                         PeReShapes *out) {
     memset(out, 0, sizeof *out);

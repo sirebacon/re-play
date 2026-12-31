@@ -70,6 +70,12 @@ typedef struct PeReGameOption {
     int (*set)(int value);                         /* optional live setter (0 on ok) */
 } PeReGameOption;
 
+/* How her hands differ from the source's person's where they touch someone, in her units: both drawn `back` along
+ * themselves, where that person's sink into who they hold; her left one moved by `left`, its fingers along
+ * `fingers` and its palm to `palm` (0: turned as that person's), in her model. She leans in by `lean`, her feet where
+ * they were, and her left elbow drops towards `elbow` (0: on that person's side). `close_up`: that hand is seen near
+ * enough to need its fingers */
+typedef struct { int back, left[3], fingers[3], palm[3], lean[3], elbow[3], close_up; } PeReSceneHold;
 typedef struct PeReGamePack {
     const char *game;                              /* the store's game id: "re2" */
 
@@ -197,6 +203,9 @@ typedef struct PeReGamePack {
     /* a player's clip set whose moves don't all start from standing (aiming, lying): the set, and as the result its move, whose
      * first frame is that person standing with empty arms; -1: they start from standing. NULL: all do. */
     int (*moves_stand)(const char *asset, char *out, size_t size);
+    /* does the player touch someone in move `move` of a room's clip set `asset`? Then her face, hands and feet go where
+     * the source's person has theirs, not only their turns, but for what `hold` says. NULL: never */
+    int (*scene_touch)(const char *asset, unsigned move, PeReSceneHold *hold);
     /* the BP a kill of this enemy kind pays where the preset has a BP shop (pe_re_shop.h), 0: none; NULL:
      * kills pay no BP */
     int (*kill_points)(int kind);
@@ -209,9 +218,14 @@ typedef struct PeReGamePack {
     const struct PeReRewardRules *rewards;         /* what a run wins (pe_re_rewards.h); NULL: nothing */
     /* a saved run of the extra scenario, by its flags: its player is extra_player */
     int (*is_extra_run)(const PeReFlags *f);
-    /* STATUS.C St_chenge_pl: a playable sub-character's starting pocket (e.g. RE2's Ada 0x0E, Sherry 0x0F).
-     * Returns item count (>0) and fills `out` (up to `max`) when `pl_id` is a sub-player; 0 for main players. */
-    int (*sub_player_items)(unsigned pl_id, PeReHeld *out, int max);
+    /* those a room's scripts have the player be for a while (pe_re_aside.h), by the number a script variable has as a
+     * room starts, and the flag that says one is played */
+    const struct PeReSubPlayer *sub_players;
+    unsigned sub_player_count;
+    unsigned sub_player_var;
+    uint8_t sub_player_flag[2];                    /* its group and number */
+    /* an enemy kind with the body of the game's own player: `player` in a scene, while somebody else is played */
+    int (*player_kind)(unsigned player, unsigned kind);
     /* optional display name and game-specific menu options (toggles/choices) for this game's own F1 subpage */
     const char *menu_title;
     const PeReGameOption *options;
@@ -220,6 +234,8 @@ typedef struct PeReGamePack {
     const PeReScriptVm *script_vm;
 } PeReGamePack;
 
+/* The one of them with this number, or NULL. */
+const struct PeReSubPlayer *pe_re_sub_player(const PeReGamePack *pack, unsigned id);
 /* A player's name in what RE-Play says: the pack's, or "Player 1" and "Player 2". */
 const char *pe_re_player_name(const PeReGamePack *pack, unsigned player);
 /* The pack of a game, by its id, or NULL: no pack (RE-Play knows nothing of its own about it). */
