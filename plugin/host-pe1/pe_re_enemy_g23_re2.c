@@ -511,7 +511,7 @@ static int g3_step(Foe *f, int may) {
     return did ? did : 1;
 }
 
-int pe_enemy_g3_during(Foe *f, int move, int count, int dist, int bearing, int life) {
+static int g3_during(Foe *f, int move, int count, int dist, int bearing, int life) {
     Own *o = own_of(f);
     PeG3 *g = &o->g3;
     (void)dist, (void)bearing;
@@ -579,6 +579,28 @@ int pe_enemy_g3_during(Foe *f, int move, int count, int dist, int bearing, int l
         return PE_G3_MISSED;
     default: return PE_GO_ON;
     }
+}
+
+/* Its arm goes through the machine: sparks off it and the parts either side, every frame of it (Arm_spark_ck).
+ * Going on to the other arm (`next`), it is that one's */
+static void g3_scrapes(Foe *f, int move, int count, int next) {
+    static const double none[3] = {0, 0, 0};
+    const PeRe2RoomCollision *walls = pe_re_stage_collision();
+    const PeReEnemyPlacement *e = f->slot >= 0 ? pe_enemy_placement(f->slot) : NULL;
+    int part = pe_g3_scrapes(&own_of(f)->g3, move, count);
+    double p[3], at[3];
+    if (part >= 0 && move != PE_G3_COMBO && (next == PE_G3_ARM || next == PE_G3_ARM_LEFT)) part = pe_g3_scrape_arm(next);
+    if (part < 0 || !walls || s_ctl->bone_point(s_cur, part, none, p) || pe_re_stage_battle_place(p, at) ||
+        !pe_g3_scrapes_at((int)at[0], (int)at[2]) || !pe_imp_re2_blocked_enemy(walls, e ? e->floor : 0, at[0], at[2], PE_G3_SCRAPES_WITHIN)) return;
+    cry(f, PE_G3_SCRAPE_SOUND);
+    for (int i = -1; i <= 1; i++) pe_enemy_foe_blood(f, PE_G3_SCRAPE, part + i, s_v->aya_bearing);
+    pe_mod_log(MOD_ID, "battle: %s's arm scrapes the wall (move %d, frame %d)", f->pack->name, move, count);
+}
+
+int pe_enemy_g3_during(Foe *f, int move, int count, int dist, int bearing, int life) {
+    const int next = g3_during(f, move, count, dist, bearing, life);
+    g3_scrapes(f, move, count, next);        /* after its blow has landed, as RE2 has them */
+    return next;
 }
 
 void pe_enemy_g3_ended(Foe *f, int move) {

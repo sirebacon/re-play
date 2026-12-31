@@ -3292,6 +3292,18 @@ void pe_re_scd_enemy_spit(PeReScdRun *run, int slot, int part, const int ofs[3],
     em_drips(run, slot, part, ofs, bit, dir, 1);
 }
 
+/* EM2C.C Em2c_esp_set: the hand that comes over the edge in 6-03 burns at three of its parts from the
+ * start (Em2c_Init): once its parts have a place, which a new one has as it is first drawn */
+static void hand_burns(PeReScdRun *run, const PeReScdHost *host, int slot) {
+    static const struct { uint32_t bit; int ofs[3]; } k_fire[] = {{0x5011600, {0, 0, 0}}, {0x5011600, {0, 200, 0}}, {0x5011200, {0, 0, -100}}};
+    PeReEnemyRoutine *r = &run->em_routine[slot];
+    int16_t m[3][3];
+    int32_t t[3];
+    if (r->step || !host || !host->part_matrix || host->part_matrix(host->ctx, 2 + slot, 0, m, t) <= 0) return;
+    r->step = 1;
+    for (int part = 0; part < 3; part++) em_drips(run, slot, part, k_fire[part].ofs, k_fire[part].bit, 0, 0);
+}
+
 static void em_show(PeReScdRun *run, int slot, int on) {
     if (on) run->em_hidden = (uint16_t)(run->em_hidden & ~(1u << slot));
     else run->em_hidden = (uint16_t)(run->em_hidden | (1u << slot));
@@ -3740,6 +3752,7 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
             continue;
         }
         if (w[0] && pe_re_scene_kind((unsigned)w[PE_RE_MEMBER_ID])) {
+            if (w[PE_RE_MEMBER_ID] == 0x2c) hand_burns(run, host, n);
             if (!motion->direct) scene_tick(motion, w);
             continue;
         }
@@ -4046,12 +4059,11 @@ static void color_init(PeReScdRun *run) {
 static void drips(Vm *vm) {
     PeReScdRun *run = vm->run;
     const PeReEspHost h = esp_host(vm);
-    static const int16_t at_part[3] = {0, 0, 0};
     for (unsigned i = 0; i < run->em_drip_count; i++) {
         const unsigned slot = run->em_drip[i].slot, part = run->em_drip[i].part;
         const uint32_t dir = (uint16_t)run->em_drip[i].dir;
         if (!run->em_drip[i].spit) {
-            pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_drip[i].bit, dir, pe_re_esp_mat(0xC0u | part, slot), at_part, NULL);
+            pe_re_esp_call(&run->esp, &h, PE_RE_ESP_CALL, run->em_drip[i].bit, dir, pe_re_esp_mat(0xC0u | part, slot), run->em_drip[i].ofs, NULL);
             continue;
         }
         /* a spit is let go: it starts where that part is now, and the body takes it no further */

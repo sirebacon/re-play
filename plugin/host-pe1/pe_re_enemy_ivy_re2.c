@@ -88,7 +88,7 @@ static void grow(unsigned slot) {
 static void tell(Arms *g, int what, int side) {
     for (int i = 0; i < g->n; i++) pe_re2_tentacle_told(&g->arm[i], what, side);
 }
-/* One stands on its part of the plant, turned off its body and leaning (Set_dir, Set_dirz) */
+/* One stands on its part of the plant, turned off its body and leaning (On_Ivyparts; Set_dir, Set_dirz) */
 static void stands(PeReGrown *o, const PeRe2Tentacle *t, const double at[3], int body, const PeImpAnimation *moves) {
     const double y = (body + t->dir) * PE_ENEMY_PI / 2048, z = t->tilt * PE_ENEMY_PI / 2048;
     const double m[3][3] = {{cos(y) * cos(z), -cos(y) * sin(z), sin(y)}, {sin(z), cos(z), 0}, {-sin(y) * cos(z), sin(y) * sin(z), cos(y)}};

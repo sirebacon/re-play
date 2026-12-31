@@ -61,6 +61,13 @@ int pe_g3_combo_damage(int blow);
 /* The part that carries her on frame `count` of a combo that has struck her, or -1 */
 int pe_g3_combo_carries(int count);
 
+/* Arm_spark_ck: the part of a strike or combo that scrapes what it swings through on frame `count`, or -1; and whether
+ * it does at (x, z), in the room's own units: only by the machine it is fought on. */
+enum { PE_G3_SCRAPES_WITHIN = 100, PE_G3_SCRAPE_SOUND = 5, PE_G3_SCRAPE = 0x1062000 };
+int pe_g3_scrapes(const PeG3 *g, int move, int count);
+int pe_g3_scrape_arm(int move);          /* the part of that arm */
+int pe_g3_scrapes_at(int x, int z);
+
 /* The catch: its hand is open on frames 21 to 29, after its roar's frame 27 */
 enum { PE_G3_AIMS_AT = 27, PE_G3_CATCH_FROM = 21, PE_G3_CATCH_TO = 29, PE_G3_CATCH_DAMAGE = 10 };
 int pe_g3_kills(const PeG3Sees *s);

@@ -1258,6 +1258,52 @@ static int dummy_core_effect(void *ctx, unsigned id, unsigned type, PeImpRe2Core
     return 0;
 }
 
+static int s_hand_known;
+static int hand_part(void *ctx, unsigned work, unsigned part, int16_t m[3][3], int32_t t[3]) {
+    (void)ctx, (void)part;
+    static const int16_t straight[3][3] = {{4096, 0, 0}, {0, 4096, 0}, {0, 0, 4096}};
+    memcpy(m, straight, sizeof straight);
+    t[0] = t[1] = t[2] = 0;
+    return work == 2 && s_hand_known;
+}
+
+/* The burning hand of 6-03 (EM2C.C Em2c_esp_set): three flames that stay on its first three parts, lit once, as soon
+ * as the parts have a place; no other enemy has them */
+static void test_hand_burns(void) {
+    static const struct { uint16_t mag; int16_t y, z; } k_want[3] = {{0x1600, 0, 0}, {0x1600, 200, 0}, {0x1200, 0, -100}};
+    for (int pass = 0; pass < 2; pass++) {
+        const uint8_t code[] = {0x44, 0, 0, pass ? 0x3e : 0x2c, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        PeImpRoomLogic *room = script_room(code, sizeof code);
+        CHECK(room);
+        if (!room) return;
+        PeReFlags flags = {0};
+        static PeReScdRun run;
+        memset(&run, 0, sizeof run);
+        const PeReScdHost host = {.core_effect = dummy_core_effect, .part_matrix = hand_part};
+        s_hand_known = 0;
+        pe_re_scd_run(room, &flags, &host, &run);
+        for (int tick = 0; tick < 8; tick++) {
+            s_hand_known = tick > 2;
+            pe_re_scd_tick(room, &flags, &host, &run);
+            unsigned lit = 0;
+            for (int i = 0; i < PE_RE_ESP_SLOTS; i++) {
+                const PeReEspWork *e = &run.esp.slot[i];
+                if (!(e->Be_flg & PE_RE_ESP_RUN)) continue;
+                const int part = e->pMat.kind - 0xC0;
+                CHECK(e->Id == 5 && part >= 0 && part < 3 && e->pMat.no == 0);
+                if (part >= 0 && part < 3) {
+                    CHECK(e->Mag == k_want[part].mag && e->Hot_x == 0);
+                    CHECK(e->Hot_y == k_want[part].y && e->Hot_z == k_want[part].z);
+                }
+                lit++;
+            }
+            CHECK(lit == (!pass && s_hand_known ? 3u : 0u));
+        }
+        free(room);
+    }
+    printf("ok: the hand of 6-03 comes up burning\n");
+}
+
 /* An effect 0x1D of one step: Esp_20 (what a spit is as it flies) moving 300 a frame, gone (Esp_23) as it hits */
 static int spit_effect(void *ctx, unsigned id, unsigned type, PeImpRe2CoreEffect *out) {
     static const uint8_t k_anm[4 + 16] = {0, 0, 0, 0, 0, 1, 200, 0, 0, 0, 0, 0, 0, 1, 200};
@@ -1389,6 +1435,7 @@ int main(void) {
     test_partner_route();
     test_partner_in_battle();
     test_larva_nest();
+    test_hand_burns();
     test_spit_lands();
     test_heal_and_poison_clear();
     test_cut_be_set();

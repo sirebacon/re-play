@@ -53,7 +53,7 @@ ENEMY_NAMES: Dict[str, str] = {
     "EM29": "Cockroach (0x29)",
     "EM2A": "Mr. X / Tyrant (0x2A)",
     "EM2B": "Super Tyrant (0x2B)",
-    "EM2C": "Zombie Arms / Wall (0x2C)",
+    "EM2C": "Giant Hand, 6-03 scene (0x2C)",
     "EM2D": "Ben / NPC (0x2D)",
     "EM2E": "Ivy / Poison Ivy (0x2E/0x39)",
     "EM2F": "Vine (0x2F)",

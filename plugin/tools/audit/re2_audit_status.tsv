@@ -578,3 +578,6 @@ EM34	Em34_pldie01	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown 3
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, less as she presses; never in a fight; pe_mod_re_session_actors_test.c
+EM33	Arm_spark_ck	done	pe_enemy_g3_re2.c pe_g3_scrapes: pe_enemy_g23_test.c; seen: 5-09, moves 7 and 8 into the machinery
+EM2C	Em2c_esp_set	done	pe_re_scd.c hand_burns: pe_mod_re_session_scripts_test.c; seen: 6-03, Leon's second scenario
+EM2F	On_Ivyparts	done	pe_re_enemy_ivy_re2.c stands: seen: 6-10, the tentacles stay on the plant as it stands, grabs and bites

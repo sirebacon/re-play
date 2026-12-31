@@ -167,6 +167,22 @@ static void test_g3_combo(void) {
     CHECK(pe_g3_combo_carries(14) == 9 && pe_g3_combo_carries(28) == 6 && pe_g3_combo_carries(40) == -1);
 }
 
+/* Arm_spark_ck: the marked frames, the part, and where */
+static void test_g3_scrapes(void) {
+    PeG3 g = {0};
+    CHECK(pe_g3_scrapes(&g, PE_G3_ARM, 21) == -1 && pe_g3_scrapes(&g, PE_G3_ARM, 22) == 14 && pe_g3_scrapes(&g, PE_G3_ARM, 32) == 14 &&
+          pe_g3_scrapes(&g, PE_G3_ARM, 33) == -1);
+    CHECK(pe_g3_scrapes(&g, PE_G3_ARM_LEFT, 10) == -1 && pe_g3_scrapes(&g, PE_G3_ARM_LEFT, 11) == 20 && pe_g3_scrapes(&g, PE_G3_ARM_LEFT, 20) == -1);
+    static const int part[] = {7, 20, 7, 10, 7};
+    for (g.hit = 0; g.hit < 5; g.hit++)
+        CHECK(pe_g3_scrapes(&g, PE_G3_COMBO, 33) == part[g.hit] && pe_g3_scrapes(&g, PE_G3_COMBO, 46) == part[g.hit] &&
+              pe_g3_scrapes(&g, PE_G3_COMBO, 45) == -1);
+    g.hit = 0;
+    CHECK(pe_g3_scrapes(&g, PE_G3_CATCH, 22) == -1 && pe_g3_scrape_arm(PE_G3_ARM) == 14 && pe_g3_scrape_arm(PE_G3_ARM_LEFT) == 20);
+    CHECK(pe_g3_scrapes_at(-3699, -11001) && !pe_g3_scrapes_at(-3700, -11001) && !pe_g3_scrapes_at(15400, -12000) &&
+          !pe_g3_scrapes_at(0, -11000) && !pe_g3_scrapes_at(0, -22000) && pe_g3_scrapes_at(15399, -21999));
+}
+
 static void test_g3_turns(void) {
     PeG3 g;
     pe_g3_begin(&g);
@@ -364,6 +380,7 @@ int main(void) {
     test_g3_attacks();
     test_g3_combo();
     test_g3_turns();
+    test_g3_scrapes();
     test_g3_jump();
     test_adult_reactions();
     test_g1_death();

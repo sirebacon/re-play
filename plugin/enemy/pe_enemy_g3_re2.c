@@ -89,6 +89,18 @@ int pe_g3_combo_carries(int count) {   /* Em33_pldmg_combo1, catch_parts_tbl */
     return count == 14 || count == 15 ? 9 : count >= 27 && count <= 29 ? 6 : -1;
 }
 
+/* Arm_spark_ck, as Em33_Mv_atck10 and Em33_Mv_combo10 ask it: the frames their clips mark for it (0x1000000), and the
+ * part past the one that strikes (touch_tbl). A combo's is that of its blow that landed last, its first until one has. */
+int pe_g3_scrape_arm(int move) { return move == PE_G3_ARM ? 14 : 20; }
+int pe_g3_scrapes(const PeG3 *g, int move, int count) {
+    static const signed char k_combo[] = {7, 20, 7, 10, 7};
+    if (move == PE_G3_ARM) return count >= 22 && count <= 32 ? pe_g3_scrape_arm(move) : -1;
+    if (move == PE_G3_ARM_LEFT) return count >= 11 && count <= 19 ? pe_g3_scrape_arm(move) : -1;
+    if (move != PE_G3_COMBO || (count != 33 && count != 34 && count != 44 && count != 46)) return -1;
+    return k_combo[g->hit >= 0 && g->hit < (int)sizeof k_combo ? g->hit : 0];
+}
+int pe_g3_scrapes_at(int x, int z) { return x > -3700 && x < 15400 && z > -22000 && z < -11000; }
+
 /* jump_ck_main / jump_dest_tbl: a bit for each area she can be in without it jumping, by the area it is in */
 int pe_g3_out_of_reach(int from, int to, int low) {
     static const unsigned short k[2][PE_G3_AREAS] = {
