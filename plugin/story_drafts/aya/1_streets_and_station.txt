@@ -35,7 +35,7 @@ say = Nothing I can use.
 [text 1-01/16]
 player = claire
 scenario = a
-say = Souvenirs. New York was selling those too, right up to Christmas Eve.
+say = Raccoon City souvenirs. Nobody's buying tonight.
 
 [text 1-01/16]
 player = leon
@@ -394,7 +394,7 @@ time = read
 [voice leon/1/2]
 scenario = a
 play = off
-subtitle = Aya: Hold your fire! I'm a human! NYPD!
+subtitle = Aya: Hold your fire! I'm human. NYPD!
 time = read
 
 [voice leon/1/3]
@@ -412,7 +412,7 @@ time = read
 [voice leon/1/4]
 scenario = a
 play = off
-subtitle = Aya: I was there. When did it start here?
+subtitle = Aya: I've seen this before. When did it start here?
 time = read
 
 [voice claire/1/5]
@@ -661,7 +661,7 @@ subtitle = Aya: I don't know.
 [voice claire/1/37]
 scenario = a
 play = off
-subtitle = Aya: But I had a sister once. I'm going after her. You get us a way out.
+subtitle = Aya: But I had a sister once. I'm going after that girl. You get us a way out.
 
 [voice claire/1/38]
 scenario = a

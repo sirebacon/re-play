@@ -132,7 +132,7 @@ subtitle = Ada: I'd only slow you down like this. Go on without me. You're good 
 [voice leon/5/11]
 scenario = b
 play = off
-subtitle = Aya: Am I talking to myself, or does nobody ever listen to a word I say? I'm looking out for you. That's the job.
+subtitle = Aya: Don't argue. I'm looking out for you. That's the job.
 time = read
 
 [voice claire/5/12]
@@ -144,7 +144,7 @@ time = read
 [voice leon/5/12]
 scenario = b
 play = off
-subtitle = Ada: It isn't safe, being near me. I've known you for one night, Aya. I ought to want it to be over. I don't.
+subtitle = Ada: It isn't safe, being near me. I've known you one night, Aya. I should be able to walk away from you. I can't.
 
 [voice claire/5/13]
 scenario = b

@@ -124,7 +124,7 @@ subtitle = Ada: You went to city hall with a story, Ben. You said you knew how a
 
 [voice claire/3/4]
 play = off
-subtitle = Aya: After New York, you knew what a warning like that meant. You let this happen. So tell me about the G-Virus.
+subtitle = Aya: After New York, you knew what a warning like that meant. You let this happen. Now tell me what G is.
 
 [voice leon/3/4]
 play = off
@@ -379,7 +379,7 @@ time = read
 
 [voice claire/3/37]
 play = off
-subtitle = Aya: Good.
+subtitle = Aya: Nice work, rookie.
 
 [voice claire/3/38]
 play = off
