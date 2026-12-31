@@ -301,9 +301,9 @@ static int re2_moves_stand(const char *asset, char *out, size_t n) {
 static int re2_scene_touch(const char *asset, unsigned move, PeReSceneHold *hold) {
     static const struct { const char *asset; uint8_t first, last; PeReSceneHold hold; } k_touch[] = {
         /* he kneels by Ada and holds her, and they kiss. His hand is on the gash in her arm, and sinks into it;
-         * hers lies on top of the shoulder, palm down, the fingers over its back (set by eye) */
-        {"re2:roomanim/604-0-p0", 0x1C, 0x1C, {12, {-10, -31, -2}, {-85, 32, -45}, {30, 95, 20}}},
-        {"re2:roomanim/604-0-p0", 0x1D, 0x1D, {12, {10, -21, -2}, {-85, 32, -45}, {30, 95, 20}}},
+         * hers lies flat on the shoulder, her arm below Ada's face (set by eye) */
+        {"re2:roomanim/604-0-p0", 0x1C, 0x1C, {12, {2, -27, -5}, {-75, -55, -15}, {30, 50, 80}}},
+        {"re2:roomanim/604-0-p0", 0x1D, 0x1D, {12, {14, -28, -18}, {-75, -55, -25}, {30, 50, 80}}},
         {"re2:roomanim/611-0-p0", 0x15, 0x16},     /* she hangs over the shaft by his hand, and falls */
         {"re2:roomanim/611-0-p0", 0x1C, 0x1C},
         {"re2:roomanim/505-0-p0", 0x15, 0x16},     /* he leans over her and shakes her awake */
