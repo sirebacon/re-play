@@ -732,8 +732,11 @@ static void direct(const PeRePlayApi *api) {
     int mark = 1;
     for (int i = 0; i < nf; ++i)
         if (foes[i].alive > 0 && !pe_re_enemy_rules_unhurt(foes[i].foe) && !pe_re_enemy_rules_walled(foes[i].foe) &&
-            !pe_re_enemy_rules_dying(foes[i].foe))
-            api->battle_mark(mark++, foes[i].winding_up ? PE_RE_MARK_WINDUP : PE_RE_MARK_CUE, foes[i].x, foes[i].z);
+            !pe_re_enemy_rules_dying(foes[i].foe)) {
+            double x = foes[i].x, z = foes[i].z;
+            pe_re_enemy_rules_seen(foes[i].foe, &x, &z);
+            api->battle_mark(mark++, foes[i].winding_up ? PE_RE_MARK_WINDUP : PE_RE_MARK_CUE, x, z);
+        }
     while (mark <= FOES) api->battle_mark(mark++, 0, 0, 0);
 }
 

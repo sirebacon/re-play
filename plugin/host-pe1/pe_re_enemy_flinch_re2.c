@@ -32,7 +32,7 @@ typedef struct {
     int quiet;                                 /* frames before it may cry out again (EM10.C's 150) */
     double lean;                               /* its chest's, this frame */
     int eases;                                 /* the frames it still comes out of the pose below, its parts' turns on their parents */
-    double held[PE_ENEMY_MAX_BONES][3][3], held_at[3];
+    double held[PE_ENEMY_MAX_BONES][3][3], held_at[3], stood[2];
 } Flinch;
 static void keeps_pose(const Foe *f, Flinch *k);
 static Flinch s_flinch[PE_ENEMY_FOES];
@@ -179,7 +179,8 @@ static int reeling(Foe *f, Flinch *k) {
     const int frame = pe_re2_reel_step(&k->reel, &push, frames_of, f);
     f->state = ST_STAGGER;
     pe_enemy_falls_show(f, move, frame);
-    travels(f, pe_enemy_source_move(f, 0, move), frame, push);
+    /* (where its first frame has it already is no step for one that stands with her in its arms) */
+    if (!f->lost || frame) travels(f, pe_enemy_source_move(f, 0, move), frame, push);
     if (k->reel.on) return 1;
     k->reels = 0, pe_re2_nerve_reeled(&k->nerve, rnd256, NULL);
     if (f->lost || !answers(f, k, PE_RE2_RUSH_REELED)) pe_enemy_idle(f);
@@ -413,7 +414,14 @@ static void keeps_pose(const Foe *f, Flinch *k) {
                 k->held[i][r][c] = up < 0 ? b[i].m[r][c] : b[up].m[0][r] * b[i].m[0][c] + b[up].m[1][r] * b[i].m[1][c] + b[up].m[2][r] * b[i].m[2][c];
     }
     memcpy(k->held_at, b[0].at, sizeof k->held_at);
+    k->stood[0] = f->x, k->stood[1] = f->z;
     k->eases = EASES;
+}
+void pe_enemy_flinch_seen(const Foe *f, double at[2]) {
+    const Flinch *k = flinch_of(f);
+    at[0] = f->x, at[1] = f->z;
+    if (k->eases <= 0 || !k->reel.on) return;
+    at[0] = k->stood[0] + (f->x - k->stood[0]) * eased(k), at[1] = k->stood[1] + (f->z - k->stood[1]) * eased(k);
 }
 void pe_enemy_flinch_place(Foe *f) {
     Flinch *k = flinch_of(f);

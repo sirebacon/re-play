@@ -45,6 +45,7 @@ int pe_re_enemy_rules_beaten(int foe);
 int pe_re_enemy_rules_knock(int foe);
 int pe_re_enemy_rules_foe_of(const void *object);                       /* the foe drawn by that render object, -1 none */
 int pe_re_enemy_rules_where(int foe, double *x, double *z);             /* 1 and its place, while it lives */
+int pe_re_enemy_rules_seen(int foe, double *x, double *z);              /* and where it is drawn: a mark over it goes there */
 int pe_re_enemy_rules_player_free(void);                                /* nothing holds her, or knocks her about */
 /* The fight ended with the player running, and foe number `foe` lives: its wounds stay with it until she leaves the room */
 void pe_re_enemy_rules_fled(int foe);     /* dead but for its twitching: beaten, if the fight ends now */

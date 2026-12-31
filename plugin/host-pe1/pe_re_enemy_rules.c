@@ -1880,6 +1880,13 @@ int pe_re_enemy_rules_where(int foe, double *x, double *z) {
     *x = s_foe[foe].x, *z = s_foe[foe].z;
     return 1;
 }
+int pe_re_enemy_rules_seen(int foe, double *x, double *z) {
+    double at[2];
+    if (foe < 0 || foe >= FOES || !s_foe[foe].used || !s_foe[foe].actor) return 0;
+    pe_enemy_flinch_seen(&s_foe[foe], at);
+    *x = at[0], *z = at[1];
+    return 1;
+}
 int pe_re_enemy_rules_player_free(void) { return s_re.state == PE_RE_PLAYER_FREE && !pe_re_slip_busy(); }
 int pe_re_enemy_rules_beaten(int foe) {
     if (s_active_ops) return s_active_ops->beaten ? s_active_ops->beaten(foe) : 0;
@@ -3690,7 +3697,8 @@ static void aya_box(double out[3], double per) {
 }
 
 /* Bodies pass through each other while one holds the other or she is down (EM_BE_GRAPPLE_OK, _DYING) */
-static int bodies_meet(const Foe *f) { return g_PlayerEntity && s_v->aya_hp > 0 && !pe_enemy_boss_has(f) && !f->holding && !f->gripping && f->per > 0; }
+/* (nor with one who is ducking past it) */
+static int bodies_meet(const Foe *f) { return g_PlayerEntity && !(f->lost && pe_re_slip_busy()) && s_v->aya_hp > 0 && !pe_enemy_boss_has(f) && !f->holding && !f->gripping && f->per > 0; }
 
 /* Her own step is put out of it, where it still stands from its last think: RE2 moves her after them */
 static void push_aya(Foe *f, const PeBody *b) {

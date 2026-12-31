@@ -431,6 +431,7 @@ int pe_enemy_walk_clear(Foe *f, double step, double stop);
 void pe_enemy_flinch_begin(Foe *f);
 void pe_enemy_flinch_cries(Foe *f, int se);          /* unless it cried out just now */
 int pe_enemy_flinch_safe(const Foe *f);
+void pe_enemy_flinch_seen(const Foe *f, double at[2]);     /* the place it is drawn at while it eases out of a pose */
 int pe_enemy_flinch_lets_slip(Foe *f);               /* she is gone from its hands: it sways back, and stays up. 0: it can't */
 int pe_enemy_flinch_knocked(Foe *f);                 /* 1: it goes down, and lies while f->out counts */
 int pe_enemy_flinch_down(const Foe *f);

@@ -14,7 +14,7 @@ FieldActor *g_PlayerEntity;
 int g_FieldMoveLock;
 static FieldActor s_her;
 static const PeReGesture k_duck = {.frames = 34};
-static double s_foe[3][2], s_wall = 1e9;            /* where they are; a wall along x, beyond it */
+static double s_foe[5][2], s_wall = 1e9;            /* where they are; a wall along x, beyond it */
 static int s_foes, s_can = 1, s_left, s_does;
 
 int pe_re_enemy_rules_where(int foe, double *x, double *z) {
@@ -34,6 +34,18 @@ int pe_re_stage_battle_slide(double x, double z, double radius, double step[2]) 
     if (x + step[0] <= s_wall) return 0;
     step[0] = s_wall - x;
     return 1;
+}
+static double s_eye[2];
+static int s_camera;
+int pe_re_stage_camera_view(double eye[3], double target[3]) {
+    (void)target;
+    eye[0] = s_eye[0], eye[1] = 0, eye[2] = s_eye[1];
+    return s_camera;
+}
+int pe_re_stage_battle_point(int to_room, double x, double z, double *out_x, double *out_z) {
+    assert(!to_room);
+    *out_x = x, *out_z = z;
+    return 0;
 }
 void pe_mod_log(const char *mod, const char *fmt, ...) { (void)mod, (void)fmt; }
 
@@ -90,7 +102,18 @@ int main(void) {
     held(), runs();
     assert(at_x() < 0);
 
-    s_wall = 1e9, s_can = 0;                                    /* no body to do it with: she isn't kept waiting */
+    s_wall = 1e9, s_foes = 1, s_camera = 1;                     /* both sides clear: the one the camera sees, whichever that is */
+    s_eye[0] = 2000, s_eye[1] = 200, held(), runs();
+    assert(at_x() > 200);
+    s_eye[0] = -2000, held(), runs();
+    assert(at_x() < -200);
+    static const double k_there[][2] = {{-300, -520}, {-620, -360}, {-880, 0}, {-930, 250}};
+    for (int i = 0; i < 4; i++) s_foe[i + 1][0] = k_there[i][0], s_foe[i + 1][1] = k_there[i][1];
+    s_foes = 5, held(), runs();                                 /* but not to the others, all along that side */
+    assert(at_x() > 0);
+    s_foes = 1, s_camera = 0;
+
+    s_can = 0;                                    /* no body to do it with: she isn't kept waiting */
     held();
     assert(runs() < 20 && at_z() == 400 && !(g_FieldMoveLock & 1));
     s_can = 1;
