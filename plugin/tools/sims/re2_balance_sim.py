@@ -147,17 +147,17 @@ CLAIRE_AMMO_BY_STAGE: dict[int, dict[str, int]] = {
 
 # Recovery items by stage, from the discs (tools/audit/re_play_rdt_audit.py --recovery on the original PS1 Leon and
 # Claire discs, 2026-12-31; disc row "Recovery items by stage"). The scan reads PL0/PL1 RDT Item_aot_set, so it counts
-# every pickup a room holds, including any a scenario hides: one playthrough may offer a little less, which
-# --find-rate covers. No room holds a ready-made mix. re2_design_check.py spends them when it carries Aya's life
+# every pickup a room holds once (by its flag), including any a scenario hides: one playthrough may offer a little
+# less, which --find-rate covers. No room holds a ready-made mix. re2_design_check.py spends them when it carries Aya's life
 # between rooms. The Dual Shock discs weren't scanned.
 LEON_A_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {
-    1: {"green": 5, "red": 1, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 4}, 3: {"green": 1, "blue": 2},
-    4: {"green": 5, "spray": 3, "blue": 4}, 5: {"green": 2, "spray": 1, "blue": 1}, 6: {"green": 7, "red": 1, "spray": 4},
+    1: {"green": 5, "red": 1, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 3}, 3: {"green": 1, "blue": 2},
+    4: {"green": 5, "spray": 3, "blue": 4}, 5: {"green": 2, "spray": 1, "blue": 1}, 6: {"green": 7, "red": 1, "spray": 3},
     7: {},
 }
 CLAIRE_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {
-    1: {"green": 5, "red": 1, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 3}, 3: {"green": 1, "blue": 2},
-    4: {"green": 5, "spray": 3, "blue": 2}, 5: {"green": 2, "spray": 1, "blue": 1}, 6: {"green": 7, "red": 1, "spray": 3},
+    1: {"green": 5, "red": 1, "spray": 1}, 2: {"green": 5, "red": 2, "spray": 2}, 3: {"green": 1, "blue": 2},
+    4: {"green": 5, "spray": 3, "blue": 2}, 5: {"green": 2, "spray": 1, "blue": 1}, 6: {"green": 7, "red": 1, "spray": 2},
     7: {},
 }
 HUNK_RECOVERY_BY_STAGE: dict[int, dict[str, int]] = {1: {"green": 0, "red": 0, "spray": 3}}

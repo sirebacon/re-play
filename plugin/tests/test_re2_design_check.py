@@ -364,6 +364,13 @@ class Recovery(unittest.TestCase):
         self.assertEqual(audit.players_report({"x:PL0/RDT/ROOM2050.RDT": got}),
                          ["L 2-05 sv:0 c:1 it:spray@p,green@a dr:3-0A"])
 
+    def test_a_pickup_placed_twice_counts_once(self):
+        # Rooms 2-0E and 6-15 place one spray twice, with the same pickup flag
+        import struct
+        put = lambda flag: bytes([0x4E]) + bytes(13) + struct.pack("<3H", 0x23, 1, flag) + bytes(2)  # noqa: E731
+        got = audit.walk_players(struct.pack("<H", 2) + put(0x6E) + put(0x6E) + put(0x37) + bytes([1, 0]))
+        self.assertEqual(got["picks"], {(0x6E, 0x23), (0x37, 0x23)})
+
     def test_player_scan_reads_the_players_own_id(self):
         # Ifel_ck, Member_cmp (member 6 is not 14, Ada), a First Aid Spray placed for the player herself
         import struct
