@@ -44,6 +44,8 @@ typedef struct PeReBattleRules {
     unsigned nmounts;
     const struct PeReBend *const *bends;   /* the kinds whose skin bends along their parts */
     unsigned nbends;
+    const struct PeReSpares *spares;       /* the kinds with meshes past their skeleton's parts (pe_re_spare.h) */
+    unsigned nspares;
 
     /* ---- the room's own rules, for a host that has the room and no session (pe_trip_result.h) ---- */
     /* a scene's foe: it fights only riding on one that does (pe_re_mount_seat). NULL: none is */

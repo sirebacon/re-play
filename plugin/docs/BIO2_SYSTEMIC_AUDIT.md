@@ -110,7 +110,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **Stages & Room Setpieces** (`stages`) | 7 | 0/0 (100%) | **0** | 14 | 0/14 | — |
 | **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 46/114 (40%) | **68** | 64 | 47/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
-| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 62/124 (50%) | **62** | 33 | 58/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
+| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 67/124 (54%) | **57** | 33 | 63/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
 | **Main Loop, Camera Cuts, Fades & Pad** (`system`) | 8 | 21/29 (72%) | **8** | 56 | 27/91 | `pe_enemy_scene_re2.h`, `pe_hd_host.h`, `pe_re_enemy_g23_re2.c`, `pe_re_stage.c` |
 | **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_vram_api.h` |
 | **Death Demos & Kill Cutscenes** (`diedemo`) | 2 | 24/24 (100%) | **0** | 1 | 16/26 | `pe_re_diedemo.c`, `pe_re_diedemo.h`, `pe_re_diedemo_card_re2.c`, `pe_re_diedemo_re2.c` |
@@ -119,7 +119,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | **ESP Visual Effects & Projectiles** (`esp`) | 2 | 116/116 (100%) | **0** | 0 | 116/116 | `pe_enemy_arm_re2.h`, `pe_enemy_blow.h`, `pe_enemy_larva_re2.h`, `pe_enemy_room_re2.h` |
 | **Player, Status & Water** (`player`) | 3 | 64/64 (100%) | **0** | 12 | 35/78 | `pe_enemy_blow.h`, `pe_enemy_g3_re2.h`, `pe_re_enemy_ivy_re2.c`, `pe_re_enemy_rules.c` |
 | **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `main_menu_rows_api.h` |
-| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 168/180 (93%) | **12** | 1 | 62/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
+| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 175/180 (97%) | **5** | 1 | 64/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
 | **Collision, Floors & Pathfinding** (`collision`) | 2 | 45/45 (100%) | **0** | 0 | 28/45 | `pe_enemy_climb_re2.h`, `pe_enemy_crow_re2.c`, `pe_enemy_dog_re2.h`, `pe_enemy_partner_re2.h` |
 | **Sound, BGM & Voice** (`audio`) | 1 | 18/18 (100%) | **0** | 14 | 9/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
 | **Game Flow, Endings & Events** (`flow`) | 9 | 62/62 (100%) | **0** | 69 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
@@ -141,26 +141,16 @@ Files skipped whole, and why:
 - `STAGE7.C`: one table of the stage's enemies
 - `TRANS.C`: handing polygons to the console's GPU
 
-### Known and Not Built (19)
+### Known and Not Built (9)
 
 | Routine | File:Line | What it does |
 | --- | --- | --- |
-| `bodies:Op_PartsSort05` | `EM_SUB.C:1733` | swings Claire's ponytail a part at a time |
-| `bodies:Op_PartsSort06` | `EM_SUB.C:1767` | swings Sherry's vest |
-| `bodies:Kami_rot05` | `EM_SUB.C:1797` | how far one part of the hair or vest lags its owner's turn |
 | `bodies:Kg_Jh_init` | `EM_SUB.C:2123` | adult G's skin bends at its joints |
 | `bodies:Kg_Jh_move` | `EM_SUB.C:2131` | adult G's skin bends at its joints |
 | `bodies:Bomb_Parts_SortGT3` | `MD_SUB.C:490` | scatters the triangles of a burst part (docs/PLAN.md 13) |
 | `bodies:Bomb_Parts_SortGT4` | `MD_SUB.C:600` | scatters the quads of a burst part (docs/PLAN.md 13) |
-| `partners:Spl_mv41` | `SPL.C:177` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada); her wounds are Spl_chenge09 and 10 |
-| `partners:Spl_mv45` | `SPL.C:224` | the vest swings as Sherry moves (Op_PartsSort06) |
-| `partners:Spl_mv51` | `SPL.C:266` | Claire's ponytail swings (Op_PartsSort05) |
-| `partners:Spl_in40` | `SPL.C:507` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Irons); part 16 is his chest, which swells |
-| `partners:Spl_in41` | `SPL.C:587` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Ada) |
+| `partners:Spl_in40` | `SPL.C:507` | the hand is built (runtime/pe_re_spare_re2.c); part 16, his chest, swells and is not drawn |
 | `partners:Spl_in44` | `SPL.C:672` | Ben's part 15 is his chest, which swells |
-| `partners:Spl_in45` | `SPL.C:723` | Sherry's part 15 is the vest she is given (Common_flg 0xFF); ours draws no part past the 15 bones |
-| `partners:Spl_in47` | `SPL.C:768` | puts the other hand (part 15) in place of part 11 when Type has 0x800, as its owner holds something; ours draws no part past the 15 bones (Annette) |
-| `partners:Spl_in51` | `SPL.C:892` | Claire's ponytail, four parts past the 15 bones, as the other player |
 | `partners:Spl_Sp_Move` | `SPL_SP.C:39` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them |
 | `partners:Spl_sp40_00` | `SPL_SP.C:44` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Irons) |
 | `partners:Spl_sp44_00` | `SPL_SP.C:344` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Ben, 3-01) |
@@ -194,7 +184,7 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `EM_SUB.C` | 59 | 29 | `Hani_ck`, `L_pos_ckXZ`, `Sikai_ck`, `Rnd`, `Kage_work_init`, `Kage_work9_init`, `Kage_work_set`, `Kage_work9_set`, `MulKage`, `Kage_work_sort`, `Kage_work9_sort`, `Kage_work_color_set`, `Kage_work9_color_set`, `Texture_Move_GT4`, `Rot_neck_em_n` *(+10 more)* |
+| `EM_SUB.C` | 59 | 34 | `Hani_ck`, `L_pos_ckXZ`, `Sikai_ck`, `Rnd`, `Kage_work_init`, `Kage_work9_init`, `Kage_work_set`, `Kage_work9_set`, `MulKage`, `Kage_work_sort`, `Kage_work9_sort`, `Kage_work_color_set`, `Kage_work9_color_set`, `Texture_Move_GT4`, `Rot_neck_em_n` *(+5 more)* |
 | `EM_SUB2.C` | 14 | 7 | `Mot_play2`, `Mot_play_init`, `Mot_play2_spxz`, `Em_init_super`, `Ck_em_id`, `Goto01_super`, `Get_parts_world_dir` |
 | `EM_SET.C` | 8 | 3 | `Enemy_work_set`, `Kill_enemy_work`, `Em_move_tbl_set` |
 | `JOINT.C` | 25 | 12 | `HMatrix1`, `hokan_svec`, `Pl_set_packet`, `J_seq2` |
@@ -272,7 +262,7 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `SPL.C` | 46 | 14 | `Spl_mv41`, `Spl_mv45`, `Spl_mv51`, `Spl_in40`, `Spl_in41`, `Spl_in44`, `Spl_in45`, `Spl_in47`, `Spl_in51` |
+| `SPL.C` | 46 | 16 | `Spl_in40`, `Spl_in44` |
 | `SPL_AUTO.C` | 100 | 35 | *(all resolved)* |
 | `SPL_SCE.C` | 32 | 13 | *(all resolved)* |
 | `SPL_SP.C` | 3 | 0 | `Spl_Sp_Move`, `Spl_sp40_00`, `Spl_sp44_00` |

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "pe_re_spare.h"
 #include "pe_re_aside.h"
 #include "pe_re_assist.h"
 #include "pe_re_session.h"
@@ -1878,6 +1879,11 @@ PeReChange pe_re_session_use(PeReSession *s, uint16_t item) {
 
 static unsigned enemy_group(const PeReSession *s) {        /* Sce_em_set's flag set */
     return s->stage >= 3 || pe_re_flag(&s->progress.flags, PE_RE_FG_STATUS, 6) ? PE_RE_FG_ENEMY + 1 : PE_RE_FG_ENEMY;
+}
+
+int pe_re_session_wears(const PeReSession *s, unsigned kind) {
+    const PeReSpares *spares = s->game ? pe_re_spares_of(s->game->game, kind) : NULL;
+    return spares && spares->parts && (!spares->needs_flag || pe_re_flag(&s->progress.flags, spares->flag_group, spares->flag));
 }
 
 int pe_re_session_enemies(const PeReSession *s, PeReEnemyPlacement *out, int max) {

@@ -344,6 +344,7 @@ static void ensure_parasite_energy_unlocked(void) {
 static void set_stand_in(unsigned body, unsigned id, unsigned main, unsigned traits) {
     pe_re_stand_in_traits(body ? traits : 0);
     pe_re_stage_set_stand_in(body, id, main);
+    pe_re_stage_stand_in_wears((traits & RE_STAND_IN_WEARS) != 0);
 }
 
 static int show_room(const char *room_id, const PeImpRoomLogic *logic, int camera, int floor, int place,

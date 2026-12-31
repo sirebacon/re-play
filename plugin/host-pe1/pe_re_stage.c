@@ -42,6 +42,7 @@
 #include "pe_re_hd.h"
 #include "pe_re_shapes.h"
 #include "pe_re_mount.h"
+#include "pe_re_spare.h"
 #include "pe_re_player_move.h"
 
 #include "pe_imp.h"
@@ -364,6 +365,7 @@ static struct {
     int16_t ground_y[64];
     uint8_t ground_valid[64];
     PeReShaped *shaped;                        /* the model in another shape (pe_re_shapes.h), once it takes one */
+    const PeReSpares *spares;                  /* its meshes past its skeleton's parts, or NULL */
     PeReBent *bent;                            /* which parts each point of a skin that bends hangs on */
 } s_field_mesh[FIELD_MESH_KINDS];
 static const PeReShape *s_shapes;              /* the enemies' bodies, by placement slot (ReHost.set_actor_shapes) */
@@ -2131,6 +2133,7 @@ static void load_field_meshes(void) {
         const PeReShapes *shapes = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_shapes_of(s_store, s_mesh_game, kind);
         if (shapes) s_field_mesh[kind].shaped = pe_re_shaped_new(model, shapes);
         const PeReBend *bend = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_bend_of(s_mesh_game, kind);
+        s_field_mesh[kind].spares = strcmp(id, s_field_mesh[kind].asset) ? NULL : pe_re_spares_of(s_mesh_game, kind);
         if (bend && bend->points) s_field_mesh[kind].bent = pe_re_bent_new(s_store, s_mesh_game, kind, model, bend);
     }
 }
@@ -3251,6 +3254,56 @@ const PeImpModel *pe_re_stage_enemy_model(int kind) {
 const PeImpAnimation *pe_re_stage_enemy_moves(int kind) {
     return pe_re_stage_enemy_model(kind) && s_field_mesh[kind].moves.moves ? &s_field_mesh[kind].moves : NULL;
 }
+/* What hangs on a body: how each part of it has swung, a game's tick at a time, while it is drawn */
+static int s_stand_in_wears;                  /* on who is played in Aya's place */
+static struct { unsigned kind; uint32_t tick, seen; PeReSwung part[PE_RE_SPARE_PARTS]; } s_swung[PE_RE_BODIES_MAX + 1];
+/* Those parts posed as the body's own are, for the body in `row`; how many */
+static unsigned hang_spares(const PeReSpares *spares, const PeReEnemyPlacement *p, int row, const PeReSceneActor *scene,
+                            const PeImpModel *model, const double at_room[3], double rm[3][3], const FieldBonePose *pose,
+                            FieldBonePose *hung) {
+    if (!spares || !(scene ? scene->wears : row == STAND_IN_ROW && s_stand_in_wears) || row < 0 || row > PE_RE_BODIES_MAX) return 0;
+    const uint32_t now = (uint32_t)Psyz_VideoVSync(-1);
+    if (s_swung[row].kind != p->kind || now - s_swung[row].seen > 30) {
+        memset(&s_swung[row], 0, sizeof s_swung[row]);
+        s_swung[row].kind = p->kind, s_swung[row].tick = now;
+    }
+    s_swung[row].seen = now;
+    unsigned ticks = (now - s_swung[row].tick) / 2;                /* 30 a second */
+    s_swung[row].tick += 2 * ticks;
+    double back[3][3];
+    pe_imp_transpose(rm, back);
+    unsigned n = 0;
+    for (; n < spares->parts; n++) {
+        const PeReSparePart *part = &spares->part[n];
+        const FieldBonePose *on = part->on < model->bones ? &pose[part->on] : NULL;
+        for (unsigned k = 0; !on && k < n; k++) if (spares->part[k].mesh == part->on) on = &hung[k];
+        if (!on || part->mesh >= model->parts) break;
+        FieldBonePose *to = &hung[n];
+        *to = *on;
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++) to->t[r] += on->r[r][c] * part->at[c];
+        if (!part->swing) continue;
+        double turn[3][3], root[3];
+        pe_imp_mm(rm, on->r, turn);
+        for (int r = 0; r < 3; r++) root[r] = at_room[r] + rm[r][0] * on->t[0] + rm[r][1] * on->t[1] + rm[r][2] * on->t[2];
+        const unsigned from = spares->part[0].on;                  /* the way its owner faces, and what they hang from */
+        int yaw;
+        if (scene) {
+            yaw = scene->dir + pose[0].angle[1];
+            if (from && from < model->bones) yaw += pose[from].angle[1] + scene->neck_yaw;
+        } else {                                                   /* who is played is posed as Aya is: by where she looks */
+            double faces[3][3];
+            pe_imp_mm(rm, pose[from < model->bones ? from : 0].r, faces);
+            yaw = (int)lround(atan2(-faces[2][0], faces[0][0]) / FIELD_TURN_RADIANS);
+        }
+        PeReSwung *swung = &s_swung[row].part[n];
+        for (unsigned t = swung->on ? ticks : 1; t > 0; t--) pe_re_swing_step(part, swung, turn, root, yaw, scene ? 0 : spares->runs);
+        pe_re_swing_turn(swung, turn);
+        pe_imp_mm(back, turn, to->r);
+    }
+    return n;
+}
+
 /* The body of placement `p` posed (`animated`) or as it was made, at `at_room` turned by `rm`, into the packets of `row` */
 static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsigned shade, const PeReEnemyPlacement *p,
                             const PeReSceneActor *scene, const PeReShape *shape, const PeImpModel *model,
@@ -3268,20 +3321,27 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
     const PeReBend *skin = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
     int emitted = 0;
     const PeReTwinLook *twins = scene && scene->twins.n ? &scene->twins : NULL;
-    for (uint32_t b = 0; b < model->parts && b < model->bones; b++) {
+    const PeReSpares *spares = s_field_mesh[p->kind].spares;
+    const uint32_t bones = model->parts < model->bones ? model->parts : model->bones;
+    FieldBonePose hung[PE_RE_SPARE_PARTS];
+    const unsigned hanging = animated ? hang_spares(spares, p, row, scene, model, at_room, rm, pose, hung) : 0;
+    for (uint32_t n = 0; n < bones + hanging; n++) {
+        const uint32_t b = n < bones ? n : spares->part[n - bones].mesh;
+        const FieldBonePose *posed = n < bones ? &pose[n] : &hung[n - bones];
         if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
         if (twins && b < 32 && (twins->twins >> b & 1)) continue;          /* a twin: drawn only in its part's place */
         const PeReTwinPart *twin = pe_re_twin_at(twins, b);
         for (int layer = 0; layer < (twin ? 2 : 1); layer++) {
             /* the part's mesh, or with a twin the one drawn whole there, then the one laid over it see-through */
-            uint32_t mesh = b;
+            uint32_t mesh = pe_re_spare_mesh(spares, p->behaviour, b);
             unsigned level = 128;
             const int ghost = layer == 1;
-            if (twin && !ghost && twin->solid < model->parts) mesh = twin->solid, level = twin->solid_level;
+            if (twin && !ghost && twin->solid < model->parts) mesh = pe_re_spare_mesh(spares, p->behaviour, twin->solid), level = twin->solid_level;
             if (ghost) {
                 if (!twin->ghost || twin->ghost - 1u >= model->parts || !twin->ghost_level) break;
-                mesh = twin->ghost - 1u, level = twin->ghost_level;
+                mesh = pe_re_spare_mesh(spares, p->behaviour, twin->ghost - 1u), level = twin->ghost_level;
             }
+            if (mesh >= model->parts) mesh = b;
             uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
             if (shape && b < PE_RE_SHAPE_PARTS && (shape->tinted >> b & 1))      /* the part's own colour (Poly_rgb) */
                 for (int c = 0; c < 3; c++) own[c] = (uint8_t)(own[c] * shape->rgb[b][c] / 128);
@@ -3292,7 +3352,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
             for (int quad = 0; quad < 2; quad++) {
                 const PeImpFace *faces = quad ? part->quad : part->tri;
                 const uint32_t count = quad ? part->quads : part->tris;
-                const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) ? zero : model->pos[b];
+                const int32_t *offset = (quad ? part->quad_skin : part->tri_skin) || b >= model->bones ? zero : model->pos[b];
                 for (uint32_t j = 0; j < count && emitted < FIELD_MESH_TRIANGLES; j++) {
                     PeImpFace as;
                     const PeImpFace *f = repainted(paint, p->kind, mesh, quad, j, &faces[j], &as);
@@ -3300,7 +3360,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                     int visible = 0;
                     FieldBonePose bent[4];
                     for (int k = 0; k < 3 + quad; k++) {
-                        const FieldBonePose *at = &pose[b];
+                        const FieldBonePose *at = posed;
                         if (bend) {
                             bend_pose(bend, bend->points ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL, model, pose, b,
                                       f->v[k][0], &bent[k]);
@@ -3320,7 +3380,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                     const PeReBend *meets = bent_mesh && !bend && skin && pe_re_bend_joint(skin, b, NULL) ? skin : NULL;
                     for (int k = 0; visible && (bend || meets) && k < 3 + quad; k++) {   /* a bent corner's normal bends with it */
                         u8 one[4][3];
-                        FieldBonePose turn = bend ? bent[k] : pose[b];
+                        FieldBonePose turn = bend ? bent[k] : *posed;
                         PeImpFace face = *f;
                         const PeReBendJoint *joint = !bent_mesh ? NULL :
                             pe_re_bend_joint(skin, b, bend ? pe_re_bent_point(bent_mesh, quad, j, k) : NULL);
@@ -3328,7 +3388,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                         light_face(&light, &face, 3 + quad, rm, &turn, own, one);
                         memcpy(lit[k], one[k], sizeof one[k]);
                     }
-                    if (visible && !bend && !meets) light_face(&light, f, 3 + quad, rm, animated ? &pose[b] : NULL, own, lit);
+                    if (visible && !bend && !meets) light_face(&light, f, 3 + quad, rm, animated ? posed : NULL, own, lit);
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -3440,6 +3500,7 @@ void pe_re_stage_set_stand_in(unsigned body, unsigned id, unsigned main) {
     clear_aya_part();
     if (s_show) load_field_meshes();
 }
+void pe_re_stage_stand_in_wears(int on) { s_stand_in_wears = on != 0; }
 static unsigned stand_in_body(void) { return s_stand_in.body; }
 static int stand_in_on(void) { return s_stand_in.body && (s_show || s_backdrop.on) && s_field_mesh[s_stand_in.body].model.bones; }
 static const PeReGamePack *room_pack(void) {
@@ -4648,7 +4709,8 @@ static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned sha
         int emitted = 0;
         for (uint32_t b = 0; b < model->parts && b < model->bones && emitted < MIRROR_TRIANGLES; b++) {
             if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;
-            const PeImpPart *part = &model->part[b];
+            const uint32_t mesh_of = pe_re_spare_mesh(s_field_mesh[p->kind].spares, p->behaviour, b);
+            const PeImpPart *part = &model->part[mesh_of < model->parts ? mesh_of : b];
             for (int quad = 0; quad < 2 && emitted < MIRROR_TRIANGLES; quad++) {
                 const PeImpFace *faces = quad ? part->quad : part->tri;
                 const uint32_t count = quad ? part->quads : part->tris;
