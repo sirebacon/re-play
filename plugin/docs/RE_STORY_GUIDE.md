@@ -219,6 +219,9 @@ python3 sheet_to_pack.py "Leon A.xlsx" "Claire B.xlsx" --name "Our script" --aut
 
 What the sheet's columns are called is at the top of the tool.
 
+RE-Play's own story comes built into the mod, made the same way. It shows on Your story packs as
+`(built in) re_play`: turn it off there to play RE2's words, or write a pack of your own, which wins over it.
+
 ## 7. Share it
 
 Send your pack's folder as a ZIP file. Include only what you made yourself: your text and your recordings. Don't include

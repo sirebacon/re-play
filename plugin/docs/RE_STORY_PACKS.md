@@ -68,6 +68,16 @@ and writes the list of names. **Story packs**, on the page above it, turns them 
 
 **From spreadsheets.** `tools/story/list_to_sheets.py` makes the writers' blank `.xlsx` workbooks from the list of names, and `tools/story/sheet_to_pack.py` makes a pack from the filled-in ones (the guide, part 6).
 
+**Built into the mod.** RE-Play's own story, the lines Aya says in place of Leon's and Claire's, comes inside the
+plugin: every folder in `plugin/story` is a pack, and every `.txt` right in it is one of its files
+(`plugin/tools/gen_story_builtin.py` turns them into `pe_re_story_builtin.c` when the plugin builds). They are read
+before the packs in `re_story`, so a player's own pack wins over them. Each shows on the menu's page as
+`(built in) <folder>` under its `name`, and can be turned off and checked like the others; a folder in `re_story` named
+so is left out. Writers make it from the workbooks, as any pack:
+`python3 tools/story/sheet_to_pack.py "RE2 Leon.xlsx" "RE2 Claire.xlsx" --name "RE-Play" --out plugin/story`.
+Only the project's own words go in it, never a line of the game's. A built-in pack has text and `play = off` only, no
+recordings yet: a recording is read from the pack's folder in `re_story`, and a built-in pack has none.
+
 ## Rules
 
 1. **The disc is never changed.** A pack sits between what was read from the disc and what is shown.

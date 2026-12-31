@@ -391,7 +391,7 @@ add_test(NAME re-ahead COMMAND test-re-ahead)
 set_tests_properties(re-ahead PROPERTIES TIMEOUT 120)
 
 add_library(re-play-headless OBJECT ${headless_sources})
-target_link_libraries(re-play-headless PUBLIC re-play-core SDL3::SDL3-static)
+target_link_libraries(re-play-headless PUBLIC re-play-core re-story-builtin SDL3::SDL3-static)   # with the pack built into the mod
 target_include_directories(re-play-headless PUBLIC ../host-pe1 ../../src/pe_src_re2)
 target_compile_definitions(re-play-headless PUBLIC PE_INTERFACE_TEXT_FALLBACK=1)
 target_compile_options(re-play-headless PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)

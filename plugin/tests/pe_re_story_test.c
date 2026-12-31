@@ -354,6 +354,47 @@ static void test_files(void) {
     CHECK(strstr(s_toast, "No list written"));
 }
 
+/* The packs that come with the plugin: read first, so the player's own win; turned off like the others */
+static void test_builtin(void) {
+    static const char apple[] = TOP "name = Brought along\n[text 1-01/0]\nsay = built in\n[text 1-01/2]\nsay = only here\n";
+    static const char more[] = TOP "[text 1-01/0]\nsay = second file\n";
+    static const PeReStoryBuiltin packs[] = {{"brought", "a.txt", (const unsigned char *)apple, sizeof apple - 1},
+                                             {"brought", "b.txt", (const unsigned char *)more, sizeof more - 1}};
+    PeReSession s = {.game = pe_re_game_named("re2"), .stage = 0, .room = 1};
+    char out[400];
+    clear_home();
+    SDL_CreateDirectory(STORE "/home/import");
+    pe_re_story_files_builtin(packs, 2);
+    pe_re_story_files_load();
+    CHECK(pe_re_story_files_count() == 1 && !strcmp(pe_re_story_files_name(0), "Brought along"));
+    CHECK(!pe_re_story_text(&s, 0, out, sizeof out) && !strcmp(out, "second file"));   /* its files in their order */
+    CHECK(!pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));
+    SDL_CreateDirectory(STORE "/home/re_story/pear");
+    SDL_CreateDirectory(STORE "/home/re_story/(built in) brought");
+    CHECK(wrote(STORE "/home/re_story/pear/pack.txt", TOP "[text 1-01/0]\nsay = pear\n"));
+    CHECK(wrote(STORE "/home/re_story/(built in) brought/pack.txt", TOP "[text 1-01/2]\nsay = taken\n"));
+    pe_re_story_files_load();
+    CHECK(pe_re_story_files_count() == 2 && !strcmp(pe_re_story_files_name(1), "pear"));
+    CHECK(!pe_re_story_text(&s, 0, out, sizeof out) && !strcmp(out, "pear"));          /* the player's own wins */
+    CHECK(!pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));     /* not the made-up one */
+    pe_re_story_files_text(out, sizeof out);
+    CHECK(!strcmp(out, "2 packs, 2 changes, 3 mistakes"));   /* its two files, pear over it, the made-up folder */
+    *pe_re_story_files_chosen() = 0;
+    pe_re_story_files_use(0);                                          /* off, and it stays off */
+    pe_re_story_files_load();
+    char *text = read_back(STORE "/home/re_story/turned_off.txt");
+    CHECK(text && strstr(text, "(built in) brought\n") && pe_re_story_text(&s, 2, out, sizeof out));
+    SDL_free(text);
+    *pe_re_story_files_chosen() = 0;
+    CHECK(!pe_re_story_files_used());
+    pe_re_story_files_use(1);
+    CHECK(pe_re_story_files_used() && !pe_re_story_text(&s, 2, out, sizeof out) && !strcmp(out, "only here"));
+    pe_re_story_files_builtin(NULL, 0);
+    SDL_RemovePath(STORE "/home/re_story/(built in) brought/pack.txt"), SDL_RemovePath(STORE "/home/re_story/(built in) brought");
+    clear_home();
+    pe_re_story_files_load();
+}
+
 static void keep(void *user, const char *text) { strncat(user, text, 8000 - strlen(user) - 1); }
 static void test_list(const char *store) {
     static char text[8000];
@@ -501,6 +542,7 @@ int main(void) {
     test_two_packs(store);
     test_check();
     test_files();
+    test_builtin();
     test_list(store);
     wrong("\xFF\xFE" "f", 0, 1, 1, "UTF-16", store);
     test_damaged(store);
