@@ -103,6 +103,7 @@ subtitle = Sherry: Aya! I'm over here!
 [voice leon/4/1]
 play = off
 subtitle = Aya: Ada? Are you hurt?
+time = read
 
 [voice leon/4/2]
 play = off
@@ -208,6 +209,7 @@ time = read
 scenario = a
 play = off
 subtitle = Annette: You what?
+time = read
 
 [voice leon/4/15]
 play = off

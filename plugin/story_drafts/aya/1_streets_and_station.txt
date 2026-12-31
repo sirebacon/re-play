@@ -372,6 +372,7 @@ say = No pulse.
 scenario = a
 play = off
 subtitle = Kendo: Don't move!
+time = read
 
 [voice leon/1/0]
 scenario = a
@@ -467,6 +468,7 @@ time = read
 [voice claire/1/13]
 play = off
 subtitle = Sherry: Get off me!
+time = read
 
 [voice claire/1/14]
 play = off
@@ -507,6 +509,7 @@ subtitle = Aya: The corridor's clear, too. You can get through.
 scenario = b
 play = off
 subtitle = Claire: Somebody's kid.
+time = read
 
 [voice claire/1/18]
 scenario = a

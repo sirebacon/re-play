@@ -483,6 +483,7 @@ subtitle = Aya: Okay.
 scenario = a
 play = off
 subtitle = Marvin: That's an order.
+time = read
 
 [voice claire/2/16]
 scenario = a

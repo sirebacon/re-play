@@ -415,6 +415,7 @@ subtitle = Ada: It isn't safe, being near me. I've known you for one night, Aya.
 scenario = b
 play = off
 subtitle = Aya: Is Sherry with you?
+time = read
 
 [voice leon/6/35]
 scenario = a
@@ -506,6 +507,7 @@ subtitle = Aya: Ada, what is this?
 scenario = a
 play = off
 subtitle = Aya: Listen to me!
+time = read
 
 [voice leon/6/44]
 scenario = a
@@ -537,6 +539,7 @@ time = read
 scenario = a
 play = off
 subtitle = Annette: Sherry?
+time = read
 
 [voice leon/6/47]
 scenario = a
