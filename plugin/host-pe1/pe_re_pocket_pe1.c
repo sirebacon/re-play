@@ -365,6 +365,7 @@ static void sync_ammo(void) {
         const uint16_t item = gear->pickups[k].item;
         const char *type = gear->pickups[k].type;
         const int rounds = api->rounds(type);
+        if (rounds == 0) pe_re_ammo_types_own_row(type, 1);      /* PE keeps a stack of none in the bag; the source has no such row */
         if (rounds <= 0) continue;
         if (s_ammo_mounted[k]) {
             if (!record_of(s_ammo_mounted[k], KIND_OTHER) || !in_bag(s_ammo_mounted[k]) || s_ammo_item[k] != item) {

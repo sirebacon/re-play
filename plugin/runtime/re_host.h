@@ -477,6 +477,9 @@ typedef struct ReHost {
     /* Optional. What somebody else who has only her own things (RE_STAND_IN_OWN_THINGS) wears in the host's fights: as good as
      * the plainest armour the host has, by this name and with this line on it. Both NULL: nothing. Sent with set_stand_in. */
     void (*stand_in_armor)(const char *name, const char *about);
+    /* Optional. And what one with no weapon has in its place, where the host has no fight without one: it can't attack, and her
+     * hand is empty. Both NULL: she has a weapon. Sent with set_stand_in. */
+    void (*stand_in_hands)(const char *name, const char *about);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */

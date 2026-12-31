@@ -248,6 +248,7 @@ static void show_stand_in(const ReHost *host) {
     const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
     host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits : 0);
     if (RE_HOST_HAS(host, stand_in_armor)) host->stand_in_armor(sub ? sub->armor : NULL, sub ? sub->armor_about : NULL);
+    if (RE_HOST_HAS(host, stand_in_hands)) host->stand_in_hands(sub ? sub->hands : NULL, sub ? sub->hands_about : NULL);
     if (!RE_HOST_HAS(host, stand_in_look)) return;
     char picture[PE_RE_PICS_ID] = "";
     if (sub && sub->face) snprintf(picture, sizeof picture, "%s:%s", s_session.game->game, sub->face);

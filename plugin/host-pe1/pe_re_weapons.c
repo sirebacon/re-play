@@ -182,7 +182,7 @@ static void sync(void) {
         if (mounted[i] == value) chosen = progress->weapons[i].item;
     }
     if (chosen || value) progress->equipped_weapon = (uint16_t)chosen;
-    if (!chosen && value) native_weapon = value;
+    if (!chosen && value && !pe_re_own_things_made(value)) native_weapon = value;
 }
 
 static void unmount(void) {
@@ -694,8 +694,16 @@ int pe_re_weapon_hold_look(const char *id) {
     return api->hold(id);
 }
 
+/* The bag slot of the weapon of the player's own that she'd hold with none of the game's in hand, -1 none. */
+int pe_re_weapon_native_slot(void) {
+    const int value = find_fallback_weapon(0);
+    for (int i = 0; value && i < 50; i++) if (g_AyaInventoryItems[i] == value) return i;
+    return -1;
+}
+
 /* re_host hand_empty: a script's Weapon_chg 0 still stands (she hasn't picked a weapon since). */
 int pe_re_weapon_hand_empty(void) {
+    if (pe_re_own_things_unarmed()) return 1;
     if (emptied && emptied == selected() + 1) return 1;
     emptied = 0;
     return 0;

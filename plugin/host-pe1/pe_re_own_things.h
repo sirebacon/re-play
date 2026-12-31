@@ -13,6 +13,10 @@ void pe_re_own_things_leave(int replaced);
 int pe_re_own_things_away(void);
 /* ReHost.stand_in_armor: what she wears meanwhile, a PE armour record of her own by this name. Before pe_re_own_things_play. */
 void pe_re_own_things_armor(const char *name, const char *about);
+/* ReHost.stand_in_hands: and, for one with no weapon, what is in its place: a PE weapon record that reaches nobody. */
+void pe_re_own_things_hands(const char *name, const char *about);
+int pe_re_own_things_unarmed(void);                 /* 1 while that is what she holds */
+int pe_re_own_things_made(int value);               /* 1: this bag value is one of the two */
 void pe_re_own_things_hooks(void);
 
 #endif

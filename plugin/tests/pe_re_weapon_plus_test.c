@@ -43,6 +43,8 @@ const TextboxGlyphSpacing *g_TextboxGlyphWidths;
 unsigned g_TextboxGlyphCount;
 struct FieldActor *g_PlayerEntity;
 int pe_re_own_things_away(void) { return 0; }
+int pe_re_own_things_made(int value) { (void)value; return 0; }
+int pe_re_own_things_unarmed(void) { return 0; }
 void pe_toast(const char *text) { (void)text; }
 void pe_mod_crash_note(const char *mod, const char *text) { (void)mod, (void)text; }
 int pe_event_id(const char *name) { (void)name; return -1; }
