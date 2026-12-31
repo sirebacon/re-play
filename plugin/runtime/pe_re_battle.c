@@ -6,6 +6,7 @@
 #include "pe_imp_enemy.h"
 #include "pe_re_mount.h"
 #include "pe_re_battle.h"
+#include "pe_re_finesse.h"
 #include "pe_re_tuning.h"
 #include "pe_re_game_pack.h"
 
@@ -83,8 +84,9 @@ void pe_re_battle_reset(PeReBattle *battle) {
     *battle = (PeReBattle){.settings = settings};
 }
 
-static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2, double contact, int advance) {
-    const double radius = fmax(contact, b->rules->alert_radius);
+static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2, double contact, int advance, int field) {
+    const PeReFinesseRule *quiet = field ? b->quiet : NULL;
+    const double radius = fmax(contact, pe_re_finesse_notice_reach(quiet, b->rules->alert_radius));
     unsigned *ticks = &b->alert[e->slot];
     if (distance2 > radius * radius || (b->reachable && !(b->rules->flies_over && b->rules->flies_over(e)) && !b->reachable(b->aya_x, b->aya_z, e->x, e->z))) {
         *ticks = 0;
@@ -93,6 +95,7 @@ static int approach(PeReBattle *b, const PeReEnemyPlacement *e, double distance2
     unsigned delay = b->rules->alert_ticks;
     double hearing = b->rules->hearing_radius;
     if (b->rules->awareness) b->rules->awareness(e, &delay, &hearing);
+    delay = pe_re_finesse_notice_ticks(quiet, delay);
     if (advance && *ticks < delay) ++*ticks;
     return distance2 <= contact * contact || *ticks >= delay;
 }
@@ -172,7 +175,7 @@ uint32_t pe_re_battle_field(PeReBattle *b, const PeReSession *s, const PeReBattl
         }
         if (b->grace[k].frames) { b->alert[k] = 0; continue; }
         const double away2 = distance_squared(x, z, e->x, e->z);
-        const int near = approach(b, e, away2, contact, 1);
+        const int near = approach(b, e, away2, contact, 1, 1);
         if (b->victory_left <= 1) b->may_strike |= 1u << k;
         /* one that strikes in the room has to land its blow; one that never comes to her starts by nearness in every style */
         const int caught = !b->settings.caught_reach || b->waits >> k & 1 ? near : b->struck >> k & 1 || (!(b->strikers >> k & 1) && catches(b, e, away2, contact));
@@ -212,7 +215,7 @@ static void queue_nearby(PeReBattle *b, const PeReSession *s, const PeReEnemyPla
             continue;
         }
         const double d = distance_squared(e->x, e->z, b->aya_x, b->aya_z);
-        if (!b->boss_fight && !approach(b, e, d, contact, advance)) continue;
+        if (!b->boss_fight && !approach(b, e, d, contact, advance, 0)) continue;
         *f = (PeReBattleFoe){.slot = (uint8_t)slot, .state = PE_RE_BATTLE_FOE_QUEUED,
                             .x = e->x, .z = e->z, .visible = f->visible};
         int i = b->waiting_count++;

@@ -551,6 +551,7 @@ static void gear_unload(int inventory_replaced) {
     pe_re_key_pocket_leave();
     pe_re_menu_rows_leave();
     pe_re_stand_in_traits(0);
+    pe_re_stand_in_finesse(NULL);
     pe_re_status_page_leave();
 }
 
@@ -559,6 +560,7 @@ static void shutdown_host(void) {
     pe_re_key_pocket_leave();
     pe_re_menu_rows_leave();
     pe_re_stand_in_traits(0);
+    pe_re_stand_in_finesse(NULL);
     pe_re_status_page_leave();
     pe_re_look_close();
     pe_re_words_shutdown();
@@ -734,6 +736,7 @@ const ReHost *re_host(void) {
         .stand_in_look = pe_re_status_page_look,
         .stand_in_armor = pe_re_own_things_armor,
         .stand_in_hands = pe_re_own_things_hands,
+        .stand_in_finesse = pe_re_stand_in_finesse,
         .ammo_store = pe_re_ammo_store,
         .ammo_withdraw = pe_re_ammo_withdraw,
         .bag_free_slots = pe_re_pocket_free_bag_slots,

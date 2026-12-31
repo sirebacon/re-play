@@ -1,6 +1,7 @@
 /* Standalone stub ReHost adapter: proves the ReHost boundary without any PE1 engine code. */
 #include "re_host_stub.h"
 #include "pe_re_steer.h"
+#include "pe_re_finesse.h"
 #include "pe_re_scd.h"
 
 #include "pe_re_menu.h"
@@ -337,6 +338,10 @@ static void stub_stand_in_hands(const char *name, const char *about) {
     s.hands_calls++;
     snprintf(s.hands_name, sizeof s.hands_name, "%s", name ? name : "");
 }
+static void stub_stand_in_finesse(const struct PeReFinesseRule *rule) {
+    s.finesse_calls++;
+    snprintf(s.finesse_name, sizeof s.finesse_name, "%s", rule && rule->name ? rule->name : "");
+}
 static void stub_stand_in_look(const char *name, const char *picture, const uint8_t at[5]) {
     (void)at;
     s.look_calls++;
@@ -571,6 +576,7 @@ const ReHost *re_host(void) {
         .stand_in_look = stub_stand_in_look,
         .stand_in_armor = stub_stand_in_armor,
         .stand_in_hands = stub_stand_in_hands,
+        .stand_in_finesse = stub_stand_in_finesse,
     };
 
     /* Minimal host: only required callbacks up through bind_lifecycle; struct_size truncated

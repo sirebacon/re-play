@@ -249,6 +249,7 @@ static void show_stand_in(const ReHost *host) {
     host->set_stand_in(sub ? sub->body : 0, sub ? sub->id : 0, s_session.player, sub ? sub->traits : 0);
     if (RE_HOST_HAS(host, stand_in_armor)) host->stand_in_armor(sub ? sub->armor : NULL, sub ? sub->armor_about : NULL);
     if (RE_HOST_HAS(host, stand_in_hands)) host->stand_in_hands(sub ? sub->hands : NULL, sub ? sub->hands_about : NULL);
+    if (RE_HOST_HAS(host, stand_in_finesse)) host->stand_in_finesse(sub ? sub->finesse : NULL);
     if (!RE_HOST_HAS(host, stand_in_look)) return;
     char picture[PE_RE_PICS_ID] = "";
     if (sub && sub->face) snprintf(picture, sizeof picture, "%s:%s", s_session.game->game, sub->face);
@@ -529,6 +530,8 @@ static void advance_enemies(double x, double z, int floor) {
     b->strikers = pe_re_session_strikers(&s_session, s_enemies, s_nenemies);
     b->struck = s_session.strikes.struck;
     b->waits = pe_re_session_waiters(&s_session, s_enemies, s_nenemies) & ~b->strikers;
+    const PeReSubPlayer *sub = pe_re_sub_player(pe_re_session_pack(&s_session), (unsigned)s_session.player_id);
+    b->quiet = sub ? sub->finesse : NULL;                   /* quiet steps (pe_re_finesse.h) */
     const uint32_t alerts = pe_re_battle_field(b, &s_session, rules, s_enemies, s_nenemies, x, z, floor);
     s_session.strikes.may = b->may_strike;
     if (RE_HOST_HAS(host, battle_bystanders)) host->battle_bystanders(0, alerts | s_call_marks);

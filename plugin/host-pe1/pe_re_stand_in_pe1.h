@@ -16,4 +16,18 @@ void pe_re_stand_in_battle_frame(struct Combatant *her);
  * away, more, for any button, and for a moment after */
 int pe_re_struggles(uint32_t keys);
 
+/* Finesse (pe_re_finesse.h): how she fights her own way, NULL for as Aya. Sent with the traits. */
+struct PeReFinesseRule;
+void pe_re_stand_in_finesse(const struct PeReFinesseRule *rule);
+/* Each battle frame, after the enemies' rules have moved her: `free`, she stands on her own (nothing holds or knocks her
+ * about); `per`, the room's units to a field unit. Steadies her aim and takes her sidestep. */
+struct FieldActor;
+void pe_re_stand_in_finesse_frame(struct FieldActor *aya, struct Combatant *her, int free, double per);
+/* 1 while a sidestep is under way: an enemy's blow doesn't land, and no hold starts. */
+int pe_re_stand_in_dodging(void);
+/* What a hit of hers does in place of `damage`, with the aim she had as she acted. */
+int pe_re_stand_in_aimed(int damage);
+/* Her act starts (her turn spent), or is over or given up. */
+void pe_re_stand_in_acts(int starts);
+
 #endif

@@ -3,8 +3,15 @@
 
 #include "pe1/battle_runtime.h"
 #include "pe1/battle_status.h"
+#include "pe1/field_actor.h"
 #include "pe1/menu_inventory.h"
+#include "pe1/pad_state.h"
+#include "pe_mod_api.h"
+#include "pe_re_finesse.h"
 #include "re_host.h"
+
+#include <math.h>
+#include <stdio.h>
 
 #define POWERS 0x02             /* Menu_GetItemContextFlag: the P.E. tab and gauge. Off until Aya's powers wake, in PE's own story */
 #define TRIES_AT 25             /* Combatant.stateFlags: how often the escape failed, in 3 bits; at 5 it can't (Battle_RollEscapeChance) */
@@ -42,4 +49,73 @@ void pe_re_stand_in_battle_frame(Combatant *her) {
 int pe_re_struggles(uint32_t keys) {
     if (s_left > 0) return PRESS_COUNTS;
     return (g_FieldPadPressed & keys) != 0;
+}
+
+/* ---- Finesse ---- */
+
+#define AT_FULL 0x2328          /* Combatant.atb: her turn is ready (Battle_Update's limit) */
+#define DODGE 0x2000u           /* the sidestep: Square, as the game maps the pad (Boot_BuildRenderFlagTable); PE's fights
+                                 * use it for nothing while she is free */
+#define MOD_ID "pe_re_play"
+
+static const PeReFinesseRule *s_finesse;
+static PeReAim s_aim;
+static PeReSidestep s_step;
+static int s_last_x, s_last_z, s_placed, s_told, s_steady_said, s_hit_said;
+
+void pe_re_stand_in_finesse(const PeReFinesseRule *rule) {
+    if (rule == s_finesse) return;
+    s_finesse = rule;
+    s_aim = (PeReAim){0};
+    pe_re_aim_done(&s_aim);
+    pe_re_sidestep_reset(&s_step);
+    s_placed = s_told = s_steady_said = 0;
+}
+
+void pe_re_stand_in_finesse_frame(FieldActor *aya, Combatant *her, int free, double per) {
+    const PeReFinesseRule *r = s_finesse;
+    if (!r || !aya || !her) return;
+    if (!s_told) {
+        char line[160];
+        snprintf(line, sizeof line, "%s: stand still with a full ATB to steady the aim. Square to sidestep.",
+                 r->name ? r->name : "Finesse");
+        if (r->aim_frames > 0 || r->step_frames > 0) pe_toast(line);
+        s_told = 1;
+    }
+    const int moved = s_placed && (aya->pos_x != s_last_x || aya->pos_z != s_last_z);
+    const int ready = her->curHP > 0 && her->atb >= AT_FULL;
+    const int percent = pe_re_aim_step(&s_aim, r, ready, moved || pe_re_sidestep_dodging(&s_step));
+    if (percent < (r->aim_most > 100 ? r->aim_most : 101)) s_steady_said = 0;
+    else if (!s_steady_said) s_steady_said = 1, pe_toast("Steady aim.");
+    const int press = (g_FieldPadPressed & DODGE) != 0;
+    int move = 0;
+    if (pe_re_sidestep_step(&s_step, r, press && free, free && her->curHP > 0, &move) && move && per > 0) {
+        if (press) g_FieldPadPressed &= ~DODGE;
+        const double a = (aya->rot_y & 0xFFF) * 2 * acos(-1.0) / 4096.0, v = move / per;
+        aya->pos_x += (int)lround(sin(a) * v * 65536), aya->pos_z += (int)lround(cos(a) * v * 65536);
+    }
+    s_last_x = aya->pos_x, s_last_z = aya->pos_z, s_placed = 1;
+}
+
+int pe_re_stand_in_dodging(void) { return s_finesse && pe_re_sidestep_dodging(&s_step); }
+
+int pe_re_stand_in_aimed(int damage) {
+    if (!s_finesse) return damage;
+    const int d = pe_re_aim_hit(&s_aim, damage);
+    if (d != damage) {
+        pe_mod_log(MOD_ID, "battle: aimed shot, %d for %d (%d%%)", d, damage, s_aim.spent);
+        if (!s_hit_said) s_hit_said = 1, pe_toast("Aimed shot!");
+    }
+    return d;
+}
+
+void pe_re_stand_in_acts(int starts) {
+    if (!s_finesse) return;
+    if (starts) {
+        pe_re_aim_act(&s_aim, s_finesse);
+        s_hit_said = 0;
+    } else {
+        pe_re_aim_done(&s_aim);
+    }
+    s_steady_said = 0;
 }

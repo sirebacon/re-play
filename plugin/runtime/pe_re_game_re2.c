@@ -14,6 +14,7 @@
 #include "pe_re_battle_rules.h"
 #include "pe_re_computer.h"
 #include "pe_re_feedback.h"
+#include "pe_re_finesse.h"
 #include "pe_re_item_rules.h"
 #include "pe_re_map.h"
 #include "pe_re_objects.h"
@@ -57,13 +58,22 @@ static const PeReHeld k_ada[] = {{0x14, 45}, {0x23, 1}, {0x57, 15}}, k_sherry[] 
  * They have only their own things. What they wear is RE-Play's own too: nobody wears armour in RE2, and PE's fights count on
  * it. Sherry has no weapon, there or here: she gets away */
 #define RE2_OTHERS (RE_STAND_IN_NO_POWERS | RE_STAND_IN_SLIPS_AWAY)
+/* Ada's Finesse (pe_re_finesse.h), RE-Play's own: RE2 has none. Battle frames at 30 a second, RE2's room units.
+ * Aimed shot: still for 2 s with her turn ready, twice the damage. Sidestep: about a metre in a quarter of a
+ * second, two-thirds of a second before the next. Quiet steps: noticed at 70% of the reach, taking twice as long. */
+static const PeReFinesseRule k_ada_finesse = {
+    .name = "Finesse",
+    .aim_frames = 60, .aim_most = 200,
+    .step_frames = 8, .step_rest = 20, .step_reach = 1000,
+    .notice_reach = 70, .notice_slow = 200,
+};
 /* ST_SUB04.C St_init_disp_face: the second face of the status screen, Ada's on one disc and Sherry's on the other. Its
  * Face_subchar_tbl has the face itself in one piece, below the plate with the name; St_disp_face draws the two
  * in CLUT row 0x1E6, the picture's third. */
 #define OTHERS_FACE {2, 44, 214, 39, 40}
 static const PeReSubPlayer k_sub_players[] = {
     {0x0E, "Ada", "player/ada", 0x41, {0x03, 13, 0x14, 0, {0}}, k_ada, 3, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st0", OTHERS_FACE,
-     "Silk Vest", "Thin Armor Hidden by Her Dress", NULL, NULL},
+     "Silk Vest", "Thin Armor Hidden by Her Dress", NULL, NULL, &k_ada_finesse},
     {0x0F, "Sherry", "player/sherry", 0x45, {0}, k_sherry, 2, 8, RE2_OTHERS | RE_STAND_IN_OWN_THINGS, "status/st1", OTHERS_FACE,
      "School Uniform", "Not Made for This", "Brave Face", "All She Has Right Now"},
 };

@@ -3,6 +3,8 @@
 
 #include "pe_re_battle_rules.h"
 
+struct PeReFinesseRule;
+
 typedef enum {
     PE_RE_BATTLE_IDLE, PE_RE_BATTLE_STARTING, PE_RE_BATTLE_RUNNING,
     PE_RE_BATTLE_ENDING, PE_RE_BATTLE_GRACE
@@ -73,6 +75,9 @@ typedef struct {
     uint32_t waits;                      /* the slots that stay where they are: they can't come to take her */
     uint32_t strikers, struck;           /* the slots that strike in the room by themselves, and those whose blow landed */
     uint32_t may_strike;                 /* out: those whose blow would start a fight */
+    /* Who is played moves quietly in the field (pe_re_finesse.h, quiet steps): those near notice her nearer and more
+     * slowly before a fight. NULL: as anyone. Those already in a fight, or hearing a shot, notice as ever. */
+    const struct PeReFinesseRule *quiet;
 } PeReBattle;
 
 typedef enum {

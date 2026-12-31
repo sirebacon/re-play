@@ -265,6 +265,7 @@ void pe_enemy_turns_to(int partner) {
 /* A blow lands: RE2's damage (a share of her 200), none (-1), or the game's own rule (0, from power) */
 static int land(Foe *f, int damage200, int floor200, int power) {
     if (s_at_aya) return pe_enemy_partner_struck(f, damage200);
+    if (pe_re_stand_in_dodging()) return 0;                   /* she sidesteps it (Finesse) */
     const int loss = damage200 > 0 ? hp_of200(damage200) : damage200 < 0 ? 0 : -1;
     const int r = s_ctl->strike(s_cur, power > 0 ? power : 1, loss, floor200 > 0 ? hp_of200(floor200) : 0);
     if (r != 1) return 0;
@@ -667,7 +668,7 @@ static int angle_to(double fx, double fz, double tx, double tz, int same);
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
-    if (f->dmg.no_hold || grab_busy(f) || s_at_aya) return;   /* (none holds the partner) */
+    if (f->dmg.no_hold || grab_busy(f) || s_at_aya || pe_re_stand_in_dodging()) return;   /* (none holds the partner, nor one sidestepping) */
     if (!h->cling && s_ctl->hold(s_cur, h->hold_at ? h->hold_at / f->per : f->pack->radius * 1.6)) return;   /* another holds her */
     f->hold_from = (int)(s_v->aya_dist * f->per);
     if (!h->cling && g_PlayerEntity)
@@ -1548,6 +1549,13 @@ static struct {
 static int s_shot_said;                 /* the hidden shot is logged once */
 static void step_flames(const FieldActor *aya);
 
+/* One of ours holds her, or clings to her */
+static int holds_her(void) {
+    for (int i = 0; i < FOES; i++)
+        if (s_foe[i].used && s_foe[i].holding) return 1;
+    return 0;
+}
+
 /* After the battle's enemies have thought (PE's handler runs early) */
 static int on_battle_update(void *ctx, void *user) {
     (void)ctx, (void)user;
@@ -1559,6 +1567,11 @@ static int on_battle_update(void *ctx, void *user) {
     if (pe_re_death_stands()) return 0;
     step_poison(ayc);
     step_reaction(aya, ayc);
+    {
+        const PeRePlayApi *api = re_api();
+        pe_re_stand_in_finesse_frame(aya, ayc, s_re.state == PE_RE_PLAYER_FREE && !holds_her(),
+                                     api && api->units_per_pe_unit ? api->units_per_pe_unit() : 0);
+    }
     step_flames(aya);
     if (ayc->curHP) finish_reset(), pe_re_death_reset();   /* alive, or revived */
     for (int i = 0; i < FOES; i++) {
@@ -2723,6 +2736,7 @@ static int on_enemy_damage(void *ctx, void *user) {
         *hit->damage = api->battle_shot((uint8_t)f->slot, re2_weapon(), pe_re2_shot_column(hypot(ax - f->x, az - f->z) * f->per),
                                         *hit->damage);
     }
+    if (aya && hit->ordinary) *hit->damage = pe_re_stand_in_aimed(*hit->damage);   /* her steadied aim (Finesse) */
     if (aya && hit->ordinary && !walled && f->slot >= 0 && api &&
         api->struct_size >= offsetof(PeRePlayApi, battle_headshot) + sizeof api->battle_headshot && api->battle_headshot) {
         const int wclass = headshot_class(api, gun);
@@ -3742,6 +3756,12 @@ static int on_hp_loss(void *ctx, void *user) {
     return 0;
 }
 
+/* Her act starts, ends or is given up: what her steadied aim does (Finesse, pe_re_stand_in_pe1.h) */
+static int on_player_acts(void *ctx, void *user) {
+    if (s_re.active && g_PlayerEntity && ctx == g_PlayerEntity->state) pe_re_stand_in_acts(user != NULL);
+    return 0;
+}
+
 int pe_re_enemy_rules_install(void) {
     s_ctl = pe_service_get(PE_ENEMY_CONTROL, PE_ENEMY_CONTROL_VERSION);
     if (!s_ctl || s_ctl->struct_size < sizeof *s_ctl) return -1;
@@ -3755,6 +3775,9 @@ int pe_re_enemy_rules_install(void) {
     pe_hook_add(PE_HOOK_WEAPON_FIRED, on_weapon_fired, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_WEAPON_SHOT, on_weapon_shot, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_TARGET_PREVIEW, on_target_preview, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_PLAYER_ACTION, on_player_acts, (void *)1, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_PLAYER_ACTION_END, on_player_acts, NULL, PE_PRIORITY_NORMAL, MOD_ID);
+    pe_hook_add(PE_HOOK_PLAYER_ACTION_CANCEL, on_player_acts, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_HIT_END, on_enemy_hit_end, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_ENEMY_DAMAGE, on_enemy_damage, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_HP_LOSS, on_hp_loss, NULL, PE_PRIORITY_NORMAL, MOD_ID);

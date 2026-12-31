@@ -6,6 +6,9 @@
 #include "pe_re_battle_tally.h"
 #include "pe_re_battle.h"
 #include "pe_re_battle_call.h"
+#include "pe_re_finesse.h"
+#include "pe_re_aside.h"
+#include "pe_re_game_pack.h"
 #include "pe_re_battle_pick.h"
 #include "pe_re_mount.h"
 #include "pe_re_tuning.h"
@@ -417,6 +420,43 @@ static void test_called_only(void) {
 
 static int s_reach;
 static int caught_reach(unsigned kind, int behaviour, int *cone) { (void)kind, (void)behaviour; *cone = 0x100; return s_reach; }
+
+/* Quiet steps (pe_re_finesse.h): one played who has them is noticed nearer and more slowly in the field; anyone else as
+ * the room's rules say. Ada has them in RE2, Sherry hasn't. */
+static unsigned ticks_to_notice(PeReBattle *b, PeReSession *s, const PeReBattleRules *rules, PeReEnemyPlacement *foe) {
+    const PeReFinesseRule *quiet = b->quiet;
+    pe_re_battle_reset(b);
+    b->quiet = quiet;                                                    /* (the field sets it each tick) */
+    for (unsigned i = 1; i <= 400; i++) {
+        pe_re_battle_field(b, s, rules, foe, 1, 0, 0, 0);
+        if (b->field_ready) return i;
+    }
+    return 0;
+}
+static void test_quiet_steps(void) {
+    PeReSession s;
+    battle_room(&s);
+    const PeReBattleRules *rules = pe_re_battle_rules("re2");
+    const PeReGamePack *pack = pe_re_game_pack("re2");
+    const PeReSubPlayer *ada = pe_re_sub_player(pack, 0x0E), *sherry = pe_re_sub_player(pack, 0x0F);
+    CHECK(ada && ada->finesse && sherry && !sherry->finesse);
+    const PeReFinesseRule *q = ada->finesse;
+    CHECK(q->name && !strcmp(q->name, "Finesse"));
+    PeReBattle b = {0};
+    PeReEnemyPlacement foe = lead_at(0, 1500);
+    const unsigned plain = ticks_to_notice(&b, &s, rules, &foe);
+    CHECK(plain == 36);                                                  /* a zombie: 0.6 s */
+    b.quiet = q;
+    const unsigned quiet = ticks_to_notice(&b, &s, rules, &foe);
+    CHECK(quiet == pe_re_finesse_notice_ticks(q, 36) && quiet > plain);
+    foe.x = (int16_t)((pe_re_finesse_notice_reach(q, rules->alert_radius) + rules->alert_radius) / 2);   /* between the two reaches */
+    CHECK(!ticks_to_notice(&b, &s, rules, &foe));                        /* she gets by */
+    b.quiet = NULL;
+    CHECK(ticks_to_notice(&b, &s, rules, &foe) == plain);                /* anyone else doesn't */
+    b.quiet = q;
+    foe.x = 300;                                                         /* close enough to touch: at once either way */
+    CHECK(ticks_to_notice(&b, &s, rules, &foe) == 1);
+}
 
 /* A fight that starts only when she is caught: not at a distance however long, nor behind its back or past a wall */
 static int no_way(double x, double z, double tx, double tz) { (void)x, (void)z, (void)tx, (void)tz; return 0; }
@@ -1543,6 +1583,7 @@ int main(void) {
     test_called_only();
     test_adding();
     test_caught();
+    test_quiet_steps();
     test_strikers();
     test_tally();
     test_called_fight();

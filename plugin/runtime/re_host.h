@@ -21,6 +21,7 @@ struct PeReUiFrame;
 struct PeReTankRule;
 struct PeReQuickTurnRule;
 struct PeReSteerRule;
+struct PeReFinesseRule;
 struct PeReFieldPrompt;
 typedef int (*ReHostCallback)(void *event, void *user);
 
@@ -480,6 +481,9 @@ typedef struct ReHost {
     /* Optional. And what one with no weapon has in its place, where the host has no fight without one: it can't attack, and her
      * hand is empty. Both NULL: she has a weapon. Sent with set_stand_in. */
     void (*stand_in_hands)(const char *name, const char *about);
+    /* Optional. How somebody else who is played fights her own way in the host's fights, in place of powers she hasn't got:
+     * aimed shot, sidestep (pe_re_finesse.h). NULL: as the host's player. Sent with set_stand_in. */
+    void (*stand_in_finesse)(const struct PeReFinesseRule *rule);
 } ReHost;
 
 /* The host links exactly one implementation. The table lasts for the process. */
