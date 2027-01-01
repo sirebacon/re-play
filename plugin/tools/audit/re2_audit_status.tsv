@@ -125,7 +125,7 @@ EM2A	Em2a_where	done	pe_enemy_mr_x_where_test.c: turn after player death, gated 
 EM2A	Em2a_cri	done	pe_enemy_mr_x_cri_test.c: pose sequence, facing-dependent positioning and impact timing
 EM2A	Dm_eff_spark	todo	a Sparkshot hit runs 24 frames of sparks along Spark_tbl; ours one effect (pe_enemy_elemental_hit) (PLAN 38)
 EM2A	Goto00_r	na	called from Em2a_pl_dm_c: turns her back to him in the hit from behind; her facing in a hit is the battle's (pe_re_reaction_re2.c)
-EM2A	Pl_dm_set_normal	na	called from Em2a_att_t step 2, which nothing sets, and nothing in EM2A.C enters routine 7: dead code. Our pe_mr_x_choose picks move 15 as Em2a_att_t, to check (PLAN 37)
+EM2A	Pl_dm_set_normal	na	called from Em2a_att_t step 2, which nothing sets, and nothing in EM2A.C enters routine 7: dead code. pe_mr_x_choose never picks it (PLAN 37)
 EM2A	Ty_Jh_init	todo	called from Em2a_Init: Mr. X's skin that bends across his joints; pe_re_bend_re2.c has no table for him (PLAN 39)
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit

@@ -170,6 +170,17 @@ static void test_mr_x(void) {
     assert(pe_re2_mr_x_choose(wait, 1500, 0, 50, 0) == 2);
     wait[PE_RE2_X_PUNCH] = 5;
     assert(pe_re2_mr_x_choose(wait, 1500, 0, 200, 0) == 12);
+    /* EM2A Em2a_att_t (his routine 7, move 15) is never set in EM2A.C: no wait, range, facing, life or roll picks it,
+     * in a room or in a battle, which chooses with this too */
+    for (int w = 0; w < 16; w++)
+        for (int dist = 0; dist < 0x1000; dist += 0x40)
+            for (int bearing = -0x800; bearing < 0x800; bearing += 0x40)
+                for (int life = 0; life <= 200; life += 20)
+                    for (int roll = 0; roll < 32; roll += 4) {
+                        const int waits[4] = {w & 1, w & 2, w & 4, w & 8};
+                        const int move = pe_re2_mr_x_choose(waits, dist, bearing, life, roll);
+                        assert(move != 15 && (move == -1 || move == 2 || move == 3 || move == 6 || move == 7 || move == 12));
+                    }
     PeRe2RoomView v = ahead(1500);
     s_byte = 0, s_part[0] = 1300, s_part[1] = 0;           /* his fist comes round to her */
     pe_re2_room_begin(&r, 0x2A);

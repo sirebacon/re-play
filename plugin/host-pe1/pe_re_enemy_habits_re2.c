@@ -9,6 +9,7 @@
 #include "re_play_api.h"
 #include "pe_enemy_alligator_re2.h"
 #include "pe_enemy_flinch_re2.h"
+#include "pe_enemy_room_re2.h"
 #include "pe_re_enemy_internal.h"
 
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
@@ -140,7 +141,6 @@ static const PeBlow k_mr_x_blows[] = {
     {12, 40, .test = PE_TEST_NEAR, .part = 12, .from = 0x2F, .to = 0x32, .near = 0x226, .behind = 2, .turn = 8},
     {3, 30, .test = PE_TEST_NEAR, .part = 12, .from = 0x15, .to = 0x19, .near = 0x2EE, .behind = 2, .turn = 0x18},
     {2, 50, .test = PE_TEST_NEAR, .part = 12, .from = 0x38, .to = 0x3B, .near = 0x352, .behind = 2, .turn = 4, .clip = "grab"},
-    {15, 30, .test = PE_TEST_NEAR, .part = 15, .from = 14, .to = 19, .near = 0x3B6, .behind = 2, .turn = 8},   /* Em2a_att_t */
     PE_BLOWS_END};
 static const PeHabit k_mr_x = {"Mr. X", .reach = 2200, .walk_to = 0x640, .blows = k_mr_x_blows, .bleed = 4, .blood = 0x61000,
                                .flinch_alt16 = 8, .choose = pe_mr_x_choose, .during = pe_mr_x_during,
@@ -315,23 +315,13 @@ static void pe_g4_upright_ended(Foe *f, int move) {
     f->wait[0] = 40;
 }
 
-enum { X_PUNCH, X_LONG, X_SWING, X_GRAB };
+enum { X_PUNCH = PE_RE2_X_PUNCH, X_SWING = PE_RE2_X_SWING, X_GRAB = PE_RE2_X_GRAB, X_LONG = PE_RE2_X_LONG };
+/* EM2A.C Em2a_brain, the same choice a room's Mr. X makes (pe_re2_mr_x_choose). Never Em2a_att_t (his routine 7):
+ * nothing in EM2A.C sets it, so he never throws it. */
 static int pe_mr_x_choose(Foe *f, int dist, int bearing, int life) {
-    const int b = abs(bearing);
-    if (life < 0x33 && !f->wait[X_GRAB] && b < 0x2AA && dist < 0x898) return 2;
-    if (!f->wait[X_PUNCH] && dist < 0x3B6 && b < 0x100 && (int)(pe_enemy_rnd() * 4) == 0) return 15;   /* Em2a_att_t */
-    if (f->wait[X_PUNCH] && !f->wait[X_SWING] && b < 0x2AA && dist < 0x898) return 12;
-    if (life >= 0x29) {
-        if (!f->wait[X_PUNCH] && dist < 0x898 && b < 0x320 && (b >= 0x24 || dist < 0x640)) return bearing > 0 ? 6 : 7;
-    } else if (!f->wait[X_PUNCH] && dist < 0x7D0 && b < 0x1F4) {
-        return bearing > 0 ? 6 : 7;
-    }
-    if (!f->wait[X_LONG] && life > 0x50 && (int)(pe_enemy_rnd() * 32) == 8 && dist > 0xC80 && dist < 0xE74 &&
-        b < 0xC8) {
-        f->wait[X_LONG] = 200;
-        return 3;
-    }
-    return -1;
+    const int move = pe_re2_mr_x_choose(f->wait, dist, bearing, life, (int)(pe_enemy_rnd() * 32));
+    if (move == 3) f->wait[X_LONG] = 200;
+    return move;
 }
 
 static int pe_mr_x_during(Foe *f, int move, int count, int dist, int bearing, int life) {
