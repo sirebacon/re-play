@@ -384,6 +384,11 @@ add_executable(test-re-host-sprites pe_re_host_sprites_test.c ../host-pe1/pe_re_
 target_link_libraries(test-re-host-sprites PRIVATE re-play-core)
 target_include_directories(test-re-host-sprites PRIVATE ../host-pe1)
 add_test(NAME re-host-sprites COMMAND test-re-host-sprites)
+# Aya lit by a cut's three lights, as RE2 lights its player
+add_executable(test-re-actor-light pe_re_actor_light_test.c ../host-pe1/pe_re_actor_light.c re_host_none.c)
+target_link_libraries(test-re-actor-light PRIVATE re-play-core)
+target_include_directories(test-re-actor-light PRIVATE ../host-pe1)
+add_test(NAME re-actor-light COMMAND test-re-actor-light)
 add_executable(test-re-status-page pe_re_status_page_test.c ../host-pe1/pe_re_status_page.c)
 target_link_libraries(test-re-status-page PRIVATE re-play-core)
 target_include_directories(test-re-status-page PRIVATE ../host-pe1)

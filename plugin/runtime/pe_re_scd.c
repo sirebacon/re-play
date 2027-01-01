@@ -4791,6 +4791,24 @@ void pe_re_light_model(const PeReRoomLight *light, double x, double y, double z,
     for (int c = 0; c < 3; c++) out->back[c] = light->ambient[c] << 4;
 }
 
+/* SUB.C Set_light loads LIGHTMATRIX as it is, COLORMATRIX with a light's colour down its column, and the ambient
+ * with SetBackColor, which takes the 0-255 colour the GTE keeps in 4096ths. */
+void pe_re_light_gte(const PeReModelLight *model, PeReGteLight *out) {
+    memset(out, 0, sizeof *out);
+    if (!model || !model->on) return;
+    out->on = 1;
+    for (int k = 0; k < 3; k++)
+        for (int a = 0; a < 3; a++) {
+            out->light[k][a] = model->dir[k][a];
+            const int32_t v = model->color[k][a];        /* light k, channel a */
+            out->color[a][k] = (int16_t)(v < 0 ? 0 : v > 0x7FFF ? 0x7FFF : v);
+        }
+    for (int c = 0; c < 3; c++) {
+        const int32_t v = model->back[c] >> 4;
+        out->back[c] = v < 0 ? 0 : v > 255 ? 255 : (int)v;
+    }
+}
+
 void pe_re_light_corner(const PeReModelLight *light, const double normal[3], const uint8_t rgb[3], uint8_t out[3]) {
     if (!light->on) { memcpy(out, rgb, 3); return; }
     double falls[3];

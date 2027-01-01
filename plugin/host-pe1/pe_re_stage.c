@@ -13,6 +13,7 @@
 #include <psyz/audio.h>
 #include <SDL3/SDL.h>
 
+#include "pe_re_actor_light.h"
 #include "pe_re_tex_slots.h"
 #include "pe_re_ahead.h"
 #include "pe_re_aya_hand.h"
@@ -180,6 +181,7 @@ static const PeReRoomLight *bodies_light(void) {
 }
 
 static void restore_room_light(void) {
+    pe_re_actor_light_off();
     if (s_room_light_saved) {
         g_GeomScroll.state.position.lightTint = s_saved_room_light;
         if (g_PlayerEntity) {
@@ -1268,6 +1270,7 @@ static void backdrop_off(int restore) {
     battle_walk_off();
     battle_angles_back();
     if (!s_backdrop.on) return;
+    pe_re_actor_light_off();
     shadows_back();
     if (restore) {
         GeomScrollCoordinates *c = &g_GeomScroll.state.position;
@@ -1355,6 +1358,10 @@ static void backdrop_camera(PeHookFieldCamera *out) {
         pe_re_light_actor_vertical(scene ? scene : bodies_light(), there ? s_battle_walk.x : s_walk.x, s_walk.y - 900.0,
                                    there ? s_battle_walk.z : s_walk.z, rgb, &shade, &light_up, &light_down);
         c->lightTint = (RenderLightColor){rgb[0], rgb[1], rgb[2]};
+        /* where the game lets a mod light her itself, the same lights as RE2's on each part (SUB.C Set_light) */
+        if (g_PlayerEntity)
+            pe_re_actor_light_set(&g_PlayerEntity->render_object, scene ? scene : bodies_light(),
+                                  there ? s_battle_walk.x : s_walk.x, s_walk.y - 900.0, there ? s_battle_walk.z : s_walk.z);
     }
     for (FieldActor *a = g_FieldActorListHead; a; a = a->next) {   /* not by the PE room's light zones */
         a->render_object.shade = shade;
@@ -1389,6 +1396,7 @@ static int on_camera(void *ctx, void *user) {
     (void)user;
     PeHookFieldCamera *camera = ctx;
     const FieldActor *aya = camera->player;
+    pe_re_actor_light_off();                           /* set again below while RE-Play lights her this frame */
     if (s_backdrop.armed) {
         const int battle = aya && pe_in_battle();
         if (battle && !s_backdrop.on) backdrop_on(aya);
@@ -1465,6 +1473,10 @@ static int on_camera(void *ctx, void *user) {
             g_PlayerEntity->render_object.shade = shade;
             g_PlayerEntity->render_object.lightPositiveY = pos_y;
             g_PlayerEntity->render_object.lightNegativeY = neg_y;
+            /* the tint and two lights above are for a game that can't take more; one that can lights her as RE2 lights
+             * its player, with the cut's three lights turned by each of her parts (SUB.C Set_light, JOINT.C
+             * Joint_trans2) */
+            pe_re_actor_light_set(&g_PlayerEntity->render_object, bodies_light(), s_walk.x, s_walk.y - 900.0, s_walk.z);
         }
     } else if (s_room_light_saved) {
         restore_room_light();
@@ -5112,6 +5124,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
     pe_hook_add(PE_HOOK_FIELD_BACKGROUND, on_background, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_FOREGROUND, on_foreground, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_FIELD_CAMERA, on_camera, NULL, PE_PRIORITY_LATE, mod_id);
+    (void)pe_re_actor_light_hooks(mod_id);
     pe_hook_add(PE_HOOK_PAD_MAP, on_pad_map, NULL, PE_PRIORITY_EARLY, mod_id);
     pe_hook_add(PE_HOOK_FIELD_MOVE, on_move, NULL, PE_PRIORITY_LATE, mod_id);
     pe_hook_add(PE_HOOK_ACTOR_RENDER, on_player_scene_render, NULL, PE_PRIORITY_LATE, mod_id);
@@ -5120,6 +5133,7 @@ void pe_re_stage_init(const char *mod_id, const char *store) {
 }
 
 void pe_re_stage_shutdown(void) {
+    pe_re_actor_light_off();
     pe_re_stage_death_end(0);
     pe_re_ahead_shutdown();
     pe_re_stage_show_picture(NULL);

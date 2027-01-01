@@ -942,6 +942,17 @@ typedef struct PeReModelLight {
     int32_t back[3];            /* the ambient colour (SetBackColor) */
 } PeReModelLight;
 
+/* The same lights as a PlayStation GTE is loaded with them before a model is drawn (SUB.C Set_light:
+ * SetLightMatrix, SetColorMatrix, SetBackColor; JOINT.C Joint_trans2 then turns the light matrix by each part's
+ * own): for a host whose renderer lights its actors on the GTE, so a model it draws itself takes a cut's three
+ * lights as RE2's do. */
+typedef struct PeReGteLight {
+    int on;                     /* 0: no light data, the host keeps its own */
+    int16_t light[3][3];        /* the light matrix: a light's world direction a row (PeReModelLight.dir) */
+    int16_t color[3][3];        /* the colour matrix: a channel a row, a light a column, 4096 = full */
+    int back[3];                /* the ambient colour, 0-255, as SetBackColor takes it */
+} PeReGteLight;
+
 /* Resolve lighting for `camera` from `logic`'s RDT LIT section (section 9) overlaid with `run->looks.light`.
  * Returns 1 if active lighting was found, 0 if none (out->active == 0). */
 int pe_re_scd_room_light(const PeImpRoomLogic *logic, const PeReScdRun *run, int camera, PeReRoomLight *out);
@@ -950,6 +961,8 @@ int pe_re_scd_glowing(const PeReScdRun *run);
 
 /* The lights on a model whose root stands at (x, y, z), as RE2 sets them before drawing it. */
 void pe_re_light_model(const PeReRoomLight *light, double x, double y, double z, PeReModelLight *out);
+/* `model` in the GTE's own form (PeReGteLight). */
+void pe_re_light_gte(const PeReModelLight *model, PeReGteLight *out);
 /* One corner's colour (gte_ncct): `normal` in the room, 4096 long, `rgb` the model's own (128: its texture as
  * it is). A surface turned away from a light gets none of it. */
 void pe_re_light_corner(const PeReModelLight *light, const double normal[3], const uint8_t rgb[3], uint8_t out[3]);
