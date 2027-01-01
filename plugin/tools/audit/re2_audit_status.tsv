@@ -2,15 +2,15 @@
 # Valid statuses: todo | invented | done | covered | na | psx-only | bonus-mode
 # invented: built and working, but on numbers that are not RE2's. It stays open whatever comments name it.
 # Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.
-audio	Snd_bgm_ck	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_data	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_fade	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_main	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_pause	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_play_ck	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_set	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_sub	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
-audio	Snd_bgm_tbl_set	covered	Handled by pe_re_music.c (pe_re_music_update, 90-frame fade, pause_songs) and pe_re_music_re2.c
+audio	Snd_bgm_ck	todo	before a door: only a song the next room doesn't share fades, over 90 frames; ours stops every song at every door (PLAN 31)
+audio	Snd_bgm_data	covered	each scenario's table of room songs: k_room_music, pe_re_music_update
+audio	Snd_bgm_fade	covered	a fading song's 90 frames, then its stop: pe_re_music_update
+audio	Snd_bgm_main	covered	loads the main song: pe_re_music_update
+audio	Snd_bgm_pause	covered	stops and goes on with the songs: pe_re_music_suspend
+audio	Snd_bgm_play_ck	covered	starts the songs a room doesn't hold back (its two top bits): pe_re_music_update
+audio	Snd_bgm_set	todo	in the new room: a song both rooms share plays on where it was; ours starts it again (PLAN 31)
+audio	Snd_bgm_sub	covered	loads the pair of sub songs: pe_re_music_update
+audio	Snd_bgm_tbl_set	covered	a script changes another room's songs for later: pe_re_session_enter takes them
 audio	Snd_cd_watchdog	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
 audio	Snd_key_off_all	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
 audio	Snd_se_pri_ck	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
@@ -25,7 +25,7 @@ audio	Snd_sys_room_set	psx-only	PSX SPU/VAB/CD hardware management or 24-voice S
 audio	Snd_sys_start	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
 audio	Snd_sys_stereo	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
 audio	Snd_vab_close	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
-diedemo	Die_blood_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_blood_move_init	covered	the three sheets of blood that run down: pe_re_diedemo_re2
 diedemo	Die_blood_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_demo	done	pe_re_diedemo_start, _tick and _end
 diedemo	Die_demo_move	done	pe_re_diedemo_start, _tick and _end
@@ -34,14 +34,14 @@ diedemo	Die_light_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.
 diedemo	Die_move_end	done	pe_re_diedemo_start, _tick and _end
 diedemo	Die_move_set_cut	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Die_move_set_cut_usual	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
-diedemo	Die_spr_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
-diedemo	Die_spr_move	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
-diedemo	Die_spr_move_end	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_init	covered	sets up YOU DIED and its blood: pe_re_diedemo_re2
+diedemo	Die_spr_move	covered	runs the words through their steps: pe_re_diedemo_tick
+diedemo	Die_spr_move_end	na	starts the words again after 181 frames: ours ends after its own count (main_frames) instead
 diedemo	Die_spr_move_erase	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
 diedemo	Die_spr_move_hold	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
-diedemo	Die_spr_move_init	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
+diedemo	Die_spr_move_init	covered	the words as a 16 by 16 sheet that ripples in: pe_re_diedemo_spiral_init
 diedemo	Die_spr_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
-diedemo	Die_vcut_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
+diedemo	Die_vcut_set	covered	leaves the death camera no edges to change view at: pe_re_diedemo_start
 diedemo	Spiral_move	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 EM10	Em10_die00	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
 EM10	Em10_die02	done	pe_enemy_death_re2.c, played by pe_re_enemy_death_re2.c
@@ -162,7 +162,7 @@ objects	Omd_in_check	covered	pe_re_solid.c over / within_height
 objects	Sce_Item	covered	pe_re_session.c zones; the kneel first (pe_re_player_move.c)
 objects	Sce_Message	covered	pe_re_session.c zones
 objects	Sce_Status	covered	pe_re_session.c zones
-player	Check_item_space	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
+player	Check_item_space	covered	whether there's room: pe_re_slots_used against pe_re_pocket_capacity, test re-inv
 player	Check_pl_life	covered	pe_re_tank.c pe_re_tank_life_class
 player	Lim_dir_ck	na	PSX tank-control auto-aim cone; PE1 uses Aya ATB targeting
 player	Pl_after	na	Aya walks by the host's own movement, or pe_re_tank.c
@@ -195,9 +195,9 @@ player	pl_mv0b	na	nothing in Bio2 starts it: no code gives the player Routine_1 
 player	pl_mv0b_pad	na	empty: the move takes no pad
 player	Pl_neck	done	pe_re_scd_player_neck in pe_re_scd.c wired into step_objects (45-frame cadence, 7000 range, +-0x400 cone, LOS)
 player	Pl_view_esp_set	psx-only	PSX camera-frustum view ESP helper on Leon/Claire
-player	Search_item	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
-player	Set_iwork	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
-player	Set_iwork_num	covered	pe_re_rules.c pocket: an item is one row, so a two-slot item needs no pair kept in step
+player	Search_item	covered	finds a carried item: pe_re_has
+player	Set_iwork	covered	changes what a slot holds: pe_re_give, where a two-slot item is one row
+player	Set_iwork_num	covered	changes how many a slot holds: pe_re_give and pe_re_lose
 player	St_chenge_pl	done	pe_re_session_sub_player as a room starts (ROOM.C, SaveData.Change_player): pe_re_aside.h puts the player's things aside, Ada 0x0E and Sherry 0x0F are drawn in Aya's place and Aya plays EM50-5F; while they are played no P.E. and an easy escape (RE-Play's own, pe_re_stand_in_test.c); pe_re_aside_test.c; seen: 4-04 Aya takes the bullet, 4-10 she is played again
 player	Tama_reload	na	the host's guns load themselves
 player	Tama_reload_ck	na	the host's guns load themselves
@@ -209,7 +209,7 @@ scripts	Default	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retai
 scripts	Do	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 scripts	For	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 scripts	Goto	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
-scripts	Nop	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
+scripts	Nop	covered	steps over one byte: in the table with the rest, pe_re_scd_run
 scripts	Return	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 scripts	Sce_aot_init	covered	pe_re_scd_run zeroes PeReScdRun AOT state on room entry in pe_re_scd.c
 scripts	Sce_fade_chk	done	room_fade_chk in pe_re_scd.c arms fade channel 2 when STAT_ROOM_FADE (1<<19) is set
@@ -306,31 +306,31 @@ collision	Sca_get_pos_super	done	pe_re_walls.c pe_re_walls_edge_on, used by the 
 collision	Sca_get_pos_super_tmp	done	pe_re_walls.c pe_re_walls_edge_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 flow	Scr_effect	done	scr_effect_step in pe_re_scd.c dispatches STAT_QUAKE_SMALL/LARGE each frame
 flow	Scr_quake	done	scr_effect_step in pe_re_scd.c drives shake_dx/shake_dy from exact quake_tbl1/quake_tbl2
-flow	Game_loop	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Gun_light_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Gun_light_reset	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Set_stage	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Game_loop	covered	the frame: scripts, enemies, doors and the game's end: pe_re_session_tick
+flow	Gun_light_set	todo	a shot lights the room: the cut's third light goes to 255, 230, 160 ahead of the shooter, then half that the next frame (PLAN 30)
+flow	Gun_light_reset	todo	puts the cut's own light back after each lit frame (PLAN 30)
+flow	Set_stage	covered	loads a stage's own code; ours has every stage's: pe_re_session_enter
 flow	Em_init_move	done	pe_re_scd.c start_poses: a placement's Motion and Ctr_flg are its first clip (Kendo dead in 1-01)
-flow	Computer200	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Computer613	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Computer_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Computer_exit	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Ending_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Ending_timeline	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Ending_result_flg_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Ending_stat_flg_set	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_task	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_sel_rtn	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_rank_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_score_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_bgm_end	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Result_exit	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Title_init	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Title_main	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Title_main_game	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
-flow	Title_main_option	covered	Handled by RE-Play runtime (pe_re_play.c, pe_re_title.c, pe_re_results.c, pe_re_computer.c, pe_re_session.c)
+flow	Computer200	covered	the police station's computer and its card (2-00): pe_re_session_computer
+flow	Computer613	covered	the lab's fingerprint computer and its typed name (6-13): pe_re_session_computer_typed
+flow	Computer_init	covered	opens a computer on its own view: pe_re_session_computer
+flow	Computer_exit	covered	closes it and gives the view back: pe_re_session_computer
+flow	Ending_main	bonus-mode	Extreme Battle only (SYS_EX_BATTLE): its typed ending
+flow	Ending_timeline	bonus-mode	Extreme Battle only (SYS_EX_BATTLE): its typed ending
+flow	Ending_result_flg_set	covered	which words of the results are up: pe_re_results_re2
+flow	Ending_stat_flg_set	bonus-mode	Extreme Battle only (SYS_EX_BATTLE): its typed ending
+flow	Result_task	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_init	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_main	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_sel_rtn	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_rank_main	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_score_main	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_bgm_end	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Result_exit	bonus-mode	RESULT.C: Extreme Battle's own results, with its times and ranks
+flow	Title_init	covered	the title menu set up: pe_re_title_init
+flow	Title_main	covered	the title's pages: pe_re_title_event
+flow	Title_main_game	covered	starts the game: pe_re_title_event
+flow	Title_main_option	na	RE2's option page from the title: the settings are RE-Play's own (pe_re_config.c)
 flow	Title_ex_init	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
 flow	Title_ex_main	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
 flow	Ex_fade	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
@@ -395,7 +395,7 @@ flow	Game_pad_wait_task	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font dr
 flow	Scr_rasta	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
 flow	Line_work_init	psx-only	PSX MDEC/CD movie playback, VRAM sprite/font drawing, or PSX title/opening UI
 partners	Spl	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_mv40	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_mv40	covered	Irons's body as the young G comes out: pe_re_carrier_step, test re-carrier
 partners	Spl_mv42	na	only Irons as 0x42, and no room of either disc places him so
 partners	Spl_mv41	done	runtime/pe_re_spare_re2.c: hand 15 for part 11, test re-shape
 partners	Spl_mv44	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 3-01, Ben
@@ -406,7 +406,7 @@ partners	Spl_mv4a	done	Marvin's turn (pe_re_twins, RE2 rule in pe_re_twins_re2.c
 partners	Spl_mv4b	na	empty in RE2
 partners	Spl_mv50	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 4-04, Leon as the other player
 partners	Spl_mv51	done	runtime/pe_re_spare_re2.c: the ponytail swings, test re-shape
-partners	Spl_mv00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_mv00	na	empty in RE2: nothing to build
 partners	Spl_in40	done	the hand (pe_re_spare_re2.c); part 16, his chest, hidden until the young comes, then drawn at his root unturned; placed with 0x200 at full weight (pe_re_carrier_place; tests re-carrier, re-shape)
 partners	Spl_in42	done	runtime/pe_re_spare_re2.c, test re-shape
 partners	Spl_in41	done	runtime/pe_re_spare_re2.c: the hand with her gun and the pendant, test re-shape; seen: 5-00
@@ -415,11 +415,11 @@ partners	Spl_in45	done	runtime/pe_re_spare_re2.c: the pendant, test re-shape; se
 partners	Spl_in47	done	runtime/pe_re_spare_re2.c, test re-shape
 partners	Spl_in48	na	empty in RE2
 partners	Spl_in4a	done	Marvin placed turned with 0x100 or 0x200 (placed_turned); the 0x800 hand is runtime/pe_re_spare_re2.c, test re-twins and re-shape
-partners	Spl_in4b	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_in4b	covered	places that person in a held pose (routine 4, 0x14) with no neck: pe_re_scd_scene_actors
 partners	Spl_in50	na	empty in RE2
-partners	Spl_in_jelly_hair	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_in_jelly_hair	covered	Ada's bending skin set up at her joints: pe_re_bend_of
 partners	Spl_in51	done	runtime/pe_re_spare_re2.c: the ponytail, test re-shape
-partners	Spl_in00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_in00	na	empty in RE2: nothing to build
 partners	Spl_set	psx-only	fills the task table with Spl
 partners	Spl_chenge00	done	the seven pairs fade together 127 frames, bit clears at the end (pe_re_twins_step), test re-twins and re-session-world
 partners	Spl_chenge01	done	twins drawn on their part's bone (draw_posed_body), test re-session-world
@@ -432,104 +432,104 @@ partners	Spl_chenge07	done	repainted from the second page of the picture (pe_re_
 partners	Spl_chenge08	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 3-00, Irons bloodied from the start; his burst chest is Spl_in40's part 16
 partners	Spl_chenge09	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); small, on her chest and face; no room sets it on her as placed
 partners	Spl_chenge10	done	repainted from the second page of the picture (pe_re_repaint_re2.c, test re-repaint); seen: 6-04, Ada
-partners	Spl_chenge_null	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type01	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type02	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type05	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type06	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type07	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type08	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type09	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_Move_type0a	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_em10_at00_pl	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em10_at00_spl	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em25_at00_pl	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em25_at00_spl	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em26_at00_pl	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em26_at00_spl	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
+partners	Spl_chenge_null	na	empty in RE2: nothing to build
+partners	Aida	na	empty in RE2: nothing to build
+partners	Aida_Move_type00	covered	stance 0 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type01	covered	stance 1 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type02	covered	stance 2 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type03	covered	stance 3 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type04	covered	stance 4 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type05	covered	stance 5 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type06	covered	stance 6 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type07	covered	stance 7 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type08	covered	stance 8 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type09	covered	stance 9 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_Move_type0a	covered	stance 10 of Aida: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Aida_em10_at00_pl	covered	a zombie near the player: pe_re2_partner_aims
+partners	Aida_em10_at00_spl	covered	a zombie near her: pe_re2_partner_aims
+partners	Aida_em25_at00_pl	covered	a spider near the player: pe_re2_partner_aims
+partners	Aida_em25_at00_spl	covered	a spider near her: pe_re2_partner_aims
+partners	Aida_em26_at00_pl	na	empty in RE2: nothing to build
+partners	Aida_em26_at00_spl	na	empty in RE2: nothing to build
 partners	Aida_mv00_br_1	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_em10_at01	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em25_at01	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_em26_at01	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv01_br_1	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv02_br_1	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Aida_em10_at01	covered	she goes on with that zombie or lets it be: pe_re2_partner_shoots
+partners	Aida_em25_at01	covered	she goes on with that spider or lets it be: pe_re2_partner_shoots
+partners	Aida_em26_at01	na	empty in RE2: nothing to build
+partners	Aida_mv01_br_1	covered	while walking: whether to stop, run or go round: pe_re_scd_partner_follow
+partners	Aida_mv02_br_1	covered	while running: whether to slow or stop: pe_re_scd_partner_follow
 partners	Aida_mv03_br	covered	Rules in enemy/pe_enemy_partner_re2.c (which enemies she minds and how she moves): pe_re2_partner_look and pe_re2_partner_hangs_back, test enemy-partner
-partners	Aida_mv04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv05_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
+partners	Aida_mv04	covered	goes back to the player's side when too far: pe_re_scd_partner_follow
+partners	Aida_mv05_br	covered	hands each step of her shooting its own decision: pe_re2_partner_shoots
 partners	Aida_mv05	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
 partners	Aida_mv05_w1	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t0_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t0	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
+partners	Aida_mv05_w1_t0_br	na	empty in RE2: nothing to build
+partners	Aida_mv05_w1_t0	covered	raises the gun, turning to it: pe_re2_partner_begin
 partners	Aida_em10_at05	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
 partners	Aida_mv05_w1_t1_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t1	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t2_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t2	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t3_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t3	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t4_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t4	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t5_br	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv05_w1_t5	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
-partners	Aida_mv06_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv06	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv07_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv07	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv08_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv08	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv09_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv09	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv0a_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv_nop_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Aida_mv05_w1_t1	covered	aims: pe_re2_partner_shoots
+partners	Aida_mv05_w1_t2_br	na	empty in RE2: nothing to build
+partners	Aida_mv05_w1_t2	covered	fires: pe_re2_partner_shoots
+partners	Aida_mv05_w1_t3_br	na	empty in RE2: nothing to build
+partners	Aida_mv05_w1_t3	covered	lowers the gun: pe_re2_partner_shoots
+partners	Aida_mv05_w1_t4_br	na	empty in RE2: nothing to build
+partners	Aida_mv05_w1_t4	na	nothing in RE2 enters it: no routine and no script on either disc
+partners	Aida_mv05_w1_t5_br	na	empty in RE2: nothing to build
+partners	Aida_mv05_w1_t5	na	nothing in RE2 enters it: no routine and no script on either disc
+partners	Aida_mv06_br	na	empty in RE2: nothing to build
+partners	Aida_mv06	na	nothing in RE2 enters it: no routine and no script on either disc
+partners	Aida_mv07_br	na	empty in RE2: nothing to build
+partners	Aida_mv07	todo	on the stairs: turns square to them and climbs step by step (Sca_hit_stairs, from Spl_sce0e only) (PLAN 27)
+partners	Aida_mv08_br	na	empty in RE2: nothing to build
+partners	Aida_mv08	todo	climbs up: turns square to it, the room's moves 6 and 7, and goes up over the move; ours puts her on top in one frame (PLAN 28)
+partners	Aida_mv09_br	na	empty in RE2: nothing to build
+partners	Aida_mv09	todo	jumps down: moves 7, 8 and 9, falling; ours puts her at the bottom in one frame (PLAN 28)
+partners	Aida_mv0a_br	na	empty in RE2: nothing to build
+partners	Aida_mv_nop_br	na	empty in RE2: nothing to build
 partners	Aida_mv0b_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv0b_nop	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Aida_mv0b_br_1	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type01	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type02	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type05	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type06	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type07	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type08	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type09	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_Move_type0a	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_mv00	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_nop_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Sherry_mv06_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Aida_mv0b_nop	na	empty in RE2: nothing to build
+partners	Aida_mv0b_br_1	covered	while standing as the player does: when to go on: pe_re_scd_partner_follow
+partners	Sherry_Move_type00	covered	stance 0 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type01	covered	stance 1 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type02	covered	stance 2 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type03	covered	stance 3 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type04	covered	stance 4 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type05	covered	stance 5 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type06	covered	stance 6 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type07	covered	stance 7 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type08	covered	stance 8 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type09	covered	stance 9 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_Move_type0a	covered	stance 10 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
+partners	Sherry_mv00	todo	idling is built; not her head: sitting (step 5), she looks at the player within 6000 and straight ahead beyond (PLAN 33)
+partners	Spl_nop_br	na	empty in RE2: nothing to build
+partners	Sherry_mv06_br	na	nothing in RE2 enters it: no routine and no script on either disc
 partners	Aida_before	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c. Her skin bends at the joints (Aida_Jh_move): pe_re_bend_re2.c, test pe_re_shape_test.c, seen in 6-11, 5-05 and 6-07
-partners	Aida_after	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Aida_after	covered	Ada's skin bent after each move: pe_re_bend_of
 partners	Spl_enemy_ck	covered	Rules in enemy/pe_enemy_partner_re2.c (which enemies she minds and how she moves): pe_re2_partner_look and pe_re2_partner_hangs_back, test enemy-partner
 partners	Spl_em_pos_ck	covered	Rules in enemy/pe_enemy_partner_re2.c (which enemies she minds and how she moves): pe_re2_partner_look and pe_re2_partner_hangs_back, test enemy-partner
 partners	Spl_em_cdir_ck	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_pllock_get	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_life_down	covered	pe_re_scd_partner_hurt in runtime/pe_re_scd.c, blows from host-pe1/pe_re_enemy_rules.c; test re-session-actors; seen in game: dogs bite Sherry, her death ends the game
 partners	Spl_sce01	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce02	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce09	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce0a	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce0b	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce0c	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce0d	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_sce02	covered	a clip at half or double speed: pe_re_scd_scene_actors
+partners	Spl_sce03	na	nothing in RE2 enters it: no routine and no script on either disc
+partners	Spl_sce09	covered	turns to the point and arrives (mode 9): pe_re_actor_destination_step
+partners	Spl_sce0a	covered	a clip with its own travel (mode 10): pe_re_scd_scene_actors
+partners	Spl_sce0b	covered	the same from the person's own moves (mode 11): pe_re_scd_scene_actors
+partners	Spl_sce0c	covered	the same from the room's moves (mode 12): pe_re_scd_scene_actors
+partners	Spl_sce0d	na	nothing in RE2 enters it: no routine and no script on either disc
 partners	Spl_sce_none0e	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce_none0f	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce_none10	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce_none11	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce0e	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce_none13	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_sce_none0f	covered	holds the pose (mode 15): pe_re_scd_scene_actors, test_hold_command's rule
+partners	Spl_sce_none10	covered	holds the pose (mode 16): pe_re_scd_scene_actors, test_hold_command's rule
+partners	Spl_sce_none11	covered	holds the pose (mode 17): pe_re_scd_scene_actors, test_hold_command's rule
+partners	Spl_sce0e	todo	the scripted walk over stairs (Plc_dest mode 0x12), by the player in 3-04 and 7-03: RE2 goes at Subpl_walk's speed and turn and climbs; ours falls to the plain step at 80 (PLAN 27)
+partners	Spl_sce_none13	covered	holds the pose (mode 19): pe_re_scd_scene_actors, test_hold_command's rule
 partners	Spl_sce_none14	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce12	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_sce12	covered	turns on the spot (mode 0x15): pe_re_actor_destination_step
 partners	Spl_sce16	na	empty in RE2
 partners	Spl_sce17	na	empty in RE2
 partners	Spl_sce18	na	empty in RE2
-partners	Spl_sce_mv03	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
-partners	Spl_sce_mv04	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
+partners	Spl_sce_mv03	covered	a clip's frames with its travel, the body of modes 10 to 12: pe_re_scd_scene_actors
+partners	Spl_sce_mv04	covered	the clip stepped once, twice or every other frame: pe_re_scd_scene_actors
 partners	Spl_Sp_Move	done	runs the person's own young-G routine on Routine_0 8 (runtime/pe_re_scd.c carrier_order, pe_re_carrier.c; tests re-carrier, re-session-world)
 partners	Spl_sp40_00	done	Irons's body: weights, shake, blood, repaints at 40 and 50, young out at 70, Timer0 count (pe_re_carrier_re2.c; tests re-carrier, re-session-world)
 partners	Spl_sp44_00	done	Ben's body, as Irons's without the count (pe_re_carrier_re2.c; test re-carrier)
@@ -643,3 +643,131 @@ bodies	ResetSpadStack2	psx-only	the console's memory and picture loading
 bodies	Get_work	psx-only	the console's memory and picture loading
 bodies	Free_work	psx-only	the console's memory and picture loading
 system	InitGeom_func	psx-only	starts the console's GTE
+partners	Spl_sce06	todo	stand still (Plc_dest mode 6): RE2 stops them where they are in the idle clip, ignoring the point and setting no flag; ours walks the player on to it and puts anyone else there as arrived. 1-13, 6-02, 7-03, 3-0A (PLAN 26)
+bodies	Kage_work_set	todo	a shadow under every person and enemy, each kind its own size (Spl_Init's kage_tbl, each EM's init); ours draws only those a room's script sets, and the player's in a fight (PLAN 29)
+bodies	Kage_work9_set	todo	the nine-piece shadow of the player, G3 and G4; ours has the player's in a fight and not theirs (PLAN 29)
+bodies	Kage_work_color_set	todo	a shadow's strength: a crow's lightens as it flies up (Em21); a script's own (Kage_set) is built (PLAN 29)
+bodies	Kage_work9_color_set	todo	the nine-piece shadow's strength, the player's and G4's (PLAN 29)
+bodies	Mirror_model_cp	todo	the player's reflection in 2-0E's mirror: ours mirrors the people and enemies there, never the player (PLAN 32)
+bodies	Init_mirror_weapon	todo	the held weapon's place in the mirror (PLAN 32)
+bodies	Mirror_weapon_cp	todo	the held weapon in the mirror, changed with it (PLAN 32)
+menus	St_init_map_rooms	todo	the map a script opens (St_map_hint, 3-01, 3-04, 3-07, 3-0B, 6-03) is on a page of its own choosing; ours opens on the page the player is on (PLAN 34)
+menus	St_disp_map_rooms	todo	that map marks the room the story means, blinking (St_room_tbl); ours marks the player's (PLAN 34)
+menus	St_init_disp_map	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_num	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_cursol0	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_cursol1	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_message	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_frame	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_menu0	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_menu1	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_itemlist	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_equip	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_wall	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_ECG	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_itp	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_filesel	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_disp_file	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	St_init_itembox	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
+menus	Print_args	psx-only	the console's letters and debug print: the host draws the text
+menus	Print8	psx-only	the console's letters and debug print: the host draws the text
+menus	Print_main	psx-only	the console's letters and debug print: the host draws the text
+menus	Moji_trans_main	psx-only	the console's letters and debug print: the host draws the text
+menus	moji_trans_main	psx-only	the console's letters and debug print: the host draws the text
+menus	Moji_buff_init	psx-only	the console's letters and debug print: the host draws the text
+menus	Moji_init	psx-only	the console's letters and debug print: the host draws the text
+menus	Moji_mode_init	psx-only	the console's letters and debug print: the host draws the text
+menus	Config_main	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_padd_main	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_padd_opt	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_padd_vib	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_padd_clr	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_padd_res	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_move	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_padd_con	na	RE2's controls page, with its button cheat for endless ammo: the settings are RE-Play's own
+menus	model_disp	na	the turning books of RE2's file list: ours lists the files by name
+menus	St_init00	covered	opens the status screen: pe_re_menu_open_status
+menus	St_main00	covered	runs its tabs: pe_re_menu_select
+menus	St_menu0_select	covered	picks a tab: pe_re_menu_move_in_frame
+menus	St_menu0_item	covered	the items tab, with use, check and combine: pe_re_inv_use, pe_re_inv_combine
+menus	move_file_tag	covered	moves over the files: pe_re_menu_move_in_frame
+menus	St_menu1_map	covered	the map tab, floor by floor: pe_re_map_view
+menus	St_init03	covered	opens the map by itself: pe_re_map_page
+menus	St_main03	covered	runs it: pe_re_menu_build_frame
+menus	St_map_cancel	covered	Cancel closes the map a script opened: pe_re_menu_select
+menus	St_main_map_rooms	covered	runs the map a script opened: pe_re_menu_build_frame
+menus	St_init01	covered	opens the item box: pe_re_menu_open_item_box
+menus	St_main01	covered	runs it: pe_re_menu_select
+menus	St_select_menu_m	covered	moves between the box and what she carries: pe_re_menu_pane_in_frame
+menus	St_select_item_m	covered	moves in the box: pe_re_menu_move_in_frame
+menus	Exchange_item	covered	swaps or stacks a carried item with a boxed one: pe_re_inv_put_box, pe_re_inv_take_box
+menus	St_init02	covered	opens on a picked-up item or file: pe_re_take
+menus	St_main02	covered	runs it: pe_re_take
+menus	St_get_check	covered	whether there's room for it: pe_re_take
+menus	St_get_item	covered	takes it, adding to a stack: pe_re_take
+menus	St_disp_file2	covered	reads the file just picked up: pe_re_docs_read
+menus	St_get_file	covered	puts a file with the others: pe_re_docs_find
+menus	St_disp_num	covered	the count on an item: pe_re_skin_screen
+menus	St_disp_cursol0	covered	the cursor over the items: pe_re_skin_screen
+menus	St_disp_cursol1	covered	the second cursor while combining: pe_re_skin_page
+menus	St_disp_message	covered	the line under the menu: pe_re_skin_words
+menus	St_disp_menu0	covered	the tabs: pe_re_skin_page
+menus	St_disp_menu1	covered	Use, Check and Combine: pe_re_skin_page
+menus	St_disp_equip	covered	the weapon in hand: pe_re_menu_build_frame
+menus	St_disp_ECG	na	RE2's heart line and its word: the host's own menu shows her life
+menus	St_disp_filesel	covered	the list of files: pe_re_menu_build_frame
+menus	name_ptr_set	covered	an item's name, changed once she has checked it: pe_re_check_name
+menus	Name_disp	covered	prints that name: pe_re_check_name
+bodies	Kage_work_init	psx-only	the console's list of shadows and their packets: ours are drawn by draw_shadows
+bodies	Kage_work9_init	psx-only	the console's list of shadows and their packets: ours are drawn by draw_shadows
+bodies	Kage_work_sort	psx-only	the console's list of shadows and their packets: ours are drawn by draw_shadows
+bodies	Kage_work9_sort	psx-only	the console's list of shadows and their packets: ours are drawn by draw_shadows
+bodies	Ryu_Parts_SortGT3	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Ryu_Parts_SortGT4	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Aida_Jh_sort	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Pl_set_packet	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	Sa_dat_set	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
+bodies	HMatrix1	psx-only	the console's vector and matrix helpers
+bodies	hokan_svec	psx-only	the console's vector and matrix helpers
+bodies	CompM	psx-only	the console's vector and matrix helpers
+bodies	MulLMatrix	psx-only	the console's vector and matrix helpers
+bodies	Rot_vector_super	psx-only	the console's vector and matrix helpers
+bodies	Get_parts_world_dir	na	nothing in RE2 calls it
+bodies	Sikai_ck	na	nothing in RE2 calls it
+bodies	Sa_parts_mod	na	nothing in RE2 calls it
+bodies	Sa_parts_allmv2	na	nothing in RE2 calls it
+bodies	Hani_ck	covered	whether a point is inside a box: pe_re_zone_check
+bodies	L_pos_ckXZ	covered	whether two are within a distance on the floor: pe_re_zone_check, pe_re_walls_between
+bodies	Rnd	covered	the random byte: each enemy's own roll comes from the host (rnd in its tests), pe_re2_partner_look
+bodies	MulKage	covered	lays a shadow on the floor under its part: pe_re_scd_shadows
+bodies	Texture_Move_GT4	covered	a face's picture moves over the page, for eyes and wounds: pe_re_repaint_face, pe_re_shape_re2
+bodies	Rot_neck_em_n	covered	an enemy's head turns to the player: pe_re_scd_neck_step
+bodies	Aida_Jh_init	covered	Ada's bending skin set up: pe_re_bend_of
+bodies	Jh_set	covered	one joint's skin set up: pe_re_bend_of
+bodies	Mot_play2	covered	plays a move in steps, blended in: pe_re_scd_scene_actors
+bodies	Mot_play_init	covered	starts a move for it: pe_re_scd_scene_actors
+bodies	Mot_play2_spxz	covered	the same with the move's travel: pe_re_scd_scene_actors
+bodies	Em_init_super	covered	sets up a wall or ceiling walker's own axes: pe_re2_climb_begin
+bodies	Goto01_super	covered	turns such an enemy on the wall it is on: pe_re2_climb_step
+bodies	Ck_em_id	covered	how many more of its kind are there, for dogs in a pack, two giant spiders and two plants: each view's `others` or `other`, pe_re2_climb_step
+bodies	Enemy_work_set	covered	a new enemy's place in the table: pe_re_scd_run
+bodies	Kill_enemy_work	covered	takes one out: pe_re_scd_scene_actors leaves it out
+bodies	Em_move_tbl_set	psx-only	points each kind at its overlay's routines: ours are all built in
+bodies	J_seq2	covered	a move's frame, blended with the one before: pe_re_scd_scene_actors
+bodies	Sa_parts_allmv	covered	a part between its key shapes: pe_re_shape_verts
+bodies	Sa_parts_offset_allmv	covered	the parts' places between key shapes: pe_re_shape_places
+bodies	Mirror_view	covered	the camera on the mirror's other side: pe_re_scd_run keeps its plane, drawn by draw_mirror_actors
+bodies	Mirror_in_view	covered	whether the mirror is in the picture: drawn by draw_mirror_actors from pe_re_scd_run's plane
+bodies	Mirror_matrix_set	covered	the mirrored camera's matrix: draw_mirror_actors mirrors the bodies instead, pe_re_scd_run
+bodies	Set_view	covered	the cut's camera: pe_re_in_camera_area picks the cut
+bodies	Flg_on	covered	sets a flag: pe_re_flag_set
+bodies	Flg_off	covered	clears a flag: pe_re_flag_set
+bodies	Set_front_pos	covered	the point ahead she examines: pe_re_zone_check
+system	Init_global	covered	a new game's flags and things: pe_re_session_enter
+system	Psp_set	covered	picks a cut's masks: pe_re_session_enter
+system	Psp_ctr	na	nothing in RE2 calls it
+system	Pad_vib_get_free	covered	a free place for a rumble: pe_re_rumble_start
+system	Pad_vib_count	covered	counts a rumble down: pe_re_rumble_step
+system	Init_main	psx-only	starts the console's own state
+system	Psp_init0	psx-only	the console's room for the masks' packets
+system	Psp_init1	psx-only	the console's room for the masks' packets

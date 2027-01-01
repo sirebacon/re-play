@@ -109,9 +109,9 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **Stages & Room Setpieces** (`stages`) | 7 | 0/0 (100%) | **0** | 14 | 0/14 | — |
-| **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 46/114 (40%) | **68** | 64 | 47/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
-| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 67/124 (54%) | **57** | 33 | 63/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
-| **Main Loop, Camera Cuts, Fades & Pad** (`system`) | 8 | 21/29 (72%) | **8** | 56 | 27/91 | `pe_enemy_scene_re2.h`, `pe_hd_host.h`, `pe_re_enemy_g23_re2.c`, `pe_re_stage.c` |
+| **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 87/89 (97%) | **2** | 89 | 47/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
+| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 100/109 (91%) | **9** | 48 | 65/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
+| **Main Loop, Camera Cuts, Fades & Pad** (`system`) | 8 | 26/26 (100%) | **0** | 59 | 27/91 | `pe_enemy_scene_re2.h`, `pe_hd_host.h`, `pe_re_enemy_g23_re2.c`, `pe_re_stage.c` |
 | **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_vram_api.h` |
 | **Death Demos & Kill Cutscenes** (`diedemo`) | 2 | 24/24 (100%) | **0** | 1 | 16/26 | `pe_re_diedemo.c`, `pe_re_diedemo.h`, `pe_re_diedemo_card_re2.c`, `pe_re_diedemo_re2.c` |
 | **Weapons & Ballistics** (`weapons`) | 2 | 67/67 (100%) | **0** | 27 | 26/94 | `pe_enemy_crow_re2.c`, `pe_enemy_limbs_re2.c`, `pe_enemy_limbs_re2.h`, `pe_enemy_partner_re2.c` |
@@ -119,10 +119,10 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | **ESP Visual Effects & Projectiles** (`esp`) | 2 | 116/116 (100%) | **0** | 0 | 116/116 | `pe_enemy_arm_re2.h`, `pe_enemy_blow.h`, `pe_enemy_larva_re2.h`, `pe_enemy_room_re2.h` |
 | **Player, Status & Water** (`player`) | 3 | 64/64 (100%) | **0** | 12 | 35/78 | `pe_enemy_blow.h`, `pe_enemy_g3_re2.h`, `pe_re_enemy_ivy_re2.c`, `pe_re_enemy_rules.c` |
 | **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `main_menu_rows_api.h` |
-| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 175/180 (97%) | **5** | 1 | 64/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_re_enemy_rules.c`, `pe_re_stage.c` |
+| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 174/180 (96%) | **6** | 1 | 70/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_enemy_young_scene_re2.c`, `pe_re_enemy_rules.c` |
 | **Collision, Floors & Pathfinding** (`collision`) | 2 | 45/45 (100%) | **0** | 0 | 28/45 | `pe_enemy_climb_re2.h`, `pe_enemy_crow_re2.c`, `pe_enemy_dog_re2.h`, `pe_enemy_partner_re2.h` |
-| **Sound, BGM & Voice** (`audio`) | 1 | 18/18 (100%) | **0** | 14 | 9/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
-| **Game Flow, Endings & Events** (`flow`) | 9 | 62/62 (100%) | **0** | 69 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
+| **Sound, BGM & Voice** (`audio`) | 1 | 16/18 (88%) | **2** | 14 | 9/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
+| **Game Flow, Endings & Events** (`flow`) | 9 | 49/51 (96%) | **2** | 80 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
 
 Files skipped whole, and why:
 
@@ -141,19 +141,31 @@ Files skipped whole, and why:
 - `STAGE7.C`: one table of the stage's enemies
 - `TRANS.C`: handing polygons to the console's GPU
 
-### Known and Not Built (9)
+### Known and Not Built (21)
 
 | Routine | File:Line | What it does |
 | --- | --- | --- |
+| `menus:St_disp_map_rooms` | `ST_SUB00.C:3119` | that map marks the room the story means, blinking (St_room_tbl); ours marks the player's (PLAN 34) |
+| `menus:St_init_map_rooms` | `ST_SUB00.C:3335` | the map a script opens (St_map_hint, 3-01, 3-04, 3-07, 3-0B, 6-03) is on a page of its own choosing; ours opens on the page the player is on (PLAN 34) |
+| `bodies:Kage_work_set` | `EM_SUB.C:675` | a shadow under every person and enemy, each kind its own size (Spl_Init's kage_tbl, each EM's init); ours draws only those a room's script sets, and the player's in a fight (PLAN 29) |
+| `bodies:Kage_work9_set` | `EM_SUB.C:721` | the nine-piece shadow of the player, G3 and G4; ours has the player's in a fight and not theirs (PLAN 29) |
+| `bodies:Kage_work_color_set` | `EM_SUB.C:1074` | a shadow's strength: a crow's lightens as it flies up (Em21); a script's own (Kage_set) is built (PLAN 29) |
+| `bodies:Kage_work9_color_set` | `EM_SUB.C:1080` | the nine-piece shadow's strength, the player's and G4's (PLAN 29) |
 | `bodies:Kg_Jh_init` | `EM_SUB.C:2123` | adult G's skin bends at its joints |
 | `bodies:Kg_Jh_move` | `EM_SUB.C:2131` | adult G's skin bends at its joints |
-| `bodies:Bomb_Parts_SortGT3` | `MD_SUB.C:490` | scatters the triangles of a burst part (docs/PLAN.md 13) |
-| `bodies:Bomb_Parts_SortGT4` | `MD_SUB.C:600` | scatters the quads of a burst part (docs/PLAN.md 13) |
-| `partners:Spl_in40` | `SPL.C:507` | the hand is built (runtime/pe_re_spare_re2.c); part 16, his chest, swells and is not drawn |
-| `partners:Spl_in44` | `SPL.C:672` | Ben's part 15 is his chest, which swells |
-| `partners:Spl_Sp_Move` | `SPL_SP.C:39` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them |
-| `partners:Spl_sp40_00` | `SPL_SP.C:44` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Irons) |
-| `partners:Spl_sp44_00` | `SPL_SP.C:344` | the person's body swells and splits as the young comes out of it, bleeding, and its face and chest are repainted. Ours lets the young out (pe_re_young_scene_re2.c sets Routine_0 8) and draws nothing on them (Ben, 3-01) |
+| `bodies:Mirror_model_cp` | `MD_SUB.C:1046` | the player's reflection in 2-0E's mirror: ours mirrors the people and enemies there, never the player (PLAN 32) |
+| `bodies:Init_mirror_weapon` | `MD_SUB.C:1137` | the held weapon's place in the mirror (PLAN 32) |
+| `bodies:Mirror_weapon_cp` | `MD_SUB.C:1157` | the held weapon in the mirror, changed with it (PLAN 32) |
+| `partners:Aida_mv07` | `SPL_AUTO.C:1496` | on the stairs: turns square to them and climbs step by step (Sca_hit_stairs, from Spl_sce0e only) (PLAN 27) |
+| `partners:Aida_mv08` | `SPL_AUTO.C:1590` | climbs up: turns square to it, the room's moves 6 and 7, and goes up over the move; ours puts her on top in one frame (PLAN 28) |
+| `partners:Aida_mv09` | `SPL_AUTO.C:1731` | jumps down: moves 7, 8 and 9, falling; ours puts her at the bottom in one frame (PLAN 28) |
+| `partners:Sherry_mv00` | `SPL_AUTO.C:2267` | idling is built; not her head: sitting (step 5), she looks at the player within 6000 and straight ahead beyond (PLAN 33) |
+| `partners:Spl_sce06` | `SPL_SCE.C:227` | stand still (Plc_dest mode 6): RE2 stops them where they are in the idle clip, ignoring the point and setting no flag; ours walks the player on to it and puts anyone else there as arrived. 1-13, 6-02, 7-03, 3-0A (PLAN 26) |
+| `partners:Spl_sce0e` | `SPL_SCE.C:362` | the scripted walk over stairs (Plc_dest mode 0x12), by the player in 3-04 and 7-03: RE2 goes at Subpl_walk's speed and turn and climbs; ours falls to the plain step at 80 (PLAN 27) |
+| `audio:Snd_bgm_set` | `SND.C:1100` | in the new room: a song both rooms share plays on where it was; ours starts it again (PLAN 31) |
+| `audio:Snd_bgm_ck` | `SND.C:1187` | before a door: only a song the next room doesn't share fades, over 90 frames; ours stops every song at every door (PLAN 31) |
+| `flow:Gun_light_set` | `GAME.C:603` | a shot lights the room: the cut's third light goes to 255, 230, 160 ahead of the shooter, then half that the next frame (PLAN 30) |
+| `flow:Gun_light_reset` | `GAME.C:664` | puts the cut's own light back after each lit frame (PLAN 30) |
 
 ### Subsystem: Stages & Room Setpieces (`stages`)
 
@@ -171,12 +183,12 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `ST_SUB00.C` | 24 | 10 | `St_init00`, `St_main00`, `St_menu0_select`, `St_menu0_item`, `move_file_tag`, `St_init_disp_map`, `St_menu1_map`, `St_init03`, `St_main03`, `St_disp_map_rooms`, `St_init_map_rooms`, `St_map_cancel`, `St_main_map_rooms` |
-| `ST_SUB01.C` | 7 | 1 | `St_init01`, `St_main01`, `St_select_menu_m`, `St_select_item_m`, `Exchange_item`, `St_init_itembox` |
-| `ST_SUB02.C` | 6 | 0 | `St_init02`, `St_main02`, `St_get_check`, `St_get_item`, `St_disp_file2`, `St_get_file` |
-| `ST_SUB04.C` | 33 | 8 | `St_init_disp_num`, `St_disp_num`, `St_init_disp_cursol0`, `St_disp_cursol0`, `St_init_disp_cursol1`, `St_disp_cursol1`, `St_init_disp_message`, `St_disp_message`, `St_init_disp_frame`, `St_init_disp_menu0`, `St_disp_menu0`, `St_init_disp_menu1`, `St_disp_menu1`, `St_init_disp_itemlist`, `St_init_disp_equip` *(+9 more)* |
-| `CONFIG.C` | 19 | 9 | `Config_main`, `Config_padd_main`, `Config_padd_opt`, `Config_padd_con`, `Config_padd_vib`, `Config_padd_clr`, `Config_padd_res`, `Config_move` |
-| `MOJIDISP.C` | 20 | 9 | `Print_args`, `Print8`, `Print8`, `Print_main`, `Moji_trans_main`, `name_ptr_set`, `Name_disp`, `moji_trans_main`, `Moji_buff_init`, `Moji_init`, `Moji_mode_init` |
+| `ST_SUB00.C` | 24 | 10 | `St_disp_map_rooms`, `St_init_map_rooms` |
+| `ST_SUB01.C` | 7 | 1 | *(0 open gameplay; 1 PSX/bonus skipped)* |
+| `ST_SUB02.C` | 6 | 0 | *(all resolved)* |
+| `ST_SUB04.C` | 33 | 8 | *(0 open gameplay; 15 PSX/bonus skipped)* |
+| `CONFIG.C` | 19 | 9 | *(0 open gameplay; 2 PSX/bonus skipped)* |
+| `MOJIDISP.C` | 20 | 9 | *(0 open gameplay; 9 PSX/bonus skipped)* |
 | `SELECT.C` | 43 | 0 | *(0 open gameplay; 43 PSX/bonus skipped)* |
 | `MEM_CARD.C` | 27 | 10 | *(0 open gameplay; 17 PSX/bonus skipped)* |
 
@@ -184,23 +196,23 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `EM_SUB.C` | 59 | 34 | `Hani_ck`, `L_pos_ckXZ`, `Sikai_ck`, `Rnd`, `Kage_work_init`, `Kage_work9_init`, `Kage_work_set`, `Kage_work9_set`, `MulKage`, `Kage_work_sort`, `Kage_work9_sort`, `Kage_work_color_set`, `Kage_work9_color_set`, `Texture_Move_GT4`, `Rot_neck_em_n` *(+5 more)* |
-| `EM_SUB2.C` | 14 | 7 | `Mot_play2`, `Mot_play_init`, `Mot_play2_spxz`, `Em_init_super`, `Ck_em_id`, `Goto01_super`, `Get_parts_world_dir` |
-| `EM_SET.C` | 8 | 3 | `Enemy_work_set`, `Kill_enemy_work`, `Em_move_tbl_set` |
-| `JOINT.C` | 25 | 12 | `HMatrix1`, `hokan_svec`, `Pl_set_packet`, `J_seq2` |
-| `SABUN.C` | 6 | 0 | `Sa_dat_set`, `Sa_parts_mod`, `Sa_parts_allmv2`, `Sa_parts_allmv`, `Sa_parts_offset_allmv` |
-| `MD_SUB.C` | 25 | 1 | `CompM`, `MulLMatrix`, `Bomb_Parts_SortGT3`, `Bomb_Parts_SortGT4`, `Ryu_Parts_SortGT3`, `Ryu_Parts_SortGT4`, `Mirror_model_cp`, `Init_mirror_weapon`, `Mirror_weapon_cp`, `Mirror_view`, `Mirror_in_view`, `Mirror_parts_view_ck`, `Mirror_matrix_set` |
-| `SUB.C` | 21 | 6 | `Set_view`, `Flg_on`, `Flg_off`, `Rot_vector_super`, `Set_front_pos` |
+| `EM_SUB.C` | 59 | 34 | `Kage_work_set`, `Kage_work9_set`, `Kage_work_color_set`, `Kage_work9_color_set`, `Kg_Jh_init`, `Kg_Jh_move` |
+| `EM_SUB2.C` | 14 | 7 | *(all resolved)* |
+| `EM_SET.C` | 8 | 3 | *(0 open gameplay; 3 PSX/bonus skipped)* |
+| `JOINT.C` | 25 | 12 | *(0 open gameplay; 12 PSX/bonus skipped)* |
+| `SABUN.C` | 6 | 0 | *(0 open gameplay; 2 PSX/bonus skipped)* |
+| `MD_SUB.C` | 25 | 3 | `Mirror_model_cp`, `Init_mirror_weapon`, `Mirror_weapon_cp` |
+| `SUB.C` | 21 | 6 | *(0 open gameplay; 11 PSX/bonus skipped)* |
 
 ### Subsystem: Main Loop, Camera Cuts, Fades & Pad (`system`)
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `MAIN.C` | 19 | 15 | `Init_main`, `Init_global` |
-| `PAD.C` | 9 | 7 | `Pad_vib_get_free`, `Pad_vib_count` |
+| `MAIN.C` | 19 | 15 | *(0 open gameplay; 3 PSX/bonus skipped)* |
+| `PAD.C` | 9 | 7 | *(all resolved)* |
 | `TRANS.C` | 6 | 2 | *(0 open gameplay; 4 PSX/bonus skipped)* |
 | `POLY_SUB.C` | 6 | 0 | *(0 open gameplay; 6 PSX/bonus skipped)* |
-| `PSP.C` | 5 | 0 | `Psp_init0`, `Psp_init1`, `Psp_set`, `Psp_ctr` |
+| `PSP.C` | 5 | 0 | *(0 open gameplay; 3 PSX/bonus skipped)* |
 | `CD.C` | 18 | 0 | *(0 open gameplay; 18 PSX/bonus skipped)* |
 | `MONITOR.C` | 12 | 1 | *(0 open gameplay; 11 PSX/bonus skipped)* |
 | `PC_SYS.C` | 16 | 2 | *(0 open gameplay; 14 PSX/bonus skipped)* |
@@ -262,10 +274,10 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `SPL.C` | 46 | 16 | `Spl_in40`, `Spl_in44` |
-| `SPL_AUTO.C` | 100 | 35 | *(all resolved)* |
-| `SPL_SCE.C` | 32 | 13 | *(all resolved)* |
-| `SPL_SP.C` | 3 | 0 | `Spl_Sp_Move`, `Spl_sp40_00`, `Spl_sp44_00` |
+| `SPL.C` | 46 | 19 | *(0 open gameplay; 1 PSX/bonus skipped)* |
+| `SPL_AUTO.C` | 100 | 35 | `Aida_mv07`, `Aida_mv08`, `Aida_mv09`, `Sherry_mv00` |
+| `SPL_SCE.C` | 32 | 13 | `Spl_sce06`, `Spl_sce0e` |
+| `SPL_SP.C` | 3 | 3 | *(all resolved)* |
 
 ### Subsystem: Collision, Floors & Pathfinding (`collision`)
 
@@ -278,18 +290,18 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `SND.C` | 32 | 9 | *(0 open gameplay; 14 PSX/bonus skipped)* |
+| `SND.C` | 32 | 9 | `Snd_bgm_set`, `Snd_bgm_ck` |
 
 ### Subsystem: Game Flow, Endings & Events (`flow`)
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `GAME.C` | 5 | 1 | *(0 open gameplay; 1 PSX/bonus skipped)* |
+| `GAME.C` | 5 | 1 | `Gun_light_set`, `Gun_light_reset` |
 | `ROOM.C` | 4 | 3 | *(all resolved)* |
 | `TITLE.C` | 48 | 11 | *(0 open gameplay; 33 PSX/bonus skipped)* |
 | `OPENING.C` | 13 | 1 | *(0 open gameplay; 12 PSX/bonus skipped)* |
-| `ENDING.C` | 19 | 11 | *(0 open gameplay; 4 PSX/bonus skipped)* |
-| `RESULT.C` | 17 | 0 | *(0 open gameplay; 9 PSX/bonus skipped)* |
+| `ENDING.C` | 19 | 11 | *(0 open gameplay; 7 PSX/bonus skipped)* |
+| `RESULT.C` | 17 | 0 | *(0 open gameplay; 17 PSX/bonus skipped)* |
 | `MOVIE.C` | 15 | 7 | *(0 open gameplay; 8 PSX/bonus skipped)* |
 | `PC_EVENT.C` | 4 | 0 | *(all resolved)* |
 | `LINE_SCR.C` | 7 | 5 | *(0 open gameplay; 2 PSX/bonus skipped)* |
