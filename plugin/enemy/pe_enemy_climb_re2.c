@@ -233,6 +233,14 @@ int pe_re2_licker_hears(const PeRe2ClimbView *v) {
     return v->touched || v->loud || (v->dist < 3000 && v->walks);
 }
 
+/* Em22_search_lv1: Branch(L_pl, 3000, 5000, 7000). Under 3000 anything but her standing still (Player.Routine_1), to 5000
+ * a shot, a step or a run (Room_player_flg 0x17), past it a shot or a run (5). (Her shot comes from her aiming, so it is
+ * heard at any range; her turning on the spot isn't seen here.) */
+int pe_re2_licker_listens(const PeRe2ClimbView *v) {
+    if (!v->alive) return 0;
+    return v->touched || v->loud || (v->dist < 5000 && v->walks);
+}
+
 int pe_re2_licker_turns_away(const PeRe2RoomCollision *room, int floor, const int pos[3], int facing, int spd, int *state) {
     const PeRe2Collider *wall;
     PeOnSurface b = {.facing = facing};

@@ -94,6 +94,9 @@ int pe_re2_climb_hit(PeRe2Climber *c, int dead);
 PeRe2ClimbStep pe_re2_climb_step(PeRe2Climber *c, const PeRe2ClimbView *v);
 /* Does it hear her (Em22_search_lv0)? Up close, a step; from any distance, running or a shot */
 int pe_re2_licker_hears(const PeRe2ClimbView *v);
+/* Em22_search_lv1 (Em24's the same): one that heard her rears and listens again; then a shot or a run anywhere, or her
+ * moving within 5000, and it goes for her. */
+int pe_re2_licker_listens(const PeRe2ClimbView *v);
 /* Em22_Wall_escape: one on the floor `spd` a frame turns away from a wall 1800 ahead of it, the way it began. `state`
  * is kept between frames, 0 to begin with. What it turns by, 0 with none there. */
 int pe_re2_licker_turns_away(const PeRe2RoomCollision *room, int floor, const int pos[3], int facing, int spd, int *state);

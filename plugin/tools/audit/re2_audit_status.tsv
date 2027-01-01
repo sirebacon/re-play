@@ -85,7 +85,7 @@ EM22	Em22_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch,
 EM22	Em22_mv14	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM22	Dm_eff_spark	todo	a Sparkshot hit puts five sparks on parts 6, 15, 1, 2 and 20 over 16 frames and greys it (Color_chg 0x48); ours gives one effect at part 0 (pe_enemy_elemental_hit) (PLAN 38)
 EM22	Em22_Atd_set_2	todo	a licker that starts on a wall or ceiling has narrower bodies (Eff_at_r 484, not 700) and a third box 0x400 ahead; ours keeps 700 (pe_re_area_re2.c width_of) (PLAN 37)
-EM22	Em22_search_lv1	todo	after the first noise RE2's licker rears and listens (mv0e with mv04), and attacks only on her moving within 3000, a shot within 5000, or running or landing further; ours goes for her on the first noise (pe_re_climbers_re2.c) (PLAN 37)
+EM22	Em22_search_lv1	done	heard, it rears and listens (mv0e, then mv04), and goes for her from its 11th frame on her moving within 5000 or a shot or run anywhere: pe_re2_licker_listens, pe_re_climbers_re2.c creeps (test_licker_listens)
 EM22	Em22_set_cut_ck	todo	called from Em22_Die: marks its parts to be culled one by one against the camera's area, so a body across an area edge still shows; ours hides whole bodies by their root (pe_re_play.c hide_outside_camera). Check against the disc first (PLAN 39)
 EM22	Em22_tongue_move	covered	called from EM_MAIN: the tongue's 17-frame wait, grow and draw back: pe_re2_shape_licker_tongue (test pe_re_shape_test.c)
 EM22	Gunarea_chg	todo	each state sets which aim heights can hit it (Be_flg bits 26 to 28, read as part_mask by PL_WEP.C): low shots on the floor, high on a wall or ceiling, none at Gun_area 5. Nothing of ours reads it (PLAN 37)
@@ -103,7 +103,7 @@ EM24	Em24_Wall_escape	done	pe_enemy_licker_escape_test.c: twenty contacts and th
 EM24	Dm_eff_bite_blood	todo	as EM22's leap: four bursts of her blood over 7 frames; no BLOOD row for its leap (PLAN 38)
 EM24	Dm_eff_spark	todo	as EM22: five sparks over 16 frames and the 0x48 grey; ours one effect at part 0 (PLAN 38)
 EM24	Em24_Atd_set_2	todo	as EM22: on a wall Eff_at_r 484 and a third box; ours 700 (PLAN 37)
-EM24	Em24_search_lv1	todo	as EM22: the listening loop before it attacks (PLAN 37)
+EM24	Em24_search_lv1	done	as EM22: pe_re2_licker_listens in the same creeper (test_licker_listens)
 EM24	Em24_set_cut_ck	todo	called from Em24_Die: as EM22's, parts culled one by one; ours hides the whole body by its root. Check against the disc first (PLAN 39)
 EM24	Em24_tongue_move	covered	called from EM_MAIN: pe_re2_shape_licker_tongue with the k_tongue ramp (test pe_re_shape_test.c test_licker_tongue)
 EM24	Gunarea_chg	todo	as EM22's: which aim heights can hit it, none during Em24_mv17's drop (PLAN 37)

@@ -285,17 +285,22 @@ int pe_re2_scene_climber(PeReScdRun *run, const PeReScdHost *host, int slot) {
 }
 
 /* EM22.C Em22_mv00: one on the floor that hasn't heard her creeps a little way (its move 3), then walks (move 1) until one
- * clip end in four, turning by 12 a frame from the walls ahead of it. Blind, it knows of her only by what it hears. */
+ * clip end in four, turning by 12 a frame from the walls ahead of it. Blind, it knows of her only by what it hears.
+ * Em22_mv0e: once it hears her it stops and rears, listening (move 4, twice through); from its 11th frame there, any
+ * more of her (Em22_search_lv1) and it goes for her. Heard no more, it settles (Em22_mv04, move 5) and creeps again,
+ * so she can stand still by one. EM24.C's are the same. */
 typedef struct {
     const PeReSession *of;
     unsigned loads;
     uint32_t generation;
     double her_x, her_z;
     int knows_her, walks, away, shows;
+    int rears, listened;                                    /* 1 and 2 its two rears, 3 it settles; frames since it heard */
 } Creeper;
 static Creeper s_creeps[16];
 static int creeps(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollision *room, PeReEnemyPlacement *e, const PeReFieldSight *sight) {
-    enum { CREEPS = 3, WALKS = 1, TURNS = 12, ITS_RADIUS = 310, SHE_IS_THIS_WIDE = PE_RE_PLAYER_WIDTH, IT_IS = 0x180 };
+    enum { CREEPS = 3, WALKS = 1, TURNS = 12, ITS_RADIUS = 310, SHE_IS_THIS_WIDE = PE_RE_PLAYER_WIDTH, IT_IS = 0x180,
+           REARS = 4, SETTLES = 5, LISTENS_FROM = 11 };
     PeReScdRun *run = &s->run;
     Creeper *k = &s_creeps[e->slot];
     PeReEnemyRoutine *r = &run->em_routine[e->slot];
@@ -307,9 +312,17 @@ static int creeps(PeReSession *s, const PeReScdHost *host, const PeRe2RoomCollis
                               .touched = sight->same_floor && sight->dist < SHE_IS_THIS_WIDE + IT_IS};
     const PeReSceneMotion *shown = &run->scene[e->slot];
     const int mine = shown->active && shown->direct && shown->routine;
-    if (pe_re2_licker_hears(&v)) {
-        run->em_alerted[e->slot] = 1;
-        return 0;
+    if (!k->rears && pe_re2_licker_hears(&v)) k->rears = 1, k->listened = 0;     /* (Em22_search_lv0: Routine 0xE01) */
+    if (k->rears) {
+        if (k->rears < 3 && ++k->listened >= LISTENS_FROM && pe_re2_licker_listens(&v)) {
+            run->em_alerted[e->slot] = 1;                                       /* (Routine 0xF01) */
+            return 0;
+        }
+        k->shows = 1;
+        const int move = k->rears < 3 ? REARS : SETTLES;
+        if (!mine || r->move != move) r->move = (uint8_t)move, r->move_cnt = 0;
+        if (pe_re_scd_routine_frame(run, host, e->slot, (unsigned)move, 30) && ++k->rears > 3) k->rears = 0, k->walks = 0;
+        return 1;
     }
     k->shows = 1;
     const int move = k->walks ? WALKS : CREEPS;

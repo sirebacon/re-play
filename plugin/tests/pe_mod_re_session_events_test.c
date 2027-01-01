@@ -68,6 +68,35 @@ static void test_ground_enemy_variants(void) {
     }
 }
 
+/* PLAN 37: a licker on the floor that hears her steps rears and listens (EM22.C Em22_mv0e, its move 4 twice through). If she
+ * stands still it settles (Em22_mv04, move 5) and creeps again (move 3); if she walks on, from its 11th frame listening
+ * (Em22_search_lv1, and EM24.C Em24_search_lv1 the same) it goes for her. */
+static void test_licker_listens(void) {
+    static PeReSession s;
+    memset(&s, 0, sizeof s);
+    s.game = pe_re_game_named("re2");
+    s.room = 1;
+    const PeRe2RoomCollision room = {0};
+    int16_t *work = s.run.works[2];
+    work[0] = 1, work[PE_RE_MEMBER_ID] = 0x24;
+    PeReEnemyPlacement enemy = {.kind = 0x24};
+    const PeReEnemyRoutine *r = &s.run.em_routine[0];
+    double x = -2400;
+    CHECK(pe_re_session_chase(&s, &room, &enemy, 1, x, 0, 0) == 1 && r->move == 3);
+    CHECK(pe_re_session_chase(&s, &room, &enemy, 1, x += 50, 0, 0) == 1 && r->move == 4 && !s.run.em_alerted[0]);
+    int ticks = 0;
+    while (r->move == 4 && ticks < 200) { CHECK(pe_re_session_chase(&s, &room, &enemy, 1, x, 0, 0) == 1); ticks++; }
+    CHECK(r->move == 5 && !s.run.em_alerted[0] && ticks > 30);
+    while (r->move == 5 && ticks < 400) { CHECK(pe_re_session_chase(&s, &room, &enemy, 1, x, 0, 0) == 1); ticks++; }
+    CHECK(r->move == 3 && !s.run.em_alerted[0]);
+    /* she walks again, nearer than 3000: it rears and, as she goes on walking, goes for her on its 11th frame */
+    CHECK(pe_re_session_chase(&s, &room, &enemy, 1, x += 50, 0, 0) == 1 && r->move == 4);
+    for (int frame = 2; frame <= 10; frame++) CHECK(pe_re_session_chase(&s, &room, &enemy, 1, x += 50, 0, 0) == 1 && !s.run.em_alerted[0]);
+    pe_re_session_chase(&s, &room, &enemy, 1, x += 50, 0, 0);
+    CHECK(s.run.em_alerted[0]);
+    printf("ok: a licker rears and listens before it goes for her (Em22_search_lv1)\n");
+}
+
 static void test_movie_script(void) {
     /* Main proc 1 requests two movies, then sets a flag. As SCE2.C Movie_on (Init_movie_work), the
      * script goes on in the same frame; the movie plays once the frame is drawn, and a second request
@@ -806,6 +835,7 @@ static void test_bgm_unlock_ck(void) {
 int main(void) {
     test_g_arm_trip();
     test_ground_enemy_variants();
+    test_licker_listens();
     test_movie_script();
     test_system_and_voice_bits();
     test_condition_checks();

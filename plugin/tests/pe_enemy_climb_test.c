@@ -252,7 +252,20 @@ static void words(void) {
         }
 }
 
+/* Em22_search_lv0 and lv1: a step is heard at first only under 3000; once it listens, under 5000. A shot or a run is heard
+ * at any range. */
+static void listens(void) {
+    const PeRe2ClimbView step = {.alive = 1, .dist = 4000, .walks = 1}, far = {.alive = 1, .dist = 6000, .walks = 1},
+                         near = {.alive = 1, .dist = 2000, .walks = 1}, run = {.alive = 1, .dist = 20000, .loud = 1},
+                         still = {.alive = 1, .dist = 1000};
+    assert(pe_re2_licker_hears(&near) && !pe_re2_licker_hears(&step) && pe_re2_licker_hears(&run) && !pe_re2_licker_hears(&still));
+    assert(pe_re2_licker_listens(&step) && !pe_re2_licker_listens(&far) && pe_re2_licker_listens(&run) && !pe_re2_licker_listens(&still));
+    const PeRe2ClimbView dead = {.dist = 100, .walks = 1, .loud = 1};
+    assert(!pe_re2_licker_listens(&dead));
+}
+
 int main(void) {
+    listens();
     words();
     surfaces();
     hanging();
