@@ -488,6 +488,11 @@ int pe_enemy_moth_goes(Foe *f);              /* 1 while that is all it does */
 int pe_enemy_moth_dying(const Foe *f);
 int pe_enemy_moth_lives(Foe *f, int damage, int hp);
 void pe_enemy_moth_place(Foe *f);
+/* G's fourth form on its room's ledges (pe_re_enemy_g4_re2.c): as it joins, as it jumps at her, and each frame, 1 when
+ * they had its frame and 2 when that started a blow */
+void pe_enemy_g4_ledge_begin(Foe *f);
+void pe_enemy_g4_pounces(Foe *f);
+int pe_enemy_g4_ledges(Foe *f, int may);
 int pe_enemy_g4_clings(Foe *f);              /* a frame of its jump: 1 while a wall has it */
 void pe_enemy_climb_begin(Foe *f);
 int pe_enemy_climb_aloft(const Foe *f);

@@ -1054,6 +1054,7 @@ int pe_enemy_start_leap(Foe *f) {
     if (!j || pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)) < 0) return 0;
     const int start = pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_WINDUP));
     f->state = ST_LEAP;
+    pe_enemy_g4_pounces(f);
     if (pe_jump_start(j, &f->jump, start >= 0, re2, rnd()) == PE_JUMP_PLAY_AIR)
         restart(f, pack_anim(f->pack, pe_jump_clip_name(PE_JUMP_AIR)), 0);
     else
@@ -3428,6 +3429,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_climb_begin(f);
         pe_enemy_crow_begin(f);
         pe_enemy_cling_begin(f);
+        pe_enemy_g4_ledge_begin(f);
         pe_enemy_licker_begin(f);
         pe_enemy_mr_x_begin(f);
         pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f), pe_enemy_ivy_begin(f);
@@ -3653,6 +3655,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         if (pe_enemy_g1_step(f, way, 0)) return PE_CONTROL_DONE;
     }
     if (!riding && f->kind == 0x34) {
+        const int ledges = pe_enemy_g4_ledges(f, may);
+        if (ledges == 2) pe_attack_started(&s_pace, now);
+        if (ledges) return PE_CONTROL_DONE;
         if (may && !f->memo && choose_attack(f)) {
             pe_attack_started(&s_pace, now);
             return PE_CONTROL_DONE;

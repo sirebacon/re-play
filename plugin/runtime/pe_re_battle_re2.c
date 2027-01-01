@@ -106,7 +106,7 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16},
                                           {"upright_walk", 2}, {"upright_hurt", 8}, {"upright_turn", 9},
                                           {"upright_roar", 10}, {"upright_idle", 12}, {"beast_roar", 18},
-                                          {"leap_up", 19}, {"leap_land", 20}, {"perch_launch", 21},
+                                          {"leap_up", 19}, {"high_land", 20}, {"perch_launch", 21},
                                           {"rail_leap", 23}, {"rail_land", 25}};
     /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h, EM31.C Em31_mv08/09) */
     static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},

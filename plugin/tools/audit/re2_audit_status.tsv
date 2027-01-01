@@ -632,7 +632,7 @@ EM34	Em34_Tume_color	todo	called from Em34_mv02: the claw that hit her is tinted
 EM34	Em34_core_me_mv	covered	called from EM_MAIN: three eyes drift: pe_re2_shape_g4_eyes (test pe_re_shape_test.c test_g4_eyes)
 EM34	Em34_kubi	todo	called from EM_MAIN: turns G4's neck toward her each frame and tilts it down as the jaw opens; no head turn in fights (PLAN 39)
 EM34	Em34_mgdm	todo	the magnum floor blood (PLAN 38)
-EM34	Em34_pos_set	todo	called from EM_MAIN: picks which of 4 ledge spots it faces to leap up to, and the nearest drop spot of 8; ours leaps up by distance on a timer (pe_enemy_g4_step) and has no spots (PLAN 37)
+EM34	Em34_pos_set	done	pe_enemy_g4_re2.c pe_g4_spots: the ledge spots it faces (of 4 in its half, the other half's from a ledge) and the floor spot nearest her; used by pe_enemy_g4_ledges with Em34_mv03_br's choices (pe_g4_ledge_choose), Em34_mv10's jumps up and across and Em34_mv0b's drop (pe_g4_jump_step); pe_enemy_g4_test.c
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_die_wait	done	pe_enemy_arm_test.c test_g5_dies_after: killed as it lunges, backs off or reels it finishes that move first with blood on parts 0, 4, 5, then 6 and 1 (pe_g5_finishes_first, pe_g5_dying_bursts; pe_re_enemy_g5_re2.c finishes_first)

@@ -599,3 +599,9 @@ add_executable(test-carrier pe_re_carrier_test.c re_host_none.c)
 target_link_libraries(test-carrier PRIVATE re-play-core)
 target_compile_options(test-carrier PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME re-carrier COMMAND test-carrier)
+
+# G's fourth form on the ledges of its room: the spots it faces, when it goes up, across and down, and its jumps.
+add_executable(test-enemy-g4 pe_enemy_g4_test.c)
+target_link_libraries(test-enemy-g4 PRIVATE re-play-core)
+target_compile_options(test-enemy-g4 PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-g4 COMMAND test-enemy-g4)

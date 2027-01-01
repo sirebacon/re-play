@@ -656,7 +656,7 @@ int pe_enemy_g4_step(Foe *f, int way, int may) {
         pe_enemy_turn_by(f, pe_enemy_want_facing(), 32);
         pe_enemy_step_along(f, 22 / f->per);
         if (!v->clip_done) return 1;
-        const int land = pe_enemy_find_anim(f->pack, f->springs ? "rail_land" : "leap_land");
+        const int land = pe_enemy_find_anim(f->pack, f->springs ? "rail_land" : "high_land");
         if (land >= 0) {
             f->memo = 12, f->state = ST_BACK_OFF;
             pe_enemy_restart(f, land, 0);
