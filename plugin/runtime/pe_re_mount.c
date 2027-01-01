@@ -24,3 +24,17 @@ const PeReBend *pe_re_bend_of(const char *game, unsigned kind) {
         if (rules->bends[i]->kind == kind) return rules->bends[i];
     return NULL;
 }
+
+unsigned pe_re_lone_parts(const char *game, unsigned kind, unsigned now) {
+    const PeReBattleRules *rules = pe_re_battle_rules(game);
+    for (unsigned i = 0; rules && rules->lone && i < rules->nlone; i++)
+        if (kind >= rules->lone[i].from && kind <= rules->lone[i].to && (rules->lone[i].when & now)) return rules->lone[i].parts;
+    return 0;
+}
+
+unsigned pe_re_lone_unseen(unsigned lone, unsigned count, int out, int (*outside)(void *ctx, unsigned part), void *ctx) {
+    unsigned unseen = 0;
+    for (unsigned b = 0; b < count && b < 32; b++)
+        if (lone >> b & 1 ? outside(ctx, b) : out) unseen |= 1u << b;
+    return unseen;
+}

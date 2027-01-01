@@ -126,8 +126,46 @@ static void unbend(const Foe *f) {
     const ptrdiff_t i = f - s_foe;
     if (i >= 0 && i < FOES && s_bent[i]) pe_re_pack_unbend(s_bent[i], (PeEnemyPack *)(uintptr_t)f->pack);
 }
+/* A part a body turns past its clip's own angles (PeReShape.nod), put into its pack's frame only while it is drawn */
+static struct { int16_t *frame, kept[3 + 3 * PE_ENEMY_MAX_BONES]; size_t n; } s_nodded;
+static void nod(const Foe *f, int anim, int frame) {
+    const PeEnemyPack *p = f->pack;
+    int16_t turned[3 + 3 * PE_ENEMY_MAX_BONES];
+    if (!f->shape.on || anim < 0 || anim >= p->anims || p->bones > PE_ENEMY_MAX_BONES || p->anim[anim].frames <= 0) return;
+    const int last = p->anim[anim].frames - 1;
+    const size_t n = 3 + 3 * (size_t)p->bones;
+    int16_t *at = p->anim[anim].data + (size_t)(frame < 0 ? 0 : frame > last ? last : frame) * n;
+    if (pe_re_shape_nodded(&f->shape, at, (unsigned)p->bones, turned) == at) return;
+    memcpy(s_nodded.kept, at, n * sizeof *at), memcpy(at, turned, n * sizeof *at);
+    s_nodded.frame = at, s_nodded.n = n;
+}
 static void unbend_all(void) {
     for (int i = 0; i < FOES; i++) unbend(&s_foe[i]);
+    if (s_nodded.frame) memcpy(s_nodded.frame, s_nodded.kept, s_nodded.n * sizeof *s_nodded.frame);
+    s_nodded.frame = NULL;
+}
+/* The clip and frame each foe is drawn in: what the importer shows it, or what its think has put it in since */
+static struct { int anim; double frame; int falls; } s_drawn[FOES];   /* falls: beaten, it plays a clip of its own */
+static const PeEnemyControlApi *s_importer;
+static int drawn_play(int foe, int anim, int loop) {
+    const int r = s_importer->play(foe, anim, loop);
+    if (!r && foe >= 0 && foe < FOES) s_drawn[foe].anim = anim, s_drawn[foe].frame = 0;
+    return r;
+}
+static int drawn_death(int foe, int anim) {
+    const int r = s_importer->set_death(foe, anim);
+    if (!r && foe >= 0 && foe < FOES) s_drawn[foe].falls = 1;
+    return r;
+}
+static int drawn_death_pose(int foe, int frames) {
+    const int r = s_importer->set_death_pose(foe, frames);
+    if (!r && foe >= 0 && foe < FOES) s_drawn[foe].falls = 0;
+    return r;
+}
+static int drawn_frame(int foe, double frame) {
+    const int r = s_importer->set_frame(foe, frame);
+    if (!r && foe >= 0 && foe < FOES) s_drawn[foe].frame = frame;
+    return r;
 }
 static int s_cur;                    /* the foe thinking now */
 static const PeEnemyFoeView *s_v;    /* and what the game shows of it */
@@ -431,25 +469,62 @@ static void draw_sized(PeHookActorDraw *d, const Foe *f, const FieldActor *a) {
     d->view = &s_view;
 }
 
+/* What is drawn as `f`'s actor, or NULL. One that fights still, or that is held in the pose it was beaten in
+ * (set_death_pose), is posed as s_drawn has it. */
+static int foe_posed(const Foe *f) { return f->used || (f->lies && !s_drawn[f - s_foe].falls); }
+static const Foe *foe_drawn(const FieldActor *a) {
+    for (int i = 0; i < 2 * FOES; i++) {   /* one still fighting first: a beaten one's actor may serve again */
+        const Foe *f = &s_foe[i % FOES];
+        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->lies)) return f;
+    }
+    return NULL;
+}
+typedef struct { const Foe *f; const FieldActor *a; } DrawnFoe;
+static int part_outside(void *ctx, unsigned part) {
+    static const double joint[3] = {0, 0, 0};
+    const DrawnFoe *b = ctx;
+    const int i = (int)(b->f - s_foe);
+    double m[3], x, z;
+    if (pe_enemy_bone_point(b->f->pack, s_drawn[i].anim, (int)s_drawn[i].frame, (int)part, joint, m)) return 0;
+    const double yaw = ((b->f->facing + b->f->pack->yaw) & 0xFFF) * 2 * PE_ENEMY_PI / 4096.0;   /* (as the importer places it) */
+    return !pe_re_stage_battle_point(1, b->a->pos_x / 65536.0 + cos(yaw) * m[0] + sin(yaw) * m[2],
+                                     b->a->pos_z / 65536.0 - sin(yaw) * m[0] + cos(yaw) * m[2], &x, &z) && pe_re_stage_battle_hides(x, z);
+}
+/* A body at the edge of the camera's area, some of whose parts go by themselves: those not drawn, and in `*unseen`
+ * whether none of it is */
+static uint32_t parts_unseen(const Foe *f, const FieldActor *a, int *unseen) {
+    if (!f || !foe_posed(f) || pe_re_death_on() || s_drawn[f - s_foe].anim < 0) return 0;
+    const int dead = f->hp <= 0 || pe_enemy_dying(f);
+    const uint32_t lone = pe_re_lone_parts("re2", (unsigned)f->kind, f->halves ? PE_RE_LONE_HALVED : dead ? PE_RE_LONE_DEAD : PE_RE_LONE_ALIVE);
+    const unsigned bones = (unsigned)f->pack->bones;
+    const uint32_t all = bones < 32 ? (1u << bones) - 1 : ~0u;
+    if (!lone) return 0;
+    DrawnFoe at = {f, a};
+    const uint32_t parts = pe_re_lone_unseen(lone, bones, *unseen, part_outside, &at);
+    *unseen = (parts & all) == all;
+    return parts;
+}
+
 static int on_actor_render(void *ctx, void *user) {
     (void)user;
     PeHookActorDraw *d = ctx;
     const FieldActor *a = d ? d->actor : NULL;
-    tint_end();
+    tint_end(), unbend_all();
     s_unseen.actor = NULL;
     if (!a || a->type_id != 0xEE) return 0;   /* PE's imported enemies' actor type */
-    if (foe_unseen(a)) {
+    const Foe *drawn = foe_drawn(a);
+    const int posed = drawn && foe_posed(drawn);
+    if (posed) nod(drawn, s_drawn[drawn - s_foe].anim, (int)s_drawn[drawn - s_foe].frame);
+    int unseen = foe_unseen(a);
+    const uint32_t parts = parts_unseen(drawn, a, &unseen);
+    if (unseen) {
         s_unseen.actor = a, s_unseen.slot = g_ActiveDrawSlot;
         for (int z = 0; z < 0x1000; z++) s_unseen.head[z] = D_800B0E38.ordering[s_unseen.slot][z].address;
         return 0;
     }
-    for (int i = 0; i < FOES; i++)   /* a skin that bends at its joints, as it stands now (before what tears it) */
-        if (s_foe[i].used && s_foe[i].actor == a && s_bent[i] && s_foe[i].anim >= 0)
-            pe_re_pack_bend(s_bent[i], (PeEnemyPack *)(uintptr_t)s_foe[i].pack, s_foe[i].anim, (int)s_foe[i].frame);
-    for (int i = 0, live = 0; i < 2 * FOES && !live; i++) {   /* one still fighting first: a beaten one's actor may serve again */
-        const Foe *f = &s_foe[i % FOES];
-        if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->lies)) live = 1, pe_enemy_limbs_draw(f), pe_enemy_ivy_drawn(f);
-    }
+    if (posed && s_bent[drawn - s_foe] && !(drawn->shape.on && drawn->shape.stiff))   /* a skin that bends at its joints, as it stands now (before what tears it) */
+        pe_re_pack_bend(s_bent[drawn - s_foe], (PeEnemyPack *)(uintptr_t)drawn->pack, s_drawn[drawn - s_foe].anim, (int)s_drawn[drawn - s_foe].frame);
+    if (drawn) pe_enemy_limbs_draw(drawn, parts), pe_enemy_ivy_drawn(drawn);
     const double x = a->pos_x / 65536.0, z = a->pos_z / 65536.0;
     int best = -1;
     double near = 0;
@@ -608,6 +683,7 @@ double pe_enemy_rnd(void) { return rnd(); }
 int pe_enemy_life200(void) { return life200(); }
 int pe_enemy_want_facing(void) { return want_facing(); }
 int pe_enemy_player_state(void) { return s_re.state; }
+const Foe *pe_enemy_her_foe(void) { return s_re.foe >= 0 && s_re.foe < FOES ? &s_foe[s_re.foe] : NULL; }
 int pe_enemy_her_frames(void) { return s_re.frames; }
 void pe_enemy_takes_her(Foe *f) {
     double her[2];
@@ -3309,6 +3385,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     if (f->habit == pe_enemy_habit_of(0x37)) pe_g_arm_begin(&f->limb, 0), arm_skin_on(pack);
     seat_clips(f);
     wear_shape(f, NULL);                                       /* as built, whatever a fight before left */
+    s_drawn[foe].falls = 1;                                    /* (a death is its pack's clip until told otherwise) */
     s_bent[foe] = pe_re_pack_bent_new(import_store(), "re2", (unsigned)kind, pack, pe_re_bend_of("re2", (unsigned)kind));
     if (s_bent[foe]) pe_mod_log(MOD_ID, "battle: %s bends %u points of its skin", pack->name, pe_re_pack_bent_count(s_bent[foe]));
     for (int i = 0; i < pack->vertices; i++)
@@ -3331,7 +3408,9 @@ static void release(void *user, int foe) {
         if (core && core->hpAlive <= 0) spawn_death_young(&s_foe[foe]);
     }
     if (s_foe[foe].slot >= 0) pe_re_stage_battle_parts_off((unsigned)s_foe[foe].slot);
-    pe_re_pack_bent_free(s_bent[foe], (PeEnemyPack *)(uintptr_t)s_foe[foe].pack), s_bent[foe] = NULL;   /* its death: unbent */
+    unbend(&s_foe[foe]);
+    if (s_drawn[foe].falls)
+        pe_re_pack_bent_free(s_bent[foe], (PeEnemyPack *)(uintptr_t)s_foe[foe].pack), s_bent[foe] = NULL;   /* a death the importer plays: unbent */
     s_foe[foe].used = 0, s_foe[foe].gone = s_foe[foe].lies = 1;
     int left = 0;
     for (int i = 0; i < FOES; i++) left += s_foe[i].used && s_foe[i].pack == pe_enemy_g5_arm_skin_pack();
@@ -3857,6 +3936,7 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
     Foe *f = &s_foe[foe];
     s_cur = foe, s_v = v;
+    s_drawn[foe].anim = v->anim, s_drawn[foe].frame = v->frame;
     if (pe_re_death_stands() && f->frames) {           /* the scene's white: the world runs one frame in three */
         s_ctl->set_frame(foe, f->frame);
         return PE_CONTROL_DONE;
@@ -3867,6 +3947,7 @@ static int think(void *user, int foe, const PeEnemyFoeView *v) {
     if (b && !(f->dying && (f->kind == 0x30 || f->kind == 0x33))) push_aya(f, b);
     const int done = step(user, foe, v);
     pe_enemy_turns_to(0);
+    if (f->used) pe_enemy_g4_neck(f, s_drawn[foe].anim, (int)s_drawn[foe].frame);
     if (f->used && b && done == PE_CONTROL_DONE && !(f->dying && (f->kind == 0x30 || f->kind == 0x33))) {
         b = pe_enemy_g23_body(f, body_for(f));   /* a room's enemy learns its kind in its first step */
         if (b) place_bodies(f, b), give_way(f, b);
@@ -3902,6 +3983,10 @@ static int on_hp_loss(void *ctx, void *user) {
 int pe_re_enemy_rules_install(void) {
     s_ctl = pe_service_get(PE_ENEMY_CONTROL, PE_ENEMY_CONTROL_VERSION);
     if (!s_ctl || s_ctl->struct_size < sizeof *s_ctl) return -1;
+    static PeEnemyControlApi seen;         /* the importer's own, with what it is made to show kept (s_drawn) */
+    s_importer = s_ctl, seen = *s_ctl, seen.struct_size = sizeof seen;
+    seen.play = drawn_play, seen.set_frame = drawn_frame, seen.set_death = drawn_death, seen.set_death_pose = drawn_death_pose;
+    s_ctl = &seen;
     if (s_ctl->add_controller(&k_controller)) return -1;
     pe_hook_add(PE_HOOK_BATTLE_UPDATE, on_battle_update, NULL, PE_PRIORITY_NORMAL, MOD_ID);
     pe_hook_add(PE_HOOK_FRAME, on_frame, NULL, PE_PRIORITY_NORMAL, MOD_ID);

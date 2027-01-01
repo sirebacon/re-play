@@ -1008,6 +1008,8 @@ struct PeReScdHost {
     /* Spd_get's source: frame `frame` of that move's travel (PeImpMove.speed: x, y, z, a running total in
      * the model's frame). 1 when known; NULL, or 0: the stand-ins don't move the body by its moves. */
     int (*clip_speed)(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, int16_t out[3]);
+    /* A part's own turn (x, y, z) in frame `frame` of that move, its last one past the end. 1 when known; NULL, or 0: not */
+    int (*clip_turn)(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, unsigned part, int16_t out[3]);
     /* SND.C Snd_se_stad for the banks the room file doesn't hold: sound `se` of Snd bank `bank` (1 the
      * player's weapon, 4 the player's core bank) as its tones; *code is that bank's PE_RE_SOUND_* code.
      * How many tones; NULL, or 0: not played. */

@@ -226,7 +226,7 @@ void pe_enemy_limbs_break_free(Foe *f);
 void pe_enemy_limbs_melt(Foe *f, int arm);
 void pe_enemy_limbs_spider(Foe *f, int leg, int acid);
 void pe_enemy_limbs_step(Foe *f);
-void pe_enemy_limbs_draw(const Foe *f);
+void pe_enemy_limbs_draw(const Foe *f, uint32_t unseen);   /* `unseen`: parts out of the camera's area (pe_re_lone_unseen) */
 void pe_enemy_limbs_drawn(void);
 /* A zombie cut in half (pe_re_enemy_halves_re2.c) */
 int pe_enemy_halves_can(const Foe *f);
@@ -278,7 +278,10 @@ int pe_enemy_body_width(const Foe *f);         /* RE2's At_w of its first body *
 int pe_enemy_at_partner(void);                 /* the foe thinking now has her for its target */
 void pe_enemy_turns_to(int partner);           /* it has now (while she is there), or Aya */
 int pe_enemy_want_facing(void);
+/* G's fourth form's neck, each frame it thinks, as it is drawn: frame `frame` of clip `anim` (pe_re_enemy_g4_re2.c) */
+void pe_enemy_g4_neck(Foe *f, int anim, int frame);
 int pe_enemy_player_state(void);
+const Foe *pe_enemy_her_foe(void);            /* the one that has her, or last had, or NULL */
 void pe_enemy_takes_her(Foe *f);              /* down already, she is its to kill: its move and hers begin */
 int pe_enemy_her_frames(void);               /* the frames since that began */
 void pe_enemy_her_waits(void);               /* its clip stays where it is this frame */

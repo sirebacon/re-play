@@ -77,6 +77,22 @@ static void g1_tremble(PeReShape *s, PeReShapeMotion *m) {
     m->sign = (int8_t)-m->sign;
 }
 
+/* His mouth (Em30_kuchi_mv), a frame of `says`: a place for its picture and the frames it stays there, 0xFF the end.
+ * Each move of the picture is by the two places' difference and they add up (Texture_Move), so one cut off midway
+ * leaves it where it was. */
+enum { G1_EYE_SLIDE, G1_MOUTH_SLIDE };
+static const uint8_t k_g1_says[][2] = {{0, 5}, {1, 4}, {2, 0x40}, {1, 4}, {0, 2}, {0xFF, 0}},        /* mv09_01 */
+                     k_g1_says_again[][2] = {{0, 5}, {1, 4}, {2, 0x28}, {1, 4}, {0, 2}, {0xFF, 0}};   /* mv09 */
+static void g1_talks(PeReShape *s, PeReShapeMotion *m, const uint8_t (*says)[2]) {
+    static const uint8_t k_place[3][2] = {{0, 47}, {62, 67}, {95, 67}};
+    const uint8_t *now = says[m->talk.seq];
+    if (now[0] == 0xFF) return;
+    if (m->talk.timer) { m->talk.timer--; return; }
+    for (int c = 0; c < 2; c++)
+        s->slide[G1_MOUTH_SLIDE][c] = (int8_t)(s->slide[G1_MOUTH_SLIDE][c] + k_place[now[0]][c] - k_place[m->talk.place][c]);
+    m->talk.timer = now[1], m->talk.place = now[0], m->talk.seq++;
+}
+
 void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int frame,
                             int frame_after, int left, int dir) {
     int16_t *chest = s->weight[G1_CHEST], *shoulders = s->weight[G1_SHOULDERS], *arm = s->weight[G1_ARM];
@@ -96,6 +112,7 @@ void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
         pe_re_shape_move(s, G1_SHOULDERS);
         break;
     case 4:
+        g1_talks(s, m, k_g1_says);
         s->root_y = 0x1000;
         for (unsigned p = 0; p < 16; p++) {
             s->size[p][0] += 30, s->size[p][1] += 10, s->size[p][2] += 30;
@@ -119,6 +136,7 @@ void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
         less(&s->weight[G1_FOREARM][0], 100);
         pe_re_shape_move(s, G1_FOREARM), pe_re_shape_place(s, G1_FOREARM);
         m->t3 = 10;
+        if (!frame_after) memset(&m->talk, 0, sizeof m->talk);
         if (!frame_after) m->iki = 0;                      /* the move is over: the next step starts its breath */
         break;
     case 5:
@@ -130,14 +148,18 @@ void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
             pe_re_shape_move(s, G1_ARM);
         }
         break;
-    case 6: case 7: pe_re_shape_place(s, G1_FOREARM); break;
+    case 6: case 7:
+        pe_re_shape_place(s, G1_FOREARM);
+        if (step == 6 && !frame_after) m->talk.timer = m->talk.seq = 0;      /* his move starts again, and he with it */
+        g1_talks(s, m, k_g1_says_again);
+        break;
     default: break;
     }
 }
 
 /* ---- G's fourth form ---- */
 
-enum { G4_PARTS = 27, G4_NEW_HEAD = 10, G4_OLD_HEAD = 26, G4_HEAD_GONE = 1u << G4_OLD_HEAD };
+enum { G4_PARTS = 27, G4_NEW_HEAD = 10, G4_OLD_HEAD = PE_RE2_G4_NECK };
 
 void pe_re2_shape_g4_upright(PeReShape *s, PeReShapeMotion *m) {
     pe_re_shape_begin(s);
@@ -145,6 +167,7 @@ void pe_re2_shape_g4_upright(PeReShape *s, PeReShapeMotion *m) {
     for (unsigned p = 0; p < G4_PARTS; p++) s->weight[p][0] = 0x1000, pe_re_shape_move(s, p);
     pe_re_shape_place(s, 0);
     pe_re_shape_move(s, G4_NEW_HEAD);
+    s->stiff = 1, s->nod.part = G4_OLD_HEAD;
 }
 
 void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m) {
@@ -152,7 +175,7 @@ void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m) {
     *m = (PeReShapeMotion){.sign = 1, .lead = 2, .other = 3, .mouth = 1};
     for (unsigned p = 0; p < G4_PARTS; p++) pe_re_shape_move(s, p);
     pe_re_shape_place(s, 0);
-    s->hidden = G4_HEAD_GONE;
+    s->nod.part = G4_OLD_HEAD;
 }
 
 static void g4_blood(const PeReShapeHost *h, unsigned part, int size) {
@@ -193,7 +216,7 @@ void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
         }
         if (frame_after && !m->mouth) {
             add(head, rnd(h) * turn - m->t1);
-            if (*head < 0) *head = 0, s->hidden |= G4_HEAD_GONE, m->mouth = 1, m->mode = 4, m->step = 0;
+            if (*head < 0) *head = 0, s->stiff = 0, m->mouth = 1, m->mode = 4, m->step = 0;
             less(old, m->t1);
         }
         m->t1 += 2;
@@ -207,10 +230,30 @@ void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
             g4_blood(h, 11, 0x1000), g4_blood(h, 15, 0xC18), g4_blood(h, 16, 0x1000);
         break;
     }
-    case 6: *head = *old = 0, m->mouth = 1, s->hidden |= G4_HEAD_GONE; break;
+    case 6: *head = *old = 0, m->mouth = 1, s->stiff = 0; break;
     default: break;
     }
 }
+
+void pe_re2_shape_g4_neck(PeReShape *s, PeReShapeMotion *m, int how, int her, int clip) {
+    enum { PACE = 0x10, FAR = 0xE4, DROPS = -712 };
+    static const int16_t k_drop[4] = {-128, -358, -412, -512};     /* by the first four of its new head's shapes */
+    if (how != PE_RE2_NECK_STAYS) {                                /* Rot_neck_em_n */
+        int to = how == PE_RE2_NECK_AHEAD ? clip : her;
+        to = ((to + 0x800) & 0xFFF) - 0x800;
+        if (((to + FAR) & 0xFFF) > 2 * FAR) to = to < 0 ? -FAR : FAR;
+        const int off = (PACE + to - m->neck - clip) & 0xFFF;
+        m->neck = (int16_t)(m->neck + (off & 0x800 ? -PACE : PACE));
+        if (off < 2 * PACE) m->neck = (int16_t)(to - clip);
+    }
+    int yaw = m->neck & 0xFFF, drop = 0;
+    if (yaw > 0x800) yaw -= 0xFFF;                                 /* (one short of the circle, as RE2 has it) */
+    for (int i = 0; !s->stiff && i < 4; i++) drop += (k_drop[i] * 16 * s->weight[G4_NEW_HEAD][i]) >> 16;
+    s->nod.part = G4_OLD_HEAD, s->nod.yaw = (int16_t)yaw;
+    s->nod.pitch = (int16_t)(drop < DROPS ? DROPS : drop > 0 ? 0 : drop);
+}
+
+void pe_re2_shape_g4_ahead(PeReShape *s, PeReShapeMotion *m, int clip) { pe_re2_shape_g4_neck(s, m, PE_RE2_NECK_AHEAD, 0, clip); }
 
 void pe_re2_shape_g4_rest(PeReShapeMotion *m) { m->mouth = 1, m->mode = 5, m->step = 0; }
 
@@ -1185,8 +1228,9 @@ bad:
  * G's first, second and third forms' eyes (Em30_, Em31_ and Em33_core_me_mv's), and G's fourth form's three
  * (Em34_Me, on parts 16, 5 and 10).
  * RE-Play's own table of those numbers. */
-typedef struct { uint8_t part, tris, quads; uint16_t tri[16], quad[14]; } SlideFaces;
-typedef struct { unsigned kind, eyes, page; SlideFaces face[3]; } SlideSet;   /* page: Tpage + 2 or 3, its palette 2 */
+typedef struct { uint8_t part, tris, quads; uint16_t tri[16], quad[14]; uint8_t own, page, row; } SlideFaces;
+/* page: Tpage + 2 or 3, its palette 2, for all of them but one with its `own` */
+typedef struct { unsigned kind, eyes, page; SlideFaces face[3]; } SlideSet;
 static const SlideSet k_slide_sets[] = {
     {0x36, 2, 3, {{G5_MOUTH, 9, 2, {3, 4, 122, 123, 133, 150, 194, 201, 205}, {218, 219}},
                {G5_MOUTH, 8, 4, {0, 1, 2, 59, 60, 97, 189, 190}, {39, 53, 91, 92}}}},
@@ -1194,7 +1238,8 @@ static const SlideSet k_slide_sets[] = {
                {5, 8, 0, {0, 24, 28, 33, 40, 41, 42, 43}, {0}},
                {10, 12, 5, {47, 48, 49, 50, 51, 52, 53, 54, 57, 186, 189, 190}, {23, 24, 25, 26, 68}}}},
     {0x33, 1, 2, {{11, 2, 14, {46, 54}, {26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52}}}},
-    {0x30, 1, 2, {{4, 6, 14, {48, 55, 59, 62, 64, 79}, {19, 22, 24, 25, 26, 27, 35, 36, 37, 38, 39, 40, 42, 50}}}},
+    {0x30, 2, 2, {{4, 6, 14, {48, 55, 59, 62, 64, 79}, {19, 22, 24, 25, 26, 27, 35, 36, 37, 38, 39, 40, 42, 50}},
+               {3, 4, 2, {32, 85, 92, 104}, {9, 22}, .own = 1, .page = 0, .row = 0}}},   /* Birkin's mouth (Em30_kuchi_mv) */
     {0x31, 1, 2, {{4, 2, 14, {46, 54}, {23, 26, 28, 29, 30, 31, 32, 41, 42, 43, 44, 45, 46, 48}}}},
     {0x28, 1, 2, {{1, 16, 12, {12, 48, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 146, 147, 154, 158},
                 {1, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}}}},
@@ -1235,7 +1280,7 @@ unsigned pe_re2_shape_slides(unsigned kind, const uint8_t *b, uint32_t size, uin
         }
         const uint8_t *o = b + base + 56 * part;
         memset(sl, 0, sizeof *sl);
-        sl->part = (uint8_t)part, sl->ordered = p->ordered, sl->page = (uint8_t)set->page, sl->row = 2;
+        sl->part = (uint8_t)part, sl->ordered = p->ordered, sl->page = want->own ? want->page : (uint8_t)set->page, sl->row = want->own ? want->row : 2;
         for (int quad = 0; quad < 2; quad++) {
             const uint8_t *q = o + 28 * quad;
             const uint32_t corners = quad ? 4 : 3, fo = pe_le32(q + 16), fc = pe_le32(q + 20);

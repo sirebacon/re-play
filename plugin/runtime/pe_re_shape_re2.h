@@ -22,6 +22,8 @@ typedef struct {
     int16_t m0, m1;
     int16_t t2;
     int16_t facing;                                /* which way it faces (Cdir_y), for its blood; the caller keeps it */
+    int16_t neck;                                  /* how far its neck has turned from its clip (its part's Free[0]) */
+    struct { uint8_t timer, seq, place; } talk;    /* Birkin's mouth (K_timer, K_seq, K_zan) */
     uint8_t looks_still;                           /* its eyes go to the places they were given and stay */
     PeReDrift look[PE_RE_SHAPE_SLIDES][2];         /* its eyes, down (v) and across (u) */
     PeReRamp ramp;                                 /* a part it grows and draws back (a licker's tongue) */
@@ -49,13 +51,22 @@ void pe_re2_shape_g1_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHos
 void pe_re2_shape_g1(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g1_step(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
 
-/* G's fourth form (EM34.C): upright, and on all fours without its old head (Em34_Init, Types 0 and 3). */
+/* G's fourth form (EM34.C): upright, and on all fours (Em34_Init, Types 0 and 3), where its old head is the
+ * neck its new one is on: the skin of that bends only then (Em34_after). */
 void pe_re2_shape_g4_upright(PeReShape *s, PeReShapeMotion *m);
 void pe_re2_shape_g4_beast(PeReShape *s, PeReShapeMotion *m);
 /* A frame of its change (Em34_mv00), from the step it began with: `left` the countdown before the frame,
  * `frame_after` the move's frame after it. Then its jaws (Em34_kuchi_move), as after every frame of its. */
 void pe_re2_shape_g4_change(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h, int step, int left, int frame_after);
 void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost *h);
+/* Its neck (part 26) each frame after its jaws (Em34_kubi): it turns after her 16 a frame, no further than 0xE4 from
+ * its body, and on all fours it drops as its jaws part. `clip` is the clip's own yaw of that part, `her` which way she
+ * is from it less its body's. In its change and its death it only looks ahead (NECK_FLG_LOCK_BODY_YAW); while it has
+ * her it doesn't turn (NECK_FLG_DISABLE: RE2 then uses a turn it never set, so here it stays as it was). */
+enum { PE_RE2_NECK_FOLLOWS, PE_RE2_NECK_AHEAD, PE_RE2_NECK_STAYS };
+enum { PE_RE2_G4_NECK = 26 };
+void pe_re2_shape_g4_neck(PeReShape *s, PeReShapeMotion *m, int how, int her, int clip);
+void pe_re2_shape_g4_ahead(PeReShape *s, PeReShapeMotion *m, int clip);   /* the same, looking ahead (its part: nod.part) */
 void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the jaws close and then breathe */
 /* Its three eyes, on parts 16, 5 and 10, each frame: `frame` its move's frame (Move_cnt), `dead` once its death
  * has played (they go to set places and stay). */

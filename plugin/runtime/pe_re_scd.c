@@ -2274,6 +2274,11 @@ static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
         if (run->em_routine[slot].routine == 0xFF) pe_re2_shape_g4_rest(m);
     }
     pe_re2_shape_g4_mouth(shape, m, &h);
+    const PeReSceneMotion *shown = &run->scene[slot];      /* ahead, but no further than it may turn: its clips go past that */
+    int16_t turn[3] = {0, 0, 0};
+    if (shown->active && shown->direct && host && host->clip_turn &&
+        !host->clip_turn(host->ctx, (unsigned)slot, shown->bank, shown->move, (unsigned)shown->start_frame + shown->elapsed, shape->nod.part, turn)) turn[1] = 0;
+    pe_re2_shape_g4_ahead(shape, m, turn[1]);
 }
 int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot) {
     if (slot >= 16) return 0;

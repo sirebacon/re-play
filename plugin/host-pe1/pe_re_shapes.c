@@ -480,7 +480,7 @@ static int bent_as_written(const PeRePackBent *b, const PeEnemyPack *pack, unsig
 }
 
 void pe_re_pack_unbend(PeRePackBent *b, PeEnemyPack *pack) {
-    if (!bent_fits(b, pack) || !b->bent) return;
+    if (!b || !b->bent || !bent_fits(b, pack)) return;
     for (unsigned k = 0; k < b->count; k++)
         if (bent_as_written(b, pack, k)) {
             PeEnemyVertex *v = &pack->vertex[b->index[k]];

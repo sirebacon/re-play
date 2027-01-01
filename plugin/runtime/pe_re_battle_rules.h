@@ -44,6 +44,8 @@ typedef struct PeReBattleRules {
     unsigned nmounts;
     const struct PeReBend *const *bends;   /* the kinds whose skin bends along their parts */
     unsigned nbends;
+    const struct PeReLoneParts *lone;      /* the parts a camera's edge cuts off one by one (pe_re_mount.h) */
+    unsigned nlone;
     const struct PeReSpares *spares;       /* the kinds with meshes past their skeleton's parts (pe_re_spare.h) */
     unsigned nspares;
 

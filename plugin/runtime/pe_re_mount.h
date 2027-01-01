@@ -55,4 +55,13 @@ const PeReBendJoint *pe_re_bend_joint(const PeReBend *bend, unsigned part, const
 /* The normal `n` such a corner is lit by, still in the parts' own frame, and the share of it that turns with the other
  * half: a half at the joint, none `reach` from it. `y`: how far the corner is below the joint, at rest. */
 double pe_re_bend_light(int lower, double y, double reach, const double n[3], double out[3]);
+/* Parts a game draws or not each by where its own joint stands, at the edge of the shown camera's area; the rest of
+ * the body goes by where the body stands (JOINT.C Joint_trans2). Kinds `from` to `to`, while `when`. */
+enum { PE_RE_LONE_ALIVE = 1, PE_RE_LONE_DEAD = 2, PE_RE_LONE_HALVED = 4 };
+typedef struct PeReLoneParts { unsigned from, to, when; unsigned parts; } PeReLoneParts;
+/* Those of this kind in `game` as it is now (one of PE_RE_LONE_*), a bit a part; 0: it goes as one */
+unsigned pe_re_lone_parts(const char *game, unsigned kind, unsigned now);
+/* Of a body's `count` parts the ones not drawn: `lone` ones whose joint `outside` says is out of the area, the others
+ * while the body is (`out`) */
+unsigned pe_re_lone_unseen(unsigned lone, unsigned count, int out, int (*outside)(void *ctx, unsigned part), void *ctx);
 #endif

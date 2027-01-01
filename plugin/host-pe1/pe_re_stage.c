@@ -1704,13 +1704,16 @@ int pe_re_stage_battle_camera(int camera) {
 
 int pe_re_stage_shown_camera(void) { return s_show ? s_view : -1; }
 
-int pe_re_stage_battle_hides(double x, double z) {
-    if (!s_backdrop.on || !s_show) return 0;
+/* The shown camera's area doesn't reach there */
+static int outside_view(double x, double z) {
+    if (!s_show) return 0;
     const PeRePlayApi *api = pe_service_get(RE_PLAY_SERVICE, RE_PLAY_SERVICE_VERSION);
     if (api && api->struct_size >= offsetof(PeRePlayApi, in_camera_area) + sizeof api->in_camera_area && api->in_camera_area)
         return !api->in_camera_area(s_view, x, z);   /* (it knows the cameras a script has swapped) */
     return !pe_re_in_camera_area(s_logic, NULL, s_view, x, z);
 }
+
+int pe_re_stage_battle_hides(double x, double z) { return s_backdrop.on && outside_view(x, z); }
 
 /* Move a quad's screen corners (the screen shake); its texture stays as it was. */
 static void shift_quad(RenderTexturedQuad *q, int dx, int dy) {
@@ -3373,11 +3376,20 @@ static unsigned hang_spares(const PeReSpares *spares, const PeReEnemyPlacement *
     return n;
 }
 
-/* The body of placement `p` posed (`animated`) or as it was made, at `at_room` turned by `rm`, into the packets of `row` */
+/* Whether a part of a body stands out of the shown camera's area */
+typedef struct { const FieldBonePose *pose; const double *at; double (*rm)[3]; } PartsAt;
+static int part_outside(void *ctx, unsigned part) {
+    const PartsAt *b = ctx;
+    const double *t = b->pose[part].t;
+    return outside_view(b->at[0] + b->rm[0][0] * t[0] + b->rm[0][1] * t[1] + b->rm[0][2] * t[2],
+                        b->at[2] + b->rm[2][0] * t[0] + b->rm[2][1] * t[1] + b->rm[2][2] * t[2]);
+}
+
+/* The body of placement `p`, but for its parts in `unseen`, posed (`animated`) or as it was made, at `at_room` turned by `rm`, into the packets of `row` */
 static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsigned shade, const PeReEnemyPlacement *p,
                             const PeReSceneActor *scene, const PeReShape *shape, const PeImpModel *model,
                             const double at_room[3], double rm[3][3], const FieldBonePose *pose, int animated,
-                            const FieldImage *image) {
+                            uint32_t unseen, const FieldImage *image) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     /* JOINT.C: lit where the root part is */
     double root[3];
@@ -3388,7 +3400,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                       at_room[2] + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
     const FieldPaints paint = repaint_of(p, scene);
     const PeReBent *bent_mesh = s_field_mesh[p->kind].bent;
-    const PeReBend *skin = animated ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
+    const PeReBend *skin = animated && !(shape && shape->stiff) ? pe_re_bend_of(s_mesh_game, p->kind) : NULL;
     int emitted = 0;
     const PeReTwinLook *twins = scene && scene->twins.n ? &scene->twins : NULL;
     const PeReSpares *spares = s_field_mesh[p->kind].spares;
@@ -3398,6 +3410,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
     for (uint32_t n = 0; n < bones + hanging; n++) {
         const uint32_t b = n < bones ? n : spares->part[n - bones].mesh;
         const FieldBonePose *posed = n < bones ? &pose[n] : &hung[n - bones];
+        if (b < 32 && (unseen >> b & 1)) continue;
         if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;   /* Parts_set: Be_flg off */
         if (twins && b < 32 && (twins->twins >> b & 1)) continue;          /* a twin: drawn only in its part's place */
         const PeReTwinPart *twin = pe_re_twin_at(twins, b);
@@ -3897,12 +3910,12 @@ static int on_foreground(void *ctx, void *user) {
     const PeReEnemyPlacement as = {.kind = (__typeof__(as.kind))kind, .slot = 0xFF};
     const unsigned shade = s_backdrop.on ? 128 : (unsigned)(s_shade < 0 ? 0 : s_shade > 128 ? 128 : s_shade);
     draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, NULL, &s_field_mesh[kind].model, s_stand_in.at,
-                    s_stand_in.rm, s_stand_in.pose, 1, NULL);
+                    s_stand_in.rm, s_stand_in.pose, 1, 0, NULL);
     const double feet[3] = {s_stand_in.at[0], s_stand_in.at[1], s_stand_in.at[2]};
     const FieldImage image = {&s_mirror, mirror_tint()};
     if (s_mirror.on && pe_re_mirror_sees(&s_mirror, s_camera.eye, feet))                /* the player in the mirror */
         draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, NULL, &s_field_mesh[kind].model,
-                        s_stand_in.at, s_stand_in.rm, s_stand_in.pose, 1, &image);
+                        s_stand_in.at, s_stand_in.rm, s_stand_in.pose, 1, 0, &image);
     gesture_drawn(f->ordering, f->slot, shade);
     return 0;
 }
@@ -3983,7 +3996,9 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
                                    scene->bank[0] && moves == &s_field_mesh[p->kind].moves ? ", NOT FOUND: from the model's list" : "");
                     }
                     world_y = scene->y;
-                    const int16_t *now = eased_frame(scene, move->data + frame * (3u + 3u * model->bones), model->bones);
+                    int16_t nodded[3 + 3 * PE_IMP_MODEL_BONES_MAX];
+                    const int16_t *now = pe_re_shape_nodded(shape, eased_frame(scene, move->data + frame * (3u + 3u * model->bones), model->bones),
+                                                            model->bones, nodded);
                     field_pose(model, now, move->data, scene->field_pose && !scene->room_clip ? NULL : scene, scene, pose);
                     if (shape) shape_root(shape, model, now[1], pose);
                     animated = 1, played = scene->move, at_frame = frame;
@@ -4046,17 +4061,25 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             s_effect_pose[actor].body = (PeReDrawnBody){p->kind, played, scene ? scene->dir : p->dir, unseen, scene ? scene->y : p->y};
             memcpy(s_effect_pose[actor].pose, pose, model->bones * sizeof pose[0]);
         }
-        if (unseen) continue;
         const double at_room[3] = {world_x, world_y, world_z};
+        const uint32_t lone = s_backdrop.on && pe_re_stage_death_shown() ? 0 : pe_re_lone_parts(s_mesh_game, p->kind, PE_RE_LONE_ALIVE);
+        uint32_t parts_out = 0;
+        if (lone && (!unseen || outside_view(world_x, world_z))) {   /* (hidden where it can be seen: not by the camera) */
+            PartsAt parts = {pose, at_room, rm};
+            const uint32_t all = model->bones < 32 ? (1u << model->bones) - 1 : ~0u;
+            parts_out = pe_re_lone_unseen(lone, model->bones, unseen, part_outside, &parts);
+            unseen = (parts_out & all) == all;
+        }
+        if (unseen) continue;
         if (animated && played >= 0 && plays_aya(p->kind)) {      /* Aya herself is there */
             const char *bank = scene && moves != &s_field_mesh[p->kind].moves ? scene->bank : NULL;
             if (aya_plays(p->kind, bank, (unsigned)played, at_frame, at_room, rm)) continue;
         }
-        draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated, NULL);
+        draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated, parts_out, NULL);
         const double feet[3] = {world_x, p->y, world_z};
         const FieldImage image = {&s_mirror, mirror_tint()};
         if (s_mirror.on && pe_re_mirror_sees(&s_mirror, s_camera.eye, feet))          /* Mirror_trans, at its Pos */
-            draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated, &image);
+            draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated, parts_out, &image);
     }
 }
 

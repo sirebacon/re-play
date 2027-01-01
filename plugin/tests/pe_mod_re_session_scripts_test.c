@@ -1084,6 +1084,43 @@ static int travel_clip_speed(void *ctx, unsigned slot, unsigned bank, unsigned m
     return 1;
 }
 
+/* G's fourth form looks ahead through its change (Em34_kubi, NECK_FLG_LOCK_BODY_YAW): a clip that turns its neck
+ * further than it may is held back, as the room draws it */
+static int neck_clip_turn(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, unsigned part, int16_t out[3]) {
+    (void)ctx, (void)slot, (void)frame;
+    if (bank != PE_RE_CLIP_OWN || part != 26) return 0;
+    out[0] = out[2] = 0, out[1] = move == 0x0B ? 383 : 100;
+    return 1;
+}
+static void test_g4_neck_in_its_change(void)
+{
+    const uint8_t rdt[] = {[8 + 17 * 4] = 100, [100] = 2, 0, 0x01, 0};
+    PeImpLogicBuilder *builder = pe_imp_logic_begin(PE_IMP_RE2, 0, 5, 0x17);
+    if (!builder) { CHECK(0); return; }
+    CHECK(!pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
+    PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
+    if (!logic) { CHECK(0); return; }
+    const PeReScdHost host = {.clip_frames = travel_clip_frames, .clip_speed = travel_clip_speed, .clip_turn = neck_clip_turn};
+    static PeReScdRun run;
+    PeReFlags flags = {0};
+    flags.work[PE_RE_WORK_STAGE] = 5, flags.work[PE_RE_WORK_ROOM] = 0x17;
+    pe_re_scd_run(logic, &flags, &host, &run);
+    int16_t *w = run.works[2];
+    w[0] = 1, w[PE_RE_MEMBER_ID] = 0x34, w[PE_RE_MEMBER_TYPE] = 0;
+    pe_re_scd_tick(logic, &flags, &host, &run);
+    CHECK(run.em_shape[0].on && run.em_shape[0].stiff && !run.em_shape[0].nod.yaw);
+    run.em_ready[0] = 1;
+    CHECK(pe_re_scd_g4_change(&run, 0));
+    int ahead = 0;
+    for (int i = 0; i < 2000 && !run.em_ready[0]; i++) {
+        w[PE_RE_MEMBER_SCE_FREE0] |= 0x10;
+        pe_re_scd_tick(logic, &flags, &host, &run);
+        if (run.scene[0].move == 0x0B && run.em_shape[0].nod.yaw == 228 - 383 + 1) ahead++;
+    }
+    CHECK(ahead > 100 && run.em_ready[0] && !run.em_shape[0].stiff && !run.em_shape[0].nod.yaw && run.em_shape[0].nod.part == 26);
+    free(logic);
+}
+
 /* EM_SUB2.C Mot_play_sp and EM2A.C's 604 routines move the body by its moves' travel (Spd_get,
  * Add_speedXZ: the step turned by Cdir_y, none on the frame a Mot_play_sp move ends). */
 static void test_travel_routines(void)
@@ -1455,6 +1492,7 @@ static void test_kirakira_and_room_fade(void) {
 }
 
 int main(void) {
+    test_g4_neck_in_its_change();
     test_re2_own_functions();
     test_run_to_yield();
     test_message_stop();

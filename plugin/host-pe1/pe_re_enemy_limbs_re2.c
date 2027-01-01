@@ -126,11 +126,11 @@ static int room_for(int vertices, int triangles) {
     return 1;
 }
 
-void pe_enemy_limbs_draw(const Foe *f) {
+void pe_enemy_limbs_draw(const Foe *f, uint32_t unseen) {
     const Limbs *l = limbs_of(f);
     PeEnemyPack *p = (PeEnemyPack *)(uintptr_t)f->pack;
     pe_enemy_limbs_drawn();
-    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !l->count && !l->stumps && !l->turned)) return;
+    if (!p || p->bones > PE_ENEMY_MAX_BONES || (!f->dmg.hidden_parts && !unseen && !l->count && !l->stumps && !l->turned)) return;
     const PeRe2Stumps *torn = l->stumps ? stumps_of(f) : NULL;
     if (torn && (p->vertices + torn->vertices > PE_ENEMY_MAX_VERTICES || p->triangles + torn->triangles > PE_ENEMY_MAX_TRIANGLES)) torn = NULL;
     if (!room_for(p->vertices + (torn ? torn->vertices : 0), p->triangles + (torn ? torn->triangles : 0))) return;
@@ -142,11 +142,11 @@ void pe_enemy_limbs_draw(const Foe *f) {
         p->triangle = s_worn.triangle, p->vertices = vertices, p->triangles = triangles;
     } else memcpy(s_worn.vertex, p->vertex, (size_t)p->vertices * sizeof *p->vertex);
     p->vertex = s_worn.vertex;
-    fold(p, f->dmg.hidden_parts);
+    fold(p, f->dmg.hidden_parts | unseen);
     if (l->turned && (f->used || pe_enemy_dying(f))) turn_corners(p, l);
     /* (one that plays its death itself holds the pose it was beaten in) */
     for (int i = 0; (f->used || pe_enemy_dying(f)) && i < l->count; i++)
-        if (l->index[i] < p->vertices) p->vertex[l->index[i]] = l->at[i];
+        if (l->index[i] < p->vertices && !(p->vertex[l->index[i]].bone < 32 && (unseen >> p->vertex[l->index[i]].bone & 1))) p->vertex[l->index[i]] = l->at[i];
 }
 
 /* ---- the loose parts ---- */

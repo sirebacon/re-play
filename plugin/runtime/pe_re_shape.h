@@ -57,6 +57,8 @@ typedef struct PeReShape {
     int16_t root_y;                                /* the root's height, 4096ths of its move's */
     int16_t weight[PE_RE_SHAPE_PARTS][PE_RE_SHAPE_BLOCKS];
     int8_t slide[PE_RE_SHAPE_SLIDES][2];           /* texels each slide's picture has moved: across (u), down (v) */
+    uint8_t stiff;                                 /* its skin doesn't bend at its joints now (pe_re_mount.h) */
+    struct { uint8_t part; int16_t yaw, pitch; } nod;   /* a part turned past its clip's own angles; part 0: none */
     int16_t lift[PE_RE_SHAPE_PARTS];               /* a part moved down (+) or up (-) on its parent, model units */
 } PeReShape;
 
@@ -93,4 +95,7 @@ void pe_re_shape_places(const PeReShapes *data, const PeReShape *s, const int16_
                         int32_t (*rel)[3]);
 void pe_re_shapes_free(PeReShapes *data);
 
+/* `frame` of a clip (3 numbers for the root, then 3 angles a part) with what `s` turns turned, in `out`; or `frame`
+ * itself when it turns nothing (`s` may be NULL). */
+const int16_t *pe_re_shape_nodded(const PeReShape *s, const int16_t *frame, unsigned parts, int16_t *out);
 #endif

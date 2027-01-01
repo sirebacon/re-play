@@ -374,6 +374,18 @@ static int session_clip_speed(void *ctx, unsigned slot, unsigned bank, unsigned 
     return 1;
 }
 
+/* PeReScdHost.clip_turn: the part's angles in that frame */
+static int session_clip_turn(void *ctx, unsigned slot, unsigned bank, unsigned move, unsigned frame, unsigned part, int16_t out[3]) {
+    const PeReSession *s = ctx;
+    char asset[PE_IMP_ID_MAX], why[160];
+    if (clip_asset(s, slot, bank, asset, sizeof asset)) return 0;
+    const PeImpAnimation *set = pe_re_clips(s->store, asset, why, sizeof why);
+    if (!set || move >= set->moves || !set->move[move].frames || part >= set->bones) return 0;
+    const unsigned last = (unsigned)set->move[move].frames - 1;
+    memcpy(out, set->move[move].data + (size_t)(frame < last ? frame : last) * (3 + 3 * (size_t)set->bones) + 3 + 3 * part, 3 * sizeof *out);
+    return 1;
+}
+
 /* PeReScdHost.part_matrix: the host's last drawn pose of that part, rounded to libgte's units */
 static int session_part_matrix(void *ctx, unsigned work, unsigned part, int16_t m[3][3], int32_t t[3]) {
     const PeReSession *s = ctx;
@@ -472,6 +484,7 @@ static PeReScdHost host_of(PeReSession *s) {
     h.map_hint = session_map_hint;
     h.clip_frames = session_clip_frames;
     h.clip_speed = session_clip_speed;
+    h.clip_turn = session_clip_turn;
     h.bank_tones = bank_tones;
     h.part_matrix = session_part_matrix;
     h.part_angles = session_part_angles;

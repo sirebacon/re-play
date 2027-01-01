@@ -318,6 +318,16 @@ static const char *foe_name(unsigned kind) {
     }
 }
 
+/* PARTS_BE_CUT_CK: a dead licker (Em22_set_cut_ck, Em24_set_cut_ck), a plant (Em2e_Init), a tentacle until it is cut
+ * (EM2F.C), G's third form (Em33_Init); a zombie's head and arms once it is dead (Em10_Die), and all above its waist
+ * once it is cut there (EM10.C) */
+static const PeReLoneParts k_lone[] = {
+    {0x22, 0x22, PE_RE_LONE_DEAD, 0x3FFFFF}, {0x24, 0x24, PE_RE_LONE_DEAD, 0x3FFFFF},
+    {0x2E, 0x2E, PE_RE_LONE_ALIVE | PE_RE_LONE_DEAD, 0x3FFFFFF}, {0x2F, 0x2F, PE_RE_LONE_ALIVE, 0x6},
+    {0x33, 0x33, PE_RE_LONE_ALIVE | PE_RE_LONE_DEAD, 0x1FFFFFFF},
+    {0x10, 0x1F, PE_RE_LONE_HALVED, 0xFE}, {0x10, 0x1F, PE_RE_LONE_DEAD, 0x1D8},
+};
+
 const PeReBattleRules pe_re_battle_re2_rules = {
     .game = "re2",
     .alert_radius = 2400,
@@ -341,6 +351,8 @@ const PeReBattleRules pe_re_battle_re2_rules = {
     .chase_step = chase_step,
     .bends = pe_re2_bends,
     .nbends = PE_RE2_BENDS,
+    .lone = k_lone,
+    .nlone = sizeof k_lone / sizeof *k_lone,
     .spares = pe_re2_spares,
     .nspares = PE_RE2_SPARES,
     .mounts = k_mounts,

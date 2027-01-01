@@ -87,7 +87,7 @@ EM22	Dm_eff_spark	done	five sparks from its table over 16 frames and the 0x48 gr
 EM22	Set_esp_s	covered	called from Dm_eff_spark and func_80104204: an effect on one part at an offset, ours the `on` of PeRe2HitHost (pe_enemy_g5_burst), test enemy-hits
 EM22	Em22_Atd_set_2	done	pe_re_enemy_habits_re2.c k_licker_aloft, chosen by pe_enemy_body_for while pe_enemy_climb_aloft: bodies raised and narrowed with a third 1024 ahead, reach 484 to the weapons (pe_re_area_re2.c reach_of); pe_re_area_test.c
 EM22	Em22_search_lv1	done	heard, it rears and listens (mv0e, then mv04), and goes for her from its 11th frame on her moving within 5000 or a shot or run anywhere: pe_re2_licker_listens, pe_re_climbers_re2.c creeps (test_licker_listens)
-EM22	Em22_set_cut_ck	todo	called from Em22_Die: marks its parts to be culled one by one against the camera's area, so a body across an area edge still shows; ours hides whole bodies by their root (pe_re_play.c hide_outside_camera). Check against the disc first (PLAN 39)
+EM22	Em22_set_cut_ck	done	its 22 parts as it lies dead are each in or out by their own joint: the 0x22 row of k_lone (pe_re_battle_re2.c), pe_re_lone_unseen, put in fights by parts_unseen (pe_re_enemy_rules.c); test pe_re_shape_test.c test_lone_parts
 EM22	Em22_tongue_move	covered	called from EM_MAIN: the tongue's 17-frame wait, grow and draw back: pe_re2_shape_licker_tongue (test pe_re_shape_test.c)
 EM22	Gunarea_chg	todo	each state sets which aim heights can hit it (Be_flg bits 26 to 28, read as part_mask by PL_WEP.C): low shots on the floor, high on a wall or ceiling, none at Gun_area 5. Nothing of ours reads it (PLAN 37)
 EM22	func_80104204	done	the leap's four bursts of her blood at frames 0, 2, 4 and 6 of her clip, turned about from behind (LEAP_BLEEDS), test re-session-ext
@@ -106,7 +106,7 @@ EM24	Dm_eff_spark	done	shares EM22's table of five sparks (sparks_of), test enem
 EM24	Set_esp_s	covered	EM22's helper again, called from Dm_eff_spark and Dm_eff_bite_blood; its sparks go out by the same PeRe2HitHost, test enemy-hits
 EM24	Em24_Atd_set_2	done	pe_re_enemy_habits_re2.c k_licker_aloft, chosen by pe_enemy_body_for while pe_enemy_climb_aloft: bodies raised and narrowed with a third 1024 ahead, reach 484 to the weapons (pe_re_area_re2.c reach_of); pe_re_area_test.c
 EM24	Em24_search_lv1	done	as EM22: pe_re2_licker_listens in the same creeper (test_licker_listens)
-EM24	Em24_set_cut_ck	todo	called from Em24_Die: as EM22's, parts culled one by one; ours hides the whole body by its root. Check against the disc first (PLAN 39)
+EM24	Em24_set_cut_ck	done	as EM22's, by its own 0x24 row of k_lone: pe_re_lone_parts; test pe_re_shape_test.c test_lone_parts
 EM24	Em24_tongue_move	covered	called from EM_MAIN: pe_re2_shape_licker_tongue with the k_tongue ramp (test pe_re_shape_test.c test_licker_tongue)
 EM24	Gunarea_chg	todo	as EM22's: which aim heights can hit it, none during Em24_mv17's drop (PLAN 37)
 EM25	atck_ck_main	covered	pe_re_enemy_habits_re2.c k_spider_blows move 7 (20 dmg)
@@ -129,7 +129,7 @@ EM2A	Dm_eff_spark	done	eight sparks over 24 frames and no blood, test enemy-hits
 EM2A	Dm_eff_0f	todo	called from Dm_eff: SMG and Gatling hits bleed again at counts 4, 7 and 10 while fire is held, all his blood from Blood_tbl by weapon; ours one spurt a hit at his chest (the Super Tyrant's is built: wounds() in pe_enemy_hits_re2.c) (PLAN 38)
 EM2A	Goto00_r	na	called from Em2a_pl_dm_c: turns her back to him in the hit from behind; her facing in a hit is the battle's (pe_re_reaction_re2.c)
 EM2A	Pl_dm_set_normal	na	called from Em2a_att_t step 2, which nothing sets, and nothing in EM2A.C enters routine 7: dead code. pe_mr_x_choose never picks it (PLAN 37)
-EM2A	Ty_Jh_init	todo	called from Em2a_Init: Mr. X's skin that bends across his joints; pe_re_bend_re2.c has no table for him (PLAN 39)
+EM2A	Ty_Jh_init	done	Mr. X's 114 points on parts 0, 1, 2, 4 and 5: k_mr_x in pe_re_bend_re2.c, found by pe_re_bend_of; test pe_re_shape_test.c test_disc, every point and joint on both discs
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
 EM2E	Em2e_dmg_fire	done	takes no life over time, as RE2; Em2e_dmg_H2SO4 the same
@@ -164,7 +164,7 @@ EM30	Em30_die00	done	pe_enemy_g23_test.c: recoil, turn 17, lunge 4 and swipe 8; 
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
 EM30	Em30_core_me_mv	covered	called from EM_MAIN: the shoulder eye slides: pe_re2_shape_g1_step (test pe_re_shape_test.c)
-EM30	Em30_kuchi_mv	todo	called from Em30_mv09: Birkin's mouth works through three shapes during the change; pe_re2_shape_g1_change moves no mouth (PLAN 39)
+EM30	Em30_kuchi_mv	done	his mouth slides through its three places in steps 4, 6 and 7: g1_talks in pe_re_shape_re2.c, the 0x30 row's second faces; test pe_re_shape_test.c test_g1_mouth
 EM30	Em30_mgdm	done	the magnum's line: 24 spots away from her over 3 frames, from part 2's height (magnum_line), test enemy-hits
 EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
 EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
@@ -634,13 +634,15 @@ EM34	Em34_pldm00	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown on
 EM34	Em34_pldie01	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown 35 frames; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_Tume_color	done	called from Em34_mv02: the claw that struck her is stained for the fight (pe_enemy_hits_landed, pe_re_tint.c); seen: 5-09, both front claws red
 EM34	Em34_core_me_mv	covered	called from EM_MAIN: three eyes drift: pe_re2_shape_g4_eyes (test pe_re_shape_test.c test_g4_eyes)
-EM34	Em34_kubi	todo	called from EM_MAIN: turns G4's neck toward her each frame and tilts it down as the jaw opens; no head turn in fights (PLAN 39)
+EM34	Em34_kubi	done	pe_re2_shape_g4_neck turns and drops it, pe_enemy_g4_neck (pe_re_enemy_g4_re2.c) gives it where she is, clip_turn what its clip does in a scene (g4_standin), nod (pe_re_enemy_rules.c) draws it; test pe_re_shape_test.c test_g4_neck. Left: as it drops into the room before the fight it looks ahead, where RE2's already follows her
+EM34	Em34_Jh_init	done	its neck's 61 points on parts 10 and 26, on all fours: k_g4_neck in pe_re_bend_re2.c, found by pe_re_bend_of; test pe_re_shape_test.c test_disc
+EM34	Em34_Jh_move	done	called from Em34_after while Type is 1: PeReShape.stiff holds the bend back while it stands (pe_re2_shape_g4_upright); test pe_re_shape_test.c test_g4
 EM34	Em34_mgdm	done	G4's line of magnum blood from part 9, test enemy-hits
 EM34	Em34_pos_set	done	pe_enemy_g4_re2.c pe_g4_spots: the ledge spots it faces (of 4 in its half, the other half's from a ledge) and the floor spot nearest her; used by pe_enemy_g4_ledges with Em34_mv03_br's choices (pe_g4_ledge_choose), Em34_mv10's jumps up and across and Em34_mv0b's drop (pe_g4_jump_step); pe_enemy_g4_test.c
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_die_wait	done	pe_enemy_arm_test.c test_g5_dies_after: killed as it lunges, backs off or reels it finishes that move first with blood on parts 0, 4, 5, then 6 and 1 (pe_g5_finishes_first, pe_g5_dying_bursts; pe_re_enemy_g5_re2.c finishes_first)
-EM36	G5a_Jh_init	todo	called from Em36_Init: G5's body skin bends (186 points between parts 0 and 1, 13 between 1 and 3); pe_re2_bends has no 0x36 entry (PLAN 39)
+EM36	G5a_Jh_init	done	G5's 199 points on parts 0, 1 and 3: k_g5 in pe_re_bend_re2.c, found by pe_re_bend_of; test pe_re_shape_test.c test_disc, every point and joint on both discs
 EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, less as she presses; never in a fight; pe_mod_re_session_actors_test.c
 EM33	Arm_spark_ck	done	pe_enemy_g3_re2.c pe_g3_scrapes: pe_enemy_g23_test.c; seen: 5-09, moves 7 and 8 into the machinery
 EM33	Em33_Mv_heart	covered	called from Em133: the heart beats on part 2: pe_re2_shape_g3_step (test pe_re_shape_test.c)
@@ -655,7 +657,7 @@ EM2F	On_Ivyparts	done	pe_re_enemy_ivy_re2.c stands: seen: 6-10, the tentacles st
 EM2F	Em2f_Mv_move	covered	called from Em2f_Move: the plant tells its tentacles: pe_re2_tentacle_told (test pe_enemy_ivy_test.c)
 EM2F	Em2f_move_hole00	covered	called from Em2f_move_hole: sways, and lashes within 2000 after its rest: pe_re2_hole_step (test pe_enemy_ivy_test.c)
 EM2F	Get_parts_pos	covered	called from On_Ivyparts: each tentacle's foot at the plant's part: pe_re_enemy_ivy_re2.c arms_fight, bone from pe_re2_tentacles_grow (test pe_enemy_ivy_test.c)
-EM2F	Iv_Jh_init	todo	called from Em2f_Init: the tentacles' skin bends at two joints (10 and 13 points); pe_re2_bends has no 0x2F entry (PLAN 39)
+EM2F	Iv_Jh_init	done	the tentacle's 23 points on parts 0, 1 and 2: k_tentacle in pe_re_bend_re2.c, found by pe_re_bend_of; test pe_re_shape_test.c test_disc, every point and joint on both discs
 bodies	Op_PartsSort00	na	nothing in RE2 calls it
 bodies	Tex_Ani_move	na	nothing in RE2 calls it
 bodies	Texture_Move_GT4_up	na	nothing in RE2 calls it
@@ -846,6 +848,6 @@ system	Pad_vib_count	covered	counts a rumble down: pe_re_rumble_step
 system	Init_main	psx-only	starts the console's own state
 system	Psp_init0	psx-only	the console's room for the masks' packets
 system	Psp_init1	psx-only	the console's room for the masks' packets
-EM3B	Em3b_Init_wall	todo	called from Em3b_Init: larvae placed as types 3 to 6 sit on a wall or ceiling and only idle; ours skips them in the field and would have them crawl in a fight. Whether a room has them needs the disc (PLAN 39)
+EM3B	Em3b_Init_wall	na	called from Em3b_Init for types 3 to 6 only, and no room on either disc places one: every Sce_em_set of 0x3B has type 0x2008 or 0x6002
 EM3B	Em3b_mv_move00	covered	called from Em3b_Move_move: crawls and rears to spit under 1800: pe_re2_larva_step and pe_re_larvae_re2.c larva() (test pe_enemy_beasts_test.c)
 EM3B	Em3b_mv_move10	covered	called from Em3b_Move_move: rears 30 frames and spits at part 2: pe_re2_larva_step (test pe_enemy_beasts_test.c)

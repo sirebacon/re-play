@@ -164,3 +164,26 @@ int pe_enemy_g4_ledges(Foe *f, int may) {
     prowls(f, g);
     return 1;
 }
+
+/* ---- its neck (Em34_kubi) ---- */
+
+void pe_enemy_g4_neck(Foe *f, int anim, int frame) {
+    static const double joint[3] = {0, 0, 0};
+    const PeEnemyPack *p = f->pack;
+    if (f->kind != 0x34 || !f->shape.on || anim < 0 || anim >= p->anims || p->bones <= PE_RE2_G4_NECK) return;
+    const int last = p->anim[anim].frames - 1;
+    const int16_t *turns = p->anim[anim].data + (size_t)(frame < 0 ? 0 : frame > last ? last : frame) * (3 + 3 * (size_t)p->bones) + 3;
+    const int clip = turns[3 * PE_RE2_G4_NECK + 1];
+    int how = PE_RE2_NECK_FOLLOWS, her = 0;
+    double at[3], x, z, hx, hz, up;
+    const int state = pe_enemy_player_state();
+    if (f->g5 == PE_G5_DIES || f->hp <= 0) how = PE_RE2_NECK_AHEAD;
+    else if (f->holding || (pe_enemy_her_foe() == f && (state == PE_RE_PLAYER_HELD || state == PE_RE_PLAYER_DIED || state == PE_RE_PLAYER_DIED_HELD)))
+        how = PE_RE2_NECK_STAYS;
+    else if (s_ctl->bone_point(s_cur, PE_RE2_G4_NECK, joint, at) || pe_re_stage_battle_point(1, at[0], at[2], &x, &z) ||
+             (!pe_re_stage_battle_player_part(8, &hx, &hz, &up) &&                     /* PLAYER.C: Neck_no 8 */
+              pe_re_stage_battle_point(1, s_v->aya_x, s_v->aya_z, &hx, &hz)))
+        how = PE_RE2_NECK_STAYS;
+    else her = (int)lrint(atan2(-(hz - z), hx - x) * 2048 / PE_ENEMY_PI) - (f->facing - 0x400) - turns[1];
+    pe_re2_shape_g4_neck(&f->shape, &f->shaping, how, her & 0xFFF, clip);
+}

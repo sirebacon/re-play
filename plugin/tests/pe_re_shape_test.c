@@ -106,13 +106,93 @@ static void test_g1(void) {
     assert(!s.weight[4][1] && m.t1 <= 0);                  /* the arm has settled */
 }
 
+/* His mouth as he changes (Em30_kuchi_mv): open wide for a while and shut again, twice, by the places' differences */
+static void test_g1_mouth(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    pe_re2_shape_g1_before(&s, &m);
+    int wide = 0, first = -1;
+    for (int f = 0; f < 120; f++) {
+        pe_re2_shape_g1_change(&s, &m, &k_host, 4, f, f + 1, 0, 0);
+        if (s.slide[1][0] == 95) { assert(s.slide[1][1] == 20); if (first < 0) first = f; wide++; }
+        else assert(!s.slide[1][0] || (s.slide[1][0] == 62 && s.slide[1][1] == 20));
+    }
+    assert(first == 5 + 4 + 2 && wide == 0x40 + 1 && !s.slide[1][0] && !s.slide[1][1]);
+    memset(&m.talk, 0, sizeof m.talk);
+    wide = 0;
+    for (int f = 0; f < 50; f++) {                         /* cut off on its 50th frame, open: he starts again, shut */
+        pe_re2_shape_g1_change(&s, &m, &k_host, 6, f, f == 49 ? 0 : f + 1, 0, 0);
+        wide += s.slide[1][0] == 95;
+    }
+    assert(wide == 49 - 11 && m.talk.seq == 1 && !s.slide[1][0] && !s.slide[1][1]);
+}
+
+/* Its neck (Em34_kubi) */
+static void test_g4_neck(void) {
+    PeReShape s;
+    PeReShapeMotion m;
+    pe_re2_shape_g4_beast(&s, &m);
+    for (int f = 1; f < 40; f++) {                         /* 16 a frame to no more than 0xE4 */
+        pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_FOLLOWS, 0x300, 0);
+        assert(s.nod.part == 26 && s.nod.yaw == (f * 16 < 0xE4 ? f * 16 : 0xE4) && !s.nod.pitch);
+    }
+    for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_FOLLOWS, 0x1000 - 100, 0);
+    assert(m.neck == -100 && s.nod.yaw == -99);            /* (the other way it is one short) */
+    pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_STAYS, 0x300, 0);
+    assert(s.nod.yaw == -99);
+    for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_FOLLOWS, 60, 40);
+    assert(s.nod.yaw == 20);                               /* past the turn its clip has already */
+    for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0x300, 40);
+    assert(!s.nod.yaw);
+    for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 383);
+    assert(s.nod.yaw == 0xE4 - 383 + 1);                   /* a clip that turns it further is held back (move 11 of its change) */
+    for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);
+    s.weight[10][0] = 0x1000;                              /* its jaws part: it drops, no further than 712 */
+    pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);
+    assert(s.nod.pitch == -128);
+    for (int b = 1; b < 4; b++) s.weight[10][b] = 0x1000;
+    pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);
+    assert(s.nod.pitch == -712);
+    for (int b = 0; b < 4; b++) s.weight[10][b] = -0x1000;
+    pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);
+    assert(!s.nod.pitch);
+    pe_re2_shape_g4_upright(&s, &m);
+    for (int b = 0; b < 4; b++) s.weight[10][b] = 0x1000;
+    pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);
+    assert(!s.nod.pitch);                                  /* only on all fours */
+
+    int16_t frame[3 + 3 * 3], out[3 + 3 * 3];              /* and the frame it is drawn in */
+    for (int i = 0; i < 12; i++) frame[i] = (int16_t)i;
+    assert(pe_re_shape_nodded(NULL, frame, 3, out) == frame);
+    s.nod.part = 2, s.nod.yaw = 100, s.nod.pitch = -50;
+    assert(pe_re_shape_nodded(&s, frame, 2, out) == frame);
+    assert(pe_re_shape_nodded(&s, frame, 3, out) == out);
+    for (int i = 0; i < 12; i++) assert(out[i] == (i == 10 ? 110 : i == 11 ? -39 : i));
+}
+
+/* Which parts a camera's edge cuts off by themselves (JOINT.C Joint_trans2) */
+static int beyond(void *ctx, unsigned part) { return part >= *(const unsigned *)ctx; }
+static void test_lone_parts(void) {
+    for (unsigned kind = 0x22; kind <= 0x24; kind += 2) {  /* Em22_set_cut_ck, Em24_set_cut_ck: once dead */
+        assert(!pe_re_lone_parts("re2", kind, PE_RE_LONE_ALIVE));
+        assert(pe_re_lone_parts("re2", kind, PE_RE_LONE_DEAD) == 0x3FFFFF);
+    }
+    assert(pe_re_lone_parts("re2", 0x2E, PE_RE_LONE_ALIVE) == 0x3FFFFFF && pe_re_lone_parts("re2", 0x33, PE_RE_LONE_ALIVE) == 0x1FFFFFFF);
+    assert(pe_re_lone_parts("re2", 0x10, PE_RE_LONE_HALVED) == 0xFE && pe_re_lone_parts("re2", 0x1F, PE_RE_LONE_DEAD) == 0x1D8);
+    assert(!pe_re_lone_parts("re2", 0x10, PE_RE_LONE_ALIVE) && !pe_re_lone_parts("re9", 0x2E, PE_RE_LONE_ALIVE));
+    unsigned edge = 3;
+    assert(pe_re_lone_unseen(0xF, 6, 0, beyond, &edge) == 1u << 3);           /* its body in sight: 4 and 5 go with it */
+    assert(pe_re_lone_unseen(0xF, 6, 1, beyond, &edge) == 0x38);              /* and out of it */
+    assert(pe_re_lone_unseen(0, 6, 1, beyond, &edge) == 0x3F && !pe_re_lone_unseen(0, 6, 0, beyond, &edge));
+}
+
 static void test_g4(void) {
     PeReShape s;
     PeReShapeMotion m;
     memset(&s_blood, 0, sizeof s_blood);
     pe_re2_shape_g4_upright(&s, &m);
     for (int p = 0; p < 27; p++) assert(s.weight[p][0] == 0x1000);
-    assert(!s.hidden && !m.mouth);
+    assert(!s.hidden && s.stiff && !m.mouth);
     pe_re2_shape_g4_change(&s, &m, &k_host, 2, 0, 0);
     for (int t = 150; t-- > 0;) {
         pe_re2_shape_g4_change(&s, &m, &k_host, 3, t, 0);
@@ -122,10 +202,10 @@ static void test_g4(void) {
     int gone = -1;
     for (int f = 0; f < 160; f++) {
         pe_re2_shape_g4_change(&s, &m, &k_host, f ? 5 : 4, 0, f + 1);
-        if (gone < 0 && s.hidden) gone = f;
+        if (gone < 0 && !s.stiff) gone = f;
         pe_re2_shape_g4_mouth(&s, &m, &k_host);
     }
-    assert(gone > 0 && s.hidden == 1u << 26 && m.mouth);
+    assert(gone > 0 && !s.hidden && m.mouth);              /* its old head is its neck now, and bends */
     for (int p = 0; p < 26; p++) assert(p == 10 || !s.weight[p][0]);
     pe_re2_shape_g4_change(&s, &m, &k_host, 6, 0, 0);
     pe_re2_shape_g4_rest(&m);
@@ -392,6 +472,11 @@ static void test_slides_unshaped(void) {
     assert(out.slide[1].part == 5 && out.slide[1].faces == 8 && out.slide[1].ordered == 4);
     assert(out.slide[2].part == 10 && out.slide[2].faces == 17 && out.slide[2].ordered == 4);
     assert(!out.part[16].blocks && out.slide[0].at[3][3] == 3);   /* still no shapes; a quad's fourth corner */
+    pe_re_shapes_free(&out);
+    memset(&out, 0, sizeof out);
+    assert(pe_re2_shape_slides(0x30, b, size, 0, &out) == 2);      /* Birkin's eye, and his mouth on its own page */
+    assert(out.slide[0].page == 2 && out.slide[0].row == 2 && out.slide[1].part == 3 && out.slide[1].faces == 6);
+    assert(!out.slide[1].page && !out.slide[1].row);
     pe_re_shapes_free(&out);
     memset(&out, 0, sizeof out);
     assert(pe_re2_shape_slides(0x34, b, size - 16, 0, &out) == 0 && !out.slide[2].faces);   /* a face cut short */
@@ -771,15 +856,33 @@ static void test_disc(const char *store) {
         }
         for (uint32_t b = 0; b < model.bones; b++) assert(!memcmp(m->pos[b], model.pos[b], sizeof *model.pos));
         printf("%s: %u shaped parts in the pack, %u sets of places\n", id, drawn, shapes->places);
+        for (int i = 0; k_kinds[k].kind == 0x30 && i < 4; i++) {   /* Birkin's mouth: its first place is where the disc has it */
+            static const int k_mouth[4] = {32, 85, 92, 104};
+            for (int c = 0; c < 3; c++) {
+                const uint8_t *uv = model.part[3].tri[k_mouth[i]].uv[c];
+                assert(uv[0] < 32 && uv[1] >= 40 && uv[1] < 80);
+            }
+        }
         pe_re_shaped_free(copy), free(was), pe_enemy_pack_free(&pack), pe_imp_model_free(&model);
     }
-    static const unsigned k_bent[] = {0x41, 0x43, 0x28};
-    for (int k = 0; k < 3; k++) {            /* every corner of Ada's one-mesh skin, and adult G's part 2, has the parts it hangs on */
+    static const unsigned k_bent[] = {0x41, 0x43, 0x28, 0x2F, 0x36, 0x2A, 0x34};
+    for (int k = 0; k < 7; k++) {            /* every corner of a one-mesh skin, of adult G's part 2 and G4's neck, has the parts it hangs on */
         char id[40], why[200] = "";
         PeImpModel model;
         const PeReBend *bend = pe_re_bend_of("re2", k_bent[k]);
         snprintf(id, sizeof id, "re2:enemy/em%02x", k_bent[k]);
         if (pe_imp_catalog_model(store, id, &model, why, sizeof why)) { printf("%s: %s\n", id, why); continue; }
+        /* Iv_Jh_init, G5a_Jh_init, Ty_Jh_init, Em34_Jh_init: RE2's own joint places for them (each JH_HEAD's Parts0_off and Parts1_off, which take a point to them: so negated) are the model's at rest */
+        static const struct { unsigned kind, part; int at[3]; } k_joint[] = {
+            {0x2F, 1, {0, 0x373, 0}}, {0x2F, 2, {0, 0x6E6, 0}}, {0x36, 1, {2146, 807, 0}}, {0x36, 3, {800, 500, 0}},
+            {0x2A, 1, {-26, 42, -335}}, {0x2A, 2, {-17, 994, -315}}, {0x2A, 4, {-26, 42, 335}}, {0x2A, 5, {-17, 994, 315}},
+            {0x34, 10, {-1160, -127, 0}}};
+        for (unsigned j = 0; j < sizeof k_joint / sizeof *k_joint; j++)
+            for (int c = 0; k_joint[j].kind == k_bent[k] && c < 3; c++) {
+                const int at = (int)(model.pos[k_joint[j].part][c] - model.pos[bend->mesh][c]);
+                if (at != k_joint[j].at[c]) printf("%s: part %u axis %d at %d, RE2 %d\n", id, k_joint[j].part, c, at, k_joint[j].at[c]);
+                assert(at == k_joint[j].at[c]);
+            }
         const uint64_t from = SDL_GetTicks();
         PeReBent *bent = pe_re_bent_new(store, "re2", k_bent[k], &model, bend);
         printf("%s: its skin read in %d ms\n", id, (int)(SDL_GetTicks() - from));
@@ -1180,6 +1283,9 @@ int main(void) {
     test_tyrant();
     assert(pe_re2_shape_slide_sets_ok());
     test_slides_unshaped();
+    test_g1_mouth();
+    test_g4_neck();
+    test_lone_parts();
     test_g4_eyes();
     test_g1_eye();
     test_g2();

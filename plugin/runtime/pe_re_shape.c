@@ -112,3 +112,11 @@ void pe_re_shapes_free(PeReShapes *data) {
     free(data->place);
     memset(data, 0, sizeof *data);
 }
+
+const int16_t *pe_re_shape_nodded(const PeReShape *s, const int16_t *frame, unsigned parts, int16_t *out) {
+    if (!s || !s->nod.part || s->nod.part >= parts || (!s->nod.yaw && !s->nod.pitch)) return frame;
+    memcpy(out, frame, (3 + 3 * (size_t)parts) * sizeof *out);
+    int16_t *turn = out + 3 + 3 * s->nod.part;
+    turn[1] = (int16_t)(turn[1] + s->nod.yaw), turn[2] = (int16_t)(turn[2] + s->nod.pitch);
+    return out;
+}
