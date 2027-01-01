@@ -38,11 +38,7 @@ int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f) ||
 int pe_enemy_death_lives(Foe *f, int damage, int hp) {
     if (damage > 0) pe_enemy_spider_struck(f);
     if (f->dying || pe_enemy_licker_lives(f, damage, hp) || pe_enemy_mr_x_lives(f, damage, hp)) return 1;
-    if (damage >= hp && f->kind == 0x30 && f->per > 0 && f->pack->role[PE_ANIM_HURT] >= 0 &&
-        pe_enemy_find_anim(f->pack, "hurt_back") >= 0 && pe_enemy_find_anim(f->pack, "death_turn") >= 0 &&
-        pe_enemy_find_anim(f->pack, "death_lunge") >= 0 && pe_enemy_find_anim(f->pack, "die_swipe") >= 0)
-        return f->dying = 1;
-    if (damage >= hp && (pe_enemy_g3_death_ready(f) || pe_enemy_g2_death_ready(f))) return f->dying = 1;
+    if (damage >= hp && (pe_enemy_g1_has(f) || pe_enemy_g3_death_ready(f) || pe_enemy_g2_death_ready(f))) return f->dying = 1;
     if (f->kind == 0x27 && damage >= hp && pe_enemy_find_anim(f->pack, "young_flat") >= 0) return f->dying = 1;
     if (f->kind == SMALL_SPIDER) return f->dying = damage >= hp && f->per > 0 && f->swims && f->state != ST_LEAP;
     if (damage < hp || f->slot < 0 || f->kind < 0x10 || f->kind > 0x1F || f->habit->crawls || f->halves || f->per <= 0) return 0;
@@ -123,48 +119,6 @@ void pe_enemy_death_place(Foe *f) {
     }
 }
 
-/* EM30.C Em30_Die, Em30_die00: the last hit is still dangerous until the claw has passed Aya. */
-static int g1_death(Foe *f) {
-    const PeEnemyControlApi *ctl = pe_enemy_ctl();
-    const PeEnemyFoeView *v = pe_enemy_cur_view();
-    const int me = pe_enemy_cur_index();
-    PeG1Death *d = &f->g1_death;
-    if (f->dying == 1) {
-        const int same = pe_enemy_her_along(f->facing);
-        pe_g1_death_begin(d, same);
-        f->dying = 2;
-        pe_enemy_restart(f, same ? pe_enemy_find_anim(f->pack, "hurt_back") : f->pack->role[PE_ANIM_HURT], 0);
-    }
-    const int move = d->move, frame = d->frame;
-    const int striking = (move == 4 && frame <= 39) || (move == 8 && frame >= 11 && frame <= 22);
-    if (move == 17 || striking)
-        pe_enemy_turn_by(f, to_her(f), 16);
-    pe_enemy_goes_by(f, move, frame);
-    if (striking && v->aya_hp > 0 && pe_enemy_player_state() == PE_RE_PLAYER_FREE) {
-        for (int i = 0; i < 2; ++i) {
-            const double local[3] = {(i ? 1100 : 500) / f->per, 387 / f->per, 0};
-            double point[3];
-            if (!ctl->bone_point(me, 6, local, point) && hypot(point[0] - v->aya_x, point[2] - v->aya_z) * f->per < 900 &&
-                pe_enemy_land(f, pe_re2_g1_die_blow.damage, 0, 1)) {
-                pe_enemy_foe_sound(f, 6);
-                break;
-            }
-        }
-    }
-    if (pe_g1_death_step(d)) {
-        ctl->set_death_pose(me, 1);
-        ctl->defeat(me);
-        return 1;
-    }
-    if (move != d->move) {
-        const char *name = d->move == 17 ? "death_turn" : d->move == 4 ? "death_lunge" : "die_swipe";
-        pe_enemy_restart(f, pe_enemy_find_anim(f->pack, name), 0);
-        if (d->move == 4) pe_enemy_foe_sound(f, 3);
-    }
-    pe_enemy_set_frame(d->frame);
-    return 1;
-}
-
 /* Unified enemy death dispatcher: Em10_Dead, Em10_pldie00, Em10_water, Em23_Die, Em26_Die, Em28_Die, Em29_Die,
  * Em2a_Die, Em2b_Die, Em30_Die, Em31_Die, Em33_Pl_to_die, Em3b_Die, Em3b_Dead. */
 int pe_enemy_death_step(Foe *f) {
@@ -173,7 +127,7 @@ int pe_enemy_death_step(Foe *f) {
     if (f->kind == 0x20) return pe_enemy_dog_death(f);
     if (f->kind == 0x25) return pe_enemy_spider_death(f);
     if (f->kind == 0x27) return pe_enemy_young_death(f);
-    if (f->kind == 0x30) return g1_death(f);
+    if (f->kind == 0x30) return pe_enemy_g1_death(f);
     if (f->kind == 0x33) return pe_enemy_g3_death(f);
     if (f->kind == 0x31) return pe_enemy_g2_death(f);
     if (f->kind == 0x2A) return pe_enemy_mr_x_step(f, 0);

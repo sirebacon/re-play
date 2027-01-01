@@ -87,18 +87,30 @@ static int reeling(void) { return pe_enemy_player_state() != PE_RE_PLAYER_FREE; 
 /* ---- its moves on the ground ---- */
 
 /* How far its move `move` goes on frame n, along its facing and to its side, turned by it (Spd_get, Add_speedXZ) */
-static double travels(const Foe *f, unsigned move, int n, double out[2]) {
+static int steps(const Foe *f, unsigned move, int n, double d[2]) {
     char why[120], asset[PE_IMP_ID_MAX], moves[PE_IMP_ID_MAX];
-    out[0] = out[1] = 0;
+    d[0] = d[1] = 0;
     if (pe_imp_enemy_kind_asset("re2", (unsigned)f->kind, asset, sizeof asset) ||
         snprintf(moves, sizeof moves, "%s/own", asset) >= (int)sizeof moves) return 0;
     const PeImpAnimation *a = pe_re_clips(pe_enemy_import_store(), moves, why, sizeof why);
     if (!a || move >= a->moves || !a->move[move].speed || n < 0 || n >= (int)a->move[move].frames) return 0;
-    const double yaw = f->facing * 2 * PE_PI / 4096.0;
-    double d[2];
     for (int c = 0; c < 2; c++) d[c] = a->move[move].speed[3 * n + 2 * c] - (n ? a->move[move].speed[3 * (n - 1) + 2 * c] : 0);
+    return 1;
+}
+static void along(const Foe *f, const double d[2], double out[2]) {
+    const double yaw = f->facing * 2 * PE_PI / 4096.0;
     out[0] = (sin(yaw) * d[0] - cos(yaw) * d[1]) / f->per, out[1] = (cos(yaw) * d[0] + sin(yaw) * d[1]) / f->per;
+}
+static double travels(const Foe *f, unsigned move, int n, double out[2]) {
+    double d[2];
+    steps(f, move, n, d), along(f, d, out);
     return d[0];
+}
+void pe_enemy_goes_part(const Foe *f, unsigned move, int n, double ahead, double aside, double more, double out[2]) {
+    double d[2];
+    steps(f, move, n, d);
+    d[0] = d[0] * ahead + more, d[1] *= aside;
+    along(f, d, out);
 }
 static void goes(const Foe *f, unsigned move, int n, int way) {
     double d[2];

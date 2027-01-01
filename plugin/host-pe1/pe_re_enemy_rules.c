@@ -2335,7 +2335,7 @@ static void tune_life(Foe *f) {
     const PeRePlayApi *api = re_api();
     const PeEnemyBattleApi *b = battle_api();
     int easy = 0;
-    pe_enemy_g23_begin(f, 0);
+    pe_enemy_g23_begin(f, 0), pe_enemy_g1_begin(f);
     if (f->slot < 0 || !api || !b) return;
     int hp = s_v->hp_max, exp = f->pack->exp;
     const int crawls = f->habit->crawls;
@@ -2359,7 +2359,7 @@ static void tune_life(Foe *f) {
         hp = (int)(((long long)most * f->kept.life + f->kept.most / 2) / f->kept.most);
         if (hp < 1) hp = 1;
     }
-    pe_enemy_g23_begin(f, easy);
+    pe_enemy_g23_begin(f, easy), pe_enemy_g1_begin(f);
     if (hp != s_v->hp_max) pe_mod_log(MOD_ID, "battle: %s has %d life here, %d on the disc", f->pack->name, hp, s_v->hp_max);
     if (hp != s_v->hp_max || exp != f->pack->exp) b->set_stats(s_cur, hp, exp);
     EnemyCombatant *core = f->actor ? (EnemyCombatant *)f->actor->state : NULL;
@@ -3632,7 +3632,8 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->settling = abs(f->lift - f->pack->altitude) > (int)ceil(60 / f->per);
     }
     /* (Etc_flg: a hit as it lunges or backs off isn't counted) */
-    const int own_way = pe_enemy_climb_aloft(f) || pe_enemy_crow_flies(f) || pe_enemy_moth_away(f) || pe_enemy_ivy_is(f);
+    const int g1 = pe_enemy_g1_has(f);
+    const int own_way = g1 || pe_enemy_climb_aloft(f) || pe_enemy_crow_flies(f) || pe_enemy_moth_away(f) || pe_enemy_ivy_is(f);
     int sways = 0;
     if (pe_enemy_flinch_step(f, f->state != ST_ATTACK && f->state != ST_ENTER, walk_pace(f), &sways)) return PE_CONTROL_DONE;
     if (f->felled && f->kind != 0x20) return PE_CONTROL_DONE;      /* stopped where it is */
@@ -3749,12 +3750,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
         if (pe_enemy_mr_x_walk(f, way)) return PE_CONTROL_DONE;
     }
-    if (!riding && f->kind == 0x30) {
-        if (may && !f->memo && choose_attack(f)) {
-            pe_attack_started(&s_pace, now);
-            return PE_CONTROL_DONE;
-        }
-        if (pe_enemy_g1_step(f, way, 0)) return PE_CONTROL_DONE;
+    if (!riding && g1) {
+        if (pe_enemy_g1_step(f, way, may)) pe_attack_started(&s_pace, now);
+        return PE_CONTROL_DONE;
     }
     if (!riding && f->kind == 0x34) {
         const int ledges = pe_enemy_g4_ledges(f, may);

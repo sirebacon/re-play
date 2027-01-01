@@ -155,7 +155,6 @@ struct Foe {
     int gone;                        /* beaten, its blood still in the air */
     int lies;                        /* beaten: its body, less what it lost, for as long as it is drawn */
     int death_born;
-    PeG1Death g1_death;
     PeAdultReaction adult_reaction;
     int newborn;                     /* a small spider just out of its parent: frames nothing hurts it (EM26.C's Damage_cnt) */
     struct { int on; PeRe2YoungFall at; } falls;             /* a small spider dropping from its parent */
@@ -315,6 +314,8 @@ Foe *pe_enemy_foes(void);
 void pe_enemy_route(Foe *f, double gx, double gz, int area, double out[2]);
 void pe_enemy_go(double dx, double dz);
 void pe_enemy_goes_by(const Foe *f, unsigned move, int n);   /* as far as its kind's own move goes on frame n */
+/* ... that step in the field, so much of it ahead and aside, and `more` of its units ahead */
+void pe_enemy_goes_part(const Foe *f, unsigned move, int n, double ahead, double aside, double more, double out[2]);
 void pe_enemy_face(Foe *f, int facing);
 void pe_enemy_set_frame(double frame);
 void pe_enemy_play(Foe *f, int anim, int loop);
@@ -544,7 +545,11 @@ const PeBodyBox *pe_enemy_aya_body(void);
 int pe_enemy_g_adult_react(Foe *f);
 int pe_enemy_g_adult_back_off(Foe *f, int may);
 void pe_enemy_g_adult_walk(Foe *f, int way);
-int pe_enemy_g1_step(Foe *f, int way, int may);
+/* G's first form (pe_re_enemy_g1_re2.c) */
+int pe_enemy_g1_has(const Foe *f);                /* its pack has all of its moves: its own rules see to it */
+void pe_enemy_g1_begin(Foe *f);
+int pe_enemy_g1_step(Foe *f, int way, int may);   /* 1 when it has started an attack */
+int pe_enemy_g1_death(Foe *f);
 int pe_enemy_g4_step(Foe *f, int way, int may);   /* way: its way to Aya, off its facing */
 void pe_enemy_elemental_hit(Foe *f);
 

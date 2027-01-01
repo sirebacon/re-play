@@ -11,6 +11,7 @@
 #include "pe_enemy_flinch_re2.h"
 #include "pe_enemy_room_re2.h"
 #include "pe_re_enemy_internal.h"
+#include "pe_enemy_g1_re2.h"
 
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
 static int pe_g_adult_during(Foe *f, int move, int count, int dist, int bearing, int life);
@@ -170,10 +171,8 @@ static const PeHabit k_ivy = {"plant", .blows = k_ivy_blows, .bleed = 8, .blood 
 static const PeHabit k_poison_ivy = {"poison plant", .blows = k_ivy_blows, .bleed = 8, .blood = 0x11000,
                                      .flinch = PE_FLINCH_NONE, PE_IVY_HOLD,
                                      .still = {.least = 4000, .reach = 9000, .cone = 0x100, .land = 9000, .poison = 1}};
-static void pe_g1_ended(Foe *f, int move);
-static const unsigned char k_g1_flinch[18] = {1, 4, 4, 4, 10, 20, 6, 7, 10, 10, 20, 6, 4, 20, 1, 0, 20, 2};
-static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .ended = pe_g1_ended, .bleed = 14,
-                             .blood = 0x117D0, .flinch = PE_FLINCH_COUNT, .flinch_add = k_g1_flinch, .flinch_need = 12,
+static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .bleed = 14,
+                             .blood = 0x117D0, .flinch = PE_FLINCH_COUNT, .flinch_add = pe_re2_g1_flinch, .flinch_need = 12,
                              .flinch_decay = 15, .flinch_life = 500, .flinch_low = 200, .flinch_low_force = 1,
                              .flinch_low_stops = 1};   /* (Em30_Damage: under 200, EM30_EF_IKARI, it counts no more) */
 static const unsigned char k_g2_flinch[18] = {1, 4, 4, 3, 10, 20, 6, 10, 8, 20, 8, 3, 2, 20, 1, 0, 20, 2};
@@ -516,75 +515,6 @@ static void pe_tyrant_landed(Foe *f, int move) {
     f->tally = 0;
     if (move == 2) f->wait[0] = 30;
     if (move == 4) f->wait[0] = 48;
-}
-
-/* EM30.C Em30_Move, Em30_mv00, Em30_mv01, Em30_mv05, Em30_mv06, Em30_mv07, Em30_mv08, Em30_mv0b, Em30_mv0c:
- * after a swing, G1 takes a recovery step (move 7, Em30_mv06), optionally repositions (move 14, Em30_mv08),
- * backs off in reverse while on cooldown (Em30_mv05), and uses its enraged gait (move 12, EM30_EF_IKARI, Em30_mv07)
- * once hurt below half life (Em30_mv01/05). */
-static void pe_g1_ended(Foe *f, int move) {
-    (void)move;
-    if (pe_enemy_find_anim(f->pack, "recover_step") >= 0) f->memo = 1;
-}
-
-int pe_enemy_g1_step(Foe *f, int way, int may) {
-    const PeEnemyFoeView *v = pe_enemy_cur_view();
-    if (f->kind != 0x30 || v->aya_hp <= 0 || f->per <= 0) return 0;
-    const int enraged = f->flinch_low_done || (f->hp > 0 && f->hp <= 250);
-    const int walk = enraged && pe_enemy_find_anim(f->pack, "enraged_walk") >= 0
-                         ? pe_enemy_find_anim(f->pack, "enraged_walk")
-                         : f->pack->role[PE_ANIM_WALK];
-    /* Em30_mv06: post-attack recovery step (move 7), then At_timer = 40 and optional Em30_mv08 reposition (move 14). */
-    if (f->memo == 1) {
-        const int rec = pe_enemy_find_anim(f->pack, "recover_step");
-        if (rec < 0) { f->memo = 0; return 0; }
-        f->memo = 2, f->state = ST_BACK_OFF;
-        pe_enemy_restart(f, rec, 0);
-        return 1;
-    }
-    if (f->memo == 2) {
-        pe_enemy_turn_by(f, pe_enemy_want_facing(), 16);
-        pe_enemy_step_travel(f);
-        if (!v->clip_done) return 1;
-        f->wait[0] = 40;
-        const int repo = pe_enemy_find_anim(f->pack, "reposition");
-        if (repo >= 0 && ((int)(pe_enemy_rnd() * 2) == 0)) {
-            f->memo = 3, f->back_left = 45, f->state = ST_BACK_OFF;
-            pe_enemy_restart(f, repo, 1);
-            return 1;
-        }
-        f->memo = 0, f->state = ST_IDLE;
-        return 1;
-    }
-    if (f->memo == 3) {
-        pe_enemy_turn_by(f, (pe_enemy_want_facing() + 0x800) & 0xFFF, 32);
-        pe_enemy_step_travel(f);
-        if (--f->back_left <= 0 || v->aya_dist * f->per > 4000) f->memo = 0, f->state = ST_IDLE;
-        return 1;
-    }
-    /* Em30_mv05: reverse walk back-off for up to 60 frames while cooling down near Aya. */
-    const int dist = (int)(v->aya_dist * f->per), b = abs(v->aya_bearing);
-    if (f->memo == 4) {
-        if (walk < 0 || dist > 2500 || f->back_left-- <= 0) { f->memo = 0, f->state = ST_IDLE; return 0; }
-        pe_enemy_turn_by(f, pe_enemy_want_facing(), 32);
-        const int frames = f->pack->anim[walk].frames, at = (int)(f->back_count++ * f->pack->fps / 30.0) % frames;
-        pe_enemy_set_frame(frames - 1 - at);
-        pe_enemy_step_along(f, -10 / f->per);
-        return 1;
-    }
-    if (!may && f->wait[0] > 0 && walk >= 0 && dist < 1800 && b < 0x400) {
-        f->memo = 4, f->back_left = 60, f->back_count = 0, f->state = ST_BACK_OFF;
-        pe_enemy_restart(f, walk, 1);
-        return 1;
-    }
-    /* Em30_mv01: enraged walk (move 12) when under half life and chasing Aya. */
-    if (!enraged || walk < 0 || walk == f->pack->role[PE_ANIM_WALK]) return 0;
-    if (may) return 0;
-    if (f->state != ST_WALK || f->anim != walk) pe_enemy_restart(f, walk, 1);
-    f->state = ST_WALK;
-    pe_enemy_turn_by(f, f->facing + way, b >= 0x338 ? 32 : 16);
-    pe_enemy_step_travel(f);
-    return 1;
 }
 
 /* EM34.C Em34_Move, Em34_mv01, Em34_mv03, Em34_mv06, Em34_mv08, Em34_mv09, Em34_mv0a, Em34_mv0b, Em34_mv0c,

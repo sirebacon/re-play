@@ -610,3 +610,9 @@ add_executable(test-enemy-g4 pe_enemy_g4_test.c)
 target_link_libraries(test-enemy-g4 PRIVATE re-play-core)
 target_compile_options(test-enemy-g4 PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-g4 COMMAND test-enemy-g4)
+
+# G's first form: its swings, its rage, and how it runs for the edge of the room once beaten.
+add_executable(test-enemy-g1 pe_enemy_g1_test.c)
+target_link_libraries(test-enemy-g1 PRIVATE re-play-core)
+target_compile_options(test-enemy-g1 PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-g1 COMMAND test-enemy-g1)

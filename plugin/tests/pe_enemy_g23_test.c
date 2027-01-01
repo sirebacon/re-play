@@ -271,20 +271,13 @@ static void test_adult_reactions(void) {
     CHECK(pe_adult_reaction(&r, 1, 0) == 6 && r.arm == 3);
 }
 
-/* EM30.C Em30_die00: both starting directions lead into the same turn and swipe. */
-static void test_g1_death(void) {
-    for (int same = 0; same <= 1; ++same) {
-        PeG1Death d;
-        pe_g1_death_begin(&d, same);
-        CHECK(d.move == (same ? 9 : 10));
-        for (int i = 0; i < 25; ++i) CHECK(!pe_g1_death_step(&d));
-        CHECK(d.move == 17 && !d.frame);
-        for (int i = 0; i < 40; ++i) CHECK(!pe_g1_death_step(&d));
-        CHECK(d.move == 4 && d.frame == 33);
-        for (int i = 0; i < 13; ++i) CHECK(!pe_g1_death_step(&d));
-        CHECK(d.move == 8 && !d.frame);
-        for (int i = 0; i < 40; ++i) CHECK(pe_g1_death_step(&d) == (i == 39));
-    }
+/* each move G's first form has of its own (pe_enemy_g1_re2.h) is among the clips a battle gives it */
+static void test_g1_clips(void) {
+    unsigned n = 0, found = 0;
+    const PeReBattleClip *c = pe_re_battle_rules("re2")->battle_clips(0x30, -1, &n);
+    for (unsigned i = 0; i < n; i++) found |= c[i].set ? 0 : 1u << c[i].move;
+    for (int move = 4; move <= 17; move++)
+        if (move != 5 && move != 6 && move != 9 && move != 10 && move != 13 && move != 15) CHECK(found >> move & 1);
 }
 
 /* EM33.C Em33_Die, Die_move_rot. The marks, not the ends of the clips, start the climb and jump. */
@@ -405,7 +398,7 @@ int main(void) {
     test_g3_scrapes();
     test_g3_jump();
     test_adult_reactions();
-    test_g1_death();
+    test_g1_clips();
     test_g3_death();
     test_blows();
     if (s_fail) fprintf(stderr, "%d failed\n", s_fail);

@@ -5,17 +5,13 @@
 
 /* EM30.C Em30_hand: move 2 20, move 8 30. Its catch (move 6, the named clip "catch"): while Aya reels within 3300
  * of it and 0x100 of its facing it lunges, and on the frames its clip marks its hand (the part chain
- * ending at part 6) catches her within 600 and kills her (PE_BLOW_KILLS). Not followed: its walk up
- * first and its hand missing in the ground. */
+ * ending at part 6) catches her within 600 and kills her (PE_BLOW_KILLS). Its own steps
+ * (pe_enemy_g1_re2.c) go by the disc's frames; these serve a pack that lacks some of its clips. */
 const PeBlow pe_re2_g1_blows[] = {{2, 20}, {8, 30},
                                   {11, 30, .test = PE_TEST_NEAR, .part = 6, .near = 1100, .marked = 1, .clip = "swing_alt"},
                                   {6, PE_BLOW_KILLS, .reach = 3300, .least = 2000, .test = PE_TEST_NEAR, .part = 6,
                                    .near = 600, .marked = 1, .face = 0x100, .when = PE_WHEN_REELING, .clip = "catch"},
                                   PE_BLOWS_END};
-/* EM30.C Em30_die00: G1's dying lunge/swipe (move 4 switches to move 8 at frame 0x2E) deals 30 with its claw (part 6,
- * Sv0={500, 0x183, 0}..Sv1={0x44C, 0x183, 0}) on marked frames (0x30000). */
-const PeBlow pe_re2_g1_die_blow = {8, 30, .test = PE_TEST_NEAR, .part = 6, .near = 1100, .marked = 1,
-                                   .clip = "die_swipe"};
 /* EM31.C: its swings, lunge, claws, threat and roar are pe_enemy_g2_re2.h's. Its grab (move 5, the named clip
  * "grab"): on the frames its clip marks, its left hand (the chain ending at part 11) within 800 holds her, and its
  * follow-up takes 15, or kills her with less than 21 of her life. RE-Play takes the hold and the strike as one
@@ -60,19 +56,6 @@ const PeBlow pe_re2_g4_blows[] = {{0, 20}, {26, 20},
                                    .near = 3800, .face = 0x100, .when = PE_WHEN_STEADY, .every = 3,
                                    .every_spread = 3, .low = 30, .down_to = 100, .clip = "bite"},
                                   PE_BLOWS_END};
-
-/* EM30.C Em30_die00. Cdir_ck chooses the initial recoil. Move 4 starts at frame 33. */
-void pe_g1_death_begin(PeG1Death *d, int same_way) {
-    *d = (PeG1Death){.move = same_way ? 9 : 10};
-}
-
-int pe_g1_death_step(PeG1Death *d) {
-    ++d->frame;
-    if ((d->move == 9 || d->move == 10) && d->frame == 25) *d = (PeG1Death){.move = 17};
-    else if (d->move == 17 && d->frame == 40) *d = (PeG1Death){.move = 4, .frame = 33};
-    else if (d->move == 4 && d->frame == 46) *d = (PeG1Death){.move = 8};
-    return d->move == 8 && d->frame == 40;
-}
 
 /* EM28.C Em28_Damage, Em28_dm00, Em28_dm01, Em28_dm02. The arm starts with six points. */
 int pe_adult_reaction(PeAdultReaction *r, int weapon, int bearing) {

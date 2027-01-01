@@ -166,15 +166,15 @@ EM2F	Em2f_dmg_cut	done	pe_enemy_ivy_re2.c ARMS_CUT: a grenade blows one off, a r
 EM2F	Em2f_move_hole	done	pe_enemy_ivy_re2.c pe_re2_hole_step, pe_re_holes_re2.c: those in 6-0A's duct sway and lash at her in the room, 1 life each; pe_enemy_ivy_test.c holes, seen: 6-0A
 EM2F	Em2f_Die_fire	done	pe_re2_hole_step: lit by the Lighter's scene they shrivel and burn, and the way opens; pe_enemy_ivy_test.c holes, seen: 6-0A. A Flamethrower or fire round fired at them from the room does it too: pe_re_shot_re2.c, pe_re_shot_re2_test.c, seen: 6-0A
 EM2F	Em2f_Die_nml	done	pe_re_holes_re2.c gun_hits: any other gun only counts, and the fifth hit has the room say it looks unharmed; pe_re_shot_re2_test.c tentacles, seen: 6-0A
-EM30	Em30_die00	done	pe_enemy_g23_test.c: recoil, turn 17, lunge 4 and swipe 8; pe_re_enemy_death_re2.c tests the claw
-EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
-EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
+EM30	Em30_die00	done	test pe_enemy_g1_test.c dies: reels from front or behind, turns (17), walks up and gives its last swing (4), then goes to its flight; no hit counts on the way
+EM30	Em30_mv02	done	test pe_enemy_g1_test.c swipes_and_catches: move 8's swipe on its marked frames, 30
+EM30	Em30_mv03	done	test pe_enemy_g1_test.c swings: move 2's low swing on its marked frames, 20, and how near she must be for it
 EM30	Em30_core_me_mv	covered	called from EM_MAIN: the shoulder eye slides: pe_re2_shape_g1_step (test pe_re_shape_test.c)
 EM30	Em30_kuchi_mv	done	his mouth slides through its three places in steps 4, 6 and 7: g1_talks in pe_re_shape_re2.c, the 0x30 row's second faces; test pe_re_shape_test.c test_g1_mouth
 EM30	Em30_mgdm	done	the magnum's line: 24 spots away from her over 3 frames, from part 2's height (magnum_line), test enemy-hits
-EM30	Em30_dm00	todo	called from Em30_Damage: the flinch from front or behind is ours (flinch(), test enemy-flinch); after it RE2 always sends it into its rage turn (routine 8, Em30_mv07) with its sound 7, and an acid round's hit has sound 0: neither is ours (PLAN 41)
-EM30	Em30_mv07	todo	the rage turn (move 17 at twice its pace, 64 toward her): after every flinch, half the time after a swing's step back (Em30_mv06), and it is enraged until a blow of its lands or for good under 200 life; ours is enraged by life alone (PLAN 41)
-EM30	Em30_mv08	todo	its flight once beaten: it runs (move 14) to the nearest edge of the room and goes over it (move 16). Ours ends it after the last swipe, and runs off with move 14 at random in the middle of the fight, which RE2 never does (PLAN 41)
+EM30	Em30_dm00	done	test pe_enemy_g1_test.c flinches: which hits count, front or behind, and the rage turn that always follows; enraged it does not flinch
+EM30	Em30_mv07	done	test pe_enemy_g1_test.c flinches: move 17 at twice its pace, 64 a frame toward her, sound 7; enraged until a blow of its lands, or for good under 200 life
+EM30	Em30_mv08	done	test pe_enemy_g1_test.c dies: runs (14) to the nearest edge of its room and goes over it (16); seen: 3-03 and 3-09, both ends reached, the fight over and control back
 EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
 EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
 EM33	Em33_Mv_tojo20	done	pe_re_entrances_re2.c g3_step + pe_re_shape_re2.c pe_re2_shape_g3_unfolds

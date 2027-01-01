@@ -16,8 +16,6 @@ EM2B:Em2b_add_dm
 EM2E:Arm_ck_main
 EM2E:Em2e_Mv_catch10
 EM2E:Em2e_dmg_fire
-EM30:Em30_mv02
-EM30:Em30_mv03
 EM33:Em33_Mv_critical00
 EM34:Em34_mv04
 EM34:Em34_mv0e

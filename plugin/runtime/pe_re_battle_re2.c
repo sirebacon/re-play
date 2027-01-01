@@ -100,8 +100,8 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
                                             {"arm_hit", 2}, {"arm_recover", 3}, {"recoil", 6}, {"reel", 10}, {"arm_release", 11}};
     /* G's first form (EM30.C Em30_die00, Em30_mv01/02/05/06/08) */
     static const PeReBattleClip k_g1[] = {{"death_turn", 17}, {"death_lunge", 4}, {"die_swipe", 8},
-                                          {"enraged_walk", 12}, {"recover_step", 7}, {"reposition", 14},
-                                          {"swing_alt", 11}};
+                                          {"enraged_walk", 12}, {"recover_step", 7}, {"runs", 14},
+                                          {"swing_alt", 11}, {"jumps", 16}};
     /* G's fourth form (EM34.C Em34_die00, Em34_mv00/01/02/08/09/0a/0b/0c/0d, Em34_Damage) */
     static const PeReBattleClip k_g4[] = {{"dying", 0x11}, {"swells", 0x1C}, {"cling", 7}, {"cling_alt", 16},
                                           {"upright_walk", 2}, {"upright_hurt", 8}, {"upright_turn", 9},
