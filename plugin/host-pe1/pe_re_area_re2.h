@@ -18,6 +18,7 @@ typedef struct {
      * height (At_h). A half height of 0: not known, and no height test is made. */
     double up, centre, half;
     int walled;           /* a wall the guns' fire stops at stands between the player and it */
+    double reach;         /* its Eff_at_r where it isn't its kind's, as a licker's on a wall (0: its kind's) */
 } PeReAreaFoe;
 
 typedef struct { double ahead, side, up; } PeReAreaBurst;   /* where a round burst */

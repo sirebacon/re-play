@@ -2739,7 +2739,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const double centre = -foe->box[0][1] * foe->per;   /* above her floor */
         foes[count] = (PeReAreaFoe){foe->kind, (x * dx + z * dz) / distance, (z * dx - x * dz) / distance,
                                     body ? body->box[0].w : 0, 0, foe->lift * foe->per, centre,
-                                    body ? body->box[0].h : 0, 0};
+                                    body ? body->box[0].h : 0, 0, body ? body->reach : 0};
         /* the room's walls in the line of fire, from her body's middle to its (RE2 aims neck to neck) */
         foes[count].walled = foe != primary && walls_shot(api, me, at, centre) == 1;
         index[count++] = i;

@@ -103,7 +103,8 @@ enum { PE_FLINCH_EVERY, PE_FLINCH_NONE, PE_FLINCH_WEAPON, PE_FLINCH_COUNT, PE_FL
 enum { BODY_AT_FEET, BODY_AT_PART, BODY_AT_PART_XZ, BODY_ALONG_PART, BODY_MID_PART, BODIES = 4 };
 enum { GIVES_NEVER, GIVES_WALKING, GIVES };
 typedef struct { signed char at, part; short x, y, w, h; } PeBodyBox;
-typedef struct { unsigned char first, last, gives; PeBodyBox box[BODIES]; } PeBody;
+/* `reach`: its Eff_at_r to the weapons where it isn't its kind's (0: its kind's) */
+typedef struct { unsigned char first, last, gives; PeBodyBox box[BODIES]; short reach; } PeBody;
 
 enum { ST_IDLE, ST_WALK, ST_ATTACK, ST_STAGGER, ST_STILL, ST_LEAP, ST_ENTER, ST_SUMMON, ST_BACK_OFF, ST_ABOUT, ST_SPENT };
 #define ATTACK_NAMED 100

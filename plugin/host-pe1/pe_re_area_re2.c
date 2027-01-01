@@ -19,6 +19,7 @@ static double width_of(int kind) {
         if (k_width[i].kind == kind) return k_width[i].width;
     return 500;   /* zombies */
 }
+static double reach_of(const PeReAreaFoe *f) { return f->reach > 0 ? f->reach : width_of(f->kind); }
 
 typedef struct { double back, front, side; } Box;   /* around a point, along the shot and across it */
 
@@ -31,7 +32,7 @@ static int box_hits_at(Box *box, double ahead, double side, double up, PeReAreaF
         if (foes[i].hit) continue;
         /* its height: the point within its hit body's centre and half height, 100 more */
         if (!isnan(up) && foes[i].half > 0 && fabs(up - foes[i].centre) > foes[i].half + 100) continue;
-        const double w = width_of(foes[i].kind), a = foes[i].ahead - ahead, s = foes[i].side - side;
+        const double w = reach_of(&foes[i]), a = foes[i].ahead - ahead, s = foes[i].side - side;
         if (a < -box->back || a > box->front + w || s < -box->side - w || s > box->side + w) continue;
         foes[i].hit = hit, hits++;
         box->front += w, box->side += w;
@@ -60,7 +61,7 @@ static void burst(int shot, double ahead, double side, double up, PeReAreaFoe *f
 typedef struct { double from, to, side; } Reach;
 static int in_reach(const Reach reach[3], const PeReAreaFoe *f) {
     for (int k = 2; k >= 0; k--)
-        if (f->ahead >= reach[k].from && f->ahead <= reach[k].to + (k ? 0 : width_of(f->kind)) &&
+        if (f->ahead >= reach[k].from && f->ahead <= reach[k].to + (k ? 0 : reach_of(f)) &&
             f->side >= -reach[k].side - f->body && f->side <= reach[k].side + f->body)
             return PE_RE_AREA_DIRECT + k;
     return PE_RE_AREA_MISS;

@@ -45,6 +45,18 @@ int main(void) {
     pe_re_area_shot(PE_RE_SHOT_SPARK, t, 2, 0, low, NULL);
     assert(t[1].hit == PE_RE_AREA_MISS);
 
+    /* lickers on a wall or ceiling are narrower (Em22_Atd_set_2, Em24_Atd_set_2: Eff_at_r 484, not 700): two side by side
+     * 1300 apart are both struck on the floor, not up there; one up and one down, both */
+    PeReAreaFoe down[2] = {{0x22, 9000, 0, 0}, {0x24, 9000, 1300, 0}};
+    pe_re_area_shot(PE_RE_SHOT_SPARK, down, 2, 0, low, NULL);
+    assert(down[1].hit == PE_RE_AREA_DIRECT);
+    PeReAreaFoe up[2] = {{0x22, 9000, 0, 0, .reach = 484}, {0x24, 9000, 1300, 0, .reach = 484}};
+    pe_re_area_shot(PE_RE_SHOT_SPARK, up, 2, 0, low, NULL);
+    assert(up[0].hit == PE_RE_AREA_DIRECT && up[1].hit == PE_RE_AREA_MISS);
+    PeReAreaFoe one_up[2] = {{0x22, 9000, 0, 0, .reach = 484}, {0x24, 9000, 1300, 0}};
+    pe_re_area_shot(PE_RE_SHOT_SPARK, one_up, 2, 0, low, NULL);
+    assert(one_up[1].hit == PE_RE_AREA_DIRECT);
+
     /* an aimed foe past the round's life, or behind the muzzle, still ends the flight */
     PeReAreaFoe away[2] = {{0x10, 20000, 0, 0}, {0x10, 20200, 0, 0}};
     pe_re_area_shot(PE_RE_SHOT_ACID, away, 2, 0, low, NULL);

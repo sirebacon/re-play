@@ -284,9 +284,17 @@ const PeBody *pe_enemy_body_of(int kind) {
 
 const PeHabit *pe_enemy_habit_on_floor(int kind) { return kind == 0x11 || kind == 0x17 ? &k_strong_crawler : &k_crawler; }
 
+/* EM22 and EM24 Em2x_Atd_set_2: a licker that starts on a wall or ceiling is narrower to the weapons (Eff_at_r 484, not
+ * 700), its body raised and narrowed, with a third ahead, until it is down on the floor (Em2x_Atd_set_1) */
+static const PeBody k_licker_aloft = {0x22, 0x24, GIVES, {{BODY_AT_PART, 0, 672, -200, 384, 600},
+                                                          {BODY_AT_PART, 0, -96, -384, 384, 384},
+                                                          {BODY_AT_PART, 0, 1024, 112, 896, 384}}, 484};
+
 const PeBody *pe_enemy_body_for(const Foe *f) {
     static const PeBody crawler = {0x10, 0x1F, GIVES, {{BODY_AT_FEET, 0, 0, -350, 200, 350}}};   /* Em10_Init, an odd type */
-    return f->habit && f->habit->crawls ? &crawler : pe_enemy_body_of(f->kind);
+    if (f->habit && f->habit->crawls) return &crawler;
+    if ((f->kind == 0x22 || f->kind == 0x24) && pe_enemy_climb_aloft(f)) return &k_licker_aloft;
+    return pe_enemy_body_of(f->kind);
 }
 
 const PeBodyBox *pe_enemy_aya_body(void) { return &k_aya_body; }
