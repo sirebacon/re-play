@@ -2,9 +2,28 @@ Play Resident Evil 2 inside Parasite Eve PC, with Aya, from your own disc.
 
 You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStation disc image. Download the zip for your system, unpack it, close the game and run the installer. The steps are in the zip's `README.txt`.
 
+**New in v0.8.0: enemies closer to RE2, and Sherry's own way to fight**
+
+**Coming from v0.7.0? No new scan is needed.** From anything older, scan your discs again after updating: press F1, open Import and choose Scan again.
+
+- **Sherry has her own way through.** In the sewer room (3-05) she throws things to knock zombies and dogs down, then gets out through a door. When a zombie grabs her she slips away from it. She has her own things, Brave Face and a School Uniform, and no weapon.
+- **Ada** has a thin vest of her own, and her time bar fills half again as fast as Aya's. You can turn that off in F1 > Play imported games > Battles.
+- **G's first form** flies into a rage when he flinches or gets his claw stuck, and comes at Aya faster. He no longer runs off in the middle of the fight. Once beaten he runs to the edge and jumps, as in RE2.
+- **Other bosses:** G's second form can't die before it has shown its core. The fourth leaps to its ledges, drops beside Aya and turns its head after her. The last form finishes its move before it dies. The Alligator and the Super Tyrant flinch only at some hits.
+- **Enemies know when they are behind Aya.** They used to mix up her front and her back, so grabs, blows and kills played the wrong way round. Lickers stop and listen before they attack, and the plants' arms push her aside.
+- **Hits and blood** follow RE2: by weapon, by where the shot lands and by enemy. Parts that burst off fly apart.
+- **Cockroaches** live in the sewer pipes. Shake them off before too many hold on.
+- **Scenes:** wounded people look wounded, Marvin turns into a zombie, and Irons and Ben swell as the young G comes out. People hold what they should, and Claire has her ponytail.
+- **Rooms:** everybody has a shadow, a shot lights up the people near it, mirrors show Aya and her gun, and music plays on through a door when both rooms share the song. Fire and other dangers in a room now push Aya, hurt her and can kill her.
+- **Partners** climb onto crates and jump down by themselves, and look at you.
+- **BP:** Aya's menu has its Bonus Point row while RE2 plays. Her bag no longer grows by itself when she levels up: you buy room with BP, and RE2's Side Pack adds some too. Each step costs more than the last.
+- **RPG Balanced is the setting new players start with.** If you already chose another, it stays. The third stage is easier on RPG Balanced, and a little easier on Survival Hard.
+- **Saves on Parasite Eve PC 0.19** keep the points spent on RE2's guns, and Aya's things while you play as Ada or Sherry. On 0.19, v0.7.0 didn't save these.
+- **The option screen's MONAURAL** setting works.
+
 **New in v0.7.0: play as Ada and Sherry, and RE2's items in Aya's bag**
 
-**Scan your discs again after updating:** press F1, open Import and choose Scan again. The item box's art, the items' full names and what RE2 says of each item are read from your disc then.
+**This version needed a new scan:** the item box's art, the items' full names and what RE2 says of each item are read from your disc in it.
 
 - **Play as Ada and Sherry** where RE2 has you play them, with their own look, items and moves. Aya's things are put aside and come back afterwards. They have no Parasite Energy, but one button press breaks a hold and running away works at the first try, except from bosses nobody escapes.
 - **RE2's items are in Aya's own bag,** with RE2's pictures and names. Use, Combine and Check them there, in fights too. Ammo boxes take a slot, and Use on grenade rounds loads them into the launcher.
@@ -72,11 +91,11 @@ You need **Parasite Eve PC 0.18 or newer** and your own Resident Evil 2 PlayStat
 
 **Good to know**
 - This version's new parts were tried in test runs without sound or a gamepad, not played through. Please report what you find, with your `pe_mods.log`.
-- **Updating from any older version? Scan your discs again:** press F1, open Import and choose Scan again.
-- Three parts need a change to Parasite Eve PC that isn't in 0.18 yet. RE-Play runs without them:
+- **Updating from a version before v0.7.0? Scan your discs again:** press F1, open Import and choose Scan again.
+- Two parts need Parasite Eve PC 0.18.1 or newer. RE-Play runs on 0.18 without them:
   - HD pictures for enemies, people, doors, objects and weapons. On 0.18 the original pictures show. HD room pictures work.
   - Hiding the game's gunfire while the Flamethrower fires. On 0.18 you see and hear it along with the flames.
-  - RE2's own names for its guns in Aya's equipment list. On 0.18 Parasite Eve's names show there.
+- RE2's own names for its guns in Aya's equipment list need a change that no release of Parasite Eve PC has yet. Parasite Eve's names show there until then.
 - **Replace both files.** The installer does this for you. If you copy them by hand, copy the plugin and `resident-evil.pemod` together.
 - Saves from v0.3.2 and later load in this version.
 - If the only enemy left is behind a wall, attacking shows the game's NO TARGET box. Circle closes it.
