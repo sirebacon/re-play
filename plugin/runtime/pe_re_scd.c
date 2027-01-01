@@ -1333,6 +1333,7 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
             r->partner_flag = -1;
         r->partner_routine = r->partner_step = r->partner_life_u = r->partner_hurt_left = 0;
         memset(&r->partner_mind, 0, sizeof r->partner_mind);
+        memset(&r->partner_climb, 0, sizeof r->partner_climb);
         /* a new ENEMY_WORK: no Dest yet, and Root_ck_cnt is its work number (1) & 7, so her first
          * route frame already looks the route up (0 would wait out a whole count of 7) */
         r->partner_way_set = 0, r->partner_route_cnt = 1;
@@ -1462,6 +1463,7 @@ static void sce_motion(void *ctx, const PeReSceMotion *m) {
         if (work == 1) {                                   /* Routine_0 1: Spl_Auto, which idles until it follows */
             r->partner_dest = (PeReActorDestination){0};
             r->partner_routine = r->partner_step = 0;
+            memset(&r->partner_climb, 0, sizeof r->partner_climb);
             r->pl_motion[1] = routine_clip(PE_RE_CLIP_SUB0, 2);
         }
         if (enemy_work(work)) {
@@ -1472,6 +1474,7 @@ static void sce_motion(void *ctx, const PeReSceMotion *m) {
     case PE_RE2_OP_SPLC_RET: case PE_RE2_OP_SPLC_SCE:                    /* the partner stands in its idle loop until it moves */
         if (work == 1) {
             r->partner_routine = r->partner_step = 0;
+            memset(&r->partner_climb, 0, sizeof r->partner_climb);
             if (!r->pl_motion[1].active || r->pl_motion[1].routine)
                 r->pl_motion[1] = routine_clip(PE_RE_CLIP_SUB0, 2);   /* Spl_sce06 / Aida_mv00 */
         }
@@ -2911,7 +2914,8 @@ int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int fr
     if (!run || !flags || damage <= 0) return 0;
     int16_t *w = run->works[1];
     if (!w[0] || !pe_re_flag(flags, PE_RE_FG_STATUS, 3)) return 0;
-    if (run->partner_hurt_left || w[PE_RE_MEMBER_ROUTINE0] >= 5) return 0;
+    if (run->partner_hurt_left || w[PE_RE_MEMBER_ROUTINE0] >= 5 || pe_re_scd_partner_held(run)) return 0;
+    memset(&run->partner_climb, 0, sizeof run->partner_climb);   /* a blow takes her out of a climb she isn't held in */
     int life = pe_re_scd_partner_life(flags) - damage;
     if (life < 0 && how & PE_RE_PARTNER_SPARED) life = 0;
     const int dies = life < 0;
@@ -2967,6 +2971,35 @@ void pe_re_scd_partner_shows(PeReScdRun *run, unsigned bank, unsigned move, unsi
     PeReSceneMotion *m = &run->pl_motion[1];
     if (!m->active || !m->routine || m->bank != bank || m->move != move || m->loop) *m = routine_clip(bank, move);
     m->loop = 0, m->reverse = back != 0, m->elapsed = (uint16_t)frame;
+}
+
+int pe_re_scd_partner_climb(PeReScdRun *run, const PeRePartnerClimbRule *rule, int down, int32_t ground) {
+    const int16_t *w = run->works[1];
+    if (!rule || !w[0] || w[PE_RE_MEMBER_ROUTINE0] != 1 || run->partner_climb.part || run->partner_hurt_left) return 0;
+    run->partner_climb_rule = rule;
+    pe_re_partner_climb_start(&run->partner_climb, down, ground);
+    return 1;
+}
+int pe_re_scd_partner_held(const PeReScdRun *run) { return run->partner_climb.part && run->partner_climb.held; }
+
+/* A frame of her climb (pe_re_partner_climb.h): where it takes her and what she shows */
+static void partner_climbs(PeReScdRun *run) {
+    int16_t *w = run->works[1];
+    PeReSceneMotion *m = &run->pl_motion[1];
+    PeRePartnerClimbBody b = {.x = w[PE_RE_MEMBER_POS_X], .z = w[PE_RE_MEMBER_POS_Z], .y = w[PE_RE_MEMBER_POS_Y],
+                              .dir = w[PE_RE_MEMBER_CDIR_Y] & 4095, .floor = w[PE_RE_MEMBER_NFLOOR]};
+    PeRePartnerClimbClip clip;
+    const unsigned frame = m->active ? m->elapsed : 0u;
+    pe_re_partner_climb_step(&run->partner_climb, run->partner_climb_rule, &b, frame, run->partner_mind.frames, &clip);
+    if (clip.start) {
+        *m = routine_clip(clip.bank, clip.move);
+        m->loop = clip.loop, m->elapsed = clip.from;
+        run->partner_mind.frames = 0;                      /* the new clip's length is told before her next frame */
+    }
+    if (b.x < INT16_MIN || b.x > INT16_MAX || b.z < INT16_MIN || b.z > INT16_MAX) b.x = w[PE_RE_MEMBER_POS_X], b.z = w[PE_RE_MEMBER_POS_Z];
+    w[PE_RE_MEMBER_POS_X] = (int16_t)lround(b.x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(b.z);
+    w[PE_RE_MEMBER_POS_Y] = (int16_t)b.y, w[PE_RE_MEMBER_CDIR_Y] = (int16_t)b.dir, w[PE_RE_MEMBER_NFLOOR] = (int16_t)b.floor;
+    if (!run->partner_climb.part) partner_go(run, SPL_IDLE);   /* PL_R1_MV_STAND */
 }
 
 int pe_re_scd_partner_following(const PeReScdRun *run, const PeReFlags *flags) {
@@ -3033,6 +3066,7 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
     if (!w[0] || w[PE_RE_MEMBER_ROUTINE0] != 1 || !pe_re_flag(flags, PE_RE_FG_STATUS, 3) ||
         pe_re_flag(flags, PE_RE_FG_STOP, 1) || run->actor_stopped[1] || run->partner_dest.owned ||
         (clip->active && !clip->routine)) return 0;
+    if (run->partner_climb.part) { partner_climbs(run); return 1; }   /* Aida_mv08, Aida_mv09: her climb moves her itself */
     const unsigned id = (uint16_t)w[PE_RE_MEMBER_ID];
     const int row = id >= 0x40 ? (int)id - 0x40 : (int)id + 0x10;
     if (row < 0 || row >= 32 || !k_walk[row][0]) return 0;

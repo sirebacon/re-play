@@ -275,8 +275,14 @@ static void test_actors_and_explode(void) {
     int16_t *spl = run.works[1];
     spl[0] = 1, spl[PE_RE_MEMBER_POS_X] = 649, spl[PE_RE_MEMBER_POS_Y] = 0, spl[PE_RE_MEMBER_POS_Z] = 0;
     spl[PE_RE_MEMBER_NFLOOR] = 0, spl[PE_RE_MEMBER_CDIR_Y] = 0;
+    PeReSolidClimb to;
+    CHECK(pe_re_solid_partner_climb_check(&run, rule, &walls, spl, 1, &to) == 1 && to.floor == 1);
+    CHECK(spl[PE_RE_MEMBER_NFLOOR] == 0 && spl[PE_RE_MEMBER_POS_X] == 649);   /* the check alone moves her nowhere */
+    CHECK(pe_re_solid_partner_climb_check(&run, rule, &walls, spl, 0, &to) == 0);   /* on her floor already */
     CHECK(pe_re_solid_partner_climb(&run, rule, &walls, spl, 1));
     CHECK(spl[PE_RE_MEMBER_NFLOOR] == 1 && spl[PE_RE_MEMBER_POS_Y] == -1800);
+    spl[PE_RE_MEMBER_POS_X] = 2000 + 675;
+    CHECK(pe_re_solid_partner_climb_check(&run, rule, &walls, spl, 0, &to) == 2 && to.floor == 0);
     spl[PE_RE_MEMBER_POS_X] = 2000 + 675;
     CHECK(pe_re_solid_partner_climb(&run, rule, &walls, spl, 0));
     CHECK(spl[PE_RE_MEMBER_NFLOOR] == 0 && spl[PE_RE_MEMBER_POS_Y] == 0);

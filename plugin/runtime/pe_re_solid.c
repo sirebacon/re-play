@@ -574,8 +574,8 @@ uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeR
 }
 
 /* OMA.C Oma_Spl_updown_ck: let a following partner climb up or down a climbable object toward target_floor. */
-int pe_re_solid_partner_climb(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
-                              int16_t *partner, int target_floor) {
+int pe_re_solid_partner_climb_check(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
+                                    const int16_t *partner, int target_floor, PeReSolidClimb *to) {
     if (!run || !rule || !partner || !(flags_of(partner) & ON)) return 0;
     const int pfloor = partner[PE_RE_MEMBER_NFLOOR];
     if (pfloor == target_floor || pfloor < 0 || pfloor >= 31) return 0;
@@ -604,6 +604,14 @@ int pe_re_solid_partner_climb(const PeReScdRun *run, const PeRePushRule *rule, c
         }
         if (!tmp.on_thing || !climb_down(&tmp, rule, walls, &sp, dir, &out)) return 0;
     }
+    *to = out;
+    return target_floor > pfloor ? 1 : 2;
+}
+
+int pe_re_solid_partner_climb(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
+                              int16_t *partner, int target_floor) {
+    PeReSolidClimb out;
+    if (!pe_re_solid_partner_climb_check(run, rule, walls, partner, target_floor, &out)) return 0;
     partner[PE_RE_MEMBER_POS_X] = (int16_t)lround(out.x);
     partner[PE_RE_MEMBER_POS_Y] = (int16_t)(-FLOOR * out.floor);
     partner[PE_RE_MEMBER_POS_Z] = (int16_t)lround(out.z);

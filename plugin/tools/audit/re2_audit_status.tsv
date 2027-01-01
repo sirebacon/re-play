@@ -157,7 +157,7 @@ objects	Om_Jump_ck	na	empty in RE2
 objects	Oma_hit_ck_all	na	nothing in RE2 calls it
 objects	Oma_ob_pull2	covered	pe_re_solid.c onto_top
 objects	Oma_set_ofs	covered	pe_re_solid.c box_of
-objects	Oma_Spl_updown_ck	done	pe_re_solid.c pe_re_solid_partner_climb wired in pe_re_session.c partner_follow
+objects	Oma_Spl_updown_ck	done	pe_re_solid.c pe_re_solid_partner_climb_check wired in pe_re_session.c partner_walk; the climb itself is pe_re_partner_climb.c
 objects	Omd_in_check	covered	pe_re_solid.c over / within_height
 objects	Sce_Item	covered	pe_re_session.c zones; the kneel first (pe_re_player_move.c)
 objects	Sce_Message	covered	pe_re_session.c zones
@@ -480,9 +480,9 @@ partners	Aida_mv06	na	nothing in RE2 enters it: no routine and no script on eith
 partners	Aida_mv07_br	na	empty in RE2: nothing to build
 partners	Aida_mv07	todo	on the stairs: turns square to them and climbs step by step (Sca_hit_stairs, from Spl_sce0e only) (PLAN 27)
 partners	Aida_mv08_br	na	empty in RE2: nothing to build
-partners	Aida_mv08	todo	climbs up: turns square to it, the room's moves 6 and 7, and goes up over the move; ours puts her on top in one frame (PLAN 28)
+partners	Aida_mv08	done	runtime/pe_re_partner_climb.c: squares up on her walk, the room's move 6, held 0x11 to 49, lifted at 0x1D (Sherry 99, 119); test re-partner-climb
 partners	Aida_mv09_br	na	empty in RE2: nothing to build
-partners	Aida_mv09	todo	jumps down: moves 7, 8 and 9, falling; ours puts her at the bottom in one frame (PLAN 28)
+partners	Aida_mv09	done	runtime/pe_re_partner_climb.c: moves 7 to 0x0E (Sherry 0x1D), 8 falling 550 then 30 a frame more each, 9 from frame 4; no landing sound; test re-partner-climb
 partners	Aida_mv0a_br	na	empty in RE2: nothing to build
 partners	Aida_mv_nop_br	na	empty in RE2: nothing to build
 partners	Aida_mv0b_br	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c

@@ -134,6 +134,9 @@ typedef struct PeReGamePack {
     void (*partner_frame)(PeReSession *s, const PeRe2RoomCollision *room);
     /* 1 when the enemy of `kind` in room slot `slot` goes for her, not the player: how far each is from it */
     int (*partner_wanted)(const PeReSession *s, unsigned slot, unsigned kind, double her_dist, double player_dist);
+    /* how the partner of model `id` climbs onto a thing and drops off it as she follows (pe_re_partner_climb.h); NULL, or
+     * NULL for her: she is there in one frame */
+    const struct PeRePartnerClimbRule *(*partner_climb)(unsigned id);
     /* the extra scenario (RE2's 4th Survivor), once the session has started: 0, or -1 with why */
     int (*extra_scenario)(PeReSession *s, const char *store, char *why, size_t n);
     /* the title's Easy and Arrange kits, after the flags are set */

@@ -70,8 +70,11 @@ int pe_re_solid_actor_at(const PeReScdRun *run, const PeRePushRule *rule, const 
 /* OBA.C Oba_ck_em / Oba_ck_em2: push overlapping field actors (partner/enemies) apart from each other and
  * from the player; returns hit bitmask (0x8000 >> slot) of actors touching the player. */
 uint16_t pe_re_solid_actors_apart(PeReScdRun *run, const PeRePushRule *rule, PeReSolidPlayer *p);
-/* OMA.C Oma_Spl_updown_ck: let a following partner climb up or down a climbable object toward target_floor.
- * Returns 1 if partner moved onto the new floor, else 0. */
+/* OMA.C Oma_Spl_updown_ck: may a following partner climb up or down a climbable object toward target_floor? 1 up, 2 down,
+ * with where the climb would put her in *to (its floor the one she lands on); 0 she can't. */
+int pe_re_solid_partner_climb_check(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
+                                    const int16_t *partner, int target_floor, PeReSolidClimb *to);
+/* The same, and she is put there at once. Returns 1 if partner moved onto the new floor, else 0. */
 int pe_re_solid_partner_climb(const PeReScdRun *run, const PeRePushRule *rule, const PeRe2RoomCollision *walls,
                               int16_t *partner, int target_floor);
 

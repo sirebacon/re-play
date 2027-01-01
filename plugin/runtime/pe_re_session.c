@@ -1585,10 +1585,28 @@ static const uint16_t k_spl_width[28] = {500, 350, 500, 350, 86, 250, 86, 350, 4
 static unsigned partner_clip_frames(PeReSession *s) {
     const PeReSceneMotion *m = &s->run.pl_motion[1];
     char asset[PE_IMP_ID_MAX];
-    if (!m->active || !s->store || (m->bank != PE_RE_CLIP_OWN && m->bank != PE_RE_CLIP_SUB0)) return 0;
+    if (!m->active || !s->store) return 0;
+    if (m->bank == PE_RE_CLIP_ROOM && m->direct)           /* the room's moves for her (her climb's) */
+        return pe_re_session_enemy_room_move(s, 0xFF, asset, sizeof asset) ? 0 : (unsigned)pe_re_session_asset_frames(s, asset, m->move);
+    if (m->bank != PE_RE_CLIP_OWN && m->bank != PE_RE_CLIP_SUB0) return 0;
     snprintf(asset, sizeof asset, "%s:enemy/em%02x/%s", s->game->game, (unsigned)s->run.works[1][PE_RE_MEMBER_ID] & 0xFF,
              m->bank == PE_RE_CLIP_OWN ? "own" : "sub0");
     return (unsigned)pe_re_session_asset_frames(s, asset, m->move);
+}
+
+/* OMA.C Oma_Spl_updown_ck: she is on another floor than the player, and there is a thing before her to climb or an edge to
+ * drop off: by her moves where the pack has them (SPL_AUTO.C Aida_mv08, Aida_mv09), else there at once */
+static void partner_climb(PeReSession *s, const PeRe2RoomCollision *walls) {
+    int16_t *w = s->run.works[1];
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    const PeRePartnerClimbRule *rule = pack && pack->partner_climb ? pack->partner_climb((uint16_t)w[PE_RE_MEMBER_ID]) : NULL;
+    if (!rule) {
+        pe_re_solid_partner_climb(&s->run, push_rule(s), walls, w, s->floor);
+        return;
+    }
+    PeReSolidClimb to;
+    const int way = pe_re_solid_partner_climb_check(&s->run, push_rule(s), walls, w, s->floor, &to);
+    if (way) pe_re_scd_partner_climb(&s->run, rule, way == 2, -rule->floor_rise * to.floor);
 }
 
 /* The following partner's step (pe_re_scd_partner_follow), slid along the room's walls as the player is: 1 when she
@@ -1614,14 +1632,14 @@ static int partner_walk(PeReSession *s) {
     s->run.partner_mind.walled = hypot(x - w[PE_RE_MEMBER_POS_X] - dx, z - w[PE_RE_MEMBER_POS_Z] - dz) > 1;   /* (Sca_info) */
     if (x < INT16_MIN || x > INT16_MAX || z < INT16_MIN || z > INT16_MAX) return 1;
     w[PE_RE_MEMBER_POS_X] = (int16_t)lround(x), w[PE_RE_MEMBER_POS_Z] = (int16_t)lround(z);
-    if (w[PE_RE_MEMBER_NFLOOR] != s->floor)
-        pe_re_solid_partner_climb(&s->run, push_rule(s), walls, w, s->floor);
+    if (w[PE_RE_MEMBER_NFLOOR] != s->floor) partner_climb(s, walls);
     return 1;
 }
 
 int pe_re_session_partner_open(const PeReSession *s) {
     const int16_t *w = s->run.works[1];
-    return pe_re_scd_partner_following(&s->run, &s->progress.flags) && w[PE_RE_MEMBER_ROUTINE0] == 1 && !s->run.partner_hurt_left;
+    return pe_re_scd_partner_following(&s->run, &s->progress.flags) && w[PE_RE_MEMBER_ROUTINE0] == 1 && !s->run.partner_hurt_left &&
+           !pe_re_scd_partner_held(&s->run);
 }
 
 int pe_re_session_partner_struck(PeReSession *s, unsigned from, int damage, int how) {

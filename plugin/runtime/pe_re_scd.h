@@ -60,6 +60,7 @@
 #include "pe_re_shape_re2.h"
 #include "pe_re_twins.h"
 #include "pe_re_carrier.h"
+#include "pe_re_partner_climb.h"
 
 #define PE_RE_FLAG_GROUPS 40                   /* SCE1.C Flg_addr: groups 0-39 */
 #define PE_RE_FG_EX0 36                        /* ExData0-3 (36-39): the Dual Shock disc's Item_aot_set2 and
@@ -620,6 +621,9 @@ typedef struct {
     int8_t partner_flag;                       /* STAT_SUB_PLAYER once the scripts are done: 1 on, -1 off, 0 as it is */
     uint8_t partner_route_cnt, partner_way_set;
     int16_t partner_way[2];
+    /* her climb onto a thing or drop off it as she follows (pe_re_partner_climb.h), and its rule */
+    PeRePartnerClimb partner_climb;
+    const PeRePartnerClimbRule *partner_climb_rule;
     uint8_t em_model_type[16];                 /* Sce_em_set's Model_type: 0x40 shares the player's own bank (EM_SET.C) */
     /* Move sets one enemy plays from another model (0 its own): per slot, the model Id whose sub bank 0
      * and 1 it uses. SCE2.C Sce_em_set: a new model with Model_type 0x80, of the same kind as the model
@@ -788,6 +792,12 @@ int pe_re_scd_partner_hurt(PeReScdRun *run, PeReFlags *flags, int damage, int fr
 int pe_re_scd_partner_shoots(const PeReScdRun *run);
 void pe_re_scd_partner_rests(PeReScdRun *run);
 void pe_re_scd_partner_shows(PeReScdRun *run, unsigned bank, unsigned move, unsigned frame, int back);
+/* She starts to climb onto the thing before her (down 0), or drops off hers to a ground at `ground` (down 1), by `rule`
+ * (SPL_AUTO.C Aida_mv08, Aida_mv09): 1, or 0 when she can't now (no rule, not following, already at it). Her frames of
+ * it are pe_re_scd_partner_follow's; once it is done she stands. */
+int pe_re_scd_partner_climb(PeReScdRun *run, const PeRePartnerClimbRule *rule, int down, int32_t ground);
+/* Nothing can hurt her now: the climb's part where she is held (EM_BE.H DAMAGE_CNT_HOLD) */
+int pe_re_scd_partner_held(const PeReScdRun *run);
 void pe_re_scd_partner_cries(PeReScdRun *run, unsigned se);           /* one of her own sounds */
 /* An effect at one of her parts, `ofs` off it (Esp_call's bits), as the room's effects go on */
 void pe_re_scd_partner_flash(PeReScdRun *run, unsigned part, const int ofs[3], uint32_t bit);

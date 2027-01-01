@@ -284,6 +284,32 @@ static const PeRePushRule *re2_push_rule(unsigned player) {
     return player == 14 || (player < 10 && (player & 1)) ? &her : &him;
 }
 
+/* How a following partner climbs onto a crate and drops off it (pe_re_partner_climb.h), from SPL_AUTO.C Aida_mv08 and
+ * Aida_mv09: she squares up playing her walk (sub bank 0's move 0, PL_WMOT_WALK), then the room's move 6 up, or 7, 8 and 9
+ * down. How far ahead each takes her is OMA.C's Up_add_Spl_tbl and Down_add_Spl_tbl, by Id - 0x40 (Id + 0x10 for a player's
+ * model); Sherry (0x45, 0x4F) climbs on her own, slower frames. */
+static const PeRePartnerClimbRule *re2_partner_climb(unsigned id) {
+    static const uint16_t up[32] = {800, 800, 800, 800, 800, 600, 800, 800, 800, 800, 800, 800, 800, 800, 800, 600,
+                                    800, 800, 800, 800, 800, 800, 800, 800, 800, 800, 800, 800, 800, 800, 800, 600};
+    static const int16_t down[32] = {1000, 1000, 1000, 1000, 1000, 600, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 0, 0, 600,
+                                     1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 600};
+    static PeRePartnerClimbRule rules[32];
+    const int row = id < 0x10 ? (int)id + 0x10 : (int)id - 0x40;
+    if (row < 0 || row >= 32) return NULL;
+    PeRePartnerClimbRule *r = &rules[row];
+    if (!r->floor_rise) {
+        const int sherry = id == 0x45 || id == 0x4F;
+        *r = (PeRePartnerClimbRule){.turn_bank = PE_RE_CLIP_SUB0, .turn_move = 0, .bank = PE_RE_CLIP_ROOM,
+                                    .up_move = 6, .off_move = 7, .fall_move = 8, .land_move = 9,
+                                    .up_hold = 0x11, .up_lift = sherry ? 99 : 0x1D, .up_free = sherry ? 119 : 49,
+                                    .off_until = sherry ? 0x1D : 0x0E, .land_from = 4,
+                                    .up_step = (int16_t)up[row], .down_step = down[row],
+                                    .drop_first = 550, .fall_from = 5, .fall_add = 30, .land_near = 300,
+                                    .floor_rise = 1800, .guess = sherry ? 130 : 60};
+    }
+    return r;
+}
+
 static int re2_weapon_moves(unsigned player, unsigned item, char *out, size_t n) {
     /* The guns there is a file of for each of the two; the host's player may hold any of them, and one of the other's guns is
      * held as the other holds it */
@@ -440,6 +466,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .partner_tick = re2_partner_tick,
     .partner_frame = pe_re2_partner_frame,
     .partner_wanted = pe_re2_partner_wanted,
+    .partner_climb = re2_partner_climb,
     .extra_scenario = re2_extra_scenario,
     .new_game_kit = re2_new_game_kit,
     .all_weapons = k_re2_all_weapons,

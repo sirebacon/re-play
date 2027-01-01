@@ -17,7 +17,7 @@ if(NOT MSVC)
 endif()
 
 # Still in the game's history: the captures of the running game. The sims and audits are at the end.
-foreach(name re_depth re_card re_clock re_run re_plus re_results re_rewards re_config re_esp re_ride mod_re_inv re_save re_audio mod_re_menu re_walls re_solid)
+foreach(name re_depth re_card re_clock re_run re_plus re_results re_rewards re_config re_esp re_ride mod_re_inv re_save re_audio mod_re_menu re_walls re_solid re_partner_climb)
     string(REPLACE "_" "-" test_name ${name})
     string(REGEX REPLACE "^mod-" "" test_name ${test_name})
     add_executable(test-${test_name} pe_${name}_test.c)
@@ -31,6 +31,7 @@ target_sources(test-re-run PRIVATE re_host_none.c)
 target_sources(test-re-results PRIVATE re_host_none.c)
 target_sources(test-re-rewards PRIVATE re_host_none.c)
 target_sources(test-re-solid PRIVATE re_host_none.c)
+target_sources(test-re-partner-climb PRIVATE re_host_none.c)
 target_include_directories(test-re-depth PRIVATE ../host-pe1)
 
 # An enemy's scenes (a game-neutral list of stages), RE2's G last form's on them.
