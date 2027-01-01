@@ -8,6 +8,7 @@
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 #include "pe_enemy_alligator_re2.h"
+#include "pe_enemy_flinch_re2.h"
 #include "pe_re_enemy_internal.h"
 
 static int pe_g_adult_choose(Foe *f, int dist, int bearing, int life);
@@ -99,8 +100,11 @@ static int alligator_during(Foe *f, int move, int count, int dist, int bearing, 
     }
     return count >= PE_ALLIGATOR_BITE_ENDS ? PE_STOP : PE_GO_ON;
 }
+/* Em23_damage_ck: one hit in 4 it flinches, then rests (pe_re2_alligator_flinch); it never turns here, which is when RE2's
+ * doesn't */
 static const PeHabit k_alligator = {"Alligator", .choose = alligator_choose, .during = alligator_during,
-                                    .blows = k_alligator_blows, .bleed = 10, .blood = 0x62800};
+                                    .blows = k_alligator_blows, .bleed = 10, .blood = 0x62800,
+                                    .flinch = PE_FLINCH_ODDS, .flinch_odds = &pe_re2_alligator_flinch};
 /* EM25.C: its strike (move 7) takes 20 within 1500; from 1000 to 6000 out it may spit (move 11), which
  * takes no life and poisons (Set_poison 0x88/0x89: ESP_R.C sets the poison when it hits) */
 static const PeBlow k_spider_blows[] = {{7, 20}, {11, 0, 1, 6000, 1000}, PE_BLOWS_END};
@@ -148,8 +152,13 @@ static const PeBlow k_super_tyrant_blows[] = {
     {8, 30, .test = PE_TEST_ARC, .part = 10, .from = 27, .to = 33, .near = 400, .width = 2, .behind = 2, .turn = 0x10},
     {9, 10, .test = PE_TEST_ARC, .part = 10, .from = 6, .to = 10, .near = 200, .width = 1, .behind = 1, .turn = 0x20},
     PE_BLOWS_END};
+/* Em2b_damage_ck: some hits of some weapons (pe_re2_super_tyrant_flinch), never as it dashes; move 5 from the front
+ * ("hurt_back" in its pack), 6 or 7 from behind */
+static const PeMoveSpan k_super_tyrant_dash[] = {{PE_RE2_SUPER_TYRANT_DASH, 0, PE_RE2_SUPER_TYRANT_DASH_ENDS}, {0}};
 static const PeHabit k_super_tyrant = {"Super Tyrant", .reach = 2300, .blows = k_super_tyrant_blows, .bleed = 6,
-                                       .blood = 0x62000, .flinch_alt16 = 8, .choose = pe_tyrant_choose,
+                                       .blood = 0x62000, .flinch = PE_FLINCH_ODDS, .flinch_odds = &pe_re2_super_tyrant_flinch,
+                                       .flinch_not_in = k_super_tyrant_dash, .flinch_front = {"hurt_back"},
+                                       .flinch_behind = {"hurt", "hurt_alt"}, .choose = pe_tyrant_choose,
                                        .during = pe_tyrant_during, .landed = pe_tyrant_landed};
 /* EM2E.C: its arm strike (move 2) 15, its catch (move 9) a hold */
 static const PeBlow k_ivy_blows[] = {{2, 15}, {9, 20, .hold = 1}, PE_BLOWS_END};
@@ -165,7 +174,8 @@ static void pe_g1_ended(Foe *f, int move);
 static const unsigned char k_g1_flinch[18] = {1, 4, 4, 4, 10, 20, 6, 7, 10, 10, 20, 6, 4, 20, 1, 0, 20, 2};
 static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .ended = pe_g1_ended, .bleed = 14,
                              .blood = 0x117D0, .flinch = PE_FLINCH_COUNT, .flinch_add = k_g1_flinch, .flinch_need = 12,
-                             .flinch_decay = 15, .flinch_life = 500, .flinch_low = 200, .flinch_low_force = 1};
+                             .flinch_decay = 15, .flinch_life = 500, .flinch_low = 200, .flinch_low_force = 1,
+                             .flinch_low_stops = 1};   /* (Em30_Damage: under 200, EM30_EF_IKARI, it counts no more) */
 static const unsigned char k_g2_flinch[18] = {1, 4, 4, 3, 10, 20, 6, 10, 8, 20, 8, 3, 2, 20, 1, 0, 20, 2};
 /* what G does in its second and third forms is pe_re_enemy_g23_re2.c's */
 static const PeHabit k_g2 = {"G second form", .during = pe_enemy_g2_during, .ended = pe_enemy_g2_ended,

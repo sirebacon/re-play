@@ -4,6 +4,8 @@
  * plant's flower opens (EM2E.C Set_flower, Em2e_Mv_flower10 and 20, Head_open_ck). RE2's units and turn, 30 frames a
  * second; `rnd` gives RE2's Rnd, 0-255. */
 
+#include "pe_enemy_flinch_odds.h"
+
 typedef int (*PeRe2Rnd)(void *ctx);
 
 /* ---- its nerve ---- */
@@ -87,4 +89,16 @@ int pe_re2_flower_step(PeRe2Flower *f);    /* a frame; 1 once it is as open, or 
 int pe_re2_flower_hurt(const PeRe2Flower *f, int life, int most);      /* is it time it opened for good? */
 /* The turn of petal `k` (0-2, parts 11 to 13) at that rate: which of its angles are set, a bit each */
 unsigned pe_re2_flower_petal(int rate, int k, int angle[3]);
+
+/* ---- bosses that flinch at some hits only (pe_enemy_flinch_odds.h) ---- */
+
+/* EM2B.C Em2b_damage_ck: the Super Tyrant flinches at one hit in each run of 4 (S_rnd) from the knife, the magnums, the
+ * Flamethrower, the Rocket Launcher and the Gatling gun, one in each run of 3 from the shotguns, grenades, acid and the
+ * Sparkshot, and never from the handguns, the Bowgun, flame rounds or the SMG. Never as it dashes (move 8 up to frame 27,
+ * EM2B_ATTR_DASH). Hit from the front it reels with move 5, from behind with move 6 or 7. */
+extern const PeFlinchOddsRule pe_re2_super_tyrant_flinch;
+enum { PE_RE2_SUPER_TYRANT_DASH = 8, PE_RE2_SUPER_TYRANT_DASH_ENDS = 27 };
+/* EM23.C Em23_damage_ck: the Alligator flinches (move 10) at one hit in 4 at random, then not for 120 to 183 frames
+ * (Dm_timer), and never as it turns */
+extern const PeFlinchOddsRule pe_re2_alligator_flinch;
 #endif

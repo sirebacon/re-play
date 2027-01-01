@@ -10,6 +10,7 @@
 #include "pe_enemy_blow.h"
 #include "pe_enemy_damage.h"
 #include "pe_enemy_burn_re2.h"
+#include "pe_enemy_flinch_odds.h"
 #include "pe_enemy_grip.h"
 #include "pe_enemy_jump.h"
 #include "pe_enemy_stage.h"
@@ -52,6 +53,8 @@ typedef struct {
     int least, most, cone_lo, cone_hi, chance8, chance8_low, split;
 } PeLeap;
 
+typedef struct { int move, from, to; } PeMoveSpan;        /* frames from to to - 1 of move `move` */
+
 typedef struct PeHabit {
     const char *name;
     int reach;
@@ -71,6 +74,10 @@ typedef struct PeHabit {
     const unsigned char *flinch_by_weapon;
     int flinch_need, flinch_decay, flinch_life, flinch_low, flinch_low_force, flinch_low_alt;
     const unsigned char *flinch_add, *flinch_add_low;
+    int flinch_low_stops;            /* PE_FLINCH_COUNT: under flinch_low, after its first hit there, no more count */
+    const PeFlinchOddsRule *flinch_odds;         /* PE_FLINCH_ODDS */
+    const PeMoveSpan *flinch_not_in;             /* frames of its moves it doesn't flinch in (to 0 ends the list) */
+    const char *flinch_front[2], *flinch_behind[2];  /* clips by the side it is hit from, one of two by half (NULL: usual) */
     int young;
     const PeLeap *leap;
     const PeJump *jump;
@@ -88,7 +95,7 @@ typedef struct PeHabit {
     void (*ended)(Foe *f, int move);
 } PeHabit;
 
-enum { PE_FLINCH_EVERY, PE_FLINCH_NONE, PE_FLINCH_WEAPON, PE_FLINCH_COUNT };
+enum { PE_FLINCH_EVERY, PE_FLINCH_NONE, PE_FLINCH_WEAPON, PE_FLINCH_COUNT, PE_FLINCH_ODDS };
 
 enum { BODY_AT_FEET, BODY_AT_PART, BODY_AT_PART_XZ, BODY_ALONG_PART, BODY_MID_PART, BODIES = 4 };
 enum { GIVES_NEVER, GIVES_WALKING, GIVES };
@@ -122,6 +129,7 @@ struct Foe {
     int hold_from;                   /* how far she was as it took her (source units) */
     int took;                        /* this hold opened the battle: the frames left of its grab, plus 1 */
     int flinch_count, flinch_timer, flinch_low_done;
+    PeFlinchOdds flinch_odds;
     int leap_rest, leap_rolled;
     PeJumpState jump;
     int wait[4], tally, memo, every_left, attacks_started;

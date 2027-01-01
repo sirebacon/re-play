@@ -202,7 +202,49 @@ static void in_the_room(void) {
     assert(most == PE_RE2_FLOWER_FULL && at == most - PE_RE2_FLOWER_SPITS && !was);
 }
 
+static double s_draw;
+static double draw(void) { return s_draw; }
+
+/* PLAN 37: EM2B.C Em2b_damage_ck (the Super Tyrant, S_rnd's runs), EM23.C Em23_damage_ck (the Alligator, Dm_timer) and
+ * EM30.C Em30_Damage (G1 counts no more once under 200) */
+static void some_hits(void) {
+    PeFlinchOdds t = {0};
+    int runs = 0;
+    for (int hit = 0; hit < 12; hit++) {
+        s_draw = 0.6;                                          /* the third of each run of 4 */
+        const int now = pe_flinch_odds_hit(&pe_re2_super_tyrant_flinch, &t, 5, draw);
+        assert(now == (hit % 4 == 2));
+        runs += now;
+    }
+    assert(runs == 3);
+    PeFlinchOdds three = {0};
+    runs = 0;
+    for (int hit = 0; hit < 9; hit++) s_draw = (hit % 3) / 3.0, runs += pe_flinch_odds_hit(&pe_re2_super_tyrant_flinch, &three, 7, draw);
+    assert(runs == 3);                                          /* a shotgun: one in each 3 */
+    for (int w = 2; w <= 4; w++) assert(!pe_flinch_odds_hit(&pe_re2_super_tyrant_flinch, &t, w, draw));
+    assert(!pe_flinch_odds_hit(&pe_re2_super_tyrant_flinch, &t, 10, draw) && !pe_flinch_odds_hit(&pe_re2_super_tyrant_flinch, &t, 15, draw));
+    /* the Alligator: 1 in 4, then 120 to 183 frames of none */
+    PeFlinchOdds g = {0};
+    s_draw = 0.9;
+    assert(!pe_flinch_odds_hit(&pe_re2_alligator_flinch, &g, 2, draw));
+    s_draw = 0.1;
+    assert(pe_flinch_odds_hit(&pe_re2_alligator_flinch, &g, 2, draw) && g.rest == 120 + 6);
+    for (int frame = 0; frame < 125; frame++) pe_flinch_odds_frame(&g), assert(!pe_flinch_odds_hit(&pe_re2_alligator_flinch, &g, 2, draw));
+    pe_flinch_odds_frame(&g);
+    assert(pe_flinch_odds_hit(&pe_re2_alligator_flinch, &g, 2, draw));
+    /* a tally: G1's numbers, the handgun adds 4 of 12; under 200 its first hit counts 50 and flinches, and none after */
+    static const unsigned char add[18] = {1, 4, 4, 4, 10, 20, 6, 7, 10, 10, 20, 6, 4, 20, 1, 0, 20, 2};
+    const PeFlinchTallyRule g1 = {add, 0, 12, 15, 1, 1}, g2 = {add, 0, 12, 15, 1, 0};
+    PeFlinchTally a = {0}, b = {0};
+    assert(!pe_flinch_tally_hit(&g1, &a, 2, 0, 0) && !pe_flinch_tally_hit(&g1, &a, 2, 0, 0) && pe_flinch_tally_hit(&g1, &a, 2, 0, 0));
+    assert(pe_flinch_tally_hit(&g1, &a, 2, 1, 0) && a.low_done);
+    for (int hit = 0; hit < 10; hit++) assert(!pe_flinch_tally_hit(&g1, &a, 6, 1, 0));
+    assert(pe_flinch_tally_hit(&g2, &b, 2, 1, 0) && pe_flinch_tally_hit(&g2, &b, 6, 1, 0));   /* G2's goes on counting */
+    for (int frame = 0; frame < 15; frame++) pe_flinch_tally_frame(&g2, &b);
+}
+
 int main(void) {
+    some_hits();
     nerve(), driven(), jerks(), sway(), falls(), reels(), shoved(), wakes(), flower(), in_the_room();
     puts("ok: a zombie sways, reels, falls, is driven back and jerks as RE2's, and the plant's flower opens");
     return 0;

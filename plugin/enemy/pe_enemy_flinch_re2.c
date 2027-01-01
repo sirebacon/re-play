@@ -190,3 +190,11 @@ unsigned pe_re2_flower_petal(int rate, int k, int angle[3]) {
     angle[0] = 0, angle[1] = k == 1 ? rate : -rate, angle[2] = k ? 2 * rate : -rate;
     return k ? 6 : 4;                                      /* the first turns about its z alone */
 }
+
+/* ---- bosses that flinch at some hits only ---- */
+
+/* by RE2 weapon (W_no) 0-19 */
+static const unsigned char k_super_tyrant_odds[PE_FLINCH_WEAPONS] = {0, 4, 0, 0, 0, 4, 4, 3, 3, 3, 0, 3, 0, 4, 3, 0, 4, 4, 4, 4};
+static const unsigned char k_alligator_odds[PE_FLINCH_WEAPONS] = {0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
+const PeFlinchOddsRule pe_re2_super_tyrant_flinch = {.odds = k_super_tyrant_odds, .bag = 1};
+const PeFlinchOddsRule pe_re2_alligator_flinch = {.odds = k_alligator_odds, .rest = 0x78, .rest_more = 0x3F};

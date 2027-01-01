@@ -968,6 +968,11 @@ int pe_enemy_body_width(const Foe *f) { return body_for(f)->box[0].w; }
 int pe_enemy_weapon_on(const Foe *f) { return f->partner_shot > 0 ? 2 : re2_weapon(); }
 int pe_enemy_weapon(void) { return pe_enemy_weapon_on(&s_foe[s_cur]); }
 
+static PeFlinchTallyRule tally_rule(const PeHabit *h) {
+    return (PeFlinchTallyRule){h->flinch_add, h->flinch_add_low, h->flinch_need, h->flinch_decay, h->flinch_low_force,
+                               h->flinch_low_stops};
+}
+
 /* A hit that took life: the clip it flinches with, or -1. Counts the hit for a PE_FLINCH_COUNT habit
  * even when it then can't flinch. */
 static int flinch(Foe *f) {
@@ -985,16 +990,26 @@ static int flinch(Foe *f) {
     if (h->flinch == PE_FLINCH_COUNT) {
         const int cap = s_v->hp_max;
         const int low = h->flinch_low > 0 && cap > 0 && (long long)s_v->hp * h->flinch_life < (long long)h->flinch_low * cap;
-        const unsigned char *add = low && h->flinch_add_low ? h->flinch_add_low : h->flinch_add;
-        const int w = re2_weapon(), own = pe_enemy_g23_flinch(f, low);
+        const int own = pe_enemy_g23_flinch(f, low);
         if (own == PE_G23_NOT_COUNTED) return -1;
-        if (low && h->flinch_low_force && !f->flinch_low_done) f->flinch_low_done = 1, f->flinch_count = 50;
-        f->flinch_count += w >= 1 && w <= 18 ? add[w - 1] : 0;
-        if (f->flinch_timer <= 0) f->flinch_timer = h->flinch_decay;
-        if (f->flinch_count < h->flinch_need || own == PE_G23_COUNTED) return -1;
-        f->flinch_count = 0;
+        const PeFlinchTallyRule rule = tally_rule(h);
+        PeFlinchTally t = {f->flinch_count, f->flinch_timer, f->flinch_low_done};
+        const int now = pe_flinch_tally_hit(&rule, &t, re2_weapon(), low, own == PE_G23_COUNTED);
+        f->flinch_count = t.count, f->flinch_timer = t.timer, f->flinch_low_done = t.low_done;
+        if (!now) return -1;
         if (own != PE_G23_USUAL) return own;   /* a clip, or none (-1) */
         if (low && h->flinch_low_alt) return alt >= 0 ? alt : hurt;
+    }
+    if (h->flinch == PE_FLINCH_ODDS) {
+        for (const PeMoveSpan *n = h->flinch_not_in; n && n->to; n++)
+            if (f->state == ST_ATTACK && f->move == n->move && f->frame >= n->from && f->frame < n->to) return -1;
+        if (f->state == ST_STILL || f->state == ST_LEAP || f->state == ST_ABOUT) return -1;
+        if (!h->flinch_odds || !pe_flinch_odds_hit(h->flinch_odds, &f->flinch_odds, re2_weapon(), rnd)) return -1;
+    }
+    if (h->flinch_front[0] || h->flinch_behind[0]) {
+        const char *const *two = abs(s_v->aya_bearing) < 0x400 ? h->flinch_front : h->flinch_behind;   /* (DAMAGE_FLG_HIT_FRONT) */
+        const int a = two[0] ? pack_anim(pack, two[0]) : -1, b = two[1] ? pack_anim(pack, two[1]) : -1;
+        if (a >= 0) return b >= 0 && rnd() < 0.5 ? b : a;
     }
     if (alt >= 0 && h->flinch_alt_any && rnd() < alt_chance) return alt;
     if (abs(s_v->aya_bearing) > 0x400) {
@@ -1007,8 +1022,12 @@ static int flinch(Foe *f) {
 
 static void step_flinch_count(Foe *f) {
     const PeHabit *h = f->habit;
-    if (h->flinch != PE_FLINCH_COUNT || !h->flinch_decay || !f->flinch_count) return;
-    if (--f->flinch_timer <= 0) f->flinch_count--, f->flinch_timer = h->flinch_decay;
+    pe_flinch_odds_frame(&f->flinch_odds);
+    if (h->flinch != PE_FLINCH_COUNT) return;
+    const PeFlinchTallyRule rule = tally_rule(h);
+    PeFlinchTally t = {f->flinch_count, f->flinch_timer, f->flinch_low_done};
+    pe_flinch_tally_frame(&rule, &t);
+    f->flinch_count = t.count, f->flinch_timer = t.timer;
 }
 
 /* ---- leaps ---- */
@@ -3513,7 +3532,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         f->tally = 0;   /* (the Super Tyrant's Escape_cnt starts again when it's hit) */
         if (f->pack->stagger && f->pack->role[PE_ANIM_HURT] >= 0) {
             const int c = f->habit->crawls ? pack_anim(f->pack, "crawl_hurt") : flinch(f);
-            if (c >= 0 && (f->state != ST_ATTACK || pe_enemy_g23_breaks_off(f)) && f->state != ST_STILL && f->state != ST_LEAP && f->state != ST_ABOUT) {
+            /* (one that flinches by odds does so from any of its moves but those it names: RE2's damage routine takes over) */
+            const int breaks_off = f->habit->flinch == PE_FLINCH_ODDS || pe_enemy_g23_breaks_off(f);
+            if (c >= 0 && (f->state != ST_ATTACK || breaks_off) && f->state != ST_STILL && f->state != ST_LEAP && f->state != ST_ABOUT) {
                 f->state = ST_STAGGER;
                 restart(f, c, 0);
                 pe_enemy_g23_flinched(f, c);

@@ -611,12 +611,14 @@ EM23	Dm_eff_Frame	todo	weapons 9 to 11, 16, 17 and 19 put four flame or burst ef
 EM23	Dm_eff_shotgun	todo	a shotgun hit sprays two bursts a frame for 4 or 6 frames from its 24 points; ours one spurt a hit (PLAN 38)
 EM23	Dm_eff_spark	todo	a Sparkshot hit runs 24 frames of sparks over Spark_tbl and greys it; ours one effect at part 0 (PLAN 38)
 EM23	Earthquake_move	todo	frames whose seq marks 0x28000000 shake the screen (large 5 frames, then small 10) with two pad fades; ours shakes only for room scripts (PLAN 37)
-EM23	Em23_damage_ck	todo	flinches only 1 hit in 4, then not for 120 to 183 frames (Dm_timer), never while turning; else a sound. Ours flinches every hit (pe_re_enemy_rules.c) (PLAN 37)
+EM23	Em23_damage_ck	done	pe_enemy_flinch_test.c some_hits: 1 hit in 4, then 120 to 183 frames of none (pe_re2_alligator_flinch, pe_flinch_odds_hit); ours never turns, so the turn rule has nothing to stop
 EM23	Gas_get	todo	takes the canister in its jaws over about 40 frames and sets room flag 0x1D on the grab; ours starts with it held and sets 0x1D on the win (pe_re_session.c) (PLAN 37)
 EM23	Pl_stumble_blood	todo	running her over throws 18 blood sprays on her parts over 3 frames; ours has the death and pad fade but no blood (PLAN 38)
 EM2B	Em2a_att_t2	done	pe_re_enemy_boss_kill_re2.c k_kills: she is pulled in, then the spear (move 3) with her 0. Its lead-in after a move 4 kill is shorter than RE2's; seen: 5-09 (put in G2's place by a test build)
 EM2B	Breast_move	covered	called from Em12b: the 40-frame beat: pe_re2_shape_tyrant_step (test pe_re_shape_test.c test_tyrant)
-EM2B	Em2b_damage_ck	todo	never flinches from handguns, SMG or flame, 1 in 4 from magnums, 1 in 3 from shotgun, grenades, acid and Sparkshot, never while dashing, and the side picks the clip; ours flinches every hit (PLAN 37)
+EM2B	Em2b_damage_ck	done	pe_enemy_flinch_test.c some_hits: S_rnd runs of 3 or 4 by weapon, none from handguns, SMG or flame (pe_re2_super_tyrant_flinch, pe_flinch_odds_hit); the dash span and the side clips are in pe_re_enemy_habits_re2.c
+EM2B	Dm_eff_0f	todo	called from Em2b_damage_ck: SMG and gatling hits spray blood, and again at frames 4, 7 and 10 while fire is held; ours bleeds once a hit (pe_re_enemy_rules.c blood()) (PLAN 38)
+EM2B	Dm_eff_spark	todo	called from Em2b_damage_ck: a Sparkshot hit runs 24 frames of sparks along Spark_tbl; ours one effect at part 0 (pe_enemy_elemental_hit) (PLAN 38)
 EM2B	Em2b_parts_smoke	covered	called from Em2b_dead: Esp 0x40E2000 on each smoking part: pe_re2_blast_smokes (test pe_re_blast_test.c)
 EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
 EM31	Em31_core_me_mv	covered	called from EM_MAIN: the eye slides: g12_eye in pe_re2_shape_g2_step (test pe_re_shape_test.c)
