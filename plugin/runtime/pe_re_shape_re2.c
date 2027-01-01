@@ -253,7 +253,15 @@ void pe_re2_shape_g4_neck(PeReShape *s, PeReShapeMotion *m, int how, int her, in
     s->nod.pitch = (int16_t)(drop < DROPS ? DROPS : drop > 0 ? 0 : drop);
 }
 
-void pe_re2_shape_g4_ahead(PeReShape *s, PeReShapeMotion *m, int clip) { pe_re2_shape_g4_neck(s, m, PE_RE2_NECK_AHEAD, 0, clip); }
+void pe_re2_shape_g4_looks(PeReShape *s, PeReShapeMotion *m, int ahead, const int *her, int clip) {
+    pe_re2_shape_g4_neck(s, m, ahead ? PE_RE2_NECK_AHEAD : her ? PE_RE2_NECK_FOLLOWS : PE_RE2_NECK_STAYS, her ? *her : 0, clip);
+}
+
+void pe_re2_shape_g4_neck_from(PeReShape *s, PeReShapeMotion *m, const PeReShape *room) {
+    if (!room || !room->on || room->nod.part != G4_OLD_HEAD) return;
+    m->neck = (int16_t)(room->nod.yaw < 0 ? room->nod.yaw - 1 : room->nod.yaw);   /* (drawn one short of the circle) */
+    s->nod = room->nod;
+}
 
 void pe_re2_shape_g4_rest(PeReShapeMotion *m) { m->mouth = 1, m->mode = 5, m->step = 0; }
 

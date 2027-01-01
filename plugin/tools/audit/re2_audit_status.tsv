@@ -634,7 +634,7 @@ EM34	Em34_pldm00	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown on
 EM34	Em34_pldie01	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown 35 frames; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_Tume_color	done	called from Em34_mv02: the claw that struck her is stained for the fight (pe_enemy_hits_landed, pe_re_tint.c); seen: 5-09, both front claws red
 EM34	Em34_core_me_mv	covered	called from EM_MAIN: three eyes drift: pe_re2_shape_g4_eyes (test pe_re_shape_test.c test_g4_eyes)
-EM34	Em34_kubi	done	pe_re2_shape_g4_neck turns and drops it, pe_enemy_g4_neck (pe_re_enemy_g4_re2.c) gives it where she is, clip_turn what its clip does in a scene (g4_standin), nod (pe_re_enemy_rules.c) draws it; test pe_re_shape_test.c test_g4_neck. Left: as it drops into the room before the fight it looks ahead, where RE2's already follows her
+EM34	Em34_kubi	done	pe_re2_shape_g4_neck turns and drops it, pe_enemy_g4_neck (pe_re_enemy_g4_re2.c) gives it where she is, g4_sees_her and clip_turn do in its scenes (g4_standin), nod (pe_re_enemy_rules.c) draws it; test pe_re_shape_test.c test_g4_neck and pe_mod_re_session_scripts_test.c test_g4_neck_in_its_change
 EM34	Em34_Jh_init	done	its neck's 61 points on parts 10 and 26, on all fours: k_g4_neck in pe_re_bend_re2.c, found by pe_re_bend_of; test pe_re_shape_test.c test_disc
 EM34	Em34_Jh_move	done	called from Em34_after while Type is 1: PeReShape.stiff holds the bend back while it stands (pe_re2_shape_g4_upright); test pe_re_shape_test.c test_g4
 EM34	Em34_mgdm	done	G4's line of magnum blood from part 9, test enemy-hits

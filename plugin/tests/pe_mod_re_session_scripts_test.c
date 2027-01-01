@@ -1092,6 +1092,15 @@ static int neck_clip_turn(void *ctx, unsigned slot, unsigned bank, unsigned move
     out[0] = out[2] = 0, out[1] = move == 0x0B ? 383 : 100;
     return 1;
 }
+/* Its neck at (0, 0), her own (part 8) 5000 off, at s_her_way from +x as RE2 measures it */
+static int s_her_way;
+static int neck_part_matrix(void *ctx, unsigned work, unsigned part, int16_t m[3][3], int32_t t[3]) {
+    (void)ctx, (void)m;
+    if (!(work == 2 && part == 26) && !(work == 0 && part == 8)) return 0;
+    const double way = s_her_way * acos(-1.0) / 2048;
+    t[0] = work ? 0 : (int32_t)lround(5000 * cos(way)), t[1] = 0, t[2] = work ? 0 : (int32_t)lround(-5000 * sin(way));
+    return 1;
+}
 static void test_g4_neck_in_its_change(void)
 {
     const uint8_t rdt[] = {[8 + 17 * 4] = 100, [100] = 2, 0, 0x01, 0};
@@ -1100,7 +1109,8 @@ static void test_g4_neck_in_its_change(void)
     CHECK(!pe_imp_logic_add(builder, PE_IMP_LOGIC_RDT0, 1, rdt, sizeof rdt));
     PeImpRoomLogic *logic = pe_imp_logic_finish(builder);
     if (!logic) { CHECK(0); return; }
-    const PeReScdHost host = {.clip_frames = travel_clip_frames, .clip_speed = travel_clip_speed, .clip_turn = neck_clip_turn};
+    const PeReScdHost host = {.clip_frames = travel_clip_frames, .clip_speed = travel_clip_speed, .clip_turn = neck_clip_turn,
+                              .part_matrix = neck_part_matrix};
     static PeReScdRun run;
     PeReFlags flags = {0};
     flags.work[PE_RE_WORK_STAGE] = 5, flags.work[PE_RE_WORK_ROOM] = 0x17;
@@ -1108,7 +1118,17 @@ static void test_g4_neck_in_its_change(void)
     int16_t *w = run.works[2];
     w[0] = 1, w[PE_RE_MEMBER_ID] = 0x34, w[PE_RE_MEMBER_TYPE] = 0;
     pe_re_scd_tick(logic, &flags, &host, &run);
-    CHECK(run.em_shape[0].on && run.em_shape[0].stiff && !run.em_shape[0].nod.yaw);
+    /* before it, it looks after her: 16 a frame from its clip's own 100, as far as 228 from its body, either way */
+    CHECK(run.em_shape[0].on && run.em_shape[0].stiff && run.em_shape[0].nod.yaw == -16 + 1);
+    w[PE_RE_MEMBER_CDIR_Y] = 1000, s_her_way = 1150;
+    for (int i = 0; i < 40; i++) pe_re_scd_tick(logic, &flags, &host, &run);
+    CHECK(run.em_shape[0].nod.yaw == 150 - 100);
+    s_her_way = 1000 + 900;
+    for (int i = 0; i < 40; i++) pe_re_scd_tick(logic, &flags, &host, &run);
+    CHECK(run.em_shape[0].nod.yaw == 228 - 100);
+    s_her_way = 1000 - 900;
+    for (int i = 0; i < 40; i++) pe_re_scd_tick(logic, &flags, &host, &run);
+    CHECK(run.em_shape[0].nod.yaw == -228 - 100 + 1);
     run.em_ready[0] = 1;
     CHECK(pe_re_scd_g4_change(&run, 0));
     int ahead = 0;
@@ -1117,7 +1137,8 @@ static void test_g4_neck_in_its_change(void)
         pe_re_scd_tick(logic, &flags, &host, &run);
         if (run.scene[0].move == 0x0B && run.em_shape[0].nod.yaw == 228 - 383 + 1) ahead++;
     }
-    CHECK(ahead > 100 && run.em_ready[0] && !run.em_shape[0].stiff && !run.em_shape[0].nod.yaw && run.em_shape[0].nod.part == 26);
+    CHECK(ahead > 100 && run.em_ready[0] && !run.em_shape[0].stiff && run.em_shape[0].nod.part == 26);
+    CHECK(run.em_shape[0].nod.yaw == -16 + 1);             /* over, it is after her again that same frame */
     free(logic);
 }
 

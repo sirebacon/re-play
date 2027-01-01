@@ -3301,6 +3301,7 @@ static void begin_shape(Foe *f) {
     else if (f->habit == pe_enemy_habit_g4_upright()) pe_re2_shape_g4_upright(&f->shape, &f->shaping);
     else if (f->kind == 0x34) pe_re2_shape_g4_beast(&f->shape, &f->shaping);
     else return;
+    if (f->kind == 0x34) pe_re2_shape_g4_neck_from(&f->shape, &f->shaping, pe_re_stage_actor_shape(f->slot));
     wear_shape(f, &f->shape);
 }
 

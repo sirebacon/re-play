@@ -146,6 +146,14 @@ static void test_g4_neck(void) {
     assert(!s.nod.yaw);
     for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 383);
     assert(s.nod.yaw == 0xE4 - 383 + 1);                   /* a clip that turns it further is held back (move 11 of its change) */
+    PeReShape fights;                                      /* the fight takes it up where the room left it */
+    PeReShapeMotion moves;
+    memset(&fights, 0, sizeof fights), memset(&moves, 0, sizeof moves);
+    pe_re2_shape_g4_beast(&fights, &moves);
+    pe_re2_shape_g4_neck_from(&fights, &moves, NULL);
+    assert(!moves.neck);
+    pe_re2_shape_g4_neck_from(&fights, &moves, &s);
+    assert(moves.neck == m.neck && fights.nod.yaw == s.nod.yaw);
     for (int f = 0; f < 40; f++) pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);
     s.weight[10][0] = 0x1000;                              /* its jaws part: it drops, no further than 712 */
     pe_re2_shape_g4_neck(&s, &m, PE_RE2_NECK_AHEAD, 0, 0);

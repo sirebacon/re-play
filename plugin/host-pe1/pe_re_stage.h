@@ -206,6 +206,7 @@ int pe_re_stage_battle_aya_part(unsigned part, double room[3]);
 int pe_re_stage_battle_player_part(unsigned part, double *x, double *z, double *up);   /* ReHost.battle_player_part */
 struct PeReShape;
 void pe_re_stage_set_actor_shapes(const struct PeReShape *shapes, int count);   /* ReHost.set_actor_shapes */
+const struct PeReShape *pe_re_stage_actor_shape(int slot);                      /* the one the room has for that placement, NULL: none */
 /* Title screen RGB24 (320x240) movie keyframe and attract playback. */
 int pe_re_stage_title_movie_frame(const char *asset, unsigned frame_index, uint8_t *rgb24_320x240);
 int pe_re_stage_title_movie_start(const char *asset);

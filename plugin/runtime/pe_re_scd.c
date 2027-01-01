@@ -2256,6 +2256,26 @@ static void g4_step(PeReScdRun *run, const PeReScdHost *host, int slot) {
     run->em_ready[slot] = 1;
     em_routine_end(run, slot);
 }
+static int heading_to(double x, double z, double tx, double tz) {
+    return (int)lround(atan2(-(tz - z), tx - x) * (2048.0 / acos(-1.0))) & 4095;
+}
+/* Em34_kubi, Rot_neck_em_n: how far round from its body she is (her neck, from its own), where both are known */
+static int g4_sees_her(const PeReScdRun *run, const PeReScdHost *host, int slot, int body, int *her) {
+    const int16_t *w = run->works[2 + slot], *she = run->works[0];
+    int16_t m[3][3];
+    int32_t own[3], hers[3] = {she[PE_RE_MEMBER_POS_X], 0, she[PE_RE_MEMBER_POS_Z]}, t[3];
+    if (!host || !host->part_matrix || host->part_matrix(host->ctx, 2u + (unsigned)slot, run->em_shape[slot].nod.part, m, own) <= 0) return 0;
+    if (host->part_matrix(host->ctx, 0, NECK_PART, m, t) > 0) hers[0] = t[0], hers[2] = t[2];
+    *her = (heading_to(own[0], own[2], hers[0], hers[2]) - w[PE_RE_MEMBER_CDIR_Y] - body) & 0xFFF;
+    return 1;
+}
+/* A part's own yaw in the clip shown, 0 where that isn't known */
+static int clip_yaw(const PeReScdRun *run, const PeReScdHost *host, int slot, unsigned part) {
+    const PeReSceneMotion *shown = &run->scene[slot];
+    int16_t turn[3] = {0, 0, 0};
+    return shown->active && shown->direct && host && host->clip_turn &&
+           host->clip_turn(host->ctx, (unsigned)slot, shown->bank, shown->move, (unsigned)shown->start_frame + shown->elapsed, part, turn) ? turn[1] : 0;
+}
 /* Its step, and its body's: a man's height until it changes, a beast's after. */
 static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
     PeReShape *shape = &run->em_shape[slot];
@@ -2274,11 +2294,12 @@ static void g4_standin(PeReScdRun *run, const PeReScdHost *host, int slot) {
         if (run->em_routine[slot].routine == 0xFF) pe_re2_shape_g4_rest(m);
     }
     pe_re2_shape_g4_mouth(shape, m, &h);
-    const PeReSceneMotion *shown = &run->scene[slot];      /* ahead, but no further than it may turn: its clips go past that */
-    int16_t turn[3] = {0, 0, 0};
-    if (shown->active && shown->direct && host && host->clip_turn &&
-        !host->clip_turn(host->ctx, (unsigned)slot, shown->bank, shown->move, (unsigned)shown->start_frame + shown->elapsed, shape->nod.part, turn)) turn[1] = 0;
-    pe_re2_shape_g4_ahead(shape, m, turn[1]);
+    /* its head comes round after her, but for its change (Em34_mv00 sets NECK_FLG_LOCK_BODY_YAW and, over, clears it):
+     * ahead, and no further than it may turn, which its clips go past */
+    const int changing = was.step >= G4_CHANGE && run->em_routine[slot].routine != 0xFF;
+    int her = 0;
+    const int sees = !changing && g4_sees_her(run, host, slot, clip_yaw(run, host, slot, 0), &her);
+    pe_re2_shape_g4_looks(shape, m, changing, sees ? &her : NULL, clip_yaw(run, host, slot, shape->nod.part));
 }
 int pe_re_scd_g4_change(PeReScdRun *run, unsigned slot) {
     if (slot >= 16) return 0;
@@ -2495,10 +2516,6 @@ static void turn_toward(int *facing, int direction, int step) {
     const int error = (step + direction - *facing) & 4095;
     if (error < 2 * step) *facing = direction;
     else *facing = (int16_t)(*facing + (error <= 2048 ? step : -step));
-}
-
-static int heading_to(double x, double z, double tx, double tz) {
-    return (int)lround(atan2(-(tz - z), tx - x) * (2048.0 / acos(-1.0))) & 4095;
 }
 
 /* The travel to frame Move_cnt of the routine's move (the same three words Spd_get reads), or 0. */

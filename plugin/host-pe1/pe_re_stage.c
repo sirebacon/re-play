@@ -2178,6 +2178,7 @@ static const PeReShape *shape_of(const PeReEnemyPlacement *p) {
            &s_shapes[p->slot] : NULL;
 }
 void pe_re_stage_set_actor_shapes(const PeReShape *shapes, int count) { s_shapes = shapes, s_shape_count = shapes ? count : 0; }
+const PeReShape *pe_re_stage_actor_shape(int slot) { return slot >= 0 && slot < s_shape_count ? &s_shapes[slot] : NULL; }
 
 static void clear_actor_banks(void) {
     for (unsigned i = 0; i < sizeof s_actor_bank / sizeof *s_actor_bank; i++) {

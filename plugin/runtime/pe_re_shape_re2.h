@@ -66,7 +66,10 @@ void pe_re2_shape_g4_mouth(PeReShape *s, PeReShapeMotion *m, const PeReShapeHost
 enum { PE_RE2_NECK_FOLLOWS, PE_RE2_NECK_AHEAD, PE_RE2_NECK_STAYS };
 enum { PE_RE2_G4_NECK = 26 };
 void pe_re2_shape_g4_neck(PeReShape *s, PeReShapeMotion *m, int how, int her, int clip);
-void pe_re2_shape_g4_ahead(PeReShape *s, PeReShapeMotion *m, int clip);   /* the same, looking ahead (its part: nod.part) */
+/* The same in a room's scene (its part: nod.part): locked `ahead`, or after her where she is known (`her`, NULL: it stays) */
+void pe_re2_shape_g4_looks(PeReShape *s, PeReShapeMotion *m, int ahead, const int *her, int clip);
+/* Its fight takes the turn the room last drew it with (`room`, NULL or another body's: none) */
+void pe_re2_shape_g4_neck_from(PeReShape *s, PeReShapeMotion *m, const PeReShape *room);
 void pe_re2_shape_g4_rest(PeReShapeMotion *m);     /* the change is over: the jaws close and then breathe */
 /* Its three eyes, on parts 16, 5 and 10, each frame: `frame` its move's frame (Move_cnt), `dead` once its death
  * has played (they go to set places and stay). */
