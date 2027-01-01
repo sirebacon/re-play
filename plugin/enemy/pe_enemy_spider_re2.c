@@ -492,21 +492,46 @@ static void wall_spits(PeRe2SpiderClimb *c, const PeRe2SpiderView *v, PeRe2Spide
 /* ---- off it ---- */
 
 /* The first 0x40000 and 0x80000 marks in move 12 are on frames 12 and 180.
- * The dead routine finishes that clip, waits 30..61 frames and twitches in move 13.
- * PE ends the encounter after one twitch, rather than keeping a corpse in the fight. */
+ * The dead routine finishes that clip, waits 30..61 frames and twitches in move 13, and so on while it lies.
+ * PE ends the encounter after one twitch, rather than keeping a corpse in the fight; one that lies weak stays in it,
+ * twitching, until it dies again, and that encounter ends after the twitch that follows. */
+enum { TWITCH = 68 };
+static int wait_of(const PeRe2SpiderDeath *d) { return 30 + (d->rnd ? d->rnd() & 31 : 0); }
 void pe_re2_spider_death_begin(PeRe2SpiderDeath *d, int heavy, int landed, int (*rnd)(void)) {
-    *d = (PeRe2SpiderDeath){.move = 12, .frame = landed ? 180 : 0, .delay = 30 + (rnd() & 31)};
+    *d = (PeRe2SpiderDeath){.move = 12, .frame = landed ? 180 : 0, .rnd = rnd};
+    d->delay = wait_of(d);
     d->dead_at = heavy && !landed ? 12 : 180;
 }
 
 int pe_re2_spider_death_step(PeRe2SpiderDeath *d) {
-    if (d->move == 13) return ++d->frame == 68;
+    if (d->move == 13) {
+        if (d->frame < TWITCH) {
+            if (++d->frame < TWITCH) return 0;
+            if (!d->weak || d->again) return 1;
+            d->delay = wait_of(d);
+            return 0;
+        }
+        if (d->weak && !d->again && !--d->delay) d->frame = 0;
+        return 0;
+    }
     if (d->frame < 205) ++d->frame;
     else if (!--d->delay) {
         d->move = 13;
         d->frame = 0;
     }
     return 0;
+}
+
+int pe_re2_spider_redies(int weapon, int landed) {
+    return weapon != 11 && (landed || !(pe_re2_spider_heavy(weapon) || weapon == 9));
+}
+int pe_re2_spider_body(const PeRe2SpiderDeath *d) { return d->weak && !d->again; }
+int pe_re2_spider_death_again(PeRe2SpiderDeath *d, int weapon) {
+    if (!pe_re2_spider_body(d)) return 0;
+    d->again = 1, d->move = 13, d->frame = 0;
+    if (weapon == 14) return 0;
+    const int r = d->rnd ? d->rnd() & 3 : 0;
+    return pe_re2_spider_heavy(weapon) || weapon == 9 ? r + 6 : r + 1;
 }
 
 int pe_re2_spider_heavy(int weapon) { return (weapon >= 5 && weapon <= 8) || weapon == 17; }

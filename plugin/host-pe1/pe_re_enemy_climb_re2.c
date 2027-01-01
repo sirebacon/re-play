@@ -39,6 +39,7 @@ typedef struct {
     PeRe2Climber c;
     PeRe2SpiderClimb spider;
     PeRe2SpiderDeath death;
+    int struck;                      /* shot as it lies weak, this frame */
 } Climb;
 static Climb s_climb[PE_ENEMY_FOES];
 static Climb *climb_of(const Foe *f) { return &s_climb[f - pe_enemy_foes()]; }
@@ -50,6 +51,11 @@ static int is_climber(const Foe *f) { return is_spider(f) || f->kind == PE_RE2_L
 
 int pe_enemy_climb_aloft(const Foe *f) { return is_climber(f) && climb_of(f)->off; }
 int pe_enemy_climb_dying(const Foe *f) { return pe_enemy_climb_aloft(f) && climb_of(f)->doomed; }
+/* A giant spider lying weak (EM25_S0.C Die_weak): dead but a target, and a shot at it is its second death */
+int pe_enemy_spider_body(const Foe *f) { return is_spider(f) && f->dying == 2 && pe_re2_spider_body(&climb_of(f)->death); }
+void pe_enemy_spider_struck(Foe *f) {
+    if (pe_enemy_spider_body(f)) climb_of(f)->struck = 1;
+}
 /* it is getting onto its wall (Em22_mv01's Damage_cnt 0x80) */
 int pe_enemy_climb_unhurt(const Foe *f) { return pe_enemy_climb_aloft(f) && !is_spider(f) && climb_of(f)->c.unhurt; }
 
@@ -175,7 +181,10 @@ int pe_enemy_spider_death(Foe *f) {
     if (f->dying == 1) {
         const int weapon = pe_enemy_weapon_on(f);
         pe_re2_spider_death_begin(d, pe_re2_spider_heavy(weapon) || weapon == 9, k->off, rnd_byte);
+        d->weak = pe_re2_spider_redies(weapon, k->off);
+        k->struck = 0;
         f->dying = 2;
+        if (d->weak) pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s lies weak, a target still", f->pack->name);
         if (weapon == 10 || weapon == 15) pe_enemy_foe_blood(f, 0x91000u, 0, 0);
         else if (weapon == 11) pe_enemy_foe_blood(f, 0x31000u, 0, 0);
         else if (weapon == 14) pe_enemy_foe_blood(f, 0x41000u, 0, 0);
@@ -188,6 +197,14 @@ int pe_enemy_spider_death(Foe *f) {
             pe_enemy_spider_births(f, pe_re2_spider_young(weapon, 0, 1, rnd_byte), 0, -1);
             f->death_born = 1;
         }
+    }
+    if (k->struck) {                                       /* Em25_Die_nml30, Em25_Die_ftl30 */
+        const int weapon = pe_enemy_weapon_on(f), heavy = pe_re2_spider_heavy(weapon) || weapon == 9;
+        k->struck = 0;
+        const int young = pe_re2_spider_death_again(d, weapon);
+        pe_enemy_foe_blood(f, heavy ? 0x192800u : 0x192000u, heavy ? 19 : 0, 0);   /* blood_id_tbl[1] at its head, [0] */
+        pe_enemy_spider_births(f, young, 0, -1);
+        pe_mod_log(PE_ENEMY_MOD_ID, "battle: %s is shot where it lies: %d young", f->pack->name, young);
     }
     shows(f, k, d->move, d->frame);
     if (d->frame == d->dead_at && d->move == 12 && !k->off)

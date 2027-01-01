@@ -73,10 +73,20 @@ int pe_re2_spider_heavy(int weapon);
 /* The small spiders that come out of it as `weapon` hits it (Em25_Set_child's callers): 6 to 9 as a heavy one kills it, 1 or
  * 2 as one only takes it off its wall or shakes it there. None from any other */
 int pe_re2_spider_young(int weapon, int aloft, int dead, int (*rnd)(void));
-/* EM25_S0.C Em25_Die_nml00, Em25_Die_ftl00 and Em25_Dead. */
-typedef struct { int move, frame, delay, dead_at; } PeRe2SpiderDeath;
+/* EM25_S0.C Em25_Die_nml00, Em25_Die_ftl00 and Em25_Dead. `weak`: it lies with a life left (Die_weak), twitching now and
+ * then, until a shot at it is its second death (`again`). */
+typedef struct { int move, frame, delay, dead_at, weak, again; int (*rnd)(void); } PeRe2SpiderDeath;
 void pe_re2_spider_death_begin(PeRe2SpiderDeath *d, int heavy, int landed, int (*rnd)(void));
+/* 1 once it is over: after its one twitch, or the one after its second death when it lay weak */
 int pe_re2_spider_death_step(PeRe2SpiderDeath *d);
+/* Whether one `weapon` kills lies weak (Em25_Die_nml00, Em25_Die_nml102): any kill but a heavy one on the floor
+ * (Em25_Die_ftl00) or acid's (Em25_Die_H2SO4's No_redie). `landed`: it was off the floor and fell. */
+int pe_re2_spider_redies(int weapon, int landed);
+/* It lies weak and can be shot */
+int pe_re2_spider_body(const PeRe2SpiderDeath *d);
+/* `weapon` hits it lying weak (Em25_Die_nml30, Em25_Die_ftl30): it twitches again, and this many young come out of it,
+ * 6 to 9 from a heavy round, 1 to 4 from any other, none from the Sparkshot (Em25_Set_child) */
+int pe_re2_spider_death_again(PeRe2SpiderDeath *d, int weapon);
 /* One of those from up there (Em26_Mv_fall): 200 ahead a frame, down faster and faster. 1 once it is down */
 typedef struct { int up, spd; } PeRe2YoungFall;
 enum { PE_RE2_YOUNG_AHEAD = 200, PE_RE2_YOUNG_SAFE = 6 };

@@ -603,8 +603,8 @@ EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
 EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
 EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12
 EM25	Em25_Die_nml102	done	pe_enemy_spider_test.c: landing and move 12
-EM25	Em25_Die_nml30	todo	after a normal kill the spider lies at Life 1 (Die_weak), and shooting the body bursts 1 to 4 young out; ours ends after one twitch (pe_re2_spider_death_step) (PLAN 37)
-EM25	Em25_Die_ftl30	todo	on that weak body a heavy round breaks part 19 off and lets 6 to 9 young out; ours has no second death (PLAN 37)
+EM25	Em25_Die_nml30	done	pe_enemy_spider_test.c weak_body: it lies weak after most kills, twitching, a target still; a shot at it lets 1 to 4 young out (pe_re2_spider_death_again, pe_re_enemy_climb_re2.c)
+EM25	Em25_Die_ftl30	done	pe_enemy_spider_test.c weak_body: a heavy round at it lying weak lets 6 to 9 young out, blood at its head; part 19 stays on, as at its first death
 EM25	Em25_spark_move	done	three sparks every other frame for 20 frames, 30 as it dies, none where a leg has gone, test enemy-hits; seen: 5-09
 EM25	Set_gunrange	todo	called from Em25_Move: which aim heights can hit it, by where it clings and how high she is; nothing of ours reads it (PLAN 37)
 EM23	Em23_Chit	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 4, 5, 11 beside her 1, at the lair's end; seen: 4-0A

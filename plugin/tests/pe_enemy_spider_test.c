@@ -171,6 +171,42 @@ static void death(void) {
     }
 }
 
+/* EM25_S0.C Em25_Die_nml00 and Em25_Die_nml102 leave it lying at Life 1 (Die_weak) but for Em25_Die_ftl00 and
+ * Em25_Die_H2SO4's No_redie; Em25_Dead twitches it every 30 to 61 frames; a shot at it then is Em25_Die_nml30 or
+ * Em25_Die_ftl30, with Em25_Set_child's young (none from the Sparkshot, Dmg_type 14) */
+static void weak_body(void) {
+    for (int w = 1; w < 20; ++w)
+        for (int landed = 0; landed <= 1; ++landed) {
+            const int heavy = pe_re2_spider_heavy(w) || w == 9;
+            assert(pe_re2_spider_redies(w, landed) == (w != 11 && (landed || !heavy)));
+        }
+    PeRe2SpiderDeath d;
+    s_byte = 0;
+    pe_re2_spider_death_begin(&d, 0, 0, byte);
+    d.weak = pe_re2_spider_redies(2, 0);
+    assert(d.weak && pe_re2_spider_body(&d));
+    for (int i = 0; i < 2000; ++i) assert(!pe_re2_spider_death_step(&d));   /* it lies, twitching, and the fight stays */
+    int twitches = 0;
+    for (int i = 0; i < 2000; ++i) {
+        pe_re2_spider_death_step(&d);
+        twitches += d.move == 13 && d.frame == 1;
+    }
+    assert(twitches == 2000 / (68 + 30));                                    /* a twitch, 30 frames still, again */
+    s_byte = 3;
+    assert(pe_re2_spider_death_again(&d, 2) == 4 && !pe_re2_spider_body(&d) && d.move == 13 && d.frame == 0);
+    assert(pe_re2_spider_death_again(&d, 2) == 0);                           /* a second death is its last */
+    for (int i = 0; i < 68; ++i) assert(pe_re2_spider_death_step(&d) == (i == 67));
+    for (int w = 1; w < 20; ++w) {
+        pe_re2_spider_death_begin(&d, 0, 1, byte);
+        d.weak = 1;
+        s_byte = 0;
+        const int n = pe_re2_spider_death_again(&d, w);
+        assert(n == (w == 14 ? 0 : pe_re2_spider_heavy(w) || w == 9 ? 6 : 1));
+    }
+    pe_re2_spider_death_begin(&d, 1, 0, byte);                               /* not weak: one twitch ends it */
+    assert(!pe_re2_spider_body(&d) && pe_re2_spider_death_again(&d, 2) == 0);
+}
+
 static void young(void) {
     for (int w = 1; w < 20; w++) {
         const int heavy = w == 5 || w == 6 || w == 7 || w == 8 || w == 17;
@@ -196,6 +232,7 @@ int main(void) {
     ceiling();
     falls();
     death();
+    weak_body();
     young();
     puts("ok");
     return 0;

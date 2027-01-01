@@ -498,6 +498,8 @@ int pe_enemy_g4_clings(Foe *f);              /* a frame of its jump: 1 while a w
 void pe_enemy_climb_begin(Foe *f);
 int pe_enemy_climb_aloft(const Foe *f);
 int pe_enemy_climb_dying(const Foe *f);
+int pe_enemy_spider_body(const Foe *f);   /* a giant spider dead but lying weak: still a target */
+void pe_enemy_spider_struck(Foe *f);     /* a hit on it as it lies so */
 int pe_enemy_climb_unhurt(const Foe *f);
 int pe_enemy_climb_leap_hit(Foe *f, int dead);
 int pe_enemy_climb_lives(Foe *f, int damage, int hp);

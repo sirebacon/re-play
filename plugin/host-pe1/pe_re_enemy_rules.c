@@ -1838,7 +1838,7 @@ static int out_of_reach(const Foe *f) { return f->gripping && f->grip.safe; }   
 static int unhurt(const Foe *f) { return (f->mount && f->mount->unhurt && f->parent >= 0) || pe_enemy_climb_unhurt(f) || pe_enemy_crow_unhurt(f) || pe_enemy_flinch_safe(f) || f->falls.on || f->newborn > 0; }
 int pe_re_enemy_rules_unhurt(int foe) {
     if (s_active_ops) return s_active_ops->unhurt ? s_active_ops->unhurt(foe) : 0;
-    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES || pe_enemy_dying(&s_foe[foe]) ||
+    return foe >= 0 && foe < FOES && s_foe[foe].used && (unhurt(&s_foe[foe]) || s_foe[foe].g5 == G5_DIES || (pe_enemy_dying(&s_foe[foe]) && !pe_enemy_spider_body(&s_foe[foe])) ||
                                                            pe_enemy_g23_aloft(&s_foe[foe]));
 }
 
@@ -1939,7 +1939,7 @@ int pe_re_enemy_rules_beaten(int foe) {
 }
 int pe_re_enemy_rules_dying(int foe) {
     if (s_active_ops) return s_active_ops->dying ? s_active_ops->dying(foe) : 0;
-    return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]);
+    return foe >= 0 && foe < FOES && s_foe[foe].used && pe_enemy_dying(&s_foe[foe]) && !pe_enemy_spider_body(&s_foe[foe]);
 }
 
 /* RE2 keeps an enemy's work while she stays in its room: one she runs from comes into its next fight with its wounds
@@ -2012,7 +2012,7 @@ static int round_spared(void) {
     }
     if (best >= 0 && s_struck >= 0 && s_foe[s_struck].used && s_foe[s_struck].actor && off_aim(&s_foe[s_struck]) <= off + IN_LINE)
         best = s_struck;
-    return best >= 0 && pe_enemy_dying(&s_foe[best]);
+    return best >= 0 && pe_enemy_dying(&s_foe[best]) && !pe_enemy_spider_body(&s_foe[best]);
 }
 
 /* The game ends a burst only when its target has no life left, and one dying still has some: the rounds it goes on to
@@ -2030,7 +2030,7 @@ static void keep_rounds(void) {
 /* A zombie falling dead or in two can't be hurt (Damage_cnt |= 0x80 in EM10.C): no target either. One that crawls on
  * is a target again. */
 static void step_dying(Foe *f) {
-    const int dying = pe_enemy_dying(f) || pe_enemy_flinch_safe(f);
+    const int dying = (pe_enemy_dying(f) && !pe_enemy_spider_body(f)) || pe_enemy_flinch_safe(f);
     FieldActor *a = (FieldActor *)(uintptr_t)f->actor;
     if (!a || (!dying && !f->marked) || (f->felled && !pe_enemy_dying(f))) return;      /* (one knocked out: step_walled) */
     if (dying) a->flags |= 0x4000, f->walled = 0, keep_rounds();
@@ -2354,7 +2354,7 @@ static EnemyCombatant *standing(const Foe *f) {
     if (!core || core->hpAlive <= 0) return NULL;
     if (pe_enemy_g23_unhurt(f)) return NULL;
     if (tyrant_stands(f)) return NULL;   /* it stays alive for the launcher */
-    if (pe_enemy_dying(f)) return NULL;
+    if (pe_enemy_dying(f) && !pe_enemy_spider_body(f)) return NULL;   /* one lying weak can still be shot */
     return core;
 }
 
@@ -2409,7 +2409,7 @@ static int shot_heavy(int shot, const ItemDataRecord *gun) {
 /* Fire or acid (PE_RE2_BURN_*) on one that lives through it; `near`: RE2's nearest column */
 static void burns(Foe *f, int how, int near) {
     int arm = 0;
-    if (!how) return;
+    if (!how || pe_enemy_spider_body(f)) return;
     if (room_zombie(f)) {
         if (pe_re2_burn_zombie(&f->burn, how, near, &arm, host_rnd, f))
             pe_mod_log(MOD_ID, "battle: %s %s", f->pack->name, how == PE_RE2_BURN_ACID ? "melts" : "burns");
@@ -2427,7 +2427,7 @@ static void burns(Foe *f, int how, int near) {
 }
 /* EM25_S0.C Em25_dm_ftl: the magnums, the shotguns, the grenade and the rocket take one of the giant spider's legs */
 static void breaks_leg(Foe *f, int shot, const ItemDataRecord *gun) {
-    if (f->kind != 0x25 || !(shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_MAGNUM ||
+    if (f->kind != 0x25 || pe_enemy_spider_body(f) || !(shot == PE_RE_SHOT_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_SHOTGUN || shot == PE_RE_SHOT_CUSTOM_MAGNUM ||
                              shot == PE_RE_SHOT_EXPLOSIVE || shot == PE_RE_SHOT_ROCKET || (shot < 0 && gun && gun->kind == 4))) return;
     const int leg = pe_re2_spider_leg(&f->burn, host_rnd, f);
     if (leg >= 0) pe_enemy_limbs_spider(f, leg, 0);
@@ -2470,7 +2470,7 @@ static void partner_hits(Foe *f, int damage, int column) {
 }
 
 static void shock_and_limbs(Foe *f, int spark, int heavy, int decap, int hp_after, int hp_max) {
-    if (!f || !f->dmg_prof) return;
+    if (!f || !f->dmg_prof || pe_enemy_spider_body(f)) return;
     uint32_t new_parts = 0;
     const uint32_t lost = pe_enemy_damage_hit(f->dmg_prof, &f->dmg, spark ? PE_ELEM_SPARK : PE_ELEM_NONE, heavy, decap, hp_after, hp_max,
                                               (unsigned)(rnd() * 100), &new_parts);
@@ -2837,7 +2837,7 @@ static int on_enemy_damage(void *ctx, void *user) {
     if (!f && hit && *hit->damage > 0 && hit->target != g_PlayerEntity && birth_waits()) { *hit->damage = 0; return 0; }
     if (!core || core->hpAlive <= 0) return 0;
     if (g_PlayerEntity && hit->source == g_PlayerEntity->state && hit->ordinary) s_struck = (int)(f - s_foe);
-    if (unhurt(f) || pe_enemy_g23_unhurt(f) || pe_enemy_dying(f) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
+    if (unhurt(f) || pe_enemy_g23_unhurt(f) || (pe_enemy_dying(f) && !pe_enemy_spider_body(f)) || out_of_reach(f)) { *hit->damage = 0, core->coreFlags &= ~0x400u; return 0; }
     const int aya = g_PlayerEntity && hit->source == g_PlayerEntity->state;
     const PeRePlayApi *api = re_api();
     const ItemDataRecord *gun = Inv_EquippedWeaponRecord();

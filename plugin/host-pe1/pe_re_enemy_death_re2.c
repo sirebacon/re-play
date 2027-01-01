@@ -36,6 +36,7 @@ static int in_water(const Foe *f) {
 int pe_enemy_dying(const Foe *f) { return f->dying || pe_enemy_halves_safe(f) || pe_enemy_climb_dying(f) || pe_enemy_crow_dying(f) || pe_enemy_moth_dying(f) || pe_enemy_ivy_dying(f); }
 
 int pe_enemy_death_lives(Foe *f, int damage, int hp) {
+    if (damage > 0) pe_enemy_spider_struck(f);
     if (f->dying || pe_enemy_licker_lives(f, damage, hp) || pe_enemy_mr_x_lives(f, damage, hp)) return 1;
     if (damage >= hp && f->kind == 0x30 && f->per > 0 && f->pack->role[PE_ANIM_HURT] >= 0 &&
         pe_enemy_find_anim(f->pack, "hurt_back") >= 0 && pe_enemy_find_anim(f->pack, "death_turn") >= 0 &&
