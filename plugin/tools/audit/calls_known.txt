@@ -11,9 +11,7 @@ EM25:Em25_Pl_to_die	read 2027-01-01, ours looks to do it and no test shows it: c
 EM25:Em25_Pl_to_dmg	read 2027-01-01, ours looks to do it and no test shows it: called from atck_ck_main: pushed aside by side with a 200 slide: pe_re_reaction_re2.c PUSH(0x25), the partner too (pe_enemy_spider_re2.c hits_other)
 EM29:EM_PLDM	read 2027-01-01, ours looks to do it and no test shows it: called from Em29_Init: Sherry's own held routine or the usual one: pe_re_roaches_re2.c holds_her (rows Em29_Pl00 and Em29_Pl0f)
 EM29:Em29_die_ck	read 2027-01-01, unsure: stepped on is ours (PE_RE2_ROACH_CRUSHED); a shot roach's fall to the floor, wings out, found nowhere
-EM2A:Dm_eff_0f	read 2027-01-01, ours looks to do it and no test shows it: called from Dm_eff: SMG and gatling spray on the hit and again while fire is held; ours on every hit that lands (pe_re_enemy_rules.c blood(), k_mr_x)
 EM2B:Foot_set	read 2027-01-01, unsure: keeps foot 0 planted for a frame or two of the spear kill; ours starts the spear at frame 11 (pe_re_enemy_boss_kill_re2.c SPEARS)
-EM2B:Set_esp_s	read 2027-01-01, ours looks to do it and no test shows it: called from Dm_eff_blood: only places blood at a part; ours one spurt a hit (pe_re_enemy_rules.c blood(), k_super_tyrant), not at Blood_tbl's parts
 EM2E:Em2e_Mv_rev00	read 2027-01-01, ours looks to do it and no test shows it: called from Em2e_Mv_reverse: PE_RE2_IVY_REVERSES, then reversed() (test pe_enemy_ivy_test.c)
 EM30:Em30_dm00	read 2027-01-01, ours looks to do it and no test shows it: called from Em30_Damage: the flinch from front or behind: pe_re_enemy_rules.c flinch(); RE2 stops counting hits below 200 life (EM30_EF_IKARI), ours goes on (PLAN 37)
 EM31:Em31_hand_left	read 2027-01-01, ours looks to do it and no test shows it: called from Em31_mv04: the grab tests the left hand within 800: pe_re2_g2_blows move 5 (test pe_enemy_g23_test.c)

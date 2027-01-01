@@ -544,6 +544,7 @@ void pe_enemy_elemental_hit(Foe *f);
  * arm, the moth's wings */
 void pe_enemy_hits_begin(Foe *f);
 unsigned pe_enemy_hits_hurt(Foe *f);                         /* PE_RE2_HIT_*: the usual effects it stands in for */
+void pe_enemy_hits_flinched(Foe *f);                         /* and had it flinch */
 void pe_enemy_hits_landed(Foe *f, int damage);               /* its blow took life */
 void pe_enemy_hits_wings(Foe *f, int how, int gone, uint32_t parts);   /* PE_RE2_BURN_* on the moth */
 void pe_enemy_hits_arm(Foe *f, int move);                    /* the adult G starts that move of its arm's injury */

@@ -96,6 +96,52 @@ static void alligator(void) {
     assert(!step(&h, 0x23));
 }
 
+/* EM2B.C Em2b_damage_ck with Dm_eff_blood, Set_esp_w and Dm_eff_0f */
+static void tyrant(void) {
+    PeRe2Hits h = {0};
+    PeRe2HitHost host = k_host;
+    host.facing = 100;
+#define HIT(weapon) (s_count = 0, pe_re2_hit(&h, 0x2B, weapon, 0, 0, &host))
+#define STEP() (s_count = 0, pe_re2_hits_step(&h, 0x2B, &host), s_count)
+    static const struct { int weapon, count; uint32_t first, last; } k[] = {
+        {2, 1, 0x62000, 0x62000}, {6, 1, 0x62000, 0x62000}, {13, 1, 0x62000, 0x62000}, {7, 6, 0x62400, 0x62300}, {8, 8, 0x62600, 0x62500},
+        {9, 3, 0x4061100, 0x4061100}, {10, 5, 0x4061100, 0x4061100}, {11, 3, 0x4091100, 0x4091100}, {12, 0, 0, 0}, {16, 0, 0, 0}};
+    s_roll = 7;                                               /* the second of a place's six, the eighth of a side's 18 */
+    for (unsigned i = 0; i < sizeof k / sizeof *k; i++) {
+        assert(HIT(k[i].weapon) == (PE_RE2_HIT_BLOOD | PE_RE2_HIT_ELEMENT) && s_count == k[i].count);
+        if (s_count) assert(s_seen[0].effect == k[i].first && s_seen[s_count - 1].effect == k[i].last && s_seen[0].part == 2 && s_seen[0].dir == 400);
+        if (k[i].weapon == 7) assert(s_seen[5].part == 18 && s_seen[5].ofs[1] == 100);
+        assert(!STEP());
+    }
+    /* where it bleeds: by its last flinch, and its back's own as she faces its way */
+    pe_re2_hits_flinched(&h, PE_RE2_FLINCH_FRONT), HIT(2);
+    assert(s_seen[0].part == 7 && s_seen[0].ofs[2] == 100 && s_seen[0].dir == 100 - 400);
+    HIT(2), assert(s_seen[0].part == 2);                      /* (that flinch is over) */
+    host.along = 1, HIT(2);
+    assert(s_seen[0].part == 2 && s_seen[0].ofs[0] == -200 && s_seen[0].dir == 100 + 2601);
+    /* the SMG and the Gatling: again as its count comes to 4, 7 and 10 (the hit's own frame is 1) as she fires on, at the same place */
+    host.along = 0, host.fires = 1;
+    for (int w = 15; w <= 18; w += 3) {
+        pe_re2_hits_flinched(&h, PE_RE2_FLINCH_BEHIND), HIT(w);
+        assert(s_count == 1 && s_seen[0].effect == 0x62000 && s_seen[0].part == 18);
+        for (int f = 1; f < 20; f++) {
+            assert(STEP() == (f == 3 || f == 6 || f == 9));
+            if (s_count) assert(s_seen[0].effect == 0x61800 && s_seen[0].part == 18);
+        }
+    }
+    /* she stops: no more; another hit starts over, and another gun's has it bleed as a round's does */
+    HIT(15);
+    for (int f = 1; f < 20; f++) host.fires = f < 5, assert(STEP() == (f == 3));
+    host.fires = 1, HIT(15), STEP(), STEP(), HIT(15);
+    for (int f = 1; f < 3; f++) assert(!STEP());
+    assert(STEP() == 1);
+    HIT(2), assert(s_count == 1);
+    assert(STEP() == 1 && s_seen[0].effect == 0x62000);
+    for (int f = 1; f < 20; f++) assert(STEP() == (f == 3 || f == 6 || f == 9));
+#undef HIT
+#undef STEP
+}
+
 /* EM25_S0.C Em25_spark_move */
 static void spider(void) {
     PeRe2Hits h = {0};
@@ -222,7 +268,7 @@ static void arm(void) {
 }
 
 int main(void) {
-    sparks(), grey(), alligator(), spider(), magnum(), third(), splashes(), wings(), arm();
+    sparks(), grey(), alligator(), tyrant(), spider(), magnum(), third(), splashes(), wings(), arm();
     puts("enemy hits ok");
     return 0;
 }

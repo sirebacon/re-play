@@ -16,6 +16,9 @@ typedef struct PeRe2HitHost {
     void (*by)(void *ctx, uint32_t effect, int dir, unsigned part, int from, const int ofs[3]);
     /* one off the player's feet, in the room's axes */
     void (*her)(void *ctx, uint32_t effect, int dir, const int ofs[3]);
+    int facing;                                             /* its own way */
+    int along;                                              /* the player faces the way it does (Cdir_ck): its back is hit */
+    int fires;                                              /* the player still fires (RE2: the button is held) */
 } PeRe2HitHost;
 
 typedef struct {
@@ -23,6 +26,7 @@ typedef struct {
     int sparks;                    /* the giant spider's: the frames left */
     int again, point;              /* the Alligator's: frames a burst's next round bleeds at the same point, and that one */
     int line, along, to_her;       /* the magnum's line: on, how far along it is, the way to her as it struck */
+    int flinched, place;           /* the Super Tyrant's: how its last hit had it flinch, and where this burst bleeds */
     int bite, to_it;               /* the bite's blood: its frame, the way from her to it */
     uint8_t grey;                  /* all its parts' colour, 0 (as they are) until fire or a spark greys them */
 } PeRe2Hits;
@@ -33,6 +37,9 @@ enum { PE_RE2_HIT_BLOOD = 1, PE_RE2_HIT_ELEMENT = 2 };
 unsigned pe_re2_hit(PeRe2Hits *h, int kind, int weapon, int dead, int to_her, const PeRe2HitHost *host);
 /* The Alligator's bite took life (EM23.C Bite_blood); `to_it` the way from the player to it */
 void pe_re2_hits_bite(PeRe2Hits *h, int to_it);
+/* What the Super Tyrant did at that hit (EM2B.C Damage_no): it picks where the next one bleeds */
+enum { PE_RE2_FLINCH_NONE, PE_RE2_FLINCH_BEHIND, PE_RE2_FLINCH_FRONT };
+void pe_re2_hits_flinched(PeRe2Hits *h, int how);
 void pe_re2_hits_step(PeRe2Hits *h, int kind, const PeRe2HitHost *host);
 
 /* A zombie wades with her in its hold (EM10_S0.C Em10_water, as PLDAMEGE_EM starts it): four splashes on frame 1 of

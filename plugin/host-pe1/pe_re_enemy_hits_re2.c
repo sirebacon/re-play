@@ -2,6 +2,7 @@
  * pe_enemy_adult_arm_re2.h; here the effects go to the room's pool and the parts to where they are drawn. */
 #include <math.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 #include "pe_re_enemy_internal.h"
 #include "pe_re_enemy_limbs_re2.h"
@@ -48,7 +49,15 @@ static void her(void *ctx, uint32_t effect, int dir, const int ofs[3]) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     if (HAS(api, battle_effect)) api->battle_effect(v->aya_x + ofs[0] / f->per, v->aya_z + ofs[2] / f->per, -ofs[1], effect, dir & 0xFFF);
 }
-static PeRe2HitHost host_of(Foe *f) { return (PeRe2HitHost){f, roll, has, pe_enemy_g5_burst, by, her}; }
+/* RE2's held button is the burst she is firing: her modes 6 to 11, a round and its recoil at each of three heights */
+static int she_fires(void) {
+    const BattleEntity *her = (const BattleEntity *)g_PlayerEntity;
+    return her && her->actionMode >= 6 && her->actionMode <= 11;
+}
+static PeRe2HitHost host_of(Foe *f) {
+    return (PeRe2HitHost){f, roll, has, pe_enemy_g5_burst, by, her, .facing = f->facing - 0x400, .fires = she_fires(),
+                          .along = g_PlayerEntity && ((g_PlayerEntity->rot_y + 0x800 - f->facing + 0x400) & 0xFFF) < 0x800};   /* (hers is 0 at -z, a foe's at +z) */
+}
 
 void pe_enemy_hits_begin(Foe *f) { memset(hits_of(f), 0, sizeof(Hits)); }
 
@@ -60,6 +69,10 @@ unsigned pe_enemy_hits_hurt(Foe *f) {
     if (f->per <= 0) return 0;
     if (f->kind == MOTH && !dead && !pe_enemy_moth_away(f) && !(f->dmg.limbs & PE_LIMB_WINGS)) pe_re2_wings_hit(&h->wings, weapon);
     return pe_re2_hit(&h->hits, f->kind, weapon, dead, turn_of(v->aya_x - v->x, v->aya_z - v->z), &host);
+}
+
+void pe_enemy_hits_flinched(Foe *f) {
+    pe_re2_hits_flinched(&hits_of(f)->hits, abs(pe_enemy_cur_view()->aya_bearing) < 0x400 ? PE_RE2_FLINCH_FRONT : PE_RE2_FLINCH_BEHIND);
 }
 
 void pe_enemy_hits_landed(Foe *f, int damage) {

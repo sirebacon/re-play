@@ -4,7 +4,7 @@
 #include <math.h>
 #include <stddef.h>
 
-enum { QUIET, SPARKS, BURSTS };
+enum { QUIET, SPARKS, BURSTS, ROUNDS };
 enum { LICKER = 0x22, ALLIGATOR = 0x23, LICKER2 = 0x24, SPIDER = 0x25, ADULT_G = 0x28, MR_X = 0x2A, TYRANT = 0x2B,
        G1 = 0x30, G2 = 0x31, G3 = 0x33, G4 = 0x34 };
 
@@ -66,6 +66,48 @@ static void flames(const PeRe2HitHost *h, uint32_t what) {
     }
 }
 
+/* EM2B_SUB.C Blood_tbl: the Super Tyrant bleeds from these, six for each way it flinched, its front's and its back's */
+enum { SIDE = 18, PLACES = 6, AT_PLACE = 1, AT_SIDE = 2 };
+static const struct { int16_t ofs[3]; int16_t turn; uint8_t part; } k_wound[2 * SIDE] = {
+    {{200, 600, 100}, 0, 1}, {{100, 400, 0}, 300, 2}, {{200, 600, 200}, -100, 18},
+    {{200, 200, 0}, 400, 19}, {{100, 700, 100}, -100, 19}, {{100, 700, 100}, -100, 2},
+    {{200, 0, 300}, -200, 0}, {{200, 100, 0}, 200, 18}, {{400, -200, 100}, 0, 4},
+    {{500, -400, -100}, 200, 4}, {{300, 600, 100}, -400, 1}, {{300, 400, 200}, 100, 18},
+    {{500, -100, 300}, 0, 1}, {{100, 0, 100}, -400, 7}, {{300, -200, 50}, 400, 13},
+    {{300, -300, 150}, -200, 4}, {{500, -200, -250}, 300, 5}, {{200, 100, 0}, -400, 6},
+    {{-200, 500, -150}, 1901, 2}, {{-200, 100, 50}, 2601, 2}, {{-200, 500, -200}, 2000, 1},
+    {{-300, 300, 0}, 1601, 18}, {{-200, 100, -100}, 1601, 18}, {{-200, 600, 0}, 2301, 19},
+    {{-300, 400, -300}, 2001, 1}, {{-400, 100, -400}, 1901, 0}, {{-300, -200, 200}, 2501, 4},
+    {{-300, 100, -300}, 1701, 5}, {{-200, 400, 100}, -1499, 7}, {{-200, 500, -200}, -2099, 13},
+    {{-200, 100, -100}, -2299, 5}, {{-200, -100, 100}, -1799, 5}, {{-300, -400, -400}, -2399, 5},
+    {{-300, -400, 400}, -1699, 5}, {{-200, -200, -100}, -1999, 7}, {{-100, -200, -100}, -2199, 13}};
+/* Dm_eff_blood, by Set_esp_w and Set_esp_s: `place` its last flinch */
+static void wounds(const PeRe2HitHost *h, int count, uint32_t what, int place, int of) {
+    const int first = (h->along ? SIDE : 0) + (of & AT_PLACE ? place % 3 * PLACES : 0), most = of & AT_PLACE ? PLACES : SIDE;
+    while (count-- > 0) {
+        const int n = first + roll(h) % most;
+        h->on(h->ctx, what, h->facing + k_wound[n].turn, k_wound[n].part, k_wound[n].ofs);
+    }
+}
+/* Em2b_damage_ck's blood. What it has for no weapon isn't there. */
+static unsigned tyrant_hit(PeRe2Hits *s, int weapon, const PeRe2HitHost *h) {
+    const int place = s->flinched, here = AT_PLACE | AT_SIDE;
+    s->flinched = PE_RE2_FLINCH_NONE;
+    if (s->runs == ROUNDS) s->at = -1;                      /* (Dm_eff_rtn 0, and its routine still set: it starts over) */
+    switch (weapon) {
+    case 2: case 3: case 4: case 5: case 6: case 13: wounds(h, 1, 0x62000, place, here); break;
+    case 7: wounds(h, 4, 0x62400, place, here), wounds(h, 2, 0x62300, place, AT_SIDE); break;
+    case 8: wounds(h, 4, 0x62600, place, here), wounds(h, 4, 0x62500, place, AT_SIDE); break;
+    case 9: wounds(h, 3, 0x4061100, place, here); break;
+    case 10: wounds(h, 5, 0x4061100, place, here); break;
+    case 11: wounds(h, 3, 0x4091100, place, here); break;
+    case 14: s->runs = SPARKS; break;
+    case 15: case 18: wounds(h, 1, 0x62000, place, here), s->runs = ROUNDS, s->place = place, s->at = 1; break;     /* Dm_eff_0f, this frame its first */
+    default: break;
+    }
+    return PE_RE2_HIT_BLOOD | PE_RE2_HIT_ELEMENT;
+}
+
 static unsigned alligator_hit(PeRe2Hits *s, int weapon, const PeRe2HitHost *h) {
     switch (weapon) {
     case 2: case 3: case 5: case 6: case 13: case 15: points(h, 1, NEAR_POINTS, 0x2800); break;
@@ -108,7 +150,8 @@ unsigned pe_re2_hit(PeRe2Hits *s, int kind, int weapon, int dead, int to_her, co
         if (weapon == 10 || weapon == 14 || weapon == 16 || weapon == 17 || weapon == 19) s->grey = 0x48;
         return PE_RE2_HIT_ELEMENT;
     case ALLIGATOR: return alligator_hit(s, weapon, h);
-    case MR_X: case TYRANT:
+    case TYRANT: if (!dead) return tyrant_hit(s, weapon, h); /* fallthrough */
+    case MR_X:
         if (weapon != 14) return 0;
         s->runs = SPARKS;
         return PE_RE2_HIT_BLOOD | PE_RE2_HIT_ELEMENT;
@@ -122,6 +165,7 @@ unsigned pe_re2_hit(PeRe2Hits *s, int kind, int weapon, int dead, int to_her, co
     }
 }
 
+void pe_re2_hits_flinched(PeRe2Hits *s, int how) { s->flinched = how; }
 void pe_re2_hits_bite(PeRe2Hits *s, int to_it) { s->bite = 1, s->to_it = to_it; }
 
 static void goes_on(PeRe2Hits *s, int kind, const PeRe2HitHost *h) {
@@ -130,6 +174,12 @@ static void goes_on(PeRe2Hits *s, int kind, const PeRe2HitHost *h) {
     if (s->runs == BURSTS) {
         points(h, 1, POINTS, 0x3000), points(h, 1, POINTS, 0x3000);
         if (s->at >= s->last) s->runs = QUIET;
+        return;
+    }
+    if (s->runs == ROUNDS) {                                /* Dm_eff_0f: and again while she fires on */
+        if (!s->at) s->at = 1, s->place = s->flinched, wounds(h, 1, 0x62000, s->place, AT_PLACE | AT_SIDE);
+        if ((s->at == 4 || s->at == 7 || s->at == 10) && h->fires) wounds(h, 1, 0x61800, s->place, AT_PLACE | AT_SIDE);
+        if (s->at >= 10) s->runs = QUIET;
         return;
     }
     for (int i = 0; k && i < k->count; i++)

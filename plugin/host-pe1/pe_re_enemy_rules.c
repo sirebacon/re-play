@@ -3569,7 +3569,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
             if (c >= 0 && (f->state != ST_ATTACK || breaks_off) && f->state != ST_STILL && f->state != ST_LEAP && f->state != ST_ABOUT) {
                 f->state = ST_STAGGER;
                 restart(f, c, 0);
-                pe_enemy_g23_flinched(f, c);
+                pe_enemy_g23_flinched(f, c), pe_enemy_hits_flinched(f);
                 if (f->habit->crawls) s_ctl->set_frame(s_cur, (int)(rnd() * 8));   /* Em10_dm06 */
                 return PE_CONTROL_DONE;
             }

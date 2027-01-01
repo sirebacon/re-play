@@ -126,6 +126,7 @@ EM2A	Em2a_walk	done	pe_enemy_mr_x_walk_test.c: distance thresholds, turns and wa
 EM2A	Em2a_where	done	pe_enemy_mr_x_where_test.c: turn after player death, gated by shown camera
 EM2A	Em2a_cri	done	pe_enemy_mr_x_cri_test.c: pose sequence, facing-dependent positioning and impact timing
 EM2A	Dm_eff_spark	done	eight sparks over 24 frames and no blood, test enemy-hits; seen: 5-09, a spark at Mr. X's foot
+EM2A	Dm_eff_0f	todo	called from Dm_eff: SMG and Gatling hits bleed again at counts 4, 7 and 10 while fire is held, all his blood from Blood_tbl by weapon; ours one spurt a hit at his chest (the Super Tyrant's is built: wounds() in pe_enemy_hits_re2.c) (PLAN 38)
 EM2A	Goto00_r	na	called from Em2a_pl_dm_c: turns her back to him in the hit from behind; her facing in a hit is the battle's (pe_re_reaction_re2.c)
 EM2A	Pl_dm_set_normal	na	called from Em2a_att_t step 2, which nothing sets, and nothing in EM2A.C enters routine 7: dead code. pe_mr_x_choose never picks it (PLAN 37)
 EM2A	Ty_Jh_init	todo	called from Em2a_Init: Mr. X's skin that bends across his joints; pe_re_bend_re2.c has no table for him (PLAN 39)
@@ -620,8 +621,8 @@ EM23	Pl_stumble_blood	done	its 18 sprays on her parts over the first 3 frames of
 EM2B	Em2a_att_t2	done	pe_re_enemy_boss_kill_re2.c k_kills: she is pulled in, then the spear (move 3) with her 0. Its lead-in after a move 4 kill is shorter than RE2's; seen: 5-09 (put in G2's place by a test build)
 EM2B	Breast_move	covered	called from Em12b: the 40-frame beat: pe_re2_shape_tyrant_step (test pe_re_shape_test.c test_tyrant)
 EM2B	Em2b_damage_ck	done	pe_enemy_flinch_test.c some_hits: S_rnd runs of 3 or 4 by weapon, none from handguns, SMG or flame (pe_re2_super_tyrant_flinch, pe_flinch_odds_hit); the dash span and the side clips are in pe_re_enemy_habits_re2.c
-EM2B	Dm_eff_0f	todo	called from Em2b_damage_ck: SMG and gatling hits spray blood, and again at frames 4, 7 and 10 while fire is held; ours bleeds once a hit (pe_re_enemy_rules.c blood()) (PLAN 38)
-EM2B	Dm_eff_spark	todo	called from Em2b_damage_ck: a Sparkshot hit runs 24 frames of sparks along Spark_tbl; ours one effect at part 0 (pe_enemy_elemental_hit) (PLAN 38)
+EM2B	Dm_eff_0f	done	SMG and Gatling hits bleed at once and again as its count comes to 4, 7 and 10 while she fires on (ROUNDS in pe_enemy_hits_re2.c, her firing modes for RE2's button), test enemy-hits; seen: 5-09, by the log's frames
+EM2B	Dm_eff_spark	done	its own table of eight sparks, the last on frame 21 (k_tyrant in pe_enemy_hits_re2.c), test enemy-hits
 EM2B	Em2b_parts_smoke	covered	called from Em2b_dead: Esp 0x40E2000 on each smoking part: pe_re2_blast_smokes (test pe_re_blast_test.c)
 EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
 EM31	Em31_core_me_mv	covered	called from EM_MAIN: the eye slides: g12_eye in pe_re2_shape_g2_step (test pe_re_shape_test.c)
