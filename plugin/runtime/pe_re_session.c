@@ -617,7 +617,7 @@ static int load(PeReSession *s, const char *store, uint32_t stage, uint32_t room
     s->entry_bgm_overridden = bgm_index >= 0 && s->bgm_overridden[bgm_index];
     if (s->entry_bgm_overridden) s->entry_bgm = s->bgm_override[bgm_index];
     ++s->room_loads;
-    s->fixture = (PeReFixture){0}, s->box_open = 0, s->kneel = (PeReKneel){0};
+    s->fixture = (PeReFixture){0}, s->box_open = 0, s->kneel = (PeReKneel){0}, s->stairs = (PeReStairs){0};
     memset(&s->hit, 0, sizeof s->hit), s->hurt_left = 0, s->hurt_skip = 0;
     s->progress.item_group = stage >= 4 ? PE_RE_FG_ITEM2 : PE_RE_FG_ITEM;   /* Item_flg2 from stage 5 on */
     /* The room she leaves takes its message, its question and every stop with it: Stop_flg is cleared on a
@@ -818,6 +818,7 @@ void pe_re_door_sound_id(const char *game, const PeImpDoor *d, unsigned wave, ch
 }
 
 int pe_re_session_height(const PeReSession *s) {
+    if (s->stairs.step) return s->stairs.y;                /* on stairs a scripted walk climbs */
     return s->raised && pe_re_floor_of(s->height) == s->floor ? s->height : -1800 * s->floor;
 }
 
@@ -829,7 +830,7 @@ int pe_re_floor_of(int y) {
 int pe_re_facing_of(int game_dir) { return (game_dir - 1024) & 4095; }
 
 int pe_re_session_controls_locked(const PeReSession *s) {
-    return s->run.player_dest.moving || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step || pe_re_session_held(s) || s->hit.on ||
+    return s->run.player_dest.moving || s->stairs.step || s->run.actor_stopped[0] || s->run.shooting || s->run.held_by ||   /* an arm has her */ s->kneel.step || pe_re_session_held(s) || s->hit.on ||
            pe_re_flag(&s->progress.flags, PE_RE_FG_STOP, PE_RE_STOP_PAD_LOCK);
 }
 
@@ -1673,12 +1674,79 @@ int pe_re_session_partner_step(PeReSession *s, double x, double z, int dir) {
 
 /* Script coordinates are authoritative: these paths may cross room collision
  * that the scene is about to toggle. Keep fractional progress until arrival. */
+/* SPL_SCE.C Spl_sce0e: each step of the walk, stairs she is at (the wall check's stairs, SCA.C Sca_ck_hit) and
+ * whose end she is at (Sca_hit_stairs) have her climb them. 1 when they do. */
+static int stairs_met(PeReSession *s) {
+    const PeReScdRun *r = &s->run;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    const PeRePlayerMoveRule *rule = pack ? pack->player_move : NULL;
+    if (!rule || !rule->stairs_shape || r->player_dest.mode != PE_RE_DEST_STAIRS ||
+        (r->player_dest.retail && !r->player_dest.phase) || s->floor < 0 || s->floor > 31) return 0;   /* (turning to the point) */
+    const PeRe2RoomCollision *walls = s->collision ? s->collision() : NULL;
+    const PeRe2Collider *at[16];
+    const int x = (int)lround(s->x), z = (int)lround(s->z);
+    const int n = pe_re_walls_at(walls, x, z, PE_RE_PLAYER_WIDTH, rule->stairs_walls, 1u << s->floor, at, 16);
+    for (int i = 0; i < n && i < 16; i++)
+        if (at[i]->shape == rule->stairs_shape && pe_re_stairs_meet(rule, at[i], x, z, &s->stairs)) return 1;
+    return 0;
+}
+
+/* SPL_AUTO.C Aida_mv07: she turns to face along them, then the room's moves carry her up or down them; at the
+ * other end she stands (Routine_1 6) and the walk's arrival flag is set. The floor she stands on after is the
+ * end's (RE2 counts nFloor on at the climb's start). */
+static void step_player_stairs(PeReSession *s) {
+    PeReStairs *st = &s->stairs;
+    PeReScdRun *r = &s->run;
+    const PeReGamePack *pack = pe_re_session_pack(s);
+    const PeRePlayerMoveRule *rule = pack ? pack->player_move : NULL;
+    if (!rule || r->player_dest.moving || r->actor_stopped[0]) {   /* a script has her again: she stays where she is */
+        s->height = (int16_t)st->y, s->raised = 1, s->floor = pe_re_floor_of(st->y);
+        *st = (PeReStairs){0};
+        return;
+    }
+    char asset[PE_IMP_ID_MAX], why[160];
+    const PeImpAnimation *set = !pe_re_session_player_room_move(s, asset, sizeof asset) && s->store
+                                ? pe_re_clips(s->store, asset, why, sizeof why) : NULL;
+    const unsigned move = st->climb.move, frame = st->climb.frame;
+    const PeImpMove *m = set && st->step == 2 && move < set->moves ? &set->move[move] : NULL;
+    const int frames = m && m->frames ? (int)m->frames : 30;   /* no move: a second a move */
+    const int16_t *travel = m && m->speed && frame < m->frames ? m->speed + 3 * (size_t)frame : NULL;
+    int facing = s->cdir_y;
+    unsigned shown_move = 0, shown_frame = 0;
+    const int done = pe_re_stairs_frame(rule, st, &facing, frames, travel, &shown_move, &shown_frame);
+    if (done >= 2 && room_move_steps(s, 0, shown_move, shown_frame)) pe_re_session_walk_sound(s, st->x, st->z, 1);
+    s->x = st->x, s->z = st->z;
+    s->cdir_y = (int16_t)facing;
+    s->facing = pe_re_facing_of(facing);
+    s->moved = 1;
+    if (done != 3) return;
+    s->floor = pe_re_floor_of(st->to_y);
+    s->height = (int16_t)st->to_y, s->raised = st->to_y != -1800 * s->floor;
+    r->arrived[0] = r->player_dest.arrival;
+}
+
+int pe_re_session_stairs_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame) {
+    if (s->stairs.step != 2 || pe_re_session_player_room_move(s, asset, size)) return 0;
+    *move = s->stairs.shown_move, *frame = s->stairs.shown_frame;
+    return 1;
+}
+
 static void step_player_destination(PeReSession *s) {
     PeReScdRun *r = &s->run;
+    if (s->stairs.step) {
+        step_player_stairs(s);
+        if (s->stairs.step || !r->player_dest.moving) return;
+    }
     if (!r->player_dest.moving || r->actor_stopped[0]) return;
     int facing = s->cdir_y;
     r->player_dest.x = r->works[0][PE_RE_MEMBER_DEST_X];
     r->player_dest.z = r->works[0][PE_RE_MEMBER_DEST_Z];
+    if (stairs_met(s)) {                                   /* Routine_1 7: the walk ends, the climb takes her */
+        r->player_dest.moving = 0;
+        s->x = s->stairs.x, s->z = s->stairs.z;
+        s->moved = 1;
+        return;
+    }
     if (pe_re_actor_destination_step(&r->player_dest, &s->x, &s->z, &facing)) {
         r->player_dest.moving = 0;
         r->arrived[0] = r->player_dest.arrival;

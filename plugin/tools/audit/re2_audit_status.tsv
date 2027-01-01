@@ -294,7 +294,7 @@ collision	Sca_ck_circle	done	pe_imp_room.c push_out, held against SCA.C in every
 collision	Sca_hit_koban_x	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_ck_koban_x	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hit_slope	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
-collision	Sca_hit_stairs	na	Starts RE2's climb by button (PLAYER.C); Aya walks stairs herself
+collision	Sca_hit_stairs	covered	free play: Aya walks stairs herself (RE2 starts its climb by button, PLAYER.C); a scripted walk (Spl_sce0e) meets them by pe_re_player_move.c pe_re_stairs_meet
 collision	Sca_get_stairs_high	done	pe_re_walls.c stairs_high, for what lands on stairs; Aya walks them smoothly
 collision	Sca_get_dir	done	pe_re_walls.c pe_re_walls_side, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 collision	Sca_get_dir_super	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
@@ -478,7 +478,7 @@ partners	Aida_mv05_w1_t5	na	nothing in RE2 enters it: no routine and no script o
 partners	Aida_mv06_br	na	empty in RE2: nothing to build
 partners	Aida_mv06	na	nothing in RE2 enters it: no routine and no script on either disc
 partners	Aida_mv07_br	na	empty in RE2: nothing to build
-partners	Aida_mv07	todo	on the stairs: turns square to them and climbs step by step (Sca_hit_stairs, from Spl_sce0e only) (PLAN 27)
+partners	Aida_mv07	done	pe_re_player_move.c pe_re_stairs_frame: turns 0x50 a frame to within 0x28, then the room's moves 0-2 (3-5 down), the repeat Rise - 2 times; her floor the stairs' end's at the top; the player's only; test re-player-move, re-session-actors
 partners	Aida_mv08_br	na	empty in RE2: nothing to build
 partners	Aida_mv08	done	runtime/pe_re_partner_climb.c: squares up on her walk, the room's move 6, held 0x11 to 49, lifted at 0x1D (Sherry 99, 119); test re-partner-climb
 partners	Aida_mv09_br	na	empty in RE2: nothing to build
@@ -521,7 +521,7 @@ partners	Spl_sce_none0e	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Sp
 partners	Spl_sce_none0f	covered	holds the pose (mode 15): pe_re_scd_scene_actors, test_hold_command's rule
 partners	Spl_sce_none10	covered	holds the pose (mode 16): pe_re_scd_scene_actors, test_hold_command's rule
 partners	Spl_sce_none11	covered	holds the pose (mode 17): pe_re_scd_scene_actors, test_hold_command's rule
-partners	Spl_sce0e	todo	the scripted walk over stairs (Plc_dest mode 0x12), by the player in 3-04 and 7-03: RE2 goes at Subpl_walk's speed and turn and climbs; ours falls to the plain step at 80 (PLAN 27)
+partners	Spl_sce0e	done	pe_re_scd.c retail_walk (Subpl_walk, as mode 4) and pe_re_session.c stairs_met (Sca_hit_stairs: pe_re_stairs_meet); a partner or person walks it without climbing; test re-session-actors
 partners	Spl_sce_none13	covered	holds the pose (mode 19): pe_re_scd_scene_actors, test_hold_command's rule
 partners	Spl_sce_none14	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c
 partners	Spl_sce12	covered	turns on the spot (mode 0x15): pe_re_actor_destination_step

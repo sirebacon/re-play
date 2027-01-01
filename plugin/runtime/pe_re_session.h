@@ -255,6 +255,7 @@ typedef struct PeReSession {
     PeReKneel kneel;                  /* she kneels to a pickup (pe_re_player_move.h) */
     PeImpPickup kneel_for;
     PeReFloorClimb floor_climb;       /* multi-floor climb state (PLAYER.C pl_mv07) */
+    PeReStairs stairs;                /* a scripted walk climbing stairs (pe_re_player_move.h) */
     void (*let_go)(void);             /* the host gives back the guns it holds for the player: they are about to change */
     PeReZoneHit zone;                 /* the last zone acted on (PE_RE_ZONE: what the mod handles) */
     int auto_message;                 /* the walk-in message zone she's in (shown once), -1 */
@@ -390,6 +391,9 @@ int pe_re_session_sub_player(PeReSession *s);
 /* Kneeling to a pickup: the clip that shows it (1, or 0 when she stands); and she is up at once, the pickup left
  * where it is (a fight starts). */
 int pe_re_session_kneel_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame, int *reverse);
+/* The room move that shows her climbing stairs a scripted walk met (Spl_sce0e, Aida_mv07): 1, or 0 when she
+ * isn't (or only turns to them, in her walk) */
+int pe_re_session_stairs_clip(const PeReSession *s, char *asset, size_t size, unsigned *move, unsigned *frame);
 void pe_re_session_stand(PeReSession *s);
 /* An effect of the game's (Esp_call) in the room, free of any body */
 void pe_re_session_effect(PeReSession *s, uint32_t bit, uint32_t dir, const int16_t pos[3]);

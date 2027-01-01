@@ -372,7 +372,7 @@ typedef struct {
 } PeReActorDestination;
 
 /* Advance in RE2 room units, returning true on arrival. Facing is RE2 yaw. */
-enum { PE_RE_DEST_TURN = 0x15 };
+enum { PE_RE_DEST_TURN = 0x15, PE_RE_DEST_STAIRS = 0x12 };   /* Plc_dest's turn in place; its walk that climbs stairs */
 int pe_re_actor_destination_step(PeReActorDestination *dest, double *x, double *z, int *facing);
 
 typedef struct {

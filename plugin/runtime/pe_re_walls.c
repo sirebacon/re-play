@@ -17,6 +17,11 @@ static void wall_heights(const PeRe2Collider *c, int64_t *low, int64_t *high) {
     *high = -(int64_t)((c->type >> 6) & 0x1F) * FLOOR_STEP - (int64_t)(c->type >> 11) * STEP;
 }
 
+void pe_re_walls_heights(const PeRe2Collider *c, int *low, int *high) {
+    int64_t l, h;
+    wall_heights(c, &l, &h);
+    *low = (int)l, *high = (int)h;
+}
 
 /* The two sign tests SCA.C Sca_ck_line makes in one plane: the segment (a, b) crosses the box
  * (u0, v0) to (u0 + w, v0 + h) when it straddles a diagonal and the diagonal straddles it. 1 the

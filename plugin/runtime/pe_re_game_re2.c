@@ -422,6 +422,10 @@ static const PeRePlayerMoveRule k_re2_player_move = {
     .step_off = 14, .land_from = 4, .land_foot = 6,
     .drop_first = 550, .drop_from = 5, .drop_add = 30, .drop_near = 300,
     .splash_climb = 14, .splash_fall = 5,
+    /* SCA.C Sca_hit_stairs (R 0x1C2, 250 in from the sides, 650 past the ends, SCA_LEVEL_H), the player's walls
+     * (0x8000); SPL_AUTO.C Aida_mv07's turn (Goto01 0x50, done within Goto01_ck's 0x28) */
+    .stairs_shape = 12, .stairs_walls = 0x8000, .stairs_r = 0x1C2, .stairs_side = 250, .stairs_reach = 650,
+    .stairs_level = 1800, .stairs_turn = 0x50, .stairs_near = 0x28,
 };
 
 const PeReGamePack pe_re_game_pack_re2 = {

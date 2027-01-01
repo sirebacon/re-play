@@ -205,8 +205,10 @@ static int enemy_work(int work) {
     return work >= 2 && work < 2 + PE_RE_ENEMIES_MAX;
 }
 
+/* SPL_SCE.C Spl_sce0e (mode 0x12) is Spl_sce04's walk, at its speed and turn, that climbs stairs it meets (the
+ * player's: pe_re_stairs_*; the partner and people walk it as a plain walk) */
 static int walking_mode(unsigned mode) {
-    return mode == 4 || mode == 5 || mode == 7 || mode == 8 || mode == 9;
+    return mode == 4 || mode == 5 || mode == 7 || mode == 8 || mode == 9 || mode == PE_RE_DEST_STAIRS;
 }
 
 /* SPL_SCE.C Spl_sce's empty entries (Spl_sce_none0e to none11, none13, none14): the work does nothing at all, so it
@@ -258,7 +260,7 @@ const uint8_t (*const pe_re_subpl_walk)[2] = k_walk, (*const pe_re_subpl_run)[2]
 /* Plc_dest's speed and turn for a mode (SCE2.C, SPL_SCE.C): 0 when the row or mode has none. */
 static int retail_walk(PeReActorDestination *d, int row) {
     if (row < 0 || row >= 32) return 0;
-    const uint8_t *e = d->mode == 4 ? k_walk[row] : d->mode == 5 ? k_run[row] : d->mode == 7 ? k_back[row] :
+    const uint8_t *e = d->mode == 4 || d->mode == PE_RE_DEST_STAIRS ? k_walk[row] : d->mode == 5 ? k_run[row] : d->mode == 7 ? k_back[row] :
                        d->mode == 8 ? k_side[row] : NULL;
     if (d->mode == 9) d->speed = 0, d->turn = k_turn[row];
     else if (e) d->speed = (int16_t)(d->mode == 7 || d->mode == 8 ? -e[0] : e[0]), d->turn = e[1];

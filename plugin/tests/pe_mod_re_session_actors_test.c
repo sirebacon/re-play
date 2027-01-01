@@ -59,6 +59,7 @@ static const PeReSceneActor *find_actor(PeReSceneActor *actors, int n, unsigned 
 static void test_person_walk_clips(void) {
     static const struct { uint8_t mode, bank, move; } k[] = {
         {4, PE_RE_CLIP_SUB0, 0}, {5, PE_RE_CLIP_SUB0, 0}, {7, PE_RE_CLIP_OWN, 0}, {8, PE_RE_CLIP_OWN, 1},
+        {PE_RE_DEST_STAIRS, PE_RE_CLIP_SUB0, 0},              /* Spl_sce0e: Spl_sce04's walk (people climb no stairs) */
     };
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
         static PeReScdRun run;
@@ -77,7 +78,7 @@ static void test_person_walk_clips(void) {
         for (; ticks < 400 && run.enemy_dest[0].moving; ticks++) {
             pe_re_scd_tick(room, &flags, NULL, &run);
             const int facing = run.works[2][PE_RE_MEMBER_CDIR_Y] & 4095;
-            if (k[i].mode >= 7 && run.enemy_dest[0].moving && ((facing - 2048) & 4095) > 0x200 &&
+            if ((k[i].mode == 7 || k[i].mode == 8) && run.enemy_dest[0].moving && ((facing - 2048) & 4095) > 0x200 &&
                 ((2048 - facing) & 4095) > 0x200) wrong_way = 1;
             if (k[i].mode == 5 && run.enemy_dest[0].phase) {     /* Spl_sce05 runs (sub bank 0, move 1) once facing it */
                 CHECK(run.scene[0].bank == PE_RE_CLIP_SUB0 && run.scene[0].move == 1);
@@ -149,6 +150,54 @@ static void test_hold_command(void) {
     CHECK(held >= 15 && held < 30 && run.pl_motion[0].move == 6);
     free(room);
     printf("ok: a hold command keeps the pose and the place\n");
+}
+
+/* Plc_dest's walk that climbs stairs (mode 0x12, SPL_SCE.C Spl_sce0e): the player walks at her walk's speed; at
+ * the stairs' end (SCA.C Sca_hit_stairs) she is put 0x1C2 out from it, turns to face along them, and the room's
+ * moves carry her to the other end (SPL_AUTO.C Aida_mv07: with no moves known, a second a move); there she
+ * stands on their top floor with the walk's arrival flag set, short of the point she was sent to. Without
+ * stairs on her way the walk is a plain one. */
+static PeRe2RoomCollision s_stairs_walls;
+static const PeRe2RoomCollision *stairs_walls(void) { return &s_stairs_walls; }
+static void test_walk_climbs_stairs(void) {
+    const uint8_t code[] = {
+        0x09, 0x0a, 1, 0,                                              /* a frame on, as the session runs the room */
+        0x2e, 1, 0, 0x40, 0, 0x12, 7, 0x70, 0x17, 0xee, 0x02,         /* the player walks toward (6000, 750) */
+        0x09, 0x0a, 250, 0,
+    };
+    for (int with = 0; with < 2; with++) {
+        PeImpRoomLogic *room = script_room(code, sizeof code);
+        CHECK(room);
+        if (!room) return;
+        memset(&s_stairs_walls, 0, sizeof s_stairs_walls);
+        if (with) s_stairs_walls.count = 1, s_stairs_walls.entries[0] = (PeRe2Collider){1000, 0, 4000, 1500, 12, (uint16_t)(2u << 6), 1, 0x8000, 1};
+        static PeReSession s;
+        memset(&s, 0, sizeof s);
+        s.game = pe_re_game_named("re2"), s.logic = room, s.collision = stairs_walls;
+        s.x = 0, s.z = 750, s.cdir_y = 0, s.facing = pe_re_facing_of(0);
+        pe_re_scd_run(room, &s.progress.flags, NULL, &s.run);
+        pe_re_session_tick(&s);
+        CHECK(s.run.player_dest.moving && s.run.player_dest.mode == PE_RE_DEST_STAIRS);
+        CHECK(s.run.player_dest.retail && s.run.player_dest.speed == 0x4B);   /* Subpl_walk's row, as mode 4 */
+        int t = 0, met = -1, climbed = 0, highest = 0;
+        for (; t < 240 && !s.run.arrived[0]; t++) {
+            pe_re_session_tick(&s);
+            if (s.stairs.step && met < 0) {
+                met = t;
+                CHECK(s.x == 550 && s.z == 750 && pe_re_session_controls_locked(&s));
+            }
+            if (s.stairs.step == 2) climbed++;
+            if (pe_re_session_height(&s) < highest) highest = pe_re_session_height(&s);
+        }
+        CHECK(s.run.arrived[0] == 8 && !s.run.player_dest.moving && !s.stairs.step);
+        if (with) {
+            CHECK(met > 0 && climbed == 60 && s.x == 4450 && s.z == 750 && s.floor == 2 && highest == -3600);
+            CHECK(pe_re_session_height(&s) == -3600 && !pe_re_session_controls_locked(&s));
+        } else {
+            CHECK(met < 0 && s.floor == 0 && fabs(s.x - 6000) < 100 && highest == 0);
+        }
+        free(room);
+    }
 }
 
 /* Plc_dest's stand-still mode (6, SPL_SCE.C Spl_sce06), given with a point far off: the player, the partner and a person
@@ -1129,6 +1178,7 @@ static void test_player_neck(void) {
 int main(void) {
     test_cutscene_turn();
     test_person_walk_clips();
+    test_walk_climbs_stairs();
     test_hold_command();
     test_stand_still();
     test_zombie_grab();

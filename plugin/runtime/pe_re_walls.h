@@ -25,6 +25,10 @@ int pe_re_walls_inside(const PeRe2RoomCollision *room, const int pos[3], int r, 
  * widened by `r`, 0 the lowest floor there is. `*inside`: 1 when it is inside a wall, as above. */
 int pe_re_walls_ground(const PeRe2RoomCollision *room, const int pos[3], int r, unsigned att, int *inside);
 
+/* A wall's bottom and top, y down (SCA.C Sca_get_low, Sca_get_high): its bottom the lowest of its floors, its top
+ * Type's floor levels and steps up from floor 0 */
+void pe_re_walls_heights(const PeRe2Collider *c, int *low, int *high);
+
 /* ---- which side of a wall ---- */
 
 /* What a body stands on (SCA.C Get_axis2): the floor, the ceiling, or a wall by the way it stands off it */

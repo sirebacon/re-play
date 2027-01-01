@@ -238,7 +238,9 @@ static int scene_locked(void) { return s_ending || s_time_up || s_movie_playing 
 static int scene_move_mode(void) {
     const PeReScdRun *r = &s_session.run;
     if (r->actor_stopped[0]) return 0;
-    if (r->player_dest.moving) return r->player_dest.mode == PE_RE_DEST_TURN ? 0 : r->player_dest.mode;
+    if (s_session.stairs.step) return s_session.stairs.step == 1 ? 4 : 0;   /* she turns to stairs in her walk, then climbs */
+    if (r->player_dest.moving)
+        return r->player_dest.mode == PE_RE_DEST_TURN ? 0 : r->player_dest.mode == PE_RE_DEST_STAIRS ? 4 : r->player_dest.mode;
     const PeReSceneMotion *m = &r->pl_motion[0];
     if (m->active && m->bank == PE_RE_CLIP_SUB0) return m->move == 0 ? 4 : m->move == 1 ? 5 : 0;
     return 0;
@@ -295,6 +297,10 @@ static void sync_scene_controls(void) {
         char asset[PE_IMP_ID_MAX] = "";
         unsigned move, frame;
         int reverse;
+        if (pe_re_session_stairs_clip(&s_session, asset, sizeof asset, &move, &frame)) {
+            host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player, frame, 0, 0);
+            return;
+        }
         if (pe_re_session_kneel_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse) ||
             pe_re_session_push_clip(&s_session, asset, sizeof asset, &move, &frame, &reverse)) {
             host->set_player_clip(asset, move, s_session.player_id ? (unsigned)s_session.player_id : s_session.player,
@@ -2626,8 +2632,8 @@ static int room_frame(void) {
             re_host()->place_player(s_session.x, s_session.z);
             re_host()->face_player(s_session.facing);
         }
-        if (s_session.raised && RE_HOST_HAS(re_host(), set_player_height))
-            re_host()->set_player_height(pe_re_session_height(&s_session));
+        if ((s_session.raised || s_session.stairs.step) && RE_HOST_HAS(re_host(), set_player_height))
+            re_host()->set_player_height(pe_re_session_height(&s_session));   /* a lift, or stairs she climbs */
         s_session.moved = 0;
     }
     if (s_playing && script_change == PE_RE_CAMERA) show_cut();
