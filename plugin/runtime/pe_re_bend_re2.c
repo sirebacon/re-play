@@ -1,5 +1,6 @@
 /* RE2's bodies that bend point by point (pe_re_mount.h): Ada's chest, arms, skirt and legs are one mesh.
- * EM_SUB.C's Aida_Jh_move hangs each point of it on two parts, by the weights below. */
+ * EM_SUB.C's Aida_Jh_move hangs each point of it on two parts, by the weights below. Adult G (EM28.C, Em28_after)
+ * bends one part's mesh so with Kg_Jh_move. */
 #include "pe_re_bend_re2.h"
 
 #include "pe_enemy_arm_re2.h"
@@ -45,4 +46,20 @@ static const PeReBend k_ada_kinds[] = {
     {.kind = 0x43, .point = k_ada, .points = sizeof k_ada / sizeof *k_ada, .joint = k_ada_elbows, .joints = 2},
 };
 
-const PeReBend *const pe_re2_bends[PE_RE2_BENDS] = {&pe_g_arm_bend, &k_ada_kinds[0], &k_ada_kinds[1]};
+/* Kg_jh0_tbl: the 52 points of adult G's part 2 on parts 2 and 3. Kg_Jh_init reads them from part 2 and moves
+ * the copy for part 3 by Kg_jh0_head's Parts1_off, (-504, 0, 0), where part 3's joint is from part 2's at rest. */
+static const PeReBendPoint k_adult_g[] = {
+    {2, 2, 3, 4096}, {4, 2, 3, 4096}, {5, 2, 3, 4096}, {12, 2, 3, 4096}, {15, 2, 3, 4096}, {0, 2, 3, 3072},
+    {1, 2, 3, 3072}, {3, 2, 3, 3072}, {6, 2, 3, 3072}, {7, 2, 3, 3072}, {13, 2, 3, 3072}, {26, 2, 3, 3072},
+    {22, 2, 3, 2048}, {31, 2, 3, 2048}, {23, 2, 3, 2048}, {8, 2, 3, 2048}, {24, 2, 3, 2048}, {27, 2, 3, 2048},
+    {25, 2, 3, 2048}, {32, 2, 3, 1024}, {33, 2, 3, 1024}, {30, 2, 3, 1024}, {9, 2, 3, 1024}, {28, 2, 3, 1024},
+    {29, 2, 3, 1024}, {11, 2, 3, 1024}, {19, 2, 3, 0}, {21, 2, 3, 0}, {18, 2, 3, 0}, {14, 2, 3, 0}, {16, 2, 3, 0},
+    {17, 2, 3, 0}, {10, 2, 3, 0}, {20, 2, 3, 0}, {43, 2, 3, 3584}, {46, 2, 3, 3584}, {40, 2, 3, 3584},
+    {49, 2, 3, 3584}, {37, 2, 3, 3584}, {34, 2, 3, 3584}, {44, 2, 3, 2048}, {47, 2, 3, 2048}, {41, 2, 3, 2048},
+    {50, 2, 3, 2048}, {38, 2, 3, 2048}, {35, 2, 3, 2048}, {45, 2, 3, 0}, {48, 2, 3, 0}, {42, 2, 3, 0},
+    {51, 2, 3, 0}, {39, 2, 3, 0}, {36, 2, 3, 0},
+};
+static const PeReBend k_adult_g_kind = {.kind = 0x28, .mesh = 2, .point = k_adult_g,
+                                        .points = sizeof k_adult_g / sizeof *k_adult_g};
+
+const PeReBend *const pe_re2_bends[PE_RE2_BENDS] = {&pe_g_arm_bend, &k_ada_kinds[0], &k_ada_kinds[1], &k_adult_g_kind};

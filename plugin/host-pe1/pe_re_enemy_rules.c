@@ -14,6 +14,7 @@
  * killed) and tells RE-Play, which shows her in RE2's own clips for it (battle_player_state), and runs
  * RE2's poison on her. */
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,6 +119,15 @@ static PeAttackPace s_pace;                     /* RE-Play's gap between its roo
 
 static const PeEnemyControlApi *s_ctl;
 static Foe s_foe[FOES];
+/* Each foe's skin that bends at its joints (pe_re_mount.h: RE2's adult G), bent only while it is drawn */
+static PeRePackBent *s_bent[FOES];
+static void unbend(const Foe *f) {
+    const ptrdiff_t i = f - s_foe;
+    if (i >= 0 && i < FOES && s_bent[i]) pe_re_pack_unbend(s_bent[i], (PeEnemyPack *)(uintptr_t)f->pack);
+}
+static void unbend_all(void) {
+    for (int i = 0; i < FOES; i++) unbend(&s_foe[i]);
+}
 static int s_cur;                    /* the foe thinking now */
 static const PeEnemyFoeView *s_v;    /* and what the game shows of it */
 static const PeEnemyFoeView *s_at_aya;   /* the same while it goes for the partner, who is in s_v then; else NULL */
@@ -394,6 +404,7 @@ static int on_actor_rendered(void *ctx, void *user) {
         for (int z = 0; z < 0x1000; z++) D_800B0E38.ordering[s_unseen.slot][z].address = s_unseen.head[z];
     s_unseen.actor = NULL;
     pe_enemy_limbs_drawn();
+    unbend_all();
     pe_re_stage_death_bodies(D_800B0E38.ordering[g_ActiveDrawSlot], g_ActiveDrawSlot);
     return 0;
 }
@@ -430,6 +441,9 @@ static int on_actor_render(void *ctx, void *user) {
         for (int z = 0; z < 0x1000; z++) s_unseen.head[z] = D_800B0E38.ordering[s_unseen.slot][z].address;
         return 0;
     }
+    for (int i = 0; i < FOES; i++)   /* a skin that bends at its joints, as it stands now (before what tears it) */
+        if (s_foe[i].used && s_foe[i].actor == a && s_bent[i] && s_foe[i].anim >= 0)
+            pe_re_pack_bend(s_bent[i], (PeEnemyPack *)(uintptr_t)s_foe[i].pack, s_foe[i].anim, (int)s_foe[i].frame);
     for (int i = 0, live = 0; i < 2 * FOES && !live; i++) {   /* one still fighting first: a beaten one's actor may serve again */
         const Foe *f = &s_foe[i % FOES];
         if (f->actor == a && f->pack && (i < FOES ? f->used : !f->used && f->lies)) live = 1, pe_enemy_limbs_draw(f), pe_enemy_ivy_drawn(f);
@@ -3086,6 +3100,7 @@ static const PeReShapes *shapes_of(const Foe *f) {
  * of it back from the disc's own). */
 static void wear_shape(const Foe *f, const PeReShape *shape) {
     const PeReShapes *shapes = shapes_of(f);
+    unbend(f);
     static double turn[PE_ENEMY_MAX_BONES][3][3];
     const int turned = shape && shape->level && f == &s_foe[s_cur];
     for (int b = 0; turned && b < f->pack->bones; b++) {   /* how each part stands in the room now */
@@ -3228,6 +3243,7 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     const int kind = kind_of_source(pack->source);
     if (foe < 0 || foe >= FOES || !pe_habit_of(kind) || units(pack) <= 0) return 0;
     Foe *f = &s_foe[foe];
+    pe_re_pack_bent_free(s_bent[foe], NULL), s_bent[foe] = NULL;   /* (the pack it was for may be gone) */
     memset(f, 0, sizeof *f);
     f->used = 1, f->pack = pack, f->kind = kind, f->habit = pe_habit_of(kind), f->per = units(pack);
     f->anim = -1, f->move = -1, f->travel_at = -1, f->slot = -1, f->parent = -1, f->seat_at = -1;
@@ -3241,6 +3257,8 @@ static int claim(void *user, int foe, const PeEnemyPack *pack) {
     if (f->habit == pe_enemy_habit_of(0x37)) pe_g_arm_begin(&f->limb, 0), arm_skin_on(pack);
     seat_clips(f);
     wear_shape(f, NULL);                                       /* as built, whatever a fight before left */
+    s_bent[foe] = pe_re_pack_bent_new(import_store(), "re2", (unsigned)kind, pack, pe_re_bend_of("re2", (unsigned)kind));
+    if (s_bent[foe]) pe_mod_log(MOD_ID, "battle: %s bends %u points of its skin", pack->name, pe_re_pack_bent_count(s_bent[foe]));
     for (int i = 0; i < pack->vertices; i++)
         if (-pack->vertex[i].y > f->height) f->height = -pack->vertex[i].y;   /* floor y 0, -y up */
     memset(s_fleck[foe], 0, sizeof s_fleck[foe]);
@@ -3261,6 +3279,7 @@ static void release(void *user, int foe) {
         if (core && core->hpAlive <= 0) spawn_death_young(&s_foe[foe]);
     }
     if (s_foe[foe].slot >= 0) pe_re_stage_battle_parts_off((unsigned)s_foe[foe].slot);
+    pe_re_pack_bent_free(s_bent[foe], (PeEnemyPack *)(uintptr_t)s_foe[foe].pack), s_bent[foe] = NULL;   /* its death: unbent */
     s_foe[foe].used = 0, s_foe[foe].gone = s_foe[foe].lies = 1;
     int left = 0;
     for (int i = 0; i < FOES; i++) left += s_foe[i].used && s_foe[i].pack == pe_enemy_g5_arm_skin_pack();
@@ -3344,6 +3363,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (foe < 0 || foe >= FOES || !s_foe[foe].used) return PE_CONTROL_OWN;
     Foe *f = &s_foe[foe];
     s_cur = foe, s_v = v;
+    unbend(f);
     /* a room enemy RE-Play's own battle placed: its kind is the room's */
     if (!f->frames && v->slot >= 0) {
         const PeRePlayApi *api = re_api();

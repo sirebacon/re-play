@@ -400,3 +400,149 @@ void pe_re_shape_pack_turned(PeEnemyPack *pack, const PeReShapes *shapes, const 
     }
     if (kept && !bare) built_forget();                     /* it is as it was built again */
 }
+
+/* ---- a fight's pack whose skin bends point by point ---- */
+
+struct PeRePackBent {
+    const PeReBend *bend;
+    const PeEnemyVertex *vertex;                   /* the pack's vertices as they were found: another pack isn't it */
+    int vertices;
+    unsigned count;                                /* its mesh's vertices that bend: */
+    int *index;                                    /* each one's place in the pack */
+    int16_t *row;                                  /* its row of the bend */
+    int16_t (*rest)[3];                            /* where it is unbent, as the pack's rules last left it */
+    int16_t (*wrote)[3];                           /* where it was last put bent */
+    int bent;                                      /* the pack holds what was last written */
+};
+
+PeRePackBent *pe_re_pack_bent_of(const PeEnemyPack *pack, const PeReBend *bend, const int16_t (*at)[3], unsigned count) {
+    double rest[PE_ENEMY_MAX_BONES][3];
+    const double sc = pack ? pack->source_scale : 0;
+    if (!pack || !bend || !bend->points || !at || !count || sc <= 0 || pack->bones > PE_ENEMY_MAX_BONES ||
+        (int)bend->mesh >= pack->bones)
+        return NULL;
+    for (int b = 0; b < pack->bones; b++) {
+        const PeEnemyBone *bone = &pack->bone[b];
+        rest[b][0] = bone->x, rest[b][1] = bone->y, rest[b][2] = bone->z;
+        for (int c = 0; c < 3 && bone->parent >= 0; c++) rest[b][c] += rest[bone->parent][c];
+    }
+    PeRePackBent *b = calloc(1, sizeof *b);
+    if (!b || !(b->index = malloc((size_t)pack->vertices * sizeof *b->index)) ||
+        !(b->row = malloc((size_t)pack->vertices * sizeof *b->row))) {
+        pe_re_pack_bent_free(b, NULL);
+        return NULL;
+    }
+    /* a pack's numbers are the disc's at its size, rounded (and again as a fight fits it to the room) */
+    const double within = 3.0 / sc + 1;
+    for (int i = 0; i < pack->vertices; i++) {
+        const PeEnemyVertex *v = &pack->vertex[i];
+        if (v->bone != bend->mesh || v->bone2 != PE_ENEMY_NO_BONE) continue;
+        const double own[3] = {(v->x - rest[v->bone][0]) / sc, (v->y - rest[v->bone][1]) / sc, (v->z - rest[v->bone][2]) / sc};
+        const int row = pe_re_bend_point_near(bend, at, count, own, within);
+        const PeReBendPoint *p = row >= 0 ? &bend->point[row] : NULL;
+        if (!p || p->part < 0 || p->part >= pack->bones || p->other < 0 || p->other >= pack->bones) continue;
+        b->index[b->count] = i, b->row[b->count++] = (int16_t)row;
+    }
+    if (!b->count || !(b->rest = malloc(b->count * sizeof *b->rest)) || !(b->wrote = malloc(b->count * sizeof *b->wrote))) {
+        pe_re_pack_bent_free(b, NULL);
+        return NULL;
+    }
+    b->bend = bend, b->vertex = pack->vertex, b->vertices = pack->vertices;
+    return b;
+}
+
+PeRePackBent *pe_re_pack_bent_new(const char *store, const char *game, unsigned kind, const PeEnemyPack *pack,
+                                  const PeReBend *bend) {
+    const PeReShapeSource *source = NULL;
+    for (unsigned i = 0; game && i < sizeof k_sources / sizeof *k_sources; i++)
+        if (!strcmp(k_sources[i]->game, game)) source = k_sources[i];
+    if (!source || !store || !*store || !pack || !bend || !bend->points) return NULL;
+    char asset[PE_IMP_ID_MAX], why[200] = "its mesh isn't in the pack";
+    int16_t (*at)[3] = NULL;
+    snprintf(asset, sizeof asset, "%s:enemy/em%02x", game, kind);
+    const int count = source->points(store, asset, kind, bend->mesh, &at, why, sizeof why);
+    PeRePackBent *b = count > 0 ? pe_re_pack_bent_of(pack, bend, (const int16_t (*)[3])at, (unsigned)count) : NULL;
+    free(at);
+    if (!b) pe_mod_log("pe_re_play", "%s: its skin won't bend in a fight (%s)", asset, why);
+    return b;
+}
+
+unsigned pe_re_pack_bent_count(const PeRePackBent *b) { return b ? b->count : 0; }
+
+static int bent_fits(const PeRePackBent *b, const PeEnemyPack *pack) {
+    return b && pack && pack->vertex == b->vertex && pack->vertices == b->vertices;
+}
+
+/* Vertex k of it holds what was last written there: else the pack's rules have put their own since */
+static int bent_as_written(const PeRePackBent *b, const PeEnemyPack *pack, unsigned k) {
+    const PeEnemyVertex *v = &pack->vertex[b->index[k]];
+    return b->bent && v->x == b->wrote[k][0] && v->y == b->wrote[k][1] && v->z == b->wrote[k][2];
+}
+
+void pe_re_pack_unbend(PeRePackBent *b, PeEnemyPack *pack) {
+    if (!bent_fits(b, pack) || !b->bent) return;
+    for (unsigned k = 0; k < b->count; k++)
+        if (bent_as_written(b, pack, k)) {
+            PeEnemyVertex *v = &pack->vertex[b->index[k]];
+            v->x = b->rest[k][0], v->y = b->rest[k][1], v->z = b->rest[k][2];
+        }
+    b->bent = 0;
+}
+
+/* A part's pose, as pe_enemy_pose moves its points: t + m (v - its joint at rest) */
+static int pack_pose(const PeEnemyPack *pack, int anim, int frame, int bone, PeReBendPose *out) {
+    static const double origin[3] = {0, 0, 0};
+    if (pe_enemy_bone_point(pack, anim, frame, bone, origin, out->t)) return -1;
+    for (int c = 0; c < 3; c++) {
+        double unit[3] = {0, 0, 0}, to[3];
+        unit[c] = 1;
+        if (pe_enemy_bone_point(pack, anim, frame, bone, unit, to)) return -1;
+        for (int r = 0; r < 3; r++) out->m[r][c] = to[r] - out->t[r];
+    }
+    return 0;
+}
+
+void pe_re_pack_bend(PeRePackBent *b, PeEnemyPack *pack, int anim, int frame) {
+    if (!bent_fits(b, pack) || anim < 0 || anim >= pack->anims) return;
+    for (unsigned k = 0; k < b->count; k++)        /* what the pack's rules left is where it is unbent */
+        if (!bent_as_written(b, pack, k)) {
+            const PeEnemyVertex *v = &pack->vertex[b->index[k]];
+            b->rest[k][0] = v->x, b->rest[k][1] = v->y, b->rest[k][2] = v->z;
+        }
+    double rest[PE_ENEMY_MAX_BONES][3];
+    PeReBendPose pose[PE_ENEMY_MAX_BONES];
+    uint8_t posed[PE_ENEMY_MAX_BONES] = {0};       /* 1 posed, 2 can't be */
+    for (int i = 0; i < pack->bones; i++) {
+        const PeEnemyBone *bone = &pack->bone[i];
+        rest[i][0] = bone->x, rest[i][1] = bone->y, rest[i][2] = bone->z;
+        for (int c = 0; c < 3 && bone->parent >= 0; c++) rest[i][c] += rest[bone->parent][c];
+    }
+    for (unsigned k = 0; k < b->count; k++) {
+        const PeReBendPoint *p = &b->bend->point[b->row[k]];
+        const int part[3] = {b->bend->mesh, p->part, p->other};
+        PeEnemyVertex *v = &pack->vertex[b->index[k]];
+        const double at[3] = {b->rest[k][0], b->rest[k][1], b->rest[k][2]};
+        PeReBendPose three[3];
+        double joint[3][3], out[3];
+        int ok = 1;
+        for (int j = 0; j < 3; j++) {
+            if (!posed[part[j]]) posed[part[j]] = pack_pose(pack, anim, frame, part[j], &pose[part[j]]) ? 2 : 1;
+            ok = ok && posed[part[j]] == 1;
+            three[j] = pose[part[j]];
+            memcpy(joint[j], rest[part[j]], sizeof joint[j]);
+        }
+        if (!ok || pe_re_bend_onto(three, (const double (*)[3])joint, p->share, at, out)) {
+            v->x = b->rest[k][0], v->y = b->rest[k][1], v->z = b->rest[k][2];
+        } else
+            v->x = scaled(out[0]), v->y = scaled(out[1]), v->z = scaled(out[2]);
+        b->wrote[k][0] = v->x, b->wrote[k][1] = v->y, b->wrote[k][2] = v->z;
+    }
+    b->bent = 1;
+}
+
+void pe_re_pack_bent_free(PeRePackBent *b, PeEnemyPack *pack) {
+    if (!b) return;
+    if (pack) pe_re_pack_unbend(b, pack);
+    free(b->index), free(b->row), free(b->rest), free(b->wrote);
+    free(b);
+}

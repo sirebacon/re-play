@@ -611,8 +611,8 @@ bodies	Op_PartsSort06	done	runtime/pe_re_spare_re2.c: the pendant's swing, test 
 bodies	Kami_rot05	done	runtime/pe_re_spare.c pe_re_swing_step, test re-shape
 bodies	Bomb_Parts_SortGT3	done	scatters a burst part's triangles: pe_re_stage_scatters, pe_re2_loose_push (test enemy-limbs)
 bodies	Bomb_Parts_SortGT4	done	scatters a burst part's quads: pe_re_stage_scatters, pe_re2_loose_push (test enemy-limbs)
-bodies	Kg_Jh_init	todo	adult G's skin bends at its joints
-bodies	Kg_Jh_move	todo	adult G's skin bends at its joints
+bodies	Kg_Jh_init	done	Adult G's skin bends at its joints: k_adult_g in pe_re_bend_re2.c, drawn by pe_re_stage.c in the room and pe_re_pack_bend (pe_re_shapes.c) in a fight; test pe_re_shape_test.c; disc row "Adult G's skin at its joints"
+bodies	Kg_Jh_move	done	Adult G's skin bends at its joints: k_adult_g in pe_re_bend_re2.c, drawn by pe_re_stage.c in the room and pe_re_pack_bend (pe_re_shapes.c) in a fight; test pe_re_shape_test.c; disc row "Adult G's skin at its joints"
 bodies	ko_joint_trans2	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
 bodies	SortGT3_neo	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts
 bodies	SortGT4_neo	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts

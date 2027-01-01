@@ -40,6 +40,15 @@ const PeReBendRing *pe_re_bend_at(const PeReBend *bend, double x);
 /* The row of the point that lies at `v`, of the mesh's `count` points as its file has them; -1: none does, or it
  * has no row and is stiff */
 int pe_re_bend_point_at(const PeReBend *bend, const short (*at)[3], unsigned count, const short v[3]);
+/* The row of the point nearest `v`, no further than `within` from it, of the mesh's `count` points as its file
+ * has them (a fight's pack keeps them rounded to its own size): as pe_re_bend_point_at, -1 none */
+int pe_re_bend_point_near(const PeReBend *bend, const short (*at)[3], unsigned count, const double v[3], double within);
+/* How a part stands now: a point `l` of it, from its joint and on its axes as they were at rest, is at t + m l */
+typedef struct { double m[3][3], t[3]; } PeReBendPose;
+/* Where to put a point `v` of the mesh (in the model's frame at rest) so that, moved with the mesh's own part
+ * alone (pose[0]), it stands where its row's two parts take it between them: pose[1] for `share` of 4096, pose[2]
+ * for the rest (EM_SUB.C MulJh). rest[]: the three parts' joints at rest. 0, or -1: the mesh's part is flat. */
+int pe_re_bend_onto(const PeReBendPose pose[3], const double rest[3][3], int share, const double v[3], double out[3]);
 /* The joint a corner's light runs over: a corner of the bending mesh by its `row`, of any other part `part` with none;
  * NULL: its light is its own */
 const PeReBendJoint *pe_re_bend_joint(const PeReBend *bend, unsigned part, const PeReBendPoint *row);

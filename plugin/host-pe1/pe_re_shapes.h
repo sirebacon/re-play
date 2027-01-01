@@ -36,6 +36,19 @@ PeReBent *pe_re_bent_new(const char *store, const char *game, unsigned kind, con
 const PeReBendPoint *pe_re_bent_point(const PeReBent *b, int quad, uint32_t face, int corner);   /* NULL: stiff */
 void pe_re_bent_free(PeReBent *b);
 
+/* A fight's pack whose mesh bends point by point (pe_re_mount.h), as the two parts each point hangs on are posed
+ * now: its vertices of that mesh are found among the disc's points once, then each frame written bent just before
+ * the pack is drawn, and put back before anything else reads or reshapes it (whatever those write stands). */
+typedef struct PeRePackBent PeRePackBent;
+PeRePackBent *pe_re_pack_bent_new(const char *store, const char *game, unsigned kind, const PeEnemyPack *pack,
+                                  const PeReBend *bend);   /* NULL: it can't bend, or nothing of it does */
+/* ... from the mesh's points (`count` of them, as the disc numbers them, in the model's own units) */
+PeRePackBent *pe_re_pack_bent_of(const PeEnemyPack *pack, const PeReBend *bend, const int16_t (*at)[3], unsigned count);
+unsigned pe_re_pack_bent_count(const PeRePackBent *b);      /* its vertices that bend */
+void pe_re_pack_bend(PeRePackBent *b, PeEnemyPack *pack, int anim, int frame);   /* as frame `frame` of `anim` */
+void pe_re_pack_unbend(PeRePackBent *b, PeEnemyPack *pack);
+void pe_re_pack_bent_free(PeRePackBent *b, PeEnemyPack *pack);                   /* unbent first; pack NULL: not */
+
 /* Parts (a bit each) of a fight's pack drawn as nothing, their vertices at their joints: for a part a body
  * shows only while its shapes move it, when its shapes can't be read. It stays so for that pack. */
 void pe_re_shape_pack_fold(PeEnemyPack *pack, uint32_t parts);

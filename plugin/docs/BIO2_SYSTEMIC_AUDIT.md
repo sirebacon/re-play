@@ -110,7 +110,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **Stages & Room Setpieces** (`stages`) | 7 | 0/0 (100%) | **0** | 14 | 0/14 | — |
 | **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 87/89 (97%) | **2** | 89 | 47/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
-| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 100/109 (91%) | **9** | 48 | 65/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
+| **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 102/109 (93%) | **7** | 48 | 67/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
 | **Main Loop, Camera Cuts, Fades & Pad** (`system`) | 8 | 26/26 (100%) | **0** | 59 | 27/91 | `pe_enemy_scene_re2.h`, `pe_hd_host.h`, `pe_re_enemy_g23_re2.c`, `pe_re_stage.c` |
 | **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_vram_api.h` |
 | **Death Demos & Kill Cutscenes** (`diedemo`) | 2 | 24/24 (100%) | **0** | 1 | 16/26 | `pe_re_diedemo.c`, `pe_re_diedemo.h`, `pe_re_diedemo_card_re2.c`, `pe_re_diedemo_re2.c` |
@@ -141,7 +141,7 @@ Files skipped whole, and why:
 - `STAGE7.C`: one table of the stage's enemies
 - `TRANS.C`: handing polygons to the console's GPU
 
-### Known and Not Built (21)
+### Known and Not Built (19)
 
 | Routine | File:Line | What it does |
 | --- | --- | --- |
@@ -151,8 +151,6 @@ Files skipped whole, and why:
 | `bodies:Kage_work9_set` | `EM_SUB.C:721` | the nine-piece shadow of the player, G3 and G4; ours has the player's in a fight and not theirs (PLAN 29) |
 | `bodies:Kage_work_color_set` | `EM_SUB.C:1074` | a shadow's strength: a crow's lightens as it flies up (Em21); a script's own (Kage_set) is built (PLAN 29) |
 | `bodies:Kage_work9_color_set` | `EM_SUB.C:1080` | the nine-piece shadow's strength, the player's and G4's (PLAN 29) |
-| `bodies:Kg_Jh_init` | `EM_SUB.C:2123` | adult G's skin bends at its joints |
-| `bodies:Kg_Jh_move` | `EM_SUB.C:2131` | adult G's skin bends at its joints |
 | `bodies:Mirror_model_cp` | `MD_SUB.C:1046` | the player's reflection in 2-0E's mirror: ours mirrors the people and enemies there, never the player (PLAN 32) |
 | `bodies:Init_mirror_weapon` | `MD_SUB.C:1137` | the held weapon's place in the mirror (PLAN 32) |
 | `bodies:Mirror_weapon_cp` | `MD_SUB.C:1157` | the held weapon in the mirror, changed with it (PLAN 32) |
@@ -196,7 +194,7 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `EM_SUB.C` | 59 | 34 | `Kage_work_set`, `Kage_work9_set`, `Kage_work_color_set`, `Kage_work9_color_set`, `Kg_Jh_init`, `Kg_Jh_move` |
+| `EM_SUB.C` | 59 | 36 | `Kage_work_set`, `Kage_work9_set`, `Kage_work_color_set`, `Kage_work9_color_set` |
 | `EM_SUB2.C` | 14 | 7 | *(all resolved)* |
 | `EM_SET.C` | 8 | 3 | *(0 open gameplay; 3 PSX/bonus skipped)* |
 | `JOINT.C` | 25 | 12 | *(0 open gameplay; 12 PSX/bonus skipped)* |

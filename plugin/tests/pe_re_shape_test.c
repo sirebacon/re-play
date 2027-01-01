@@ -773,8 +773,8 @@ static void test_disc(const char *store) {
         printf("%s: %u shaped parts in the pack, %u sets of places\n", id, drawn, shapes->places);
         pe_re_shaped_free(copy), free(was), pe_enemy_pack_free(&pack), pe_imp_model_free(&model);
     }
-    static const unsigned k_bent[] = {0x41, 0x43};
-    for (int k = 0; k < 2; k++) {            /* every corner of Ada's one-mesh skin has the parts it hangs on */
+    static const unsigned k_bent[] = {0x41, 0x43, 0x28};
+    for (int k = 0; k < 3; k++) {            /* every corner of Ada's one-mesh skin, and adult G's part 2, has the parts it hangs on */
         char id[40], why[200] = "";
         PeImpModel model;
         const PeReBend *bend = pe_re_bend_of("re2", k_bent[k]);
@@ -785,8 +785,17 @@ static void test_disc(const char *store) {
         printf("%s: its skin read in %d ms\n", id, (int)(SDL_GetTicks() - from));
         assert(bent);
         for (int quad = 0; quad < 2; quad++)
-            for (uint32_t i = 0; i < (quad ? model.part[0].quads : model.part[0].tris); i++)
+            for (uint32_t i = 0; i < (quad ? model.part[bend->mesh].quads : model.part[bend->mesh].tris); i++)
                 for (int c = 0; c < 3 + quad; c++) assert(pe_re_bent_point(bent, quad, i, c));
+        PeEnemyPack pack;                    /* and the fight's pack finds every vertex of that mesh among the points */
+        unsigned mesh = 0;
+        assert(!pe_enemy_build_model(&pack, &model, NULL, why, sizeof why));
+        pack.source_scale = 1;
+        for (int i = 0; i < pack.vertices; i++) mesh += pack.vertex[i].bone == bend->mesh && pack.vertex[i].bone2 == PE_ENEMY_NO_BONE;
+        PeRePackBent *fight = pe_re_pack_bent_new(store, "re2", k_bent[k], &pack, bend);
+        printf("%s: %u of the fight's %u vertices of its mesh bend\n", id, pe_re_pack_bent_count(fight), mesh);
+        assert(fight && pe_re_pack_bent_count(fight) == mesh);
+        pe_re_pack_bent_free(fight, &pack), pe_enemy_pack_free(&pack);
         pe_re_bent_free(bent), pe_imp_model_free(&model);
     }
     unsigned zombies = 0;                    /* every zombie on the disc has its torn parts (pe_enemy_stump_re2.h) */
@@ -959,6 +968,52 @@ static void test_bend_points(void) {
         }
         for (int k = 0; k < 151; k++) assert(has[k]);
     }
+    const PeReBend *g = pe_re_bend_of("re2", 0x28);   /* adult G: part 2's points on parts 2 and 3 (EM_SUB.C Kg_jh0_tbl) */
+    unsigned char g_has[52] = {0};
+    assert(g && g->mesh == 2 && g->points == 52 && !g->rings);
+    for (unsigned k = 0; k < g->points; k++) {
+        const PeReBendPoint *p = &g->point[k];
+        assert(p->number >= 0 && p->number < 52 && !g_has[p->number] && p->part == 2 && p->other == 3);
+        assert(p->share >= 0 && p->share <= 4096 && p->share % 512 == 0);
+        g_has[p->number] = 1;
+    }
+    for (int k = 0; k < 52; k++) assert(g_has[k]);
+
+    /* the nearest point, as a fight's pack has it rounded: its row, the later of two, a twin's, none past `within` */
+    assert(pe_re_bend_point_near(&bend, at, 4, (const double[3]){1.4, 2, 2.6}, 1) == 0);
+    assert(pe_re_bend_point_near(&bend, at, 4, (const double[3]){-4, 5, -599}, 2) == 2);
+    assert(pe_re_bend_point_near(&bend, at, 4, (const double[3]){7, 8.5, 9}, 1) == 3);
+    assert(pe_re_bend_point_near(&bend, at, 4, (const double[3]){1, 2, 5}, 1) == -1);
+    static const short two[2][3] = {{0, 0, 0}, {10, 0, 0}};
+    static const PeReBendPoint far_row[] = {{1, 0, 1, 4096}};
+    const PeReBend far_bend = {.kind = 1, .point = far_row, .points = 1};
+    assert(pe_re_bend_point_near(&far_bend, two, 2, (const double[3]){2, 0, 0}, 20) == -1);   /* the nearest is stiff */
+    assert(pe_re_bend_point_near(&far_bend, two, 2, (const double[3]){8, 0, 0}, 20) == 0);
+
+    /* a point put where two parts take it, for the mesh's part to carry there (EM_SUB.C MulJh) */
+    const PeReBendPose still = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {0, 0, 0}};
+    const PeReBendPose turned = {{{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}, {10, 20, 30}};
+    const double joints[3][3] = {{0, 0, 0}, {0, 0, 0}, {100, 0, 0}}, v[3] = {150, 10, 5};
+    double o[3];
+    const PeReBendPose at_rest = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {100, 0, 0}};   /* the other part, standing at its joint */
+    assert(!pe_re_bend_onto((const PeReBendPose[3]){still, still, at_rest}, joints, 2048, v, o));   /* at rest: as it is */
+    assert(fabs(o[0] - v[0]) < 1e-9 && fabs(o[1] - v[1]) < 1e-9 && fabs(o[2] - v[2]) < 1e-9);
+    assert(!pe_re_bend_onto((const PeReBendPose[3]){turned, turned, still}, joints, 4096, v, o));   /* its own alone */
+    assert(fabs(o[0] - v[0]) < 1e-9 && fabs(o[1] - v[1]) < 1e-9 && fabs(o[2] - v[2]) < 1e-9);
+    for (int share = 0; share <= 4096; share += 1024) {
+        const PeReBendPose three[3] = {turned, still, turned};
+        assert(!pe_re_bend_onto(three, joints, share, v, o));
+        for (int r = 0; r < 3; r++) {   /* carried by the mesh's part, it lands between the two */
+            double drawn = turned.t[r], one = still.t[r], other = turned.t[r];
+            for (int c = 0; c < 3; c++)
+                drawn += turned.m[r][c] * (o[c] - joints[0][c]), one += still.m[r][c] * (v[c] - joints[1][c]),
+                    other += turned.m[r][c] * (v[c] - joints[2][c]);
+            assert(fabs(drawn - (share * one + (4096 - share) * other) / 4096) < 1e-9);
+        }
+    }
+    const PeReBendPose flat = {{{1, 0, 0}, {0, 0, 0}, {0, 0, 1}}, {0, 0, 0}};
+    assert(pe_re_bend_onto((const PeReBendPose[3]){flat, still, still}, joints, 0, v, o) == -1);
+
     /* the light round an elbow: half and half at the joint, its own away from it, and only corners of that limb */
     const PeReBend *a = pe_re_bend_of("re2", 0x43);
     const PeReBendPoint upper = {0, 0, 9, 0}, chest = {0, 0, 9, 2048}, thigh = {0, 1, 2, 0};
@@ -971,6 +1026,66 @@ static void test_bend_points(void) {
     assert(pe_re_bend_light(1, 200, 200, up, n) == 0 && n[0] == up[0] && n[1] == up[1]);
     assert(pe_re_bend_light(0, 0, 200, end, n) == 0.5 && n[1] == 1);
     assert(!pe_re_bend_of("re2", 0x45) && !pe_re_bend_of("other", 0x41));
+}
+
+/* A fight's pack that bends point by point: found on the disc's points, bent as drawn, put back after */
+static void test_pack_bent(void) {
+    static const int16_t points[4][3] = {{0, 0, 0}, {150, 0, 0}, {100, 0, 0}, {60, 0, 0}};
+    static const PeReBendPoint rows[] = {{0, 0, 1, 4096}, {1, 0, 1, 0}, {2, 0, 1, 2048}};   /* point 3 is stiff */
+    const PeReBend bend = {.kind = 1, .mesh = 0, .point = rows, .points = 3};
+    static PeEnemyVertex vertex[6];
+    static int16_t data[3 + 3 * 2] = {5, -40, 0, 0, 512, 0, 0, 0, 1024};   /* turned about y, the second about z */
+    static PeEnemyPack p;
+    memset(&p, 0, sizeof p);
+    p.bones = 2, p.bone[0] = (PeEnemyBone){-1, 0, 0, 0}, p.bone[1] = (PeEnemyBone){0, 201, 0, 0}, p.source_scale = 2;
+    p.vertices = 6, p.vertex = vertex, p.anims = 1, p.anim[0].frames = 1, p.anim[0].data = data;
+    const PeEnemyVertex built[6] = {{0, 0, 0, 0, PE_ENEMY_NO_BONE}, {301, 0, 0, 0, PE_ENEMY_NO_BONE},
+                                    {200, 1, 0, 0, PE_ENEMY_NO_BONE}, {120, 0, 0, 0, PE_ENEMY_NO_BONE},
+                                    {200, 0, 0, 0, 1}, {300, 0, 0, 1, PE_ENEMY_NO_BONE}};
+    memcpy(vertex, built, sizeof built);
+    assert(!pe_re_pack_bent_of(&p, &bend, points, 0));
+    p.source_scale = 0;
+    assert(!pe_re_pack_bent_of(&p, &bend, points, 4));
+    p.source_scale = 2;
+    PeRePackBent *b = pe_re_pack_bent_of(&p, &bend, points, 4);
+    assert(b && pe_re_pack_bent_count(b) == 3);          /* not the stiff one, the one on two bones, nor the other part's */
+    pe_re_pack_unbend(b, &p);                           /* nothing to put back yet */
+    assert(!memcmp(vertex, built, sizeof built));
+    pe_re_pack_bend(b, &p, 0, 0);
+    static const double share[3] = {1, 0, 0.5};
+    for (int i = 0; i < 3; i++) {                        /* drawn by its own part, each lands between the two */
+        const double own0[3] = {built[i].x, built[i].y, built[i].z}, own1[3] = {built[i].x - 201.0, built[i].y, built[i].z};
+        const double moved[3] = {vertex[i].x, vertex[i].y, vertex[i].z};
+        double drawn[3], one[3], two_[3];
+        assert(!pe_enemy_bone_point(&p, 0, 0, 0, moved, drawn));
+        assert(!pe_enemy_bone_point(&p, 0, 0, 0, own0, one) && !pe_enemy_bone_point(&p, 0, 0, 1, own1, two_));
+        for (int r = 0; r < 3; r++) assert(fabs(drawn[r] - (share[i] * one[r] + (1 - share[i]) * two_[r])) < 1);
+    }
+    assert(vertex[0].x == 0 && vertex[1].x != 301 && !memcmp(&vertex[3], &built[3], 3 * sizeof built[3]));
+    pe_re_pack_unbend(b, &p);                           /* back as it was for the rules */
+    assert(!memcmp(vertex, built, sizeof built));
+    pe_re_pack_bend(b, &p, 0, 0), pe_re_pack_bend(b, &p, 0, 0);   /* drawn twice: bent once */
+    pe_re_pack_unbend(b, &p);
+    assert(!memcmp(vertex, built, sizeof built));
+    pe_re_pack_bend(b, &p, 0, 0);
+    vertex[1].x = 305;                                   /* something of its own was written since: that stands */
+    pe_re_pack_unbend(b, &p);
+    assert(vertex[1].x == 305);
+    pe_re_pack_bend(b, &p, 0, 0);                        /* and is where it now bends from */
+    pe_re_pack_unbend(b, &p);
+    assert(vertex[1].x == 305);
+    pe_re_pack_bend(b, &p, 5, 0);                        /* no such move: left as it is */
+    assert(vertex[1].x == 305);
+    PeEnemyVertex other[6];
+    pe_re_pack_bend(b, &p, 0, 0);
+    memcpy(other, vertex, sizeof other);
+    p.vertex = other;                                    /* another pack's numbers: not its own */
+    pe_re_pack_unbend(b, &p);
+    assert(!memcmp(other, vertex, sizeof other));
+    p.vertex = vertex;
+    pe_re_pack_bent_free(b, &p);                         /* put back as it goes */
+    assert(vertex[1].x == 305 && !memcmp(&vertex[2], &built[2], 4 * sizeof built[2]));
+    pe_re_pack_bent_free(NULL, &p);
 }
 
 /* Another hand, a pendant and a ponytail (pe_re_spare.h) */
@@ -1049,6 +1164,7 @@ static void test_spares(void) {
 int main(void) {
     test_spares();
     test_bend_points();
+    test_pack_bent();
     setvbuf(stdout, NULL, _IONBF, 0);
     test_blend();
     test_g1();
