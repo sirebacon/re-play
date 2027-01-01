@@ -130,7 +130,7 @@ static int g1_death(Foe *f) {
     const int me = pe_enemy_cur_index();
     PeG1Death *d = &f->g1_death;
     if (f->dying == 1) {
-        const int same = g_PlayerEntity && ((g_PlayerEntity->rot_y - f->facing + 0x400) & 0xFFF) < 0x800;
+        const int same = pe_enemy_her_along(f->facing);
         pe_g1_death_begin(d, same);
         f->dying = 2;
         pe_enemy_restart(f, same ? pe_enemy_find_anim(f->pack, "hurt_back") : f->pack->role[PE_ANIM_HURT], 0);
@@ -184,7 +184,7 @@ int pe_enemy_death_step(Foe *f) {
     const int me = pe_enemy_cur_index();
     if (f->dying == 1) {
         const int beheaded = f->dmg.limbs & PE_LIMB_HEAD;                /* (RE-Play's headshots) */
-        const int her = g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing + 0x800;
+        const int her = g_PlayerEntity ? pe_enemy_her_way() : f->facing + 0x800;
         pe_re2_death_begin(d, beheaded ? PE_RE2_DIES_HEAD : pe_re2_zombie_dies(f->killed_by, f->killed_from, rnd256, NULL), f->killed_by,
                            abs(v->aya_bearing) < 0x400, abs(turn_to(f->facing, her)) >= 0x400, rnd256, NULL);
         f->dying = 2, f->state = ST_STAGGER, f->attack = 0, f->blow = NULL, f->move = -1, f->anim = -1;

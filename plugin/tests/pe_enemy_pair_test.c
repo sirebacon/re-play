@@ -16,6 +16,9 @@ int main(void) {
     static int16_t k_long[3 * (PE_PAIR_FRAMES + 1)];
     static PePairPath p;
     double at[2] = {1, 1};
+    /* Cdir_ck: the same way, its back to what faces that way; face to face, not; its edges are RE2's (0x400 under 0x800) */
+    assert(pe_pair_along(300, 300) && !pe_pair_along(300 + 0x800, 300) && pe_pair_along(4000, 100) && pe_pair_along(100, 4000));
+    assert(pe_pair_along(-0x400, 0) && !pe_pair_along(0x400, 0) && pe_pair_along(0x3FF, 0) && !pe_pair_along(-0x401, 0));
     pe_pair_clear(&p);
     assert(!pe_pair_at(&p, PE_PAIR_TAKES, 0, at) && at[0] == 1);              /* no such step: nothing is touched */
     assert(!pe_pair_add(&p, PE_PAIR_TAKES, k_takes, 2) && !pe_pair_add(&p, PE_PAIR_HOLDS, k_holds, 3));

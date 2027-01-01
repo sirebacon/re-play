@@ -527,6 +527,7 @@ re_code_check(re-raw-reads CheckRawReads.cmake pe_raw_reads_guard_test.cmake)
 re_code_check(re-portability CheckRePortability.cmake pe_re_portability_guard_test.cmake)
 re_code_check(re-host-tail CheckReHostTail.cmake pe_re_host_tail_guard_test.cmake)
 re_code_check(re-vram-writes CheckVramWrites.cmake pe_vram_writes_guard_test.cmake)
+re_code_check(re-her-way CheckHerWay.cmake pe_her_way_guard_test.cmake)
 # known crash patterns, by grep: its self-test names the check and a folder of its own
 add_test(NAME re-hazards COMMAND ${CMAKE_COMMAND} -P ${code_checks_dir}/CheckReHazards.cmake)
 add_test(NAME re-hazards-guard COMMAND ${CMAKE_COMMAND} -Dcheck=${code_checks_dir}/CheckReHazards.cmake

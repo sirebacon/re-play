@@ -163,7 +163,7 @@ static int step_dog(Foe *f, int may) {
         .dist = (int)(s_v->aya_dist * f->per), .bearing = off(s_v->aya_bearing),
         .prowl_bearing = by, .way_bearing = by, .goal_bearing = by, .head_dist = 1 << 20,
         .life = pe_enemy_life200(), .partner = partner,
-        .her_facing = partner ? off(pe_enemy_partner_facing(me) - f->facing) : g_PlayerEntity ? off(g_PlayerEntity->rot_y - f->facing) : 0,
+        .her_facing = partner ? off(pe_enemy_partner_facing(me) - f->facing) : g_PlayerEntity ? off(pe_enemy_her_way() - f->facing) : 0,
         .can_bite = open && (may || d->does == PE_RE2_DOG_LEAPS), .waits = open && !may,
         .runs = pe_re_stage_player_running(), .fires = pe_enemy_player_fired(),
         .still = f->dog_asked > 0 && came < f->dog_asked * 0.1, .walled = f->dog_asked > 0 && came < f->dog_asked * 0.5,
@@ -208,7 +208,7 @@ int pe_enemy_beast_lives(Foe *f, int damage, int hp) {
  * Em20_Dead, Ck_Died: elemental/explosive death burst and final defeat pose. */
 int pe_enemy_dog_death(Foe *f) {
     if (f->dying == 1) {
-        const int player = g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing;
+        const int player = g_PlayerEntity ? pe_enemy_her_way() : f->facing;
         const int weapon = pe_enemy_weapon_on(f);
         pe_re2_dog_death_begin(&f->dog, player - f->facing, rnd_byte());
         pe_enemy_restart(f, dog_clip(f, PE_RE2_DOG_HURT), 0);
@@ -266,7 +266,7 @@ int pe_enemy_dog_devours(Foe *f) {
         f->dog_root[0] = root[0], f->dog_root[1] = root[1];
     }
     if (aya) {
-        aya->rot_y = (short)((f->facing + 0x800) & 0xFFF);
+        pe_enemy_her_turned(f->facing + 0x800);
         if (!pe_enemy_clip_root(0x20, "sub1", 0, age, root)) {
             aya->pos_x = (s32)lround((f->dog_base[0] + (sn * root[0] - cs * root[1]) / f->per) * 65536);
             aya->pos_z = (s32)lround((f->dog_base[1] + (cs * root[0] + sn * root[1]) / f->per) * 65536);

@@ -689,6 +689,10 @@ static int clinging(void) {
 static int s_cling_time;             /* EM29.C's Hold_time */
 
 static int angle_to(double fx, double fz, double tx, double tz, int same);
+int pe_enemy_her_way(void) { return g_PlayerEntity ? (g_PlayerEntity->rot_y + 0x800) & 0xFFF : 0; }
+void pe_enemy_her_turned(int way) { if (g_PlayerEntity) g_PlayerEntity->rot_y = (short)((way + 0x800) & 0xFFF); }
+int pe_enemy_her_along(int facing) { return g_PlayerEntity && pe_pair_along(pe_enemy_her_way(), facing); }
+
 /* A landed hold: she is held in front of it (a clinging one leaves her where she stands) */
 static void start_hold(Foe *f) {
     const PeHabit *h = f->habit;
@@ -696,7 +700,7 @@ static void start_hold(Foe *f) {
     if (!h->cling && s_ctl->hold(s_cur, h->hold_at ? h->hold_at / f->per : f->pack->radius * 1.6)) return;   /* another holds her */
     f->hold_from = (int)(s_v->aya_dist * f->per);
     if (!h->cling && g_PlayerEntity)
-        pe_enemy_pair_begin(f, h->pair, abs(turn_diff(g_PlayerEntity->rot_y & 0xFFF, angle_to(s_v->aya_x, s_v->aya_z, f->x, f->z, g_PlayerEntity->rot_y))) > 0x400,
+        pe_enemy_pair_begin(f, h->pair, abs(turn_diff(pe_enemy_her_way(), angle_to(s_v->aya_x, s_v->aya_z, f->x, f->z, pe_enemy_her_way()))) > 0x400,
                             h->crawls ? (int)(f->frame * 30.0 / f->pack->fps) : 0);
     f->hold = h->hold + (h->hold_spread ? (int)(rnd() * (h->hold_spread + 1)) : 0);
     f->holding = 1, f->hold_frame = 0;
@@ -879,7 +883,7 @@ static void grip_in(const Foe *f, PeGripIn *in) {
     in->type = e ? e->behaviour : 0;
     in->dist = s_v->aya_dist * f->per;
     in->bearing = s_v->aya_bearing;
-    in->round = turn_diff(aya->rot_y & 0xFFF, dir_xz(s_v->aya_x, s_v->aya_z, s_v->x, s_v->z));
+    in->round = turn_diff(pe_enemy_her_way(), dir_xz(s_v->aya_x, s_v->aya_z, s_v->x, s_v->z));
     in->behind = abs(in->round) > 0x400;
     in->player = player_number();
     in->taken = s_re.state == PE_RE_PLAYER_STRUCK || (!f->gripping ? 0 : grab_busy(f)) ||
@@ -898,7 +902,7 @@ static void grip_does(Foe *f, int did) {
     if (did & PE_GRIP_CLIP) restart(f, pack_anim(f->pack, pe_grip_clip(f->habit->grip, g->clip)), g->loop);
     double x = s_v->x + f->go_x, z = s_v->z + f->go_z;
     if (g->place == PE_GRIP_ON_HER) {
-        const int hers = g_PlayerEntity->rot_y & 0xFFF;
+        const int hers = pe_enemy_her_way();
         const double t = hers * 2 * PE_PI / 4096.0, w = (hers + g->around) * 2 * PE_PI / 4096.0;
         const double ahead = g->at_head ? PE_RE2_HEAD_AHEAD / f->per : 0;
         const double tx = ax + sin(t) * ahead + sin(w) * g->out / f->per, tz = az + cos(t) * ahead + cos(w) * g->out / f->per;
@@ -1476,9 +1480,9 @@ static void slide(const FieldActor *aya, const Foe *f) {
     if (!v || !isfinite(v)) return;
     if (by_foe == 2 && f && !s_re.frames) {                /* toward its body, as she stood when it struck */
         const Foe *body = f->parent >= 0 && f->parent < FOES && s_foe[f->parent].used ? &s_foe[f->parent] : f;
-        s_re.toward = angle_to(aya->pos_x / 65536.0, aya->pos_z / 65536.0, body->x, body->z, aya->rot_y);
+        s_re.toward = angle_to(aya->pos_x / 65536.0, aya->pos_z / 65536.0, body->x, body->z, pe_enemy_her_way());
     }
-    const int facing = by_foe == 1 && f ? f->facing : by_foe == 2 ? s_re.toward : aya->rot_y;
+    const int facing = by_foe == 1 && f ? f->facing : by_foe == 2 ? s_re.toward : pe_enemy_her_way();
     const double a = (facing & 0xFFF) * 2 * PE_PI / 4096.0;
     s_re.slide_x = (int)lround(sin(a) * v * 65536), s_re.slide_z = (int)lround(cos(a) * v * 65536);
     if (by_foe == 3 && f) s_re.slide_x = (int)lround(f->throw_x * v * 65536), s_re.slide_z = (int)lround(f->throw_z * v * 65536);
@@ -1543,7 +1547,7 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     slide_stopped(aya);
     if (state != s_re.state || foe != s_re.foe || fresh) {
         if ((state == PE_RE_PLAYER_HELD || state == PE_RE_PLAYER_STRUCK) && f)   /* one clinging to her has no side */
-            s_re.behind = state == PE_RE_PLAYER_HELD && pe_enemy_pair_has(f) ? pe_enemy_pair_behind() : !on_her(f) && abs(turn_diff(aya->rot_y & 0xFFF, angle_to(ax, az, f->x, f->z, aya->rot_y))) > 0x400;
+            s_re.behind = state == PE_RE_PLAYER_HELD && pe_enemy_pair_has(f) ? pe_enemy_pair_behind() : !on_her(f) && abs(turn_diff(pe_enemy_her_way(), angle_to(ax, az, f->x, f->z, pe_enemy_her_way()))) > 0x400;
         if (state == PE_RE_PLAYER_STRUCK || state == PE_RE_PLAYER_HELD) s_re.pin_x = aya->pos_x, s_re.pin_z = aya->pos_z;
         s_re.slide_x = s_re.slide_z = s_re.wall = 0;
         if (state != PE_RE_PLAYER_STRUCK && state != PE_RE_PLAYER_DIED)
@@ -1571,12 +1575,12 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     }
     if (f && pe_enemy_boss_has(f)) {
         double her[2] = {aya->pos_x / 65536.0, aya->pos_z / 65536.0};
-        int turned = aya->rot_y & 0xFFF;
+        int turned = pe_enemy_her_way();
         if (s_re.shown || state == PE_RE_PLAYER_DIED) {
             const int thrown = pe_enemy_boss_her(f, s_re.frames, her, &turned) >= 2;
             const int x = (int)lround(her[0] * 65536), z = (int)lround(her[1] * 65536);
             s_re.slide_x = thrown ? x - aya->pos_x : 0, s_re.slide_z = thrown ? z - aya->pos_z : 0;
-            aya->pos_x = s_re.pin_x = x, aya->pos_z = s_re.pin_z = z, aya->rot_y = (short)turned;
+            aya->pos_x = s_re.pin_x = x, aya->pos_z = s_re.pin_z = z, pe_enemy_her_turned(turned);
         }
     } else if (s_re.shown && state == PE_RE_PLAYER_STRUCK) {
         slide(aya, f);
@@ -1585,15 +1589,15 @@ static void step_reaction(FieldActor *aya, Combatant *ayc) {
     if (s_re.shown && state == PE_RE_PLAYER_HELD && f && f->gripping)   /* she can't walk with it on her */
         aya->pos_x = s_re.pin_x, aya->pos_z = s_re.pin_z;
     if (state == PE_RE_PLAYER_LET_GO && s_re.behind && s_re.blow == 16 && s_re.frames == 8)
-        aya->rot_y = (short)((aya->rot_y + 0x800) & 0xFFF);   /* Em10_pldm02: she turns to the one at her leg */
+        pe_enemy_her_turned(pe_enemy_her_way() + 0x800);   /* Em10_pldm02: she turns to the one at her leg */
     double at[2];
     if ((state == PE_RE_PLAYER_HELD || state == PE_RE_PLAYER_DIED_HELD) && f && pe_enemy_pair_her(f, at)) {
         aya->pos_x = (s32)lround(at[0] * 65536), aya->pos_z = (s32)lround(at[1] * 65536);
-        if (s_re.shown) aya->rot_y = (short)((f->facing + (s_re.behind ? 0 : 0x800)) & 0xFFF);
+        if (s_re.shown) pe_enemy_her_turned(f->facing + (s_re.behind ? 0 : 0x800));
     } else if (state == PE_RE_PLAYER_LET_GO && f && s_re.shown && pe_enemy_pair_her_step(f, at)) {
         aya->pos_x += (s32)lround(at[0] * 65536), aya->pos_z += (s32)lround(at[1] * 65536);
     } else if (s_re.shown && state == PE_RE_PLAYER_HELD && f && !on_her(f))
-        aya->rot_y = (short)((angle_to(ax, az, f->x, f->z, aya->rot_y) + (s_re.behind ? 0x800 : 0)) & 0xFFF);
+        pe_enemy_her_turned(angle_to(ax, az, f->x, f->z, pe_enemy_her_way()) + (s_re.behind ? 0x800 : 0));
     if (!s_re.waits || !s_re.frames) s_re.frames++;
     s_re.waits = 0;
 }
@@ -1995,8 +1999,8 @@ static void wounds_on(Foe *f) {
 static int off_aim(const Foe *f) {
     const FieldActor *aya = g_PlayerEntity;
     const RenderObjectEntity *at = &f->actor->render_object;
-    const int to = angle_to(aya->pos_x >> 16, aya->pos_z >> 16, at->target_x, at->target_z, aya->rot_y + 0x800);
-    return abs(turn_diff((aya->rot_y + 0x800) & 0xFFF, to));
+    const int to = angle_to(aya->pos_x >> 16, aya->pos_z >> 16, at->target_x, at->target_z, pe_enemy_her_way());
+    return abs(turn_diff(pe_enemy_her_way(), to));
 }
 
 /* 1 when the round she fires is for one dying, so it isn't fired. With two in line it is for the one her burst struck

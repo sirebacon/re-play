@@ -624,7 +624,7 @@ static void throw_her(Foe *f, const PeGArm *a, const int32_t at[3]) {
     double from[3], to[3], end[3];
     from_room(f, at, from), from_room(f, ahead, to), from_room(f, flies, end);
     f->throw_x = (end[0] - from[0]) * f->per / 4096, f->throw_z = (end[2] - from[2]) * f->per / 4096;
-    if (g_PlayerEntity) g_PlayerEntity->rot_y = (short)(dir_xz(from[0], from[2], to[0], to[2]) & 0xFFF);
+    pe_enemy_her_turned(dir_xz(from[0], from[2], to[0], to[2]));
 }
 
 /* A frame of G's arm: its own rules (pe_enemy_arm_re2.h), on RE2's own moves. One on its own, on PE's Fights

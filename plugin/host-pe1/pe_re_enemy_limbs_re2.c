@@ -457,7 +457,7 @@ static void begin_loose(Foe *f, Limbs *l, Piece *p) {
 static void step_held(Foe *f, const Limbs *l, PeRe2Loose *o) {
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     if (o->hold-- <= 0) {
-        pe_re2_loose_drop(o, (g_PlayerEntity ? g_PlayerEntity->rot_y : 0) - 0x400);
+        pe_re2_loose_drop(o, pe_enemy_her_way() - 0x400);
         return;
     }
     const double to[3] = {v->aya_x + l->from_her[0], l->from_her[1], v->aya_z + l->from_her[2]}, none[3] = {0, 0, 0};

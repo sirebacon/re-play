@@ -587,8 +587,8 @@ int pe_enemy_ivy_bites(const Foe *f) { return plant_of(f)->on && !plant_of(f)->p
 static int draws_in(const Foe *f, FieldActor *aya) {
     const double x = aya->pos_x / 65536.0, z = aya->pos_z / 65536.0, dx = f->x - x, dz = f->z - z, d = hypot(dx, dz);
     int turn, comes;
-    if (pe_re2_ivy_pulls(off(dir_of(dx, dz) - (aya->rot_y - 0x400)), (int)(d * f->per), &turn, &comes)) return 1;
-    aya->rot_y = (short)((aya->rot_y + turn) & 0xFFF);
+    if (pe_re2_ivy_pulls(off(dir_of(dx, dz) - (pe_enemy_her_way() - 0x400)), (int)(d * f->per), &turn, &comes)) return 1;
+    pe_enemy_her_turned(pe_enemy_her_way() + turn);
     if (comes && d > 0) {
         aya->pos_x += (s32)lround(dx / d * comes / f->per * 65536);
         aya->pos_z += (s32)lround(dz / d * comes / f->per * 65536);
@@ -600,7 +600,7 @@ static int draws_in(const Foe *f, FieldActor *aya) {
 static void her_place(const Foe *f, FieldActor *aya, const double base[2], const double root[2], double out[2]) {
     const double a = f->facing * PE_ENEMY_PI / 2048, sn = sin(a), cs = cos(a);
     out[0] = base[0] + (sn * root[0] - cs * root[1]) / f->per, out[1] = base[1] + (cs * root[0] + sn * root[1]) / f->per;
-    aya->rot_y = (short)((f->facing + 0x800) & 0xFFF);
+    pe_enemy_her_turned(f->facing + 0x800);
 }
 
 /* It takes her head (Em2e_Mv_neck00 to 20), her clip and its own in step. 0 once it is over */

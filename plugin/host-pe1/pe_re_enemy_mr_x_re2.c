@@ -142,7 +142,7 @@ int pe_enemy_mr_x_finish(Foe *f, int age) {
         pe_enemy_g5_to_room(f, aya->pos_x / 65536.0, aya->pos_z / 65536.0, 0, at);
         pe_enemy_g5_to_room(f, f->x, f->z, f->lift, origin);
         int height = origin[1];
-        pe_re2_mr_x_cri_position(pose->move, f->facing - 0x400, aya->rot_y - 0x400, origin, at, &height);
+        pe_re2_mr_x_cri_position(pose->move, f->facing - 0x400, pe_enemy_her_way() - 0x400, origin, at, &height);
         double place[3];
         pe_enemy_g5_from_room(f, at, place);
         aya->pos_x = (s32)lround(place[0] * 65536);

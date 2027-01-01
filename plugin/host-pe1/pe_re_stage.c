@@ -2525,7 +2525,7 @@ static void draw_battle_shadow(RenderNativeTag *ordering, int slot) {
         .x = s_backdrop.room[0] + (aya->pos_x / 65536.0 - s_backdrop.anchor[0]) * k,
         .y = s_backdrop.room[1],
         .z = s_backdrop.room[2] + (aya->pos_z / 65536.0 - s_backdrop.anchor[2]) * k,
-        .dir = aya->rot_y,
+        .dir = (aya->rot_y + 1024) & 4095,                  /* (pe_re_facing_of's other way) */
         .half_x = AYA_SHADOW_HALF_X, .half_z = AYA_SHADOW_HALF_Z,
         .r = 48, .g = 48, .b = 48
     };

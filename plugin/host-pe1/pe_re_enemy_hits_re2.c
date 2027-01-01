@@ -56,7 +56,7 @@ static int she_fires(void) {
 }
 static PeRe2HitHost host_of(Foe *f) {
     return (PeRe2HitHost){f, roll, has, pe_enemy_g5_burst, by, her, .facing = f->facing - 0x400, .fires = she_fires(),
-                          .along = g_PlayerEntity && ((g_PlayerEntity->rot_y + 0x800 - f->facing + 0x400) & 0xFFF) < 0x800};   /* (hers is 0 at -z, a foe's at +z) */
+                          .along = pe_enemy_her_along(f->facing)};
 }
 
 void pe_enemy_hits_begin(Foe *f) { memset(hits_of(f), 0, sizeof(Hits)); }

@@ -267,6 +267,11 @@ const PeEnemyFoeView *pe_enemy_partner_view(int foe);
 int pe_enemy_partner_wanted(int foe);
 int pe_enemy_partner_open(int foe);
 int pe_enemy_partner_facing(int foe);
+/* The way the player faces, counted as an enemy's facing is (0 at +z). PE keeps hers in rot_y half a turn off that (0 at
+ * -z, in her own poses and in RE2's clips on her alike), so nothing here reads or sets rot_y but through these. */
+int pe_enemy_her_way(void);
+void pe_enemy_her_turned(int way);
+int pe_enemy_her_along(int facing);                         /* Cdir_ck: she faces within a quarter turn of that way */
 int pe_enemy_partner_struck(const Foe *f, int damage);
 int pe_enemy_partner_lost(void);               /* she lies dead: the fight is lost */
 int pe_enemy_body_width(const Foe *f);         /* RE2's At_w of its first body */

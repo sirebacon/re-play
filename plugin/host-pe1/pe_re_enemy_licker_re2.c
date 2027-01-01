@@ -24,7 +24,7 @@ int pe_enemy_licker_lives(Foe *f, int damage, int hp) {
     if ((f->kind != 0x22 && f->kind != 0x24) || damage < hp || pe_enemy_climb_aloft(f)) return 0;
     if (pe_enemy_climb_leap_hit(f, 1)) return 1;
     PeRe2LickerDeath *d = &deaths[f - pe_enemy_foes()];
-    const int player = g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing + 0x800;
+    const int player = g_PlayerEntity ? pe_enemy_her_way() : f->facing + 0x800;
     if (f->kind == 0x22) pe_re2_licker_death_begin(d, f->facing, player, -500);
     else pe_re2_licker2_death_begin(d, f->facing, player, -500);
     if (!pe_enemy_joined_has(f, "off", 1, d->move) || !pe_enemy_joined_has(f, "off", 1, 11)) return 0;
@@ -67,7 +67,7 @@ int pe_enemy_licker_hit(Foe *f, int hurt) {
     PeRe2LickerHit *hit = &hits[f - pe_enemy_foes()];
     const PeEnemyFoeView *v = pe_enemy_cur_view();
     const int player = f->partner_shot ? pe_enemy_partner_facing(pe_enemy_cur_index()) :
-                       g_PlayerEntity ? g_PlayerEntity->rot_y : f->facing + 0x800;
+                       g_PlayerEntity ? pe_enemy_her_way() : f->facing + 0x800;
     if (hurt) {
         dispatch[f - pe_enemy_foes()] = 0;
         pe_enemy_foe_sound(f, 7);

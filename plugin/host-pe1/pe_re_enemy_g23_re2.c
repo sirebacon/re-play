@@ -81,10 +81,7 @@ static int life_of(const Foe *f) {
     const int cap = s_v->hp_max;
     return core && cap > 0 && core->hpAlive > 0 ? (int)ceil((double)core->hpAlive * full_life(f) / cap) : 0;
 }
-static int same_way(const Foe *f) {   /* (Cdir_ck) */
-    const FieldActor *aya = g_PlayerEntity;
-    return aya && ((aya->rot_y - f->facing + 0x400) & 0xFFF) < 0x800;
-}
+static int same_way(const Foe *f) { return pe_enemy_her_along(f->facing); }   /* (Cdir_ck) */
 static int reeling(void) { return pe_enemy_player_state() != PE_RE_PLAYER_FREE; }
 
 /* ---- its moves on the ground ---- */

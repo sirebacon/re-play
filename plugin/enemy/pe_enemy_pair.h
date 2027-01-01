@@ -47,4 +47,8 @@ typedef struct {
 int pe_pair_thrown(const int16_t *travel, int frames, int half_more, int frame, double out[2]);
 /* `at` moved `by` nearer `to`, no farther (a `by` of 0: half the way) */
 void pe_pair_nearer(double at[2], const double to[2], double by);
+/* Which side of her (Cdir_ck): both ways counted alike, she faces within a quarter turn of `facing`, so what faces
+ * that way at her has her back */
+static inline int pe_pair_along(int her_way, int facing) { return ((her_way - facing + 0x400) & 0xFFF) < 0x800; }
+
 #endif

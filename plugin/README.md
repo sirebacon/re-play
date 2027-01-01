@@ -53,6 +53,8 @@ names the file, the line and what to do instead:
 - `re-host-tail`: a `ReHost` member added after `bind_lifecycle` is read only once `RE_HOST_HAS` says the host
   has it, since an older host's table is shorter.
 - `re-vram-writes`: every upload into the game's texture memory is claimed first (`compat/pe_vram_api.h`).
+- `re-her-way`: enemy code reads and turns the player only through `pe_enemy_her_way` and its two neighbours (her own
+  number is half a turn off an enemy's).
 - `re-hazards`: mistakes that compile and pass on made-up data but break in play, each listed with its fix.
 - `re-host-stub`: RE-Play runs on a second host (`host-stub/`) with none of the game, and on that host cut
   short at every member, so a host built before a member was added still works.
