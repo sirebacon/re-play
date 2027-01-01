@@ -609,8 +609,8 @@ partners	Spl_mv48	done	repainted from the second page of the picture (pe_re_repa
 bodies	Op_PartsSort05	done	runtime/pe_re_spare_re2.c: the ponytail's swing, test re-shape
 bodies	Op_PartsSort06	done	runtime/pe_re_spare_re2.c: the pendant's swing, test re-shape
 bodies	Kami_rot05	done	runtime/pe_re_spare.c pe_re_swing_step, test re-shape
-bodies	Bomb_Parts_SortGT3	todo	scatters the triangles of a burst part (docs/PLAN.md 13)
-bodies	Bomb_Parts_SortGT4	todo	scatters the quads of a burst part (docs/PLAN.md 13)
+bodies	Bomb_Parts_SortGT3	done	scatters a burst part's triangles: pe_re_stage_scatters, pe_re2_loose_push (test enemy-limbs)
+bodies	Bomb_Parts_SortGT4	done	scatters a burst part's quads: pe_re_stage_scatters, pe_re2_loose_push (test enemy-limbs)
 bodies	Kg_Jh_init	todo	adult G's skin bends at its joints
 bodies	Kg_Jh_move	todo	adult G's skin bends at its joints
 bodies	ko_joint_trans2	psx-only	hands a part's polygons to the console's GPU, or keeps its table of parts

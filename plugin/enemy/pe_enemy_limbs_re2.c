@@ -1,5 +1,6 @@
 /* RE2's zombies losing an arm (read for behaviour, no RE2 code copied). */
 #include "pe_enemy_limbs_re2.h"
+#include "pe_re_blast_re2.h"
 
 #include <math.h>
 #include <string.h>
@@ -79,12 +80,14 @@ void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3
     begin(l, part, part, m, at);
     l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;
     l->v[1] = -120, l->gravity = 10, l->heading = facing + 0x800, l->speed = 600, l->slows = 100;
+    l->rgb = 0x2F2F2F;
 }
 
 void pe_re2_loose_plant(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
     begin(l, part, part, m, at);
     l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;
     l->v[1] = -150, l->gravity = 10, l->heading = facing, l->speed = 300, l->slows = 100;
+    l->rgb = 0x104010;   /* EM2E.C Break_parts, and EM2F.C Em2f_dmg_cut the same */
 }
 
 void pe_re2_loose_tentacle(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
@@ -92,10 +95,11 @@ void pe_re2_loose_tentacle(PeRe2Loose *l, int part, int facing, const double m[3
     l->v[1] = -200, l->gravity = 5, l->speed = 100, l->slows = 30;
 }
 
-void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, const double m[3][3], const int32_t at[3]) {
+void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, uint32_t rgb, const double m[3][3], const int32_t at[3]) {
     begin(l, part, part, m, at);
     l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;
     l->v[1] = -100, l->gravity = 10, l->heading = heading, l->speed = 400, l->slows = 50;
+    l->rgb = rgb;
 }
 
 void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]) {
@@ -109,6 +113,7 @@ void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const d
     if (bursts) {
         l->state = PE_RE2_LOOSE_BURSTS, l->hold = 29;
         l->gravity = 10, l->heading = heading, l->speed = 800, l->slows = 100;
+        l->rgb = 0x101040;
         return;
     }
     const int way = heading + (rnd(ctx) << 2), speed = (rnd(ctx) & 0x7F) + 100;
@@ -118,11 +123,17 @@ void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const d
 /* JOINT.C Parts_bomb: through floor and wall, slower every frame, for 29 frames */
 static int bursts(PeRe2Loose *l) {
     if (l->hold-- <= 0) { l->state = PE_RE2_LOOSE_NONE; return 0; }
+    l->frame++;
     const double a = l->heading * 3.14159265358979323846 / 2048;
     l->speed = l->speed > l->slows ? l->speed - l->slows : 0;
     l->v[1] += l->gravity;
     l->at[0] += (int32_t)lround(cos(a) * l->speed), l->at[1] += l->v[1], l->at[2] += (int32_t)lround(-sin(a) * l->speed);
     return 1;
+}
+
+/* Cnt0 counts from 0 where it is set; the part is drawn once more before each step (ours draws after it) */
+int32_t pe_re2_loose_push(const PeRe2Loose *l) {
+    return l->state == PE_RE2_LOOSE_BURSTS && l->frame > 0 ? pe_re2_burst_push(0, l->frame) : 0;
 }
 
 static int quarter(int v) { return v >= 0 ? v / 4 : -((3 - v) / 4); }   /* an arithmetic shift */

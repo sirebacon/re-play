@@ -101,6 +101,34 @@ static void acid_and_legs(void) {
     assert(pe_re2_zombie_cut(1, 0) == 0xFE && !pe_re2_zombie_cut(1, 1) && !pe_re2_zombie_cut(1, 2) && !pe_re2_zombie_cut(0, 0));
 }
 
+/* A bursting part comes apart as it goes (MD_SUB.C Bomb_tbl's first row; each part's Poly_rgb) */
+static void bursts_apart(void) {
+    const double as_is[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const int32_t from[3] = {0, -100, 0};
+    static const int32_t row[30] = {30, 59, 87, 114, 140, 165, 189, 212, 234, 255, 275, 294, 312, 329, 345,
+                                    360, 374, 387, 399, 410, 420, 429, 437, 444, 450, 455, 459, 462, 464, 465};
+    PeRe2Loose l;
+    pe_re2_loose_burst(&l, 5, 0, as_is, from);                        /* EM25_S0.C Foot_break_set */
+    assert(l.rgb == 0x2F2F2F && !l.frame && !pe_re2_loose_push(&l));
+    int frames = 0;
+    while (pe_re2_loose_fall(&l, 0, NULL, NULL)) assert(++frames == l.frame && pe_re2_loose_push(&l) == row[frames]);
+    assert(frames == 29 && !pe_re2_loose_push(&l));                   /* drawn at Cnt0 1 to 29, then gone */
+    pe_re2_loose_plant(&l, 2, 0, as_is, from);
+    assert(l.rgb == 0x104010);                                        /* EM2E.C Break_parts */
+    pe_re2_loose_tentacle(&l, 1, 0, as_is, from);
+    assert(l.rgb == 0x104010 && pe_re2_loose_fall(&l, 0, NULL, NULL) && pe_re2_loose_push(&l) == 59);   /* EM2F.C Em2f_dmg_cut */
+    pe_re2_loose_head(&l, 8, 0, PE_RE2_HEAD_DIE02, as_is, from);
+    assert(l.rgb == 0x101030 && l.state == PE_RE2_LOOSE_BURSTS);
+    pe_re2_loose_head(&l, 8, 0, PE_RE2_HEAD_DIE03, as_is, from);
+    assert(l.rgb == 0x101040);
+    pe_re2_loose_crow(&l, 9, 1, 0, as_is, from, roll, NULL);          /* EM21.C Em21_parts_bobm_set */
+    assert(l.rgb == 0x101040);
+    pe_re2_loose_crow(&l, 3, 0, 0, as_is, from, roll, NULL);          /* one that falls stays whole */
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) && !pe_re2_loose_push(&l));
+    pe_re2_loose_blown(&l, 9, 0, as_is, from);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) && !pe_re2_loose_push(&l));
+}
+
 int main(void) {
     /* where a zombie takes hold of her: on its feet, on the floor, and nobody else's rule */
     int cone = 7;
@@ -113,7 +141,7 @@ int main(void) {
     assert(!pe_re2_zombie_takes(500, 0x80, 1, 0) && pe_re2_zombie_takes(500, -0x80, 1, 0));    /* no right arm */
     assert(pe_re2_zombie_takes(500, 0x80, 0, 1) && !pe_re2_zombie_takes(500, -0x80, 0, 1));    /* no left arm */
 
-    shots(), tears(), falls(), acid_and_legs();
+    shots(), tears(), falls(), acid_and_legs(), bursts_apart();
     puts("enemy limbs ok");
     return 0;
 }

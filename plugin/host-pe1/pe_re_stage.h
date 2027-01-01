@@ -164,6 +164,16 @@ typedef struct {
 void pe_re_stage_grows(int (*list)(PeReGrown *out, int most));
 int pe_re_stage_grown_pose(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3], double m[PE_RE_GROWN_PARTS][3][3]);
 int pe_re_stage_grown_joints(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3]);   /* where its parts are; how many */
+/* A part of an enemy's model coming apart into its faces: each face of model `kind`'s part `part` out along its first
+ * corner's normal by `push` on each axis (the normal's >> 10 times it, in the model's own units), all of it the one
+ * colour `rgb` (128: as its picture is) and unlit. `at`: its joint in the room; `m` turns the model's own units into the
+ * room's. `list` is asked for them each time the room is drawn, once the enemies in it are; up to 4 lists. */
+enum { PE_RE_SCATTERS_MAX = 32 };
+typedef struct {
+    uint8_t kind, part, rgb[3];
+    double at[3], m[3][3], push;
+} PeReScatter;
+void pe_re_stage_scatters(int (*list)(PeReScatter *out, int most));
 /* An electric bolt over the battle between two host-unit floor points, for `frames` frames. */
 void pe_re_stage_battle_bolt(double x0, double z0, double x1, double z1, int frames);
 int pe_re_stage_in_view(double x, double y, double z);                    /* room units per PE unit, for the status line */

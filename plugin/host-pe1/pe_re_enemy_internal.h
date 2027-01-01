@@ -224,7 +224,7 @@ int pe_enemy_halves_lives(Foe *f, int damage, int hp);
 int pe_enemy_halves_step(Foe *f);
 void pe_enemy_halves_place(Foe *f);
 /* A standing zombie's death (pe_re_enemy_death_re2.c), which it plays itself before it is beaten */
-void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other);
+void pe_enemy_limbs_dies(Foe *f, int heading, uint32_t tint, int arm, int other);
 void pe_enemy_limbs_head_melts(Foe *f);
 void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading);
 int pe_enemy_limbs_flying(const Foe *f);   /* a part of it is loose still */

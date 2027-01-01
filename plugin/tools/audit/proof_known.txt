@@ -1,7 +1,5 @@
 # Built routines nothing shows yet (re_play_proof.py), group:routine. Take a row out by testing it or by a
 # "seen: <room, what>" in its ledger note. Never add one.
-EM10:Em10_die02
-EM10:Em10_die03
 EM10:Em10_die04
 EM22:Em22_mv08
 EM22:Em22_mv09

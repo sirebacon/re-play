@@ -6,6 +6,7 @@
 #include "pe_re_enemy_internal.h"
 #include "pe_re_enemy_limbs_re2.h"
 #include "pe_enemy_death_re2.h"
+#include "pe_enemy_limbs_re2.h"
 #include "pe_mod_api.h"
 #include "re_play_api.h"
 
@@ -70,11 +71,11 @@ static void begins(Foe *f, PeRe2Death *d) {
     if (d->how == PE_RE2_DIES_HEAD) {
         pe_enemy_foe_blood(f, 0x1F40, 8, 0), pe_enemy_foe_blood(f, 0x8001B58, 8, pe_enemy_cur_view()->aya_bearing);
         pe_enemy_foe_blood(f, 0x21F40, 8, 0);
-        pe_enemy_limbs_dies(f, to_her(f) - 0x400 + 0x800, 0, 0);
+        pe_enemy_limbs_dies(f, to_her(f) - 0x400 + 0x800, PE_RE2_HEAD_DIE03, 0, 0);
     } else {
         pe_enemy_foe_blood(f, 0xBB8, 8, rnd256(NULL) << 4), pe_enemy_foe_blood(f, 0x1F40, 0, (rnd256(NULL) << 4) - (rnd256(NULL) << 4));
         pe_enemy_foe_blood(f, (uint32_t)(rnd256(NULL) + 0xFA0) << 2 | 0x8000000, 0, rnd256(NULL) << 4);
-        pe_enemy_limbs_dies(f, f->facing - 0x400 + 0x800, d->arm, d->other_arm);
+        pe_enemy_limbs_dies(f, f->facing - 0x400 + 0x800, PE_RE2_HEAD_DIE02, d->arm, d->other_arm);
     }
 }
 

@@ -17,6 +17,9 @@ typedef struct {
     int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
     PeRe2Loose loose;                      /* its state 0 until then */
     int heading;                           /* HEAD_BURSTS, CROW_*: the way it goes */
+    uint32_t tint;                         /* HEAD_BURSTS: its colour as it bursts (PE_RE2_HEAD_*) */
+    PeReScatter scatter;                   /* BURSTS: its faces as the room draws them apart, */
+    uint32_t shown;                        /* the vsync they last were, 0 while drawn whole on the body */
 } Piece;
 typedef struct {
     int arm_life, lost;                    /* EM10.C D_life_c, and whether an arm is gone (its flags 0x20 and 0x40) */
@@ -47,9 +50,11 @@ static const PeRePlayApi *re_api(void) { return pe_service_get(RE_PLAY_SERVICE, 
 
 static Limbs *limbs_of(const Foe *f) { return &s_limbs[f - pe_enemy_foes()]; }
 
+static int list_scatters(PeReScatter *out, int most);
 void pe_enemy_limbs_begin(const Foe *f) {
     Limbs *l = limbs_of(f);
     memset(l, 0, sizeof *l);
+    pe_re_stage_scatters(list_scatters);
     l->arm_life = PE_RE2_ZOMBIE_ARM_LIFE;
 }
 
@@ -352,11 +357,13 @@ void pe_enemy_limbs_spider(Foe *f, int leg, int acid) {
     pe_mod_log("pe_re_play", "battle: %s takes %s's leg %d", acid ? "acid" : "a shot", f->pack->name, leg);
 }
 
-/* Em10_die02 and 03: its head bursts, going `heading`; one arm comes off whole, or both. What a lost arm left goes too */
-void pe_enemy_limbs_dies(Foe *f, int heading, int arm, int other) {
+/* Em10_die02 and 03: its head bursts, going `heading`, in colour `tint`; one arm comes off whole, or both. What a lost
+ * arm left goes too */
+void pe_enemy_limbs_dies(Foe *f, int heading, uint32_t tint, int arm, int other) {
     if (!(f->dmg.limbs & PE_LIMB_HEAD)) {
         comes_off(f, HEAD_BURSTS, 8, 8, 0);
-        for (int k = 0; k < PIECES; k++) if (limbs_of(f)->piece[k].how == HEAD_BURSTS) limbs_of(f)->piece[k].heading = heading;
+        for (int k = 0; k < PIECES; k++)
+            if (limbs_of(f)->piece[k].how == HEAD_BURSTS) limbs_of(f)->piece[k].heading = heading, limbs_of(f)->piece[k].tint = tint;
         f->dmg.limbs |= PE_LIMB_HEAD;
     }
     if (arm) limbs_of(f)->stumps |= PE_RE2_STUMP_BODY;
@@ -405,7 +412,7 @@ static void begin_loose(Foe *f, Limbs *l, Piece *p) {
     case BY_ACID: pe_re2_loose_melted(&p->loose, part, way, m, at.at); return;
     case LEG_BY_ACID: pe_re2_loose_spider(&p->loose, part, way, m, at.at); return;
     case LEG_BY_SHOT: pe_re2_loose_burst(&p->loose, part, way, m, at.at); return;
-    case HEAD_BURSTS: pe_re2_loose_head(&p->loose, part, p->heading, m, at.at); return;
+    case HEAD_BURSTS: pe_re2_loose_head(&p->loose, part, p->heading, p->tint, m, at.at); return;
     case PLANT_BREAKS: pe_re2_loose_plant(&p->loose, part, way, m, at.at); return;
     case ARM_BLOWN: pe_re2_loose_blown(&p->loose, part, way, m, at.at); return;
     case CROW_BURSTS: case CROW_FALLS:
@@ -443,6 +450,40 @@ static void step_held(Foe *f, const Limbs *l, PeRe2Loose *o) {
     pe_enemy_foe_blood(f, (uint32_t)(rnd256(NULL) & 1) | 0xC18, o->part, 0);
 }
 
+/* A bursting part's faces, drawn apart by the room from its kind's model there (the pack keeps no normals), while the
+ * part itself stays folded away on the body. 0 when the room has no such model, and it flies whole */
+static int scatters(const Foe *f, Piece *p) {
+    const PeRe2Loose *o = &p->loose;
+    const PeEnemyPack *pack = f->pack;
+    const PeImpModel *model = pe_re_stage_enemy_model(f->kind);
+    const double k = pack->source_scale * pe_re_stage_scale();   /* the model's units to the pack's, to the fight's room */
+    double host[3];
+    p->shown = 0;
+    if (o->state != PE_RE2_LOOSE_BURSTS || o->part != o->last || !model || model->bones != (uint32_t)pack->bones ||
+        (uint32_t)o->part >= model->parts || k <= 0)
+        return 0;
+    loose_at(f, o, host);
+    if (pe_re_stage_battle_place(host, p->scatter.at)) return 0;
+    p->scatter.kind = (uint8_t)f->kind, p->scatter.part = (uint8_t)o->part, p->scatter.push = pe_re2_loose_push(o);
+    for (int c = 0; c < 3; c++) p->scatter.rgb[c] = (uint8_t)(o->rgb >> 8 * c);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) p->scatter.m[r][c] = o->m[r][c] * k;
+    p->shown = (uint32_t)Psyz_VideoVSync(-1);
+    if (!p->shown) p->shown = 1;
+    return 1;
+}
+/* The room asks for them as it draws: of foes still stepped */
+static int list_scatters(PeReScatter *out, int most) {
+    const uint32_t now = (uint32_t)Psyz_VideoVSync(-1);
+    int n = 0;
+    for (int i = 0; i < PE_ENEMY_FOES; i++)
+        for (int k = 0; k < PIECES && n < most; k++) {
+            const Piece *p = &s_limbs[i].piece[k];
+            if (p->how && p->shown && p->loose.state == PE_RE2_LOOSE_BURSTS && now - p->shown <= 8) out[n++] = p->scatter;
+        }
+    return n;
+}
+
 /* A frame, once the enemy stands where it is drawn */
 void pe_enemy_limbs_step(Foe *f) {
     Limbs *l = limbs_of(f);
@@ -459,7 +500,7 @@ void pe_enemy_limbs_step(Foe *f) {
             if (falls && goes != 1) bleed_at(f, o, 2000);
             if (!goes) p->how = 0;
         }
-        if (p->how && o->state) place_loose(f, l, o);
+        if (p->how && o->state && !scatters(f, p)) place_loose(f, l, o);
     }
     pe_enemy_halves_place(f), pe_enemy_death_place(f), pe_enemy_climb_place(f), pe_enemy_crow_place(f), pe_enemy_moth_place(f);
     pe_enemy_flinch_place(f), pe_enemy_flower_place(f), pe_enemy_ivy_place(f);

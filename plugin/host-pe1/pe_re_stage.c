@@ -4157,6 +4157,34 @@ int pe_re_stage_grown_joints(const PeReGrown *g, double at[PE_RE_GROWN_PARTS][3]
     double m[PE_RE_GROWN_PARTS][3][3];
     return pe_re_stage_grown_pose(g, at, m);
 }
+/* The parts coming apart into their faces (PeReScatter), at their own colours */
+enum { SCATTER_TRIANGLES = 4096, SCATTER_LISTS = 4 };
+static FieldTexturedTriangle s_scatter_tex_packets[2][SCATTER_TRIANGLES];
+static RenderColorTrianglePacket s_scatter_color_packets[2][SCATTER_TRIANGLES];
+static int (*s_scatters[SCATTER_LISTS])(PeReScatter *out, int most);
+void pe_re_stage_scatters(int (*list)(PeReScatter *out, int most)) {
+    for (int i = 0; list && i < SCATTER_LISTS; i++)
+        if (s_scatters[i] == list || !s_scatters[i]) { s_scatters[i] = list; return; }
+}
+static void draw_scatters(RenderNativeTag *ordering, int slot, unsigned shade) {
+    static PeReScatter list[PE_RE_SCATTERS_MAX];
+    static const PeReModelLight unlit;
+    int count = 0, used = 0;
+    for (int i = 0; i < SCATTER_LISTS && s_scatters[i] && count < PE_RE_SCATTERS_MAX; i++)
+        count += s_scatters[i](list + count, PE_RE_SCATTERS_MAX - count);
+    for (int i = 0; i < count && used < SCATTER_TRIANGLES; i++) {   /* pictures: as the room last loaded them */
+        const PeReScatter *sc = &list[i];
+        const PeImpModel *model = pe_re_stage_enemy_model(sc->kind);
+        if (!model || sc->part >= model->parts) continue;
+        uint8_t own[3];
+        for (int k = 0; k < 3; k++) own[k] = (uint8_t)(shade * sc->rgb[k] / 128u > 255 ? 255 : shade * sc->rgb[k] / 128u);
+        double m[3][3];
+        memcpy(m, sc->m, sizeof m);
+        used += draw_loose_part(ordering, sc->kind, sc->part, sc->at, m, sc->push, &unlit, own, &s_scatter_tex_packets[slot][used],
+                                &s_scatter_color_packets[slot][used], SCATTER_TRIANGLES - used);
+    }
+}
+
 static void draw_grown(RenderNativeTag *ordering, int slot, unsigned shade) {
     static PeReGrown list[PE_RE_GROWN_MAX];
     memset(list, 0, sizeof list);
@@ -4176,6 +4204,7 @@ static void draw_grown(RenderNativeTag *ordering, int slot, unsigned shade) {
                 used += draw_loose_part(ordering, list[i].kind, (unsigned)b, at[b], m[b], 0, &light, own, &s_grown_tex_packets[slot][used],
                                     &s_grown_color_packets[slot][used], GROWN_TRIANGLES - used);
     }
+    draw_scatters(ordering, slot, shade);   /* and what comes off them */
 }
 
 static void draw_placement_markers(RenderNativeTag *ordering, int slot, unsigned shade) {

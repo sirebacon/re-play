@@ -204,11 +204,29 @@ void pe_enemy_ivy_drawn(const Foe *f) {
 }
 void pe_enemy_ivy_drew(const Foe *f, int slot, const uintptr_t own[2]) { memcpy(plant_of(f)->own[slot & 1], own, sizeof plant_of(f)->own[0]); }
 const uintptr_t *pe_enemy_ivy_triangles(const Foe *f, int slot) { return plant_of(f)->on ? plant_of(f)->own[slot & 1] : NULL; }
+/* A tentacle's parts cut off it burst apart as they fly (EM2F.C Em2f_dmg_cut's PARTS_BE_BOMB): the room draws their
+ * faces apart, not the tentacle. Those it now leaves out */
+static PeReScatter s_scatters[PE_RE_SCATTERS_MAX];
+static int s_scatter_count;
+static uint8_t scatter(const PeReGrown *o, const PeRe2Loose off[PE_RE2_TENTACLE_PARTS]) {
+    uint8_t out = 0;
+    for (int b = 0; b < PE_RE2_TENTACLE_PARTS && b < PE_RE_GROWN_PARTS && s_scatter_count < PE_RE_SCATTERS_MAX; b++) {
+        const PeRe2Loose *l = &off[b];
+        if (!(o->loose >> b & 1) || o->gone >> b & 1 || l->state != PE_RE2_LOOSE_BURSTS || !l->frame) continue;
+        PeReScatter *sc = &s_scatters[s_scatter_count++];
+        sc->kind = o->kind, sc->part = (uint8_t)b, sc->push = pe_re2_loose_push(l);
+        for (int c = 0; c < 3; c++) sc->rgb[c] = (uint8_t)(l->rgb >> 8 * c);
+        memcpy(sc->at, o->off[b].at, sizeof sc->at), memcpy(sc->m, o->off[b].m, sizeof sc->m);
+        out |= (uint8_t)(1u << b);
+    }
+    return out;
+}
 /* The stage draws the room, or the fight in it: the tentacles of all the plants there. Those of one that isn't fighting
  * go on by themselves */
 static int list_arms(PeReGrown *out, int most) {
     const uint32_t now = (uint32_t)Psyz_VideoVSync(-1);
     int n = 0;
+    s_scatter_count = 0;
     for (unsigned slot = 0; slot < PE_RE_ENEMIES_MAX; slot++) {
         Arms *g = &s_arms[slot];
         PeReDrawnBody body;
@@ -233,8 +251,15 @@ static int list_arms(PeReGrown *out, int most) {
             if (body.unseen) continue;
         }
         for (int i = 0; i < g->n && n < most; i++)
-            if (g->grown[i].kind) out[n] = g->grown[i], out[n++].plain = (uint8_t)fighting;
+            if (g->grown[i].kind) out[n] = g->grown[i], out[n].plain = (uint8_t)fighting, out[n++].gone |= scatter(&g->grown[i], g->off[i]);
     }
+    return n;
+}
+/* The stage asks for these once it has drawn the tentacles (list_arms): those flying apart as they were listed */
+static int list_scatters(PeReScatter *out, int most) {
+    const int n = s_scatter_count < most ? s_scatter_count : most;
+    memcpy(out, s_scatters, (size_t)n * sizeof *out);
+    s_scatter_count = 0;
     return n;
 }
 
@@ -287,7 +312,7 @@ void pe_enemy_ivy_begin(Foe *f) {
     k->on = 1;
     pe_re2_ivy_begin(&k->p);
     turn_reversed(f);
-    pe_re_stage_grows(list_arms);
+    pe_re_stage_grows(list_arms), pe_re_stage_scatters(list_scatters);
     if (!s_arms[f->slot].n || s_arms[f->slot].dead) grow((unsigned)f->slot);
 }
 

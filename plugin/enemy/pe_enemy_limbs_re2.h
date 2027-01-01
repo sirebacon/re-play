@@ -33,6 +33,8 @@ typedef struct {
     double to[3][3];              /* the turn it falls into */
     int hold;                     /* HELD, BURSTS: the frames left */
     int heading, speed, slows;    /* BURSTS: the way it goes, how fast, and by how much less a frame */
+    int frame;                    /* BURSTS: the frames it has gone */
+    uint32_t rgb;                 /* BURSTS: the colour all its faces take (PARTS Poly_rgb, red the low byte; 0x80 as drawn) */
 } PeRe2Loose;
 
 /* The forearm a shot takes off (Em10_Damage), or the whole arm she tore off once she drops it (Em10_ude_down) */
@@ -47,12 +49,17 @@ void pe_re2_loose_spider(PeRe2Loose *l, int part, int facing, const double m[3][
 void pe_re2_loose_burst(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_tentacle(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);   /* a tentacle of its (Em2f_dmg_cut) */
 void pe_re2_loose_plant(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);   /* one off the plant (Break_parts) */
-/* A zombie's head as it bursts (Em10_die02, Em10_die03), and an arm blown off whole (Em10_die02) */
-void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, const double m[3][3], const int32_t at[3]);
+/* A zombie's head as it bursts (Em10_die02, Em10_die03: PE_RE2_HEAD_*), and an arm blown off whole (Em10_die02) */
+enum { PE_RE2_HEAD_DIE02 = 0x101030, PE_RE2_HEAD_DIE03 = 0x101040 };
+void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, uint32_t rgb, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]);
 /* A part of a crow blown apart (EM21.C Em21_parts_bobm_set, Em21_parts_fall_set): it flies off along `heading`, or falls */
 void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const double m[3][3], const int32_t at[3], int (*rnd)(void *ctx),
                        void *ctx);
+/* A bursting part comes apart as it goes (JOINT.C draws a PARTS_BE_BOMB part with MD_SUB.C Bomb_Parts_SortGT3 and
+ * GT4): each face is out along its first corner's normal by this much on each axis, the normal's >> 10 times it
+ * (MD_SUB.C Bomb_tbl's first row at the frame), its faces all the one colour `rgb`, unlit. 0 for a part that doesn't. */
+int32_t pe_re2_loose_push(const PeRe2Loose *l);
 /* A frame of its fall: `floor` below it, `walled` whether a wall is there. 1 it goes on, 2 it also landed, 0 it is gone */
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx);
 #endif
