@@ -7,7 +7,6 @@ EM20:Em20_mv_house00	read 2027-01-01, ours looks to do it and no test shows it: 
 EM20:Em20_mv_house10	read 2027-01-01, ours looks to do it and no test shows it: called from Em20_Move_house: circles, charges by the 0x1B68 roll and stops at the wire: pe_re_dogs_re2.c kennel() (test pe_mod_re_session_synth_test.c)
 EM21:Em21_foot_set	read 2027-01-01, ours looks to do it and no test shows it: called from Em21_mv_wait_i: the peck moves it by the foot's stride: pe_enemy_crow_re2.c waits(), stride from part 11
 EM22:Wall_turning	read 2027-01-01, ours looks to do it and no test shows it: called from Em22_mv01: moves 0x30 toward the new wall and turns 0x20 a frame: pe_enemy_climb_re2.c turning() (test pe_enemy_climb_test.c)
-EM23:Dm_eff_3handgun	read 2027-01-01, ours looks to do it and no test shows it: called from Dm_eff: one spurt a hit (pe_re_enemy_rules.c blood(), k_alligator); RE2 holds one Blood_tbl point with jitter through a burst
 EM25:Em25_Pl_to_die	read 2027-01-01, ours looks to do it and no test shows it: called from atck_ck_main: her death from a bite: pe_re_reaction_re2.c, the killed any other way rule (Pl_die, move 2)
 EM25:Em25_Pl_to_dmg	read 2027-01-01, ours looks to do it and no test shows it: called from atck_ck_main: pushed aside by side with a 200 slide: pe_re_reaction_re2.c PUSH(0x25), the partner too (pe_enemy_spider_re2.c hits_other)
 EM29:EM_PLDM	read 2027-01-01, ours looks to do it and no test shows it: called from Em29_Init: Sherry's own held routine or the usual one: pe_re_roaches_re2.c holds_her (rows Em29_Pl00 and Em29_Pl0f)

@@ -12,7 +12,7 @@
 #include "re_play_api.h"
 
 enum { LIMB_VERTICES = 1024, PIECES = 13 };
-enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN, CROW_BURSTS, CROW_FALLS, PLANT_BREAKS };
+enum { BY_SHOT = 1, BY_HAND, BY_ACID, LEG_BY_ACID, LEG_BY_SHOT, HEAD_BURSTS, ARM_BLOWN, CROW_BURSTS, CROW_FALLS, PLANT_BREAKS, HEAD_KICKED };
 typedef struct {
     int how, wait;                         /* BY_*, 0 with no piece; the frames until it comes off */
     PeRe2Loose loose;                      /* its state 0 until then */
@@ -275,6 +275,18 @@ void pe_enemy_limbs_turn(const Foe *f, void (*turns)(void *ctx, int part, double
     }
     l->turned = 1;
 }
+/* A part's own corners at `size` of theirs (4096ths) about its joint, what hangs on it staying where it is */
+void pe_enemy_limbs_sized(const Foe *f, int part, const int size[3]) {
+    Limbs *l = limbs_of(f);
+    double rest[3];
+    if (!l->turned || part < 0 || part >= f->pack->bones) return;
+    rest_of(f->pack, part, rest);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) {
+            const double was = l->by[part].m[r][c], now = was * size[c] / 4096;
+            l->by[part].m[r][c] = now, l->by[part].at[r] += (was - now) * rest[c];
+        }
+}
 int pe_enemy_limbs_turned(const Foe *f, int part, Bone *b) {
     const Limbs *l = limbs_of(f);
     if (!l->turned) return bone_now(f, part, b);
@@ -372,6 +384,18 @@ void pe_enemy_limbs_dies(Foe *f, int heading, uint32_t tint, int arm, int other)
     if (other && !(f->dmg.limbs & PE_LIMB_ARM_R))
         loses_arm(f, PE_RE2_ZOMBIE_ARM_R), comes_off(f, ARM_BLOWN, PE_RE2_ZOMBIE_ARM_R, PE_RE2_ZOMBIE_ARM_R + 2, 0);
 }
+/* Em10_mv03: the head of one on the floor, as she gets away from it: stamped on it bursts, kicked it comes off */
+void pe_enemy_limbs_head_goes(Foe *f, int stamped) {
+    if (f->dmg.limbs & PE_LIMB_HEAD) return;
+    f->dmg.limbs |= PE_LIMB_HEAD;
+    comes_off(f, stamped ? HEAD_BURSTS : HEAD_KICKED, 8, 8, 0);
+    for (int k = 0; k < PIECES; k++)
+        if (limbs_of(f)->piece[k].how == HEAD_BURSTS) limbs_of(f)->piece[k].heading = f->facing - 0x400, limbs_of(f)->piece[k].tint = PE_RE2_HEAD_DIE03;
+}
+int pe_enemy_limbs_head_rolls(const Foe *f) {
+    for (int k = 0; k < PIECES; k++) if (limbs_of(f)->piece[k].how == HEAD_KICKED) return 1;
+    return 0;
+}
 /* Em21_dm01: a crow comes apart, those parts in `burst` flying off along `heading` and the others falling */
 void pe_enemy_limbs_crow(Foe *f, int parts, unsigned burst, int heading) {
     Limbs *l = limbs_of(f);
@@ -413,6 +437,7 @@ static void begin_loose(Foe *f, Limbs *l, Piece *p) {
     case LEG_BY_ACID: pe_re2_loose_spider(&p->loose, part, way, m, at.at); return;
     case LEG_BY_SHOT: pe_re2_loose_burst(&p->loose, part, way, m, at.at); return;
     case HEAD_BURSTS: pe_re2_loose_head(&p->loose, part, p->heading, p->tint, m, at.at); return;
+    case HEAD_KICKED: pe_re2_loose_kicked(&p->loose, part, way, m, at.at); return;
     case PLANT_BREAKS: pe_re2_loose_plant(&p->loose, part, way, m, at.at); return;
     case ARM_BLOWN: pe_re2_loose_blown(&p->loose, part, way, m, at.at); return;
     case CROW_BURSTS: case CROW_FALLS:
@@ -500,8 +525,14 @@ void pe_enemy_limbs_step(Foe *f) {
             if (falls && goes != 1) bleed_at(f, o, 2000);
             if (!goes) p->how = 0;
         }
+        if (o->state == PE_RE2_LOOSE_ROLLS) {               /* Em10_Kubigoro: blood wherever it strikes, its sound 7 on the floor */
+            const int goes = pe_re2_loose_fall(o, 0, walled, f);
+            if (goes != 1) bleed_at(f, o, 1000);
+            if (!goes || goes == 2) pe_enemy_foe_sound(f, 7);
+            if (!goes) p->how = 0;
+        }
         if (p->how && o->state && !scatters(f, p)) place_loose(f, l, o);
     }
     pe_enemy_halves_place(f), pe_enemy_death_place(f), pe_enemy_climb_place(f), pe_enemy_crow_place(f), pe_enemy_moth_place(f);
-    pe_enemy_flinch_place(f), pe_enemy_flower_place(f), pe_enemy_ivy_place(f);
+    pe_enemy_flinch_place(f), pe_enemy_flower_place(f), pe_enemy_ivy_place(f), pe_enemy_hits_place(f);
 }

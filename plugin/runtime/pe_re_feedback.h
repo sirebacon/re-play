@@ -24,7 +24,9 @@ enum { PE_RE_MOTOR_SMALL, PE_RE_MOTOR_LARGE };
  * kind sounds from). SHAKE: motor `a` for `b` frames after a delay of `e`, from strength `c` to `d`
  * (0 to 255; the small motor is on or off). BLOOD: the game's effect `a` on part `c` - 1 of her body (the
  * game's own numbering of its player's parts; 0 names none), moving with it as she falls (pe_re_ride.h); with
- * no part, or no host that knows where it is, at `b` game units above her feet. ROOM_SOUND: the room's own
+ * no part, or no host that knows where it is, at `b` game units above her feet; `off` from that part, ahead, down and
+ * to her side the way she faces (the other way round when it is turned by what struck her: `about`), `dir` its way
+ * in the room. ROOM_SOUND: the room's own
  * sound of code `a`, where she is. */
 typedef struct PeReCue {
     int state;                              /* PE_RE_PLAYER_* */
@@ -35,6 +37,8 @@ typedef struct PeReCue {
     uint8_t what;
     int16_t bank;
     int32_t a, b, c, d, e;
+    int16_t off[3], dir;
+    uint8_t about;
 } PeReCue;
 
 typedef struct PeReWeaponVib {

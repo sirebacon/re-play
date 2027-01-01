@@ -69,8 +69,8 @@ EM10	Em10_mv02	done	pe_enemy_gait_re2.c reaches, played by pe_re_enemy_gait_re2.
 EM10	Em10_mv08	done	pe_re_enemy_gait_re2.c pe_enemy_gait_feeds: it kills her in its hands, goes down on her and feeds; seen: 1-00
 EM10	Em10_mv0e	done	pe_enemy_gait_re2.c turns and lunges: a quick turn to one beside it, then a lunge that may catch her; pe_enemy_gait_test.c, the turn seen in 1-00, the catch only tested
 EM10	Em10_mv10	done	pe_enemy_gait_re2.c is_sick: sick before her partner; pe_enemy_gait_test.c, not seen in the game. Not wired for Sherry as the player
-EM10	Em10_Kubigoro	todo	kicked free in Claire's slot, the crawler's head pops off, bounces with sound 7 and goes; Leon's stamp bursts head part 8. Ours (pe_re_enemy_rules.c step_spent) only plays the sound and the spurt (PLAN 38)
-EM10	PLDAMEGE_EM	todo	the grab clips are ours (pe_re_enemy_pair_re2.c, test enemy-pair); missing is Em10_water, four splashes every 16 frames while a zombie holds her in water (PLAN 38)
+EM10	Em10_Kubigoro	done	kicked off on Claire's side the crawler's head rolls back over it, off walls and floor three times (pe_re2_loose_kicked); on Leon's it bursts. test enemy-limbs; seen: 5-09, a forced zombie's head tumbling to her feet
+EM10	PLDAMEGE_EM	done	the grab clips are pe_re_enemy_pair_re2.c (test enemy-pair); Em10_water's four splashes every 16 frames are pe_re2_hold_splashes, test enemy-hits
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM20	Em20_Move_sleep	done	pe_enemy_dog_sleep_test.c and pe_mod_re_session_synth_test.c: sleep, alarm, wake and follow
 EM20	Em20_Init	covered	pe_enemy_dog_init_test.c and pe_mod_re_session_synth_test.c: kennel start and sleeping pose
@@ -83,13 +83,14 @@ EM22	Em22_Die	done	pe_enemy_licker_death_test.c, pe_enemy_climb_test.c: floor, w
 EM22	Em22_Damage	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM22	Em22_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM22	Em22_mv14	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
-EM22	Dm_eff_spark	todo	a Sparkshot hit puts five sparks on parts 6, 15, 1, 2 and 20 over 16 frames and greys it (Color_chg 0x48); ours gives one effect at part 0 (pe_enemy_elemental_hit) (PLAN 38)
+EM22	Dm_eff_spark	done	five sparks from its table over 16 frames and the 0x48 grey (pe_enemy_hits_re2.c), test enemy-hits
+EM22	Set_esp_s	covered	called from Dm_eff_spark and func_80104204: an effect on one part at an offset, ours the `on` of PeRe2HitHost (pe_enemy_g5_burst), test enemy-hits
 EM22	Em22_Atd_set_2	done	pe_re_enemy_habits_re2.c k_licker_aloft, chosen by pe_enemy_body_for while pe_enemy_climb_aloft: bodies raised and narrowed with a third 1024 ahead, reach 484 to the weapons (pe_re_area_re2.c reach_of); pe_re_area_test.c
 EM22	Em22_search_lv1	done	heard, it rears and listens (mv0e, then mv04), and goes for her from its 11th frame on her moving within 5000 or a shot or run anywhere: pe_re2_licker_listens, pe_re_climbers_re2.c creeps (test_licker_listens)
 EM22	Em22_set_cut_ck	todo	called from Em22_Die: marks its parts to be culled one by one against the camera's area, so a body across an area edge still shows; ours hides whole bodies by their root (pe_re_play.c hide_outside_camera). Check against the disc first (PLAN 39)
 EM22	Em22_tongue_move	covered	called from EM_MAIN: the tongue's 17-frame wait, grow and draw back: pe_re2_shape_licker_tongue (test pe_re_shape_test.c)
 EM22	Gunarea_chg	todo	each state sets which aim heights can hit it (Be_flg bits 26 to 28, read as part_mask by PL_WEP.C): low shots on the floor, high on a wall or ceiling, none at Gun_area 5. Nothing of ours reads it (PLAN 37)
-EM22	func_80104204	todo	when the leap hits her, four bursts of her blood (Set_esp_s 0x2400) down her body over 7 frames; ours has no BLOOD row for move 32 (pe_re_feedback_re2.c) (PLAN 38)
+EM22	func_80104204	done	the leap's four bursts of her blood at frames 0, 2, 4 and 6 of her clip, turned about from behind (LEAP_BLEEDS), test re-session-ext
 EM23	Em23_add_dm	covered	pe_enemy_alligator_re2.c / pe_re_enemy_habits_re2.c k_alligator_blows (60 dmg)
 EM24	Em24_mv08	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 7 (tongue, 25 dmg)
 EM24	Em24_mv09	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 15 (claw, 15 dmg)
@@ -100,8 +101,9 @@ EM24	Em24_mv02	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch,
 EM24	Em24_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM24	Em24_mv0c	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM24	Em24_Wall_escape	done	pe_enemy_licker_escape_test.c: twenty contacts and the turn at 21
-EM24	Dm_eff_bite_blood	todo	as EM22's leap: four bursts of her blood over 7 frames; no BLOOD row for its leap (PLAN 38)
-EM24	Dm_eff_spark	todo	as EM22: five sparks over 16 frames and the 0x48 grey; ours one effect at part 0 (PLAN 38)
+EM24	Dm_eff_bite_blood	done	its leap has the same LEAP_BLEEDS rows as EM22's, for kind 0x24, test re-session-ext
+EM24	Dm_eff_spark	done	shares EM22's table of five sparks (sparks_of), test enemy-hits
+EM24	Set_esp_s	covered	EM22's helper again, called from Dm_eff_spark and Dm_eff_bite_blood; its sparks go out by the same PeRe2HitHost, test enemy-hits
 EM24	Em24_Atd_set_2	done	pe_re_enemy_habits_re2.c k_licker_aloft, chosen by pe_enemy_body_for while pe_enemy_climb_aloft: bodies raised and narrowed with a third 1024 ahead, reach 484 to the weapons (pe_re_area_re2.c reach_of); pe_re_area_test.c
 EM24	Em24_search_lv1	done	as EM22: pe_re2_licker_listens in the same creeper (test_licker_listens)
 EM24	Em24_set_cut_ck	todo	called from Em24_Die: as EM22's, parts culled one by one; ours hides the whole body by its root. Check against the disc first (PLAN 39)
@@ -123,7 +125,7 @@ EM2A	Em2a_Damage	done	pe_enemy_mr_x_test.c: four-hit selection, reserve threshol
 EM2A	Em2a_walk	done	pe_enemy_mr_x_walk_test.c: distance thresholds, turns and wall escape
 EM2A	Em2a_where	done	pe_enemy_mr_x_where_test.c: turn after player death, gated by shown camera
 EM2A	Em2a_cri	done	pe_enemy_mr_x_cri_test.c: pose sequence, facing-dependent positioning and impact timing
-EM2A	Dm_eff_spark	todo	a Sparkshot hit runs 24 frames of sparks along Spark_tbl; ours one effect (pe_enemy_elemental_hit) (PLAN 38)
+EM2A	Dm_eff_spark	done	eight sparks over 24 frames and no blood, test enemy-hits; seen: 5-09, a spark at Mr. X's foot
 EM2A	Goto00_r	na	called from Em2a_pl_dm_c: turns her back to him in the hit from behind; her facing in a hit is the battle's (pe_re_reaction_re2.c)
 EM2A	Pl_dm_set_normal	na	called from Em2a_att_t step 2, which nothing sets, and nothing in EM2A.C enters routine 7: dead code. pe_mr_x_choose never picks it (PLAN 37)
 EM2A	Ty_Jh_init	todo	called from Em2a_Init: Mr. X's skin that bends across his joints; pe_re_bend_re2.c has no table for him (PLAN 39)
@@ -147,7 +149,7 @@ EM2F	Em2f_Init	done	pe_re_scd.c em_place: type 0 is its model alone, out of sigh
 EM2E	Em2e_Die_fire	done	dies_of: its body goes black over the death; pe_re_shape_test.c, seen: 6-10. Its flames and smoke part by part: pe_enemy_ivy_re2.c, pe_enemy_ivy_test.c scorches
 EM2E	Em2e_Die_H2SO4	done	dies_of: turns dark red, its tentacles melt; pe_re_shape_test.c, seen: 6-10
 EM2E	Em2e_Pl_to_dmg	done	pe_re_reaction_re2.c k_re2 PUSH(0x2E/0x39, move 2): its arm pushes her aside, her 3 from the front and 4 from behind, sliding 200 for 3 frames; pe_mod_re_session_ext_test.c test_player_struck
-EM2E	Em2e_kage_move	todo	called from Em2e_Dead: a dead plant's shadow turns 0x3F3F6F and spreads 8 a frame for 90 frames; k_ivy in pe_re_shadow_re2.c has no pool (PLAN 38)
+EM2E	Em2e_kage_move	done	called from Em2e_Dead: both ivy shadows have the pool, 8 wider a frame for 90 (IVY_SPREADS), test re-shadow
 EM2E	Get_workm	na	called from EM_MAIN: only works out part matrices for later code; ours takes part places from the host (part_matrix)
 EM2E	Oba_ck_em2e	covered	called from EM_MAIN: bodies pushed apart: pe_re_solid_actors_apart (test pe_re_solid_test.c); RE2 moves only the plant
 EM2F	Em2f_dmg_fall	done	pe_enemy_limbs_re2.c pe_re2_loose_tentacle: a part torn off falls and lies; pe_enemy_ivy_test.c, seen: 6-10
@@ -162,7 +164,7 @@ EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
 EM30	Em30_core_me_mv	covered	called from EM_MAIN: the shoulder eye slides: pe_re2_shape_g1_step (test pe_re_shape_test.c)
 EM30	Em30_kuchi_mv	todo	called from Em30_mv09: Birkin's mouth works through three shapes during the change; pe_re2_shape_g1_change moves no mouth (PLAN 39)
-EM30	Em30_mgdm	todo	a magnum hit throws a line of blood on the floor away from her for about 16 frames (PLAN 38)
+EM30	Em30_mgdm	done	the magnum's line: 24 spots away from her over 3 frames, from part 2's height (magnum_line), test enemy-hits
 EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
 EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
 EM33	Em33_Mv_tojo20	done	pe_re_entrances_re2.c g3_step + pe_re_shape_re2.c pe_re2_shape_g3_unfolds
@@ -177,7 +179,7 @@ EM3A	Em3a_dmg_fire	done	pe_re2_burn_moth: Burn_cnt 30, 15 a flame round and 6 a 
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
 EM3A	Em3a_Move_wall	done	pe_enemy_cling_re2.c pe_re2_moth_step: hurt below 2/3 and 1/3 it makes for a wall and hangs 135 to 165 frames; pe_enemy_cling_test.c
 EM3A	Em3a_Move_wallset	done	pe_enemy_cling_re2.c pe_re2_moth_hangs: placed on its wall till let go or hit; pe_enemy_cling_test.c
-EM3A	Em3a_Wing	todo	called from EM_MAIN: struck, the wings flap fast for 12 frames; after flames, fire on the wings for 16 or 32 frames. Nothing of ours does it (PLAN 38)
+EM3A	Em3a_Wing	done	called from EM_MAIN: struck they flap 12 frames; alight they flap, shrink with fire on them and go (pe_re2_wings_step), test enemy-hits; seen: 5-09, flapping and burning away
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
 objects	Oba_ck_em	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
 objects	Oba_ck_em2	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
@@ -584,8 +586,8 @@ EM33	Die_move_rot	done	pe_enemy_g23_test.c: turn toward the guide direction thro
 EM28	Em28_dm00	done	pe_enemy_g23_test.c: arm injury, 180 frame hold and recovery
 EM28	Em28_dm01	done	pe_enemy_g23_test.c: recoil on a normal hit
 EM28	Em28_dm02	done	pe_enemy_g23_test.c: recoil and reel on a special hit
-EM28	Em28_mgdm	todo	a magnum hit (weapons 5, 6) sprays a 13-step line of blood on the floor behind it; ours bleeds once at the hit (PLAN 38)
-EM28	Em28_ude	todo	when its arm gives out (Em28_dm00) the arm falls off, bounces four times with blood, melts, and grows back; ours plays the clips with blood at part 9 (pe_enemy_g_adult_react) (PLAN 38)
+EM28	Em28_mgdm	done	the adult's magnum line: 16 spots, 200 apart over 4 frames, not begun again as it runs, test enemy-hits
+EM28	Em28_ude	done	the arm drops, bounces, melts, fades and grows back hand first (pe_enemy_adult_arm_re2.c), test enemy-hits; seen: 5-09, the whole of it
 EM29	Em29_Init	done	pe_enemy_roach_re2.c pe_re2_roach_begin and pe_re_roaches_re2.c: pe_enemy_roach_test.c on the wall. All 24, the last eight as a swarm past the 16 enemies
 EM29	Em29_taiki	done	pe_enemy_roach_re2.c waits: pe_enemy_roach_test.c
 EM29	Em29_run	done	pe_enemy_roach_re2.c runs: pe_enemy_roach_test.c stays on the wall between the pipe's ends
@@ -603,17 +605,18 @@ EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12
 EM25	Em25_Die_nml102	done	pe_enemy_spider_test.c: landing and move 12
 EM25	Em25_Die_nml30	todo	after a normal kill the spider lies at Life 1 (Die_weak), and shooting the body bursts 1 to 4 young out; ours ends after one twitch (pe_re2_spider_death_step) (PLAN 37)
 EM25	Em25_Die_ftl30	todo	on that weak body a heavy round breaks part 19 off and lets 6 to 9 young out; ours has no second death (PLAN 37)
-EM25	Em25_spark_move	todo	for 20 frames after a Sparkshot hit (30 on a spark death), sparks on three random parts every other frame; ours one effect (PLAN 38)
+EM25	Em25_spark_move	done	three sparks every other frame for 20 frames, 30 as it dies, none where a leg has gone, test enemy-hits; seen: 5-09
 EM25	Set_gunrange	todo	called from Em25_Move: which aim heights can hit it, by where it clings and how high she is; nothing of ours reads it (PLAN 37)
 EM23	Em23_Chit	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 4, 5, 11 beside her 1, at the lair's end; seen: 4-0A
-EM23	Bite_blood	todo	after the bite, three sprays of her blood (0x12000) at her chest over 3 frames; ours lands the 60 with no blood on her (pe_re_enemy_habits_re2.c alligator_during) (PLAN 38)
-EM23	Dm_eff_Frame	todo	weapons 9 to 11, 16, 17 and 19 put four flame or burst effects round the head (part 7) and grey it (Color_chg 0x60); ours gives one at part 0 or none (PLAN 38)
-EM23	Dm_eff_shotgun	todo	a shotgun hit sprays two bursts a frame for 4 or 6 frames from its 24 points; ours one spurt a hit (PLAN 38)
-EM23	Dm_eff_spark	todo	a Sparkshot hit runs 24 frames of sparks over Spark_tbl and greys it; ours one effect at part 0 (PLAN 38)
+EM23	Bite_blood	done	three 0x12000 sprays on her after the bite she lives through (pe_re2_hits_bite), test enemy-hits
+EM23	Dm_eff_Frame	done	four flames about its head and the 0x60 grey, acid its own four, test enemy-hits
+EM23	Dm_eff_3handgun	done	a burst's rounds bleed about one point of its table, kept while they come within 4 frames (burst_round), test enemy-hits
+EM23	Dm_eff_shotgun	done	two bursts a frame from its 24 points, 4 frames or the custom shotgun's 6, test enemy-hits
+EM23	Dm_eff_spark	done	eight sparks of its own table, the last on frame 21, and the grey, test enemy-hits
 EM23	Earthquake_move	todo	frames whose seq marks 0x28000000 shake the screen (large 5 frames, then small 10) with two pad fades; ours shakes only for room scripts (PLAN 37)
 EM23	Em23_damage_ck	done	pe_enemy_flinch_test.c some_hits: 1 hit in 4, then 120 to 183 frames of none (pe_re2_alligator_flinch, pe_flinch_odds_hit); ours never turns, so the turn rule has nothing to stop
 EM23	Gas_get	todo	takes the canister in its jaws over about 40 frames and sets room flag 0x1D on the grab; ours starts with it held and sets 0x1D on the win (pe_re_session.c) (PLAN 37)
-EM23	Pl_stumble_blood	todo	running her over throws 18 blood sprays on her parts over 3 frames; ours has the death and pad fade but no blood (PLAN 38)
+EM23	Pl_stumble_blood	done	its 18 sprays on her parts over the first 3 frames of the run-over death (CRUSHED), test re-session-ext
 EM2B	Em2a_att_t2	done	pe_re_enemy_boss_kill_re2.c k_kills: she is pulled in, then the spear (move 3) with her 0. Its lead-in after a move 4 kill is shorter than RE2's; seen: 5-09 (put in G2's place by a test build)
 EM2B	Breast_move	covered	called from Em12b: the 40-frame beat: pe_re2_shape_tyrant_step (test pe_re_shape_test.c test_tyrant)
 EM2B	Em2b_damage_ck	done	pe_enemy_flinch_test.c some_hits: S_rnd runs of 3 or 4 by weapon, none from handguns, SMG or flame (pe_re2_super_tyrant_flinch, pe_flinch_odds_hit); the dash span and the side clips are in pe_re_enemy_habits_re2.c
@@ -623,15 +626,15 @@ EM2B	Em2b_parts_smoke	covered	called from Em2b_dead: Esp 0x40E2000 on each smoki
 EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
 EM31	Em31_core_me_mv	covered	called from EM_MAIN: the eye slides: g12_eye in pe_re2_shape_g2_step (test pe_re_shape_test.c)
 EM31	Em31_die00	done	pe_enemy_g23_test.c test_g2_death: life back to 10 until the roar (pe_g2_keeps, PeHabit keeps), then move 10 with blood from parts 3 and 2 and cry 9 (pe_g2_death_frame, pe_enemy_g2_death). Its shadow spreading over 210 frames isn't drawn
-EM31	Em31_mgdm	todo	the magnum floor blood, as Em30_mgdm (PLAN 38)
+EM31	Em31_mgdm	done	G2 has G1's line of magnum blood, the same part and sizes, test enemy-hits
 EM33	Em33_Mv_critical10	done	pe_re_enemy_boss_kill_re2.c k_kills: move 11 with her 6; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_mv0f	done	pe_re_enemy_boss_kill_re2.c k_kills: the bite, move 27; seen: 5-09, killing and not (put in G2's place by a test build)
 EM34	Em34_pldm00	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown on 2 and up again; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_pldie01	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown 35 frames; seen: 5-09 (put in G2's place by a test build)
-EM34	Em34_Tume_color	todo	called from Em34_mv02: the claw that hit her is tinted (part 19 or 14, colour plus 0x40 or 0x30); pe_re_tint.c does it only for G5's arms (PLAN 38)
+EM34	Em34_Tume_color	done	called from Em34_mv02: the claw that struck her is stained for the fight (pe_enemy_hits_landed, pe_re_tint.c); seen: 5-09, both front claws red
 EM34	Em34_core_me_mv	covered	called from EM_MAIN: three eyes drift: pe_re2_shape_g4_eyes (test pe_re_shape_test.c test_g4_eyes)
 EM34	Em34_kubi	todo	called from EM_MAIN: turns G4's neck toward her each frame and tilts it down as the jaw opens; no head turn in fights (PLAN 39)
-EM34	Em34_mgdm	todo	the magnum floor blood (PLAN 38)
+EM34	Em34_mgdm	done	G4's line of magnum blood from part 9, test enemy-hits
 EM34	Em34_pos_set	done	pe_enemy_g4_re2.c pe_g4_spots: the ledge spots it faces (of 4 in its half, the other half's from a ledge) and the floor spot nearest her; used by pe_enemy_g4_ledges with Em34_mv03_br's choices (pe_g4_ledge_choose), Em34_mv10's jumps up and across and Em34_mv0b's drop (pe_g4_jump_step); pe_enemy_g4_test.c
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
@@ -641,10 +644,10 @@ EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, l
 EM33	Arm_spark_ck	done	pe_enemy_g3_re2.c pe_g3_scrapes: pe_enemy_g23_test.c; seen: 5-09, moves 7 and 8 into the machinery
 EM33	Em33_Mv_heart	covered	called from Em133: the heart beats on part 2: pe_re2_shape_g3_step (test pe_re_shape_test.c)
 EM33	Em33_dmg_nml10	na	called from Em33_Damage only at Routine_2 1, which it never reaches: damage starts at 0 and Em33_dmg_nml00 always leaves in the same frame. Dead code
-EM33	Em33_magdmg	todo	the magnum floor blood from part 9's height (PLAN 38)
+EM33	Em33_magdmg	done	G3's line of magnum blood from part 9, test enemy-hits; seen: 5-09
 EM33	Mv_tojo20_0	covered	called from Em33_Mv_tojo20: claw and arm unfold: pe_re2_shape_g3_unfolds (test pe_re_shape_test.c test_g3_unfolds)
 EM33	Mv_tojo20_1	covered	called from Em33_Mv_tojo20: parts 9 and 6 open 0x200 a frame: pe_re2_shape_g3_unfolds (test pe_re_shape_test.c test_g3_unfolds)
-EM33	Set_blood_ofs	todo	called from Em33_dmg_nml00: each hit puts two sprays on part 24, 1 or 3 at +300 and -100, typed by weapon; ours one puff at chest height (PLAN 38)
+EM33	Set_blood_ofs	done	called from Em33_dmg_nml00: two sprays at +300 and -100 by weapon; part 1, as her shots are level, test enemy-hits
 EM2C	Em2c_esp_set	done	pe_re_scd.c hand_burns: pe_mod_re_session_scripts_test.c; seen: 6-03, Leon's second scenario
 EM2C	Em2c_Move	covered	called from EM_MAIN: waits for Sce_free0, plays move 0 and holds: pe_re_scd.c scene_tick (test pe_mod_re_session_scripts_test.c)
 EM2F	On_Ivyparts	done	pe_re_enemy_ivy_re2.c stands: seen: 6-10, the tentacles stay on the plant as it stands, grabs and bites

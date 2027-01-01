@@ -537,3 +537,16 @@ void pe_enemy_g_adult_walk(Foe *f, int way);
 int pe_enemy_g1_step(Foe *f, int way, int may);
 int pe_enemy_g4_step(Foe *f, int way, int may);   /* way: its way to Aya, off its facing */
 void pe_enemy_elemental_hit(Foe *f);
+
+/* What a hit leaves for some frames (pe_re_enemy_hits_re2.c): sparks, bursts, blood on the floor, grey, the adult G's
+ * arm, the moth's wings */
+void pe_enemy_hits_begin(Foe *f);
+unsigned pe_enemy_hits_hurt(Foe *f);                         /* PE_RE2_HIT_*: the usual effects it stands in for */
+void pe_enemy_hits_landed(Foe *f, int damage);               /* its blow took life */
+void pe_enemy_hits_wings(Foe *f, int how, int gone, uint32_t parts);   /* PE_RE2_BURN_* on the moth */
+void pe_enemy_hits_arm(Foe *f, int move);                    /* the adult G starts that move of its arm's injury */
+void pe_enemy_hits_step(Foe *f);
+void pe_enemy_hits_place(Foe *f);
+int pe_enemy_hits_grey(const Foe *f, uint8_t rgb[3]);        /* 1: its whole body is in that colour */
+void pe_enemy_limbs_head_goes(Foe *f, int stamped);
+int pe_enemy_limbs_head_rolls(const Foe *f);                 /* kicked off, and not come to rest */

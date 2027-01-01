@@ -408,17 +408,24 @@ static int her_part_room(void *ctx, unsigned part, int32_t out[3]) {
 }
 /* A game's blood on her: on part `part` of her body (-1 none) when the host knows where that is, carried with it
  * from then on; else at `up` over her feet, where she stands */
-static int her_blood(int part, double up, uint32_t bit) {
+static int her_blood(const PeReCue *c, int behind) {
+    const int part = (int)c->c - 1;
+    const uint32_t bit = (uint32_t)c->a;
+    const ReHost *host = re_host();
+    const int yaw = RE_HOST_HAS(host, battle_facing) ? host->battle_facing() : -1;
+    const int faces = yaw < 0 ? s_session.cdir_y : yaw + 1024, way = faces + (c->about && behind ? 2048 : 0);
+    const double a = way * 3.14159265358979323846 / 2048;
+    const int off[3] = {(int)lround(cos(a) * c->off[0] + sin(a) * c->off[2]), c->off[1], (int)lround(cos(a) * c->off[2] - sin(a) * c->off[0])};
     int32_t at[3];
     if (part >= 0 && battle_current() && s_battle_paused && her_part_room(NULL, (unsigned)part, at)) {
-        const int16_t pos[3] = {(int16_t)fmax(-32768, fmin(32767, at[0])), (int16_t)fmax(-32768, fmin(32767, at[1])),
-                                (int16_t)fmax(-32768, fmin(32767, at[2]))};
-        const int slot = pe_re_session_effect_slot(&s_session, bit, 0, pos);
+        int16_t pos[3];
+        for (int k = 0; k < 3; k++) pos[k] = (int16_t)fmax(-32768, fmin(32767, at[k] + off[k]));
+        const int slot = pe_re_session_effect_slot(&s_session, bit, (uint32_t)c->dir & 4095u, pos);
         if (slot < 0) return -1;
         pe_re_riders_add(&s_riders, &s_session.run.esp, (unsigned)slot, (unsigned)part, at);
         return 0;
     }
-    return api_battle_effect(s_aya_x, s_aya_z, up, bit, 0);
+    return api_battle_effect(s_aya_x, s_aya_z, c->b, bit, 0);
 }
 
 static int api_battle_effect_on(uint8_t slot, unsigned part, uint32_t bit, int dir) {
@@ -731,7 +738,7 @@ static CueCount battle_cues(const PeRePlayerState *st, int kind) {
             int16_t at[3];
             ++*(effect_place(s_aya_x, s_aya_z, 0, at) || pe_re_session_room_sound(&s_session, (uint32_t)c->a, at) ? &count.silent : &count.sounds);
         } else if (c->what == PE_RE_CUE_BLOOD) {
-            her_blood((int)c->c - 1, c->b, (uint32_t)c->a);
+            her_blood(c, st->behind);
             ++count.blood;
         }
     }

@@ -952,12 +952,15 @@ static int kill_shakes(int kind, int blow, int *generic) {
     PeReCueMemo memo = {0};
     const PeReCue *due[32];
     const int n = pe_re_cues_due("re2", &st, kind, &memo, due, 32);
+    int shakes = 0;
     *generic = 0;
     for (int i = 0; i < n; i++) {
+        if (due[i]->what == PE_RE_CUE_BLOOD) continue;
         if (due[i]->what != PE_RE_CUE_SHAKE) return -1;
+        shakes++;
         if (due[i]->b == 90 && due[i]->c == 200) *generic = 1;
     }
-    return n;
+    return shakes;
 }
 static void test_kill_shakes(void) {
     static const struct { int kind, blow, shakes, generic; } k[] = {
@@ -1080,7 +1083,42 @@ static void test_battle_feedback(void) {
     CHECK(n == 1 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x1000 && due[0]->c == 8 + 1);   /* on her neck */
     st.state = PE_RE_PLAYER_STRUCK, st.blow = 32;
     n = pe_re_cues_due("re2", &st, 0x24, &memo, due, 16);
-    CHECK(n == 4 && due[0]->what == PE_RE_CUE_SOUND && due[0]->bank == 9 && due[0]->a == 10);
+    CHECK(n == 5 && due[0]->what == PE_RE_CUE_SOUND && due[0]->bank == 9 && due[0]->a == 10);
+    {                                                       /* EM22.C func_80104204, EM24.C Dm_eff_bite_blood: frames 0, 2, 4 and 6 */
+        PeReCueMemo leap = {0};
+        PeRePlayerState by = st;
+        const PeReCue *on[32];
+        int drops = 0;
+        for (by.frames = 0; by.frames < 12; by.frames++) {
+            const int k = pe_re_cues_due("re2", &by, 0x22, &leap, on, 32);
+            for (int i = 0; i < k; i++) {
+                if (on[i]->what != PE_RE_CUE_BLOOD) continue;
+                CHECK(by.frames == (unsigned)drops * 2 && on[i]->a == 0x22400 && on[i]->c == 0 + 1 && on[i]->about);
+                CHECK(on[i]->off[0] == 350 && on[i]->off[1] == -400 + drops * 100 && on[i]->off[2] == 400 - drops * 150 && !on[i]->dir);
+                drops++;
+            }
+        }
+        CHECK(drops == 4);
+        PeReCueMemo over = {0};                             /* EM23.C Pl_stumble_blood: six on each of three frames */
+        by.state = PE_RE_PLAYER_DIED, by.blow = 1;
+        static const int part[3] = {4, 3, 1}, dir[3] = {2128, 1334, 2534};
+        for (by.frames = 0; by.frames < 5; by.frames++) {
+            const int k = pe_re_cues_due("re2", &by, 0x23, &over, on, 32);
+            int sprays = 0;
+            for (int i = 0; i < k; i++) {
+                if (on[i]->what != PE_RE_CUE_BLOOD) continue;
+                CHECK(by.frames < 3 && on[i]->c == part[by.frames] + sprays % 3 + 1);
+                CHECK(on[i]->dir == dir[by.frames] + (sprays < 3 ? 0 : 0x400) && !on[i]->about);
+                if (sprays == 1) CHECK(on[i]->a == 0x21000);
+                if (sprays == 5) CHECK(on[i]->a == 0x1000);
+                sprays++;
+            }
+            CHECK(sprays == (by.frames < 3 ? 6 : 0));
+        }
+        PeReCueMemo head = {0};                             /* its bite's kill has its own */
+        by.blow = 4, by.frames = 0;
+        for (int i = 0, k = pe_re_cues_due("re2", &by, 0x23, &head, on, 32); i < k; i++) CHECK(on[i]->what != PE_RE_CUE_BLOOD);
+    }
     st.blow = 15, st.hits = 2;                              /* a claw on EM24: blood and shakes */
     n = pe_re_cues_due("re2", &st, 0x24, &memo, due, 16);
     CHECK(n == 3 && due[0]->what == PE_RE_CUE_BLOOD && due[0]->a == 0x2400 && due[0]->c == 0 + 1);   /* on her chest */

@@ -58,6 +58,7 @@
 
 #include "pe_enemy_alligator_re2.h"
 #include "pe_re_enemy_internal.h"
+#include "pe_enemy_hits_re2.h"
 #include "pe_enemy_grab_re2.h"
 
 #define MOD_ID PE_ENEMY_MOD_ID
@@ -283,6 +284,7 @@ static int land(Foe *f, int damage200, int floor200, int power) {
     pe_mod_log(MOD_ID, "battle: %s lands move %d (%d of 200)", f->pack->name, f->move, damage200);
     s_re.hits++;
     s_re.last = s_cur, s_re.last_blow = f->move;
+    if (damage200 > 0) pe_enemy_hits_landed(f, damage200);
     if (!f->holding && damage200 >= 0) s_re.strike = s_cur, s_re.strike_blow = f->move;   /* one taking no life doesn't move her */
     if (loss >= 0 && loss >= s_v->aya_hp && s_v->aya_hp > 0) s_re.killer = s_cur, s_re.killer_blow = pe_enemy_ivy_bites(f) ? PE_RE2_IVY_KILLS : f->move;
     return 1;
@@ -457,6 +459,13 @@ static int on_actor_render(void *ctx, void *user) {
         if (dist <= s_foe[i].radius * 2 && (best < 0 || dist < near)) best = i, near = dist;
     }
     if (best >= 0) draw_flecks(best, (const GteMatrix *)d->view, x, a->pos_y / 65536.0, z);
+    for (int i = 0; i < 2 * FOES; i++) {   /* greyed by fire or a spark, and still once beaten */
+        const Foe *f = &s_foe[i % FOES];
+        uint8_t rgb[3];
+        if (f->actor != a || !f->pack || !(i < FOES ? f->used : !f->used && f->lies)) continue;
+        if (pe_enemy_hits_grey(f, rgb)) pe_enemy_body_tint(rgb);
+        break;
+    }
     for (int i = 0; i < FOES; i++)
         if (s_foe[i].used && s_foe[i].habit == pe_enemy_habit_of(0x37) && s_foe[i].actor == a && s_foe[i].pack) {
             pose_arm(&s_foe[i], a);
@@ -754,13 +763,14 @@ static void step_spent(Foe *f) {
     const int count = (int)(f->frame * 30.0 / f->pack->fps), stamps = !(player_number() & 1);
     if (f->crawl_turn != count && count == (stamps ? 0x16 : 0x1B)) {
         if (stamps) host_blood(f, 0x8001000, 0, 0, 0);
+        pe_enemy_limbs_head_goes(f, stamps);
         host_sound(f, stamps ? 2 : 8), host_shake(f, 1, 4, 250, 250, 0);
     }
     if (f->crawl_turn != count && count >= 23 && count <= 41 && (count & 1))
         host_blood(f, 0x1000, 8, (host_rnd(NULL) << 2) - 0x200, 0);
     f->crawl_turn = count;
     pe_enemy_pair_goes(f, PE_PAIR_PARTS, count);
-    if (!s_v->clip_done) return;
+    if (!s_v->clip_done || pe_enemy_limbs_head_rolls(f)) return;
     s_ctl->set_death_pose(s_cur, 60);
     s_ctl->defeat(s_cur);
 }
@@ -2405,9 +2415,11 @@ static void burns(Foe *f, int how, int near) {
             pe_mod_log(MOD_ID, "battle: %s %s", f->pack->name, how == PE_RE2_BURN_ACID ? "melts" : "burns");
         if (arm && !f->habit->crawls && !f->dmg.crawling) pe_enemy_limbs_melt(f, arm);
     } else if (f->kind == 0x3A) {
-        uint32_t parts;
-        if (pe_re2_burn_moth(&f->burn, how) && pe_enemy_damage_sever(f->dmg_prof, &f->dmg, PE_LIMB_WINGS, &parts))
-            pe_mod_log(MOD_ID, "battle: %s's wings burn away", f->pack->name);
+        uint32_t parts = 0;
+        const int had = f->burn.wings > 0;
+        const int gone = pe_re2_burn_moth(&f->burn, how) && pe_enemy_damage_sever(f->dmg_prof, &f->dmg, PE_LIMB_WINGS, &parts);
+        if (gone) pe_mod_log(MOD_ID, "battle: %s's wings burn away", f->pack->name);
+        if (had) pe_enemy_hits_wings(f, how, gone, parts);
     } else if (f->kind == 0x25 && how == PE_RE2_BURN_ACID) {
         const int leg = pe_re2_spider_leg(&f->burn, host_rnd, f);
         if (leg >= 0) pe_enemy_limbs_spider(f, leg, 1);
@@ -3159,7 +3171,8 @@ static int on_foreground(void *ctx, void *user) {
     const PeHookFieldForeground *frame = ctx;
     (void)user;
     for (int i = 0; frame && pe_in_battle() && i < FOES; i++)
-        if ((s_foe[i].used || s_foe[i].g5 == G5_GONE || pe_enemy_ivy_dying(&s_foe[i])) && s_foe[i].pack && s_foe[i].shape.on)
+        if ((s_foe[i].used || s_foe[i].g5 == G5_GONE || pe_enemy_ivy_dying(&s_foe[i]) ||
+             (s_foe[i].lies && s_foe[i].shape.stained)) && s_foe[i].pack && s_foe[i].shape.on)
             pe_re_tint(frame->ordering, 4096, frame->slot, s_foe[i].pack, shapes_of(&s_foe[i]), &s_foe[i].shape,
                        pe_enemy_ivy_triangles(&s_foe[i], frame->slot));
     return 0;
@@ -3432,7 +3445,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         pe_enemy_g4_ledge_begin(f);
         pe_enemy_licker_begin(f);
         pe_enemy_mr_x_begin(f);
-        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f), pe_enemy_ivy_begin(f);
+        pe_enemy_flinch_begin(f), pe_enemy_flower_begin(f), pe_enemy_gait_begin(f), pe_enemy_ivy_begin(f), pe_enemy_hits_begin(f);
         double at;
         if (f->kind == 0x36 && f->shape.on && v->slot >= 0 && in_room(f, &at)) {
             f->facing = LANE_FACING, s_ctl->face(s_cur, f->facing);
@@ -3461,6 +3474,7 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
         }
     }
     step_dying(f);
+    pe_enemy_hits_step(f);
     if (pe_enemy_halves_step(f) || pe_enemy_death_step(f) || pe_enemy_ivy_dies(f)) return PE_CONTROL_DONE;
     if (v->aya_hp <= 0) {
         const int r = finish(f);
@@ -3505,8 +3519,9 @@ static int step(void *user, int foe, const PeEnemyFoeView *v) {
     if (!dying && !pe_enemy_beast_is(f) && !pe_enemy_ivy_is(f)) step_enemy_cries(f, v);   /* those cry by their own rules */
     if (v->hurt) {
         pe_enemy_turns_to(f->partner_shot > 0);            /* thrown away from who shot it */
-        if (!pe_enemy_ivy_is(f) && f->kind != 0x22 && f->kind != 0x24 && !blood(f)) bleed(f, f->habit->bleed);   /* (theirs by the weapon) */
-        if (!pe_enemy_ivy_is(f)) pe_enemy_elemental_hit(f);
+        const unsigned own = pe_enemy_hits_hurt(f);
+        if (!pe_enemy_ivy_is(f) && f->kind != 0x22 && f->kind != 0x24 && !(own & PE_RE2_HIT_BLOOD) && !blood(f)) bleed(f, f->habit->bleed);   /* (theirs by the weapon) */
+        if (!pe_enemy_ivy_is(f) && !(own & PE_RE2_HIT_ELEMENT)) pe_enemy_elemental_hit(f);
         pe_enemy_turns_to(0);
         pe_enemy_mr_x_effect(f);
         pe_enemy_ivy_hurt(f);

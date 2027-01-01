@@ -395,6 +395,7 @@ int pe_enemy_g_adult_react(Foe *f) {
         pe_adult_recover(r, v->clip_done);
     }
     if (r->move != previous) {
+        pe_enemy_hits_arm(f, r->move);
         if (!r->move) {
             pe_enemy_idle(f);
             return 1;

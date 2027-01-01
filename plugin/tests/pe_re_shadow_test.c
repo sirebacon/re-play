@@ -67,6 +67,12 @@ static void test_re2_sizes(void) {
     assert(!pe_re_shadow_look(pe_re2_shadow(0x24, 0), 9000, 0, &look));
     /* a dog's blood under it once it dies */
     assert(pe_re_shadow_look(pe_re2_shadow(0x20, 0), 0, 10, &look) && look.half_x == 1200 + 80 && look.rgb[0] == 0x10);
+    /* the ivy's blood under it, wider each of 90 frames (EM2E.C Em2e_kage_move) */
+    assert(pe_re_shadow_look(pe_re2_shadow(0x2E, 0), 0, 0, &look) && look.rgb[0] == 0x80);
+    const int ivy_x = look.half_x, ivy_z = look.half_z;
+    assert(pe_re_shadow_look(pe_re2_shadow(0x2E, 0), 0, 90, &look) && look.half_x == ivy_x + 90 * 8 && look.half_z == ivy_z + 90 * 8);
+    assert(look.rgb[0] == 0x6F && look.rgb[1] == 0x3F && look.rgb[2] == 0x3F);
+    assert(pe_re_shadow_look(pe_re2_shadow(0x2E, 0), 0, 400, &look) && look.half_x == ivy_x + 90 * 8);
     /* none: Mr. X's kinds, G's first form's Type 5, the tentacle still in its hole, the embryo's first two */
     assert(!pe_re2_shadow(0x23, 0) && !pe_re2_shadow(0x3F, 0));
     assert(!pe_re2_shadow(0x30, 5) && pe_re2_shadow(0x30, 0));

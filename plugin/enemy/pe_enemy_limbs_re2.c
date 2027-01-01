@@ -120,6 +120,38 @@ void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const d
     falls(l, way, speed, 0, 20, rnd(ctx) << 4, 0);
 }
 
+void pe_re2_loose_kicked(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]) {
+    const double a = (facing + 0x800) * 3.14159265358979323846 / 2048;
+    begin(l, part, part, m, at);
+    l->state = PE_RE2_LOOSE_ROLLS, l->lands = 3, l->gravity = 50;
+    l->v[0] = (int)lround(300 * cos(a)), l->v[1] = -300, l->v[2] = (int)lround(-300 * sin(a));
+}
+static int halved(int v) { return v >= 0 ? v / 2 : -((1 - v) / 2); }          /* arithmetic shifts */
+static int quarter(int v);
+/* Em10_Kubigoro: it turns on its own axes, off walls as fast as it came, and lies on the floor 200 up */
+static int rolls(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx) {
+    const int32_t was[3] = {l->at[0], l->at[1], l->at[2]};
+    const double x = 0x40 * 3.14159265358979323846 / 2048, z = 0x80 * 3.14159265358979323846 / 2048;
+    const double by[3][3] = {{cos(z), -sin(z), 0}, {cos(x) * sin(z), cos(x) * cos(z), -sin(x)}, {sin(x) * sin(z), sin(x) * cos(z), cos(x)}};
+    double to[3][3];
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) to[r][c] = l->m[r][0] * by[0][c] + l->m[r][1] * by[1][c] + l->m[r][2] * by[2][c];
+    memcpy(l->m, to, sizeof to);
+    int met = 1;
+    for (int k = 0; k < 3; k++) l->at[k] += l->v[k];
+    if (walled && walled(ctx, l->at)) {
+        memcpy(l->at, was, sizeof was);
+        l->v[0] = -l->v[0], l->v[2] = -l->v[2], met = 3;
+        if (!--l->lands || walled(ctx, l->at)) { l->state = PE_RE2_LOOSE_NONE; return 0; }
+    }
+    l->v[1] += l->gravity;
+    if (floor - 200 >= l->at[1]) return met;
+    l->at[1] = floor - 200;
+    l->v[0] = halved(l->v[0]), l->v[2] = halved(l->v[2]), l->v[1] = -quarter(l->v[1]);
+    if (!--l->lands) { l->state = PE_RE2_LOOSE_NONE; return 0; }
+    return 2;
+}
+
 /* JOINT.C Parts_bomb: through floor and wall, slower every frame, for 29 frames */
 static int bursts(PeRe2Loose *l) {
     if (l->hold-- <= 0) { l->state = PE_RE2_LOOSE_NONE; return 0; }
@@ -140,6 +172,7 @@ static int quarter(int v) { return v >= 0 ? v / 4 : -((3 - v) / 4); }   /* an ar
 
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx) {
     if (l->state == PE_RE2_LOOSE_BURSTS) return bursts(l);
+    if (l->state == PE_RE2_LOOSE_ROLLS) return rolls(l, floor, walled, ctx);
     if (l->state != PE_RE2_LOOSE_FALLS) return 0;
     int landed = 0;
     l->v[1] += l->gravity;

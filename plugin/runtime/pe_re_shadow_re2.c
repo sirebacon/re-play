@@ -12,6 +12,8 @@
 /* Poly colours as words (r in the low byte): what a death leaves under the body */
 #define RED_POOL {0x10, 0xBF, 0xBF}      /* 0xBFBF10: takes green and blue away, red stays */
 #define GREEN_POOL {0xBF, 0x10, 0xBF}    /* 0xBF10BF */
+#define IVY_POOL {0x6F, 0x3F, 0x3F}     /* 0x3F3F6F */
+#define IVY_SPREADS .pool = {.rgb = IVY_POOL, .grow_x = 8, .grow_z = 8, .frames = 90}   /* EM2E.C Em2e_kage_move, as Em2e_Dead has it */
 #define MOTH_POOL {0xAF, 0x4F, 0xAF}     /* 0xAF4FAF */
 
 #define FLAT(x, z) {.half_x = (x), .half_z = (z), .rgb = PLAIN}
@@ -56,8 +58,8 @@ static const PeReShadowRule k_2d = FLAT(600, 700);                     /* EM2D.C
 /* EM2E.C Em2e_Init, by its Type & 0xFF0F: 0x6004 and 0x6005 keep one unseen (Be_flg 0x400), 6 lies 700 behind it,
  * the rest 400 to its side, on part 10 */
 static const PeReShadowRule k_ivy_hidden = {.half_x = 1800, .half_z = 900, .off_x = -500, .rgb = PLAIN, .unseen = 1};
-static const PeReShadowRule k_ivy_6 = {.half_x = 900, .half_z = 1800, .off_z = -700, .rgb = PLAIN};
-static const PeReShadowRule k_ivy = {.half_x = 2200, .half_z = 1000, .off_x = -400, .rgb = PLAIN};
+static const PeReShadowRule k_ivy_6 = {.half_x = 900, .half_z = 1800, .off_z = -700, .rgb = PLAIN, IVY_SPREADS};
+static const PeReShadowRule k_ivy = {.half_x = 2200, .half_z = 1000, .off_x = -400, .rgb = PLAIN, IVY_SPREADS};
 /* EM2F.C Em2f_Init: Type & 0xFF 0 keeps one unseen (Be_flg 0x400), under 0x20 has none, the rest 0x320190 */
 static const PeReShadowRule k_tentacle_hidden = {.half_x = 400, .half_z = 50, .rgb = PLAIN, .unseen = 1};
 static const PeReShadowRule k_tentacle = FLAT(400, 50);

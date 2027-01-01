@@ -57,6 +57,18 @@
 #define ON PE_RE_CUE_START
 #define STOP(state, lo, blow) {state, lo, lo, blow, PE_RE_CUE_START, 0, PE_RE_CUE_STOP, 0, 0, 0, 0, 0, 0}
 #define DIED PE_RE_PLAYER_DIED
+/* On part `part`, `x, y, z` off it: at a frame of it, turned about with her struck from behind, or not */
+#define SPURT(state, at, kind, blow, bit, part, turn, x, y, z, about) \
+    {state, kind, kind, blow, PE_RE_CUE_FRAME, at, PE_RE_CUE_BLOOD, 0, bit, 1100, (part) + 1, 0, 0, {x, y, z}, turn, about}
+/* EM22.C func_80104204, EM24.C Dm_eff_bite_blood: the leap's blood, down her front over 7 frames */
+#define LEAP_BLEEDS(kind) \
+    SPURT(STRUCK, 0, kind, 32, 0x22400, 0, 0, 350, -400, 400, 1), SPURT(STRUCK, 2, kind, 32, 0x22400, 0, 0, 350, -300, 250, 1), \
+    SPURT(STRUCK, 4, kind, 32, 0x22400, 0, 0, 350, -200, 100, 1), SPURT(STRUCK, 6, kind, 32, 0x22400, 0, 0, 350, -100, -50, 1)
+/* EM23.C Pl_stumble_blood: run over, six sprays a frame on three parts running from `p` */
+#define CRUSHED(at, p, turn, ax, ay, az, bx, by, bz, cx, cy, cz) \
+    SPURT(DIED, at, 0x23, -1, 0x11800, p, turn, ax, ay, az, 0), SPURT(DIED, at, 0x23, -1, 0x21000, (p) + 1, turn, bx, by, bz, 0), \
+    SPURT(DIED, at, 0x23, -1, 0x11800, (p) + 2, turn, cx, cy, cz, 0), SPURT(DIED, at, 0x23, -1, 0x22000, p, (turn) + 0x400, ax, ay, az, 0), \
+    SPURT(DIED, at, 0x23, -1, 0x1800, (p) + 1, (turn) + 0x400, bx, by, bz, 0), SPURT(DIED, at, 0x23, -1, 0x1000, (p) + 2, (turn) + 0x400, cx, cy, cz, 0)
 #define HIT PE_RE_CUE_HIT
 #define HELD PE_RE_PLAYER_HELD
 #define STRUCK PE_RE_PLAYER_STRUCK
@@ -89,6 +101,7 @@ static const PeReCue k_re2[] = {
     V0(ON, STRUCK, 0x22, 0x22, 32, 10, 0), V0(ON, STRUCK, 0x24, 0x24, 32, 10, 0),
     VF(ON, STRUCK, 0x22, 0x22, 32, 22, 255, 50, 3), VF(ON, STRUCK, 0x24, 0x24, 32, 22, 255, 50, 3),
     VF(ON, STRUCK, 0x22, 0x22, 32, 12, 55, 40, 22), VF(ON, STRUCK, 0x24, 0x24, 32, 12, 55, 40, 22),
+    LEAP_BLEEDS(0x22), LEAP_BLEEDS(0x24),
     BLOOD(ON, STRUCK, 0x22, 0x22, 21, 0x2400, 1100, 0), BLOOD(ON, STRUCK, 0x24, 0x24, 15, 0x2400, 1100, 0),
     V0(ON, STRUCK, 0x22, 0x22, 21, 5, 0), V0(ON, STRUCK, 0x24, 0x24, 15, 5, 0),
     VF(ON, STRUCK, 0x22, 0x22, 21, 11, 200, 40, 3), VF(ON, STRUCK, 0x24, 0x24, 15, 11, 200, 40, 3),
@@ -119,6 +132,8 @@ static const PeReCue k_re2[] = {
     VF(ON, DIED, 0x23, 0x23, 4, 5, 70, 140, 106), V0(ON, DIED, 0x23, 0x23, 4, 3, 110),
     VF(ON, DIED, 0x23, 0x23, 4, 20, 255, 120, 108), VF(ON, DIED, 0x23, 0x23, 4, 20, 190, 100, 128),
     VF(ON, DIED, 0x23, 0x23, 4, 145, 160, 30, 148), STOP(DIED, 0x23, 4),
+    CRUSHED(0, 4, 2128, 0, 0, 0, 0, 0, 0, 0, 200, 0), CRUSHED(1, 3, 1334, 0, 200, 0, 0, 300, 0, 0, 200, 0),
+    CRUSHED(2, 1, 2534, -300, -500, 200, 0, 0, 200, -200, 600, 400),
     VF(ON, DIED, 0x23, 0x23, -1, 53, 240, 40, 0), STOP(DIED, 0x23, -1),
     V0(ON, DIED, 0x2A, 0x2A, 2, 3, 0), V1(ON, DIED, 0x2A, 0x2A, 2, 8, 255, 0), VF(ON, DIED, 0x2A, 0x2A, 2, 4, 255, 40, 8),
     STOP(DIED, 0x2A, 2),
@@ -162,6 +177,9 @@ static const PeReCue k_re2[] = {
 #undef STOP
 #undef DIED
 #undef BLOOD
+#undef SPURT
+#undef LEAP_BLEEDS
+#undef CRUSHED
 #undef SE
 #undef VF
 #undef V1

@@ -129,6 +129,35 @@ static void bursts_apart(void) {
     assert(pe_re2_loose_fall(&l, 0, NULL, NULL) && !pe_re2_loose_push(&l));
 }
 
+/* EM10_S0.C Em10_Kubigoro: a crawler's head kicked off */
+static int s_walled;
+static int any_wall(void *ctx, const int32_t at[3]) { (void)ctx, (void)at; return s_walled; }
+static int wall_once(void *ctx, const int32_t at[3]) { (void)ctx; return at[0] < -600; }
+static void head_kicked(void) {
+    PeRe2Loose l;
+    const double as_is[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const int32_t from[3] = {0, -500, 0};
+    pe_re2_loose_kicked(&l, 8, 0, as_is, from);
+    assert(l.state == PE_RE2_LOOSE_ROLLS && l.part == 8 && l.last == 8 && l.v[0] == -300 && l.v[1] == -300 && !l.v[2]);
+    assert(pe_re2_loose_fall(&l, 0, NULL, NULL) == 1 && l.at[0] == -300 && l.at[1] == -800 && l.v[1] == -250);
+    assert(fabs(l.m[0][0] - cos(0x80 * 3.14159265358979323846 / 2048)) < 1e-9);          /* it turns on its own axes */
+    int landed = 0, frames = 1, goes;
+    while ((goes = pe_re2_loose_fall(&l, 0, NULL, NULL)) != 0) {
+        assert(++frames < 400 && goes != 3);
+        if (goes != 2) continue;
+        landed++;
+        assert(l.at[1] == -200 && l.v[0] == (landed == 1 ? -150 : -75) && l.v[1] <= 0);
+    }
+    assert(landed == 2 && l.state == PE_RE2_LOOSE_NONE);                                 /* gone on its third */
+    /* off a wall it goes back the way it came, and that counts as one */
+    pe_re2_loose_kicked(&l, 8, 0, as_is, from);
+    for (frames = 0; pe_re2_loose_fall(&l, 0, wall_once, NULL) != 3; frames++) assert(frames < 5);
+    assert(l.v[0] == 300 && l.at[0] == -600 && l.lands == 2);
+    /* shut in: gone at once, not for ever in the wall */
+    pe_re2_loose_kicked(&l, 8, 0, as_is, from), s_walled = 1;
+    assert(!pe_re2_loose_fall(&l, 0, any_wall, NULL) && l.state == PE_RE2_LOOSE_NONE);
+}
+
 int main(void) {
     /* where a zombie takes hold of her: on its feet, on the floor, and nobody else's rule */
     int cone = 7;
@@ -141,7 +170,7 @@ int main(void) {
     assert(!pe_re2_zombie_takes(500, 0x80, 1, 0) && pe_re2_zombie_takes(500, -0x80, 1, 0));    /* no right arm */
     assert(pe_re2_zombie_takes(500, 0x80, 0, 1) && !pe_re2_zombie_takes(500, -0x80, 0, 1));    /* no left arm */
 
-    shots(), tears(), falls(), acid_and_legs(), bursts_apart();
+    shots(), tears(), falls(), acid_and_legs(), bursts_apart(), head_kicked();
     puts("enemy limbs ok");
     return 0;
 }

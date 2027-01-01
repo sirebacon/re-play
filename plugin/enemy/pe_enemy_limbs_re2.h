@@ -23,7 +23,7 @@ int pe_re2_arm_torn(int lost, int (*rnd)(void *ctx), void *ctx);
 uint32_t pe_re2_zombie_cut(int shotgun, int column);
 
 /* A part off its body, with those after it on the same limb */
-enum { PE_RE2_LOOSE_NONE, PE_RE2_LOOSE_HELD, PE_RE2_LOOSE_FALLS, PE_RE2_LOOSE_BURSTS };
+enum { PE_RE2_LOOSE_NONE, PE_RE2_LOOSE_HELD, PE_RE2_LOOSE_FALLS, PE_RE2_LOOSE_BURSTS, PE_RE2_LOOSE_ROLLS };
 typedef struct {
     int state, part, last;        /* PE_RE2_LOOSE_*, its first part and its last */
     int32_t at[3];                /* where it is */
@@ -53,6 +53,9 @@ void pe_re2_loose_plant(PeRe2Loose *l, int part, int facing, const double m[3][3
 enum { PE_RE2_HEAD_DIE02 = 0x101030, PE_RE2_HEAD_DIE03 = 0x101040 };
 void pe_re2_loose_head(PeRe2Loose *l, int part, int heading, uint32_t rgb, const double m[3][3], const int32_t at[3]);
 void pe_re2_loose_blown(PeRe2Loose *l, int arm, int facing, const double m[3][3], const int32_t at[3]);
+/* A crawler's head as it is kicked off (EM10_S0.C Em10_Kubigoro): back over its body, tumbling, until it has met floor
+ * or wall three times */
+void pe_re2_loose_kicked(PeRe2Loose *l, int part, int facing, const double m[3][3], const int32_t at[3]);
 /* A part of a crow blown apart (EM21.C Em21_parts_bobm_set, Em21_parts_fall_set): it flies off along `heading`, or falls */
 void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const double m[3][3], const int32_t at[3], int (*rnd)(void *ctx),
                        void *ctx);
@@ -60,6 +63,7 @@ void pe_re2_loose_crow(PeRe2Loose *l, int part, int bursts, int heading, const d
  * GT4): each face is out along its first corner's normal by this much on each axis, the normal's >> 10 times it
  * (MD_SUB.C Bomb_tbl's first row at the frame), its faces all the one colour `rgb`, unlit. 0 for a part that doesn't. */
 int32_t pe_re2_loose_push(const PeRe2Loose *l);
-/* A frame of its fall: `floor` below it, `walled` whether a wall is there. 1 it goes on, 2 it also landed, 0 it is gone */
+/* A frame of its fall: `floor` below it, `walled` whether a wall is there. 1 it goes on, 2 it also landed (ROLLS: 3 it
+ * also met a wall), 0 it is gone */
 int pe_re2_loose_fall(PeRe2Loose *l, int32_t floor, int (*walled)(void *ctx, const int32_t at[3]), void *ctx);
 #endif

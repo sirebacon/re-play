@@ -15,7 +15,7 @@
 
 #include "pe_re_esp.h"
 
-enum { PE_RE_RIDERS_MAX = 8 };
+enum { PE_RE_RIDERS_MAX = 24 };
 
 typedef struct PeReRider {
     uint8_t on, slot, id, type;             /* the effect it moves, while that slot still runs it */

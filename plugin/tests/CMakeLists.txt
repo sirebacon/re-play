@@ -58,6 +58,10 @@ add_executable(test-enemy-limbs pe_enemy_limbs_re2_test.c)
 target_link_libraries(test-enemy-limbs PRIVATE re-play-core)
 target_compile_options(test-enemy-limbs PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
 add_test(NAME enemy-limbs COMMAND test-enemy-limbs)
+add_executable(test-enemy-hits pe_enemy_hits_test.c)
+target_link_libraries(test-enemy-hits PRIVATE re-play-core)
+target_compile_options(test-enemy-hits PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME enemy-hits COMMAND test-enemy-hits)
 
 # How RE2's zombies die.
 add_executable(test-enemy-death pe_enemy_death_re2_test.c)
