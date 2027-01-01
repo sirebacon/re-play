@@ -27,11 +27,11 @@ audio	Snd_sys_stereo	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU
 audio	Snd_vab_close	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
 diedemo	Die_blood_move_init	covered	the three sheets of blood that run down: pe_re_diedemo_re2
 diedemo	Die_blood_move_main	done	YOU DIED and its blood: pe_re_diedemo_card_re2.c, pe_re_stage_death.c
-diedemo	Die_demo	done	pe_re_diedemo_start, _tick and _end
-diedemo	Die_demo_move	done	pe_re_diedemo_start, _tick and _end
+diedemo	Die_demo	covered	runs the death demo each frame: pe_re_play.c with pe_re_diedemo_start (test pe_re_diedemo_test.c)
+diedemo	Die_demo_move	covered	the demo's states: pe_re_diedemo_tick (test pe_re_diedemo_test.c)
 diedemo	Die_enemy_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Die_light_set	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
-diedemo	Die_move_end	done	pe_re_diedemo_start, _tick and _end
+diedemo	Die_move_end	covered	the demo's end, back to the title or checkpoint: pe_re_diedemo_end (test pe_re_diedemo_test.c)
 diedemo	Die_move_set_cut	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Die_move_set_cut_usual	done	the death camera: pe_re_diedemo.c, pe_re_diedemo_re2.c, pe_re_death_pe1.c
 diedemo	Die_spr_init	covered	sets up YOU DIED and its blood: pe_re_diedemo_re2
@@ -69,10 +69,13 @@ EM10	Em10_mv02	done	pe_enemy_gait_re2.c reaches, played by pe_re_enemy_gait_re2.
 EM10	Em10_mv08	done	pe_re_enemy_gait_re2.c pe_enemy_gait_feeds: it kills her in its hands, goes down on her and feeds; seen: 1-00
 EM10	Em10_mv0e	done	pe_enemy_gait_re2.c turns and lunges: a quick turn to one beside it, then a lunge that may catch her; pe_enemy_gait_test.c, the turn seen in 1-00, the catch only tested
 EM10	Em10_mv10	done	pe_enemy_gait_re2.c is_sick: sick before her partner; pe_enemy_gait_test.c, not seen in the game. Not wired for Sherry as the player
+EM10	Em10_Kubigoro	todo	kicked free in Claire's slot, the crawler's head pops off, bounces with sound 7 and goes; Leon's stamp bursts head part 8. Ours (pe_re_enemy_rules.c step_spent) only plays the sound and the spurt (PLAN 38)
+EM10	PLDAMEGE_EM	todo	the grab clips are ours (pe_re_enemy_pair_re2.c, test enemy-pair); missing is Em10_water, four splashes every 16 frames while a zombie holds her in water (PLAN 38)
 EM20	hit_ck_main	covered	pe_enemy_dog_re2.c / pe_re_enemy_habits_re2.c k_dog (20 dmg)
 EM20	Em20_Move_sleep	done	pe_enemy_dog_sleep_test.c and pe_mod_re_session_synth_test.c: sleep, alarm, wake and follow
 EM20	Em20_Init	covered	pe_enemy_dog_init_test.c and pe_mod_re_session_synth_test.c: kennel start and sleeping pose
 EM20	Em20_Die_nml	done	pe_enemy_dog_death_test.c: ground slide and airborne landing followed by the lying pose
+EM20	Em20_Mv_critical10	covered	called from Em20_Move_critical: moves 23, 24 then 25 twice: pe_re2_dog_kill_step, then pe_enemy_dog_devours (test pe_enemy_beasts_test.c)
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
 EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)
@@ -80,6 +83,13 @@ EM22	Em22_Die	done	pe_enemy_licker_death_test.c, pe_enemy_climb_test.c: floor, w
 EM22	Em22_Damage	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM22	Em22_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM22	Em22_mv14	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
+EM22	Dm_eff_spark	todo	a Sparkshot hit puts five sparks on parts 6, 15, 1, 2 and 20 over 16 frames and greys it (Color_chg 0x48); ours gives one effect at part 0 (pe_enemy_elemental_hit) (PLAN 38)
+EM22	Em22_Atd_set_2	todo	a licker that starts on a wall or ceiling has narrower bodies (Eff_at_r 484, not 700) and a third box 0x400 ahead; ours keeps 700 (pe_re_area_re2.c width_of) (PLAN 37)
+EM22	Em22_search_lv1	todo	after the first noise RE2's licker rears and listens (mv0e with mv04), and attacks only on her moving within 3000, a shot within 5000, or running or landing further; ours goes for her on the first noise (pe_re_climbers_re2.c) (PLAN 37)
+EM22	Em22_set_cut_ck	todo	called from Em22_Die: marks its parts to be culled one by one against the camera's area, so a body across an area edge still shows; ours hides whole bodies by their root (pe_re_play.c hide_outside_camera). Check against the disc first (PLAN 39)
+EM22	Em22_tongue_move	covered	called from EM_MAIN: the tongue's 17-frame wait, grow and draw back: pe_re2_shape_licker_tongue (test pe_re_shape_test.c)
+EM22	Gunarea_chg	todo	each state sets which aim heights can hit it (Be_flg bits 26 to 28, read as part_mask by PL_WEP.C): low shots on the floor, high on a wall or ceiling, none at Gun_area 5. Nothing of ours reads it (PLAN 37)
+EM22	func_80104204	todo	when the leap hits her, four bursts of her blood (Set_esp_s 0x2400) down her body over 7 frames; ours has no BLOOD row for move 32 (pe_re_feedback_re2.c) (PLAN 38)
 EM23	Em23_add_dm	covered	pe_enemy_alligator_re2.c / pe_re_enemy_habits_re2.c k_alligator_blows (60 dmg)
 EM24	Em24_mv08	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 7 (tongue, 25 dmg)
 EM24	Em24_mv09	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 15 (claw, 15 dmg)
@@ -90,6 +100,13 @@ EM24	Em24_mv02	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch,
 EM24	Em24_mv04	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM24	Em24_mv0c	done	pe_enemy_licker_hit_test.c: reaction, recovery and dispatch, pe_enemy_climb_test.c: wall falls
 EM24	Em24_Wall_escape	done	pe_enemy_licker_escape_test.c: twenty contacts and the turn at 21
+EM24	Dm_eff_bite_blood	todo	as EM22's leap: four bursts of her blood over 7 frames; no BLOOD row for its leap (PLAN 38)
+EM24	Dm_eff_spark	todo	as EM22: five sparks over 16 frames and the 0x48 grey; ours one effect at part 0 (PLAN 38)
+EM24	Em24_Atd_set_2	todo	as EM22: on a wall Eff_at_r 484 and a third box; ours 700 (PLAN 37)
+EM24	Em24_search_lv1	todo	as EM22: the listening loop before it attacks (PLAN 37)
+EM24	Em24_set_cut_ck	todo	called from Em24_Die: as EM22's, parts culled one by one; ours hides the whole body by its root. Check against the disc first (PLAN 39)
+EM24	Em24_tongue_move	covered	called from EM_MAIN: pe_re2_shape_licker_tongue with the k_tongue ramp (test pe_re_shape_test.c test_licker_tongue)
+EM24	Gunarea_chg	todo	as EM22's: which aim heights can hit it, none during Em24_mv17's drop (PLAN 37)
 EM25	atck_ck_main	covered	pe_re_enemy_habits_re2.c k_spider_blows move 7 (20 dmg)
 EM25	Em25_dm_H2SO4	done	pe_re2_spider_leg, pe_re2_loose_spider: one leg of eight at random, while three or more are left
 EM25	Em25_mv071	covered	pe_re_enemy_habits_re2.c k_spider_blows move 11 (poison spit)
@@ -106,6 +123,10 @@ EM2A	Em2a_Damage	done	pe_enemy_mr_x_test.c: four-hit selection, reserve threshol
 EM2A	Em2a_walk	done	pe_enemy_mr_x_walk_test.c: distance thresholds, turns and wall escape
 EM2A	Em2a_where	done	pe_enemy_mr_x_where_test.c: turn after player death, gated by shown camera
 EM2A	Em2a_cri	done	pe_enemy_mr_x_cri_test.c: pose sequence, facing-dependent positioning and impact timing
+EM2A	Dm_eff_spark	todo	a Sparkshot hit runs 24 frames of sparks along Spark_tbl; ours one effect (pe_enemy_elemental_hit) (PLAN 38)
+EM2A	Goto00_r	na	called from Em2a_pl_dm_c: turns her back to him in the hit from behind; her facing in a hit is the battle's (pe_re_reaction_re2.c)
+EM2A	Pl_dm_set_normal	na	called from Em2a_att_t step 2, which nothing sets, and nothing in EM2A.C enters routine 7: dead code. Our pe_mr_x_choose picks move 15 as Em2a_att_t, to check (PLAN 37)
+EM2A	Ty_Jh_init	todo	called from Em2a_Init: Mr. X's skin that bends across his joints; pe_re_bend_re2.c has no table for him (PLAN 39)
 EM2B	Em2b_add_dm	covered	pe_re_enemy_habits_re2.c k_super_tyrant_blows (10/15/25/30 dmg)
 EM2E	Arm_ck_main	covered	pe_re_enemy_habits_re2.c k_ivy_blows move 2 (15 dmg) & still spit
 EM2E	Em2e_dmg_fire	done	takes no life over time, as RE2; Em2e_dmg_H2SO4 the same
@@ -125,6 +146,10 @@ EM2F	Em2f_move_atck	done	pe_enemy_ivy_re2.c pe_re2_tentacles_step/hit: within 70
 EM2F	Em2f_Init	done	pe_re_scd.c em_place: type 0 is its model alone, out of sight and in no fight; pe_mod_re_session_actors_test.c, seen: 6-10
 EM2E	Em2e_Die_fire	done	dies_of: its body goes black over the death; pe_re_shape_test.c, seen: 6-10. Its flames and smoke part by part: pe_enemy_ivy_re2.c, pe_enemy_ivy_test.c scorches
 EM2E	Em2e_Die_H2SO4	done	dies_of: turns dark red, its tentacles melt; pe_re_shape_test.c, seen: 6-10
+EM2E	Em2e_Pl_to_dmg	todo	called from Arm_ck_main: the plant's arm strike pushes her aside (her 3 or 4 with a 200 slide); pe_re_reaction_re2.c has no STRUCK rule for 0x2E or 0x39 (PLAN 37)
+EM2E	Em2e_kage_move	todo	called from Em2e_Dead: a dead plant's shadow turns 0x3F3F6F and spreads 8 a frame for 90 frames; k_ivy in pe_re_shadow_re2.c has no pool (PLAN 38)
+EM2E	Get_workm	na	called from EM_MAIN: only works out part matrices for later code; ours takes part places from the host (part_matrix)
+EM2E	Oba_ck_em2e	covered	called from EM_MAIN: bodies pushed apart: pe_re_solid_actors_apart (test pe_re_solid_test.c); RE2 moves only the plant
 EM2F	Em2f_dmg_fall	done	pe_enemy_limbs_re2.c pe_re2_loose_tentacle: a part torn off falls and lies; pe_enemy_ivy_test.c, seen: 6-10
 EM2F	Em2f_dmg_omake	done	pe_enemy_ivy_re2.c ARMS_LAST: a dead plant's tentacle strikes a last time at her; pe_enemy_ivy_test.c last_lashes, seen: 6-10
 EM2F	Em2f_dmg_H2SO4	done	pe_enemy_ivy_re2.c ARMS_MELT: an acid hit shrivels and melts one; pe_enemy_ivy_test.c, seen: 6-10
@@ -135,6 +160,9 @@ EM2F	Em2f_Die_nml	done	pe_re_holes_re2.c gun_hits: any other gun only counts, an
 EM30	Em30_die00	done	pe_enemy_g23_test.c: recoil, turn 17, lunge 4 and swipe 8; pe_re_enemy_death_re2.c tests the claw
 EM30	Em30_mv02	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 8 (30 dmg)
 EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
+EM30	Em30_core_me_mv	covered	called from EM_MAIN: the shoulder eye slides: pe_re2_shape_g1_step (test pe_re_shape_test.c)
+EM30	Em30_kuchi_mv	todo	called from Em30_mv09: Birkin's mouth works through three shapes during the change; pe_re2_shape_g1_change moves no mouth (PLAN 39)
+EM30	Em30_mgdm	todo	a magnum hit throws a line of blood on the floor away from her for about 16 frames (PLAN 38)
 EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
 EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
 EM33	Em33_Mv_tojo20	done	pe_re_entrances_re2.c g3_step + pe_re_shape_re2.c pe_re2_shape_g3_unfolds
@@ -143,34 +171,37 @@ EM34	Em34_mv0e	covered	pe_enemy_blows_re2.c pe_re2_g4_blows move 26 (20 dmg lung
 EM34	Em34_mv07	done	pe_enemy_cling_re2.c pe_re2_g4_meets, pe_re2_g4_cling_step, pe_re2_g4_spring: its jump catches a wall and springs off it; pe_enemy_cling_test.c
 EM37	Em37_mv0b	covered	pe_enemy_arm_re2.c PE_G_ARM_HAULS (hauls(), 15 dmg)
 EM37	Em37_mv0d	covered	pe_enemy_arm_re2.c PE_G_ARM_STABS (stabs(), 15 / 10 dmg)
+EM37	Em37_ob_at	na	called from EM_MAIN: hits nothing (the arm has nOba 0), it only refreshes the arm's points; the bodies that hit are Em37_ob_at1's, which ours has
+EM37	G5s_Jh_init	covered	called from Em37_Init: the arm skin's three bend tables: pe_g_arm_bend and pe_g_arm_skin
 EM3A	Em3a_dmg_fire	done	pe_re2_burn_moth: Burn_cnt 30, 15 a flame round and 6 a touch of the flamethrower, then its wings go. The burnt stumps' own model isn't drawn
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
 EM3A	Em3a_Move_wall	done	pe_enemy_cling_re2.c pe_re2_moth_step: hurt below 2/3 and 1/3 it makes for a wall and hangs 135 to 165 frames; pe_enemy_cling_test.c
 EM3A	Em3a_Move_wallset	done	pe_enemy_cling_re2.c pe_re2_moth_hangs: placed on its wall till let go or hit; pe_enemy_cling_test.c
+EM3A	Em3a_Wing	todo	called from EM_MAIN: struck, the wings flap fast for 12 frames; after flames, fire on the wings for 16 or 32 frames. Nothing of ours does it (PLAN 38)
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
 objects	Oba_ck_em	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
 objects	Oba_ck_em2	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
 objects	Oba_ck_em_at	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
-objects	Oba_set_ofs	covered	pe_re_solid.c box_of
+objects	Oba_set_ofs	covered	enemy bodies with offsets turned by facing: pe_re_enemy_rules.c place_bodies with k_bodies; ours turns only x
 objects	Om_explosion_set	done	pe_re_scd.c pe_re_scd_object_explode (0x404040 burst on G.Ob_model[1] in pe_re_session_canister_win)
-objects	Om_Jump_ck	na	empty in RE2
+objects	Om_Jump_ck	na	called from Om_move: empty in RE2
 objects	Oma_hit_ck_all	na	nothing in RE2 calls it
 objects	Oma_ob_pull2	covered	pe_re_solid.c onto_top
-objects	Oma_set_ofs	covered	pe_re_solid.c box_of
+objects	Oma_set_ofs	covered	a quarter turn swaps width, depth and the offsets: pe_re_solid.c box_of (test pe_re_solid_test.c)
 objects	Oma_Spl_updown_ck	done	pe_re_solid.c pe_re_solid_partner_climb_check wired in pe_re_session.c partner_walk; the climb itself is pe_re_partner_climb.c
 objects	Omd_in_check	covered	pe_re_solid.c over / within_height
 objects	Sce_Item	covered	pe_re_session.c zones; the kneel first (pe_re_player_move.c)
-objects	Sce_Message	covered	pe_re_session.c zones
-objects	Sce_Status	covered	pe_re_session.c zones
+objects	Sce_Message	covered	the zone's first word is the message: pe_re_session.c say_message
+objects	Sce_Status	covered	a status zone opens the item screen: pe_re_session.c PE_RE_ZONE_STATUS, then pe_re_play.c open_pocket
 player	Check_item_space	covered	whether there's room: pe_re_slots_used against pe_re_pocket_capacity, test re-inv
 player	Check_pl_life	covered	pe_re_tank.c pe_re_tank_life_class
 player	Lim_dir_ck	na	PSX tank-control auto-aim cone; PE1 uses Aya ATB targeting
-player	Pl_after	na	Aya walks by the host's own movement, or pe_re_tank.c
-player	Pl_before	na	Aya walks by the host's own movement, or pe_re_tank.c
+player	Pl_after	na	called from Player_set: only bends player model 10's skin, a model RE-Play never plays (Ada is 0x0E, Sherry 0x0F)
+player	Pl_before	covered	called from Player_set: bends played Ada's skin and swings Sherry's pendant: pe_re_stage.c load_field_meshes with pe_re_bend_of, and pe_re_spare_re2.c SHERRY (test pe_re_shape_test.c); Claire's ponytail na
 player	Pl_dead	na	her death without an enemy's own move, and the pool under her: the host's own Game Over
 player	pl_die00	covered	a damage zone's death: her own move 2 and its three pad requests (pe_re_session.c hurts, pe_re_reaction_re2.c); in a fight and the pool under her, the host's own Game Over
-player	Pl_Em_damage	covered	pe_re_reaction_re2.c struck and kill moves
-player	Pl_Em_die	covered	pe_re_reaction_re2.c struck and kill moves
+player	Pl_Em_damage	covered	hands over to the attacker's PLDAMAGE: pe_re_reaction_re2.c STRUCK rows by kind (test pe_mod_re_session_ext_test.c)
+player	Pl_Em_die	covered	the same for PLDIE: the KILL rows by kind in pe_re_reaction_re2.c (test pe_mod_re_session_ext_test.c)
 player	Pl_init	na	Aya walks by the host's own movement, or pe_re_tank.c
 player	Pl_life_up	covered	pe_re_item_rules_re2.c re2_heal_spec, healed as a share of the host's life
 player	Pl_move	na	Aya walks by the host's own movement, or pe_re_tank.c
@@ -200,7 +231,7 @@ player	Set_iwork	covered	changes what a slot holds: pe_re_give, where a two-slot
 player	Set_iwork_num	covered	changes how many a slot holds: pe_re_give and pe_re_lose
 player	St_chenge_pl	done	pe_re_session_sub_player as a room starts (ROOM.C, SaveData.Change_player): pe_re_aside.h puts the player's things aside, Ada 0x0E and Sherry 0x0F are drawn in Aya's place and Aya plays EM50-5F; while they are played no P.E. and an easy escape (RE-Play's own, pe_re_stand_in_test.c); pe_re_aside_test.c; seen: 4-04 Aya takes the bullet, 4-10 she is played again
 player	Tama_reload	na	the host's guns load themselves
-player	Tama_reload_ck	na	the host's guns load themselves
+player	Tama_reload_ck	na	called from pl_mv05_w1_t1: spare ammo on an empty trigger in RE2's field; shots are the host's fights, and the one scripted field shot has no reload
 scripts	Break	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 scripts	Case	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 scripts	Ck	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
@@ -223,14 +254,14 @@ scripts	Switch	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail
 scripts	While	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail opcodes verified)
 weapons	Bow_goto_parts_no	done	pe_re_area_re2.c bow_target (nearest unhit foe in 10000/5000 range, +-800 cone)
 weapons	Em_ck	covered	the host picks the target; pe_re_enemy_walls_re2.c keeps the line of sight rule
-weapons	G_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
-weapons	G_rot_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
+weapons	G_rot	na	called from Player_move: spins the barrel on the player's own model; Aya's guns are the host's
+weapons	G_rot_st	na	called from pl_w09_t2_move and pl_w0a_t2_move: resets that spin; Aya's guns are the host's
 weapons	Gat_lp_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
-weapons	Gat_rot	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
+weapons	Gat_rot	na	called from Player_move: the machine gun's barrel on the player's model; the host's
 weapons	Goto_pro	done	pe_re_area_re2.c goto_pro (4096ths angle steering, 0x20/frame)
 weapons	Hand_ck	na	aiming up, level or down is the host's
-weapons	init_Weapon_at	na	starts RE2's hit boxes: the host's own hits land
-weapons	Mag_down	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
+weapons	init_Weapon_at	covered	called from Aida_mv05_w1_t2: Ada's shot checked on the fire clip's first frame: pe_re2_partner_shoots (test pe_enemy_partner_test.c); from pl_mv05_w1_t2 and pl_mv05_w3_t2 na, the host's hits land
+weapons	Mag_down	na	called from Player_move: the empty magazine drops from the player's model; the host's
 weapons	Mag_set	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	pl_bow_clr	done	pe_re_area_re2.c bowgun (3-bolt fan + Timer0=10 Goto_pro 0x20/f homing)
 weapons	pl_bow_init	done	pe_re_area_re2.c bowgun (3-bolt fan + Timer0=10 Goto_pro 0x20/f homing)
@@ -276,7 +307,7 @@ collision	Sca_hit_koban_z	done	pe_imp_room.c push_out, held against SCA.C in eve
 collision	Sca_ck_koban_z	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hit_curve	done	Added shape 13 curved trough decoding and height in pe_imp_room.c ground_span()
 collision	Sca_get_curve_high	done	Exact (Low_y - Half) + sqrt(Half^2 - Dz^2) height in pe_imp_room.c ground_span()
-collision	Sca_get_area	na	Only speeds RE2's search: no entry on either disc lies outside its own quadrants
+collision	Sca_get_area	na	called from Sca_ck_hit, Sca_ck_hit_om and Sca_get_ground: only speeds RE2's search; no entry on either disc lies outside its own quadrants
 collision	Sca_search	done	pe_re_walls.c pe_re_walls_of, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 collision	Sca_hit_box	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hit_box2	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
@@ -298,12 +329,12 @@ collision	Sca_hit_stairs	covered	free play: Aya walks stairs herself (RE2 starts
 collision	Sca_get_stairs_high	done	pe_re_walls.c stairs_high, for what lands on stairs; Aya walks them smoothly
 collision	Sca_get_dir	done	pe_re_walls.c pe_re_walls_side, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 collision	Sca_get_dir_super	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
-collision	Sca_get_dir_super_tmp	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
-collision	Get_axis	done	pe_re_walls.c pe_re_walls_side_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_dir_super_tmp	covered	the same diagonal test: pe_re_walls.c quarter() via pe_re_walls_side_on (test pe_re_walls_test.c)
+collision	Get_axis	covered	the plane from the climber's kept surface: pe_re_walls_edge_on and pe_re_walls_side_on (test pe_re_walls_test.c)
 collision	Get_axis2	done	pe_re_walls.c pe_re_walls_side_on and pe_re_walls_edge_on take the surface it stands on (PE_RE_ON_*), used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 collision	Sca_get_pos	done	pe_re_walls.c pe_re_walls_edge, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
 collision	Sca_get_pos_super	done	pe_re_walls.c pe_re_walls_edge_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
-collision	Sca_get_pos_super_tmp	done	pe_re_walls.c pe_re_walls_edge_on, used by the climbers (pe_enemy_climb_re2.c, pe_enemy_spider_re2.c); pe_re_walls_test.c
+collision	Sca_get_pos_super_tmp	covered	the quarter test, then the box edge: pe_re_walls_edge_on (test pe_re_walls_test.c)
 flow	Scr_effect	done	scr_effect_step in pe_re_scd.c dispatches STAT_QUAKE_SMALL/LARGE each frame
 flow	Scr_quake	done	scr_effect_step in pe_re_scd.c drives shake_dx/shake_dy from exact quake_tbl1/quake_tbl2
 flow	Game_loop	covered	the frame: scripts, enemies, doors and the game's end: pe_re_session_tick
@@ -330,7 +361,7 @@ flow	Result_exit	bonus-mode	RESULT.C: Extreme Battle's own results, with its tim
 flow	Title_init	covered	the title menu set up: pe_re_title_init
 flow	Title_main	covered	the title's pages: pe_re_title_event
 flow	Title_main_game	covered	starts the game: pe_re_title_event
-flow	Title_main_option	na	RE2's option page from the title: the settings are RE-Play's own (pe_re_config.c)
+flow	Title_main_option	na	called from Title_main: starts RE2's option page; RE-Play's settings are its own (pe_re_config.c)
 flow	Title_ex_init	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
 flow	Title_ex_main	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
 flow	Ex_fade	bonus-mode	Extreme Battle / Spy bonus menu flow in TITLE.C
@@ -457,7 +488,7 @@ partners	Aida_em25_at01	covered	she goes on with that spider or lets it be: pe_r
 partners	Aida_em26_at01	na	empty in RE2: nothing to build
 partners	Aida_mv01_br_1	covered	while walking: whether to stop, run or go round: pe_re_scd_partner_follow
 partners	Aida_mv02_br_1	covered	while running: whether to slow or stop: pe_re_scd_partner_follow
-partners	Aida_mv03_br	covered	Rules in enemy/pe_enemy_partner_re2.c (which enemies she minds and how she moves): pe_re2_partner_look and pe_re2_partner_hangs_back, test enemy-partner
+partners	Aida_mv03_br	covered	she turns to face the player's way, then idles: pe_re_scd.c pe_re_scd_partner_follow, case SPL_ASIDE
 partners	Aida_mv04	covered	goes back to the player's side when too far: pe_re_scd_partner_follow
 partners	Aida_mv05_br	covered	hands each step of her shooting its own decision: pe_re2_partner_shoots
 partners	Aida_mv05	covered	Rules in enemy/pe_enemy_partner_re2.c, run by runtime/pe_re_partner_re2.c and host-pe1/pe_re_enemy_partner_re2.c; pe_re2_partner_aims and pe_re2_partner_shoots, test enemy-partner; Ada's shots seen in game on EM10, EM1F, EM20 and EM2E
@@ -553,6 +584,8 @@ EM33	Die_move_rot	done	pe_enemy_g23_test.c: turn toward the guide direction thro
 EM28	Em28_dm00	done	pe_enemy_g23_test.c: arm injury, 180 frame hold and recovery
 EM28	Em28_dm01	done	pe_enemy_g23_test.c: recoil on a normal hit
 EM28	Em28_dm02	done	pe_enemy_g23_test.c: recoil and reel on a special hit
+EM28	Em28_mgdm	todo	a magnum hit (weapons 5, 6) sprays a 13-step line of blood on the floor behind it; ours bleeds once at the hit (PLAN 38)
+EM28	Em28_ude	todo	when its arm gives out (Em28_dm00) the arm falls off, bounces four times with blood, melts, and grows back; ours plays the clips with blood at part 9 (pe_enemy_g_adult_react) (PLAN 38)
 EM29	Em29_Init	done	pe_enemy_roach_re2.c pe_re2_roach_begin and pe_re_roaches_re2.c: pe_enemy_roach_test.c on the wall. All 24, the last eight as a swarm past the 16 enemies
 EM29	Em29_taiki	done	pe_enemy_roach_re2.c waits: pe_enemy_roach_test.c
 EM29	Em29_run	done	pe_enemy_roach_re2.c runs: pe_enemy_roach_test.c stays on the wall between the pipe's ends
@@ -568,24 +601,60 @@ EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
 EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
 EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12
 EM25	Em25_Die_nml102	done	pe_enemy_spider_test.c: landing and move 12
+EM25	Em25_Die_nml30	todo	after a normal kill the spider lies at Life 1 (Die_weak), and shooting the body bursts 1 to 4 young out; ours ends after one twitch (pe_re2_spider_death_step) (PLAN 37)
+EM25	Em25_Die_ftl30	todo	on that weak body a heavy round breaks part 19 off and lets 6 to 9 young out; ours has no second death (PLAN 37)
+EM25	Em25_spark_move	todo	for 20 frames after a Sparkshot hit (30 on a spark death), sparks on three random parts every other frame; ours one effect (PLAN 38)
+EM25	Set_gunrange	todo	called from Em25_Move: which aim heights can hit it, by where it clings and how high she is; nothing of ours reads it (PLAN 37)
 EM23	Em23_Chit	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 4, 5, 11 beside her 1, at the lair's end; seen: 4-0A
+EM23	Bite_blood	todo	after the bite, three sprays of her blood (0x12000) at her chest over 3 frames; ours lands the 60 with no blood on her (pe_re_enemy_habits_re2.c alligator_during) (PLAN 38)
+EM23	Dm_eff_Frame	todo	weapons 9 to 11, 16, 17 and 19 put four flame or burst effects round the head (part 7) and grey it (Color_chg 0x60); ours gives one at part 0 or none (PLAN 38)
+EM23	Dm_eff_shotgun	todo	a shotgun hit sprays two bursts a frame for 4 or 6 frames from its 24 points; ours one spurt a hit (PLAN 38)
+EM23	Dm_eff_spark	todo	a Sparkshot hit runs 24 frames of sparks over Spark_tbl and greys it; ours one effect at part 0 (PLAN 38)
+EM23	Earthquake_move	todo	frames whose seq marks 0x28000000 shake the screen (large 5 frames, then small 10) with two pad fades; ours shakes only for room scripts (PLAN 37)
+EM23	Em23_damage_ck	todo	flinches only 1 hit in 4, then not for 120 to 183 frames (Dm_timer), never while turning; else a sound. Ours flinches every hit (pe_re_enemy_rules.c) (PLAN 37)
+EM23	Gas_get	todo	takes the canister in its jaws over about 40 frames and sets room flag 0x1D on the grab; ours starts with it held and sets 0x1D on the win (pe_re_session.c) (PLAN 37)
+EM23	Pl_stumble_blood	todo	running her over throws 18 blood sprays on her parts over 3 frames; ours has the death and pad fade but no blood (PLAN 38)
 EM2B	Em2a_att_t2	done	pe_re_enemy_boss_kill_re2.c k_kills: she is pulled in, then the spear (move 3) with her 0. Its lead-in after a move 4 kill is shorter than RE2's; seen: 5-09 (put in G2's place by a test build)
+EM2B	Breast_move	covered	called from Em12b: the 40-frame beat: pe_re2_shape_tyrant_step (test pe_re_shape_test.c test_tyrant)
+EM2B	Em2b_damage_ck	todo	never flinches from handguns, SMG or flame, 1 in 4 from magnums, 1 in 3 from shotgun, grenades, acid and Sparkshot, never while dashing, and the side picks the clip; ours flinches every hit (PLAN 37)
+EM2B	Em2b_parts_smoke	covered	called from Em2b_dead: Esp 0x40E2000 on each smoking part: pe_re2_blast_smokes (test pe_re_blast_test.c)
 EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
+EM31	Em31_core_me_mv	covered	called from EM_MAIN: the eye slides: g12_eye in pe_re2_shape_g2_step (test pe_re_shape_test.c)
+EM31	Em31_die00	todo	called from Em31_Die: G2 can't die before its roar has shown the core (life back to 10); then death move 10, blood from parts 3 and 2, cry 9, and its shadow spreads. pe_enemy_death_step has no 0x31 case (PLAN 37)
+EM31	Em31_mgdm	todo	the magnum floor blood, as Em30_mgdm (PLAN 38)
 EM33	Em33_Mv_critical10	done	pe_re_enemy_boss_kill_re2.c k_kills: move 11 with her 6; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_mv0f	done	pe_re_enemy_boss_kill_re2.c k_kills: the bite, move 27; seen: 5-09, killing and not (put in G2's place by a test build)
 EM34	Em34_pldm00	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown on 2 and up again; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_pldie01	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown 35 frames; seen: 5-09 (put in G2's place by a test build)
+EM34	Em34_Tume_color	todo	called from Em34_mv02: the claw that hit her is tinted (part 19 or 14, colour plus 0x40 or 0x30); pe_re_tint.c does it only for G5's arms (PLAN 38)
+EM34	Em34_core_me_mv	covered	called from EM_MAIN: three eyes drift: pe_re2_shape_g4_eyes (test pe_re_shape_test.c test_g4_eyes)
+EM34	Em34_kubi	todo	called from EM_MAIN: turns G4's neck toward her each frame and tilts it down as the jaw opens; no head turn in fights (PLAN 39)
+EM34	Em34_mgdm	todo	the magnum floor blood (PLAN 38)
+EM34	Em34_pos_set	todo	called from EM_MAIN: picks which of 4 ledge spots it faces to leap up to, and the nearest drop spot of 8; ours leaps up by distance on a timer (pe_enemy_g4_step) and has no spots (PLAN 37)
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
+EM36	Em36_die_wait	todo	called from EM_MAIN: killed mid-lunge, arm move or flinch, G5 finishes the move at life 0 with blood bursts every 4 frames, then dies; ours dies at once outside ST_LEAP (pe_enemy_g5_step) (PLAN 37)
+EM36	G5a_Jh_init	todo	called from Em36_Init: G5's body skin bends (186 points between parts 0 and 1, 13 between 1 and 3); pe_re2_bends has no 0x36 entry (PLAN 39)
 EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, less as she presses; never in a fight; pe_mod_re_session_actors_test.c
 EM33	Arm_spark_ck	done	pe_enemy_g3_re2.c pe_g3_scrapes: pe_enemy_g23_test.c; seen: 5-09, moves 7 and 8 into the machinery
+EM33	Em33_Mv_heart	covered	called from Em133: the heart beats on part 2: pe_re2_shape_g3_step (test pe_re_shape_test.c)
+EM33	Em33_dmg_nml10	na	called from Em33_Damage only at Routine_2 1, which it never reaches: damage starts at 0 and Em33_dmg_nml00 always leaves in the same frame. Dead code
+EM33	Em33_magdmg	todo	the magnum floor blood from part 9's height (PLAN 38)
+EM33	Mv_tojo20_0	covered	called from Em33_Mv_tojo20: claw and arm unfold: pe_re2_shape_g3_unfolds (test pe_re_shape_test.c test_g3_unfolds)
+EM33	Mv_tojo20_1	covered	called from Em33_Mv_tojo20: parts 9 and 6 open 0x200 a frame: pe_re2_shape_g3_unfolds (test pe_re_shape_test.c test_g3_unfolds)
+EM33	Set_blood_ofs	todo	called from Em33_dmg_nml00: each hit puts two sprays on part 24, 1 or 3 at +300 and -100, typed by weapon; ours one puff at chest height (PLAN 38)
 EM2C	Em2c_esp_set	done	pe_re_scd.c hand_burns: pe_mod_re_session_scripts_test.c; seen: 6-03, Leon's second scenario
+EM2C	Em2c_Move	covered	called from EM_MAIN: waits for Sce_free0, plays move 0 and holds: pe_re_scd.c scene_tick (test pe_mod_re_session_scripts_test.c)
 EM2F	On_Ivyparts	done	pe_re_enemy_ivy_re2.c stands: seen: 6-10, the tentacles stay on the plant as it stands, grabs and bites
+EM2F	Em2f_Mv_move	covered	called from Em2f_Move: the plant tells its tentacles: pe_re2_tentacle_told (test pe_enemy_ivy_test.c)
+EM2F	Em2f_move_hole00	covered	called from Em2f_move_hole: sways, and lashes within 2000 after its rest: pe_re2_hole_step (test pe_enemy_ivy_test.c)
+EM2F	Get_parts_pos	covered	called from On_Ivyparts: each tentacle's foot at the plant's part: pe_re_enemy_ivy_re2.c arms_fight, bone from pe_re2_tentacles_grow (test pe_enemy_ivy_test.c)
+EM2F	Iv_Jh_init	todo	called from Em2f_Init: the tentacles' skin bends at two joints (10 and 13 points); pe_re2_bends has no 0x2F entry (PLAN 39)
 bodies	Op_PartsSort00	na	nothing in RE2 calls it
 bodies	Tex_Ani_move	na	nothing in RE2 calls it
 bodies	Texture_Move_GT4_up	na	nothing in RE2 calls it
-bodies	Pl_jh_init	na	Leon's and Claire's own skin: Aya's model is the host's
-bodies	Pl_jh_move	na	Leon's and Claire's own skin: Aya's model is the host's
+bodies	Pl_jh_init	na	called from Player_set (player model 10) and Spl_in_jelly_hair (body 0x5A, Leon's scene double): both are drawn as Aya, whose model is the host's
+bodies	Pl_jh_move	na	called from Spl_in_jelly_hair and Pl_after for the same two bodies: both drawn as Aya
 menus	Cardaccess_exit	psx-only	the memory card: saves are the host's, with pe_re_card.c
 menus	Search_f_num	psx-only	the memory card: saves are the host's, with pe_re_card.c
 menus	Check_card	psx-only	the memory card: saves are the host's, with pe_re_card.c
@@ -683,7 +752,7 @@ menus	Config_padd_opt	na	RE2's option page: the settings are RE-Play's own (pe_r
 menus	Config_padd_vib	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
 menus	Config_padd_clr	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
 menus	Config_padd_res	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
-menus	Config_move	na	RE2's option page: the settings are RE-Play's own (pe_re_config.c)
+menus	Config_move	na	called from Config: RE2's option page (controls type, sound mode); RE-Play's settings are its own (pe_re_config.c)
 menus	Config_padd_con	na	RE2's controls page, with its button cheat for endless ammo: the settings are RE-Play's own
 menus	model_disp	na	the turning books of RE2's file list: ours lists the files by name
 menus	St_init00	covered	opens the status screen: pe_re_menu_open_status
@@ -714,7 +783,7 @@ menus	St_disp_message	covered	the line under the menu: pe_re_skin_words
 menus	St_disp_menu0	covered	the tabs: pe_re_skin_page
 menus	St_disp_menu1	covered	Use, Check and Combine: pe_re_skin_page
 menus	St_disp_equip	covered	the weapon in hand: pe_re_menu_build_frame
-menus	St_disp_ECG	na	RE2's heart line and its word: the host's own menu shows her life
+menus	St_disp_ECG	na	called from St_init00, St_init02, St_main00 and St_main02: RE2's heart line and its word; the host's menu shows her life
 menus	St_disp_filesel	covered	the list of files: pe_re_menu_build_frame
 menus	name_ptr_set	covered	an item's name, changed once she has checked it: pe_re_check_name
 menus	Name_disp	covered	prints that name: pe_re_check_name
@@ -771,3 +840,6 @@ system	Pad_vib_count	covered	counts a rumble down: pe_re_rumble_step
 system	Init_main	psx-only	starts the console's own state
 system	Psp_init0	psx-only	the console's room for the masks' packets
 system	Psp_init1	psx-only	the console's room for the masks' packets
+EM3B	Em3b_Init_wall	todo	called from Em3b_Init: larvae placed as types 3 to 6 sit on a wall or ceiling and only idle; ours skips them in the field and would have them crawl in a fight. Whether a room has them needs the disc (PLAN 39)
+EM3B	Em3b_mv_move00	covered	called from Em3b_Move_move: crawls and rears to spit under 1800: pe_re2_larva_step and pe_re_larvae_re2.c larva() (test pe_enemy_beasts_test.c)
+EM3B	Em3b_mv_move10	covered	called from Em3b_Move_move: rears 30 frames and spits at part 2: pe_re2_larva_step (test pe_enemy_beasts_test.c)

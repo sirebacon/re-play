@@ -18,7 +18,9 @@ plugin/tools/audit/refresh.sh check                      # Verify ledger integri
 plugin/tools/audit/refresh.sh suspects           # Our enemy numbers with no RE2 routine named beside them
 plugin/tools/audit/refresh.sh unread             # Room data we read and never use
 plugin/tools/audit/refresh.sh rooms 1-01         # Rooms against their own data (all without a room; RE_STORE, RE_SAVES) -> build/room-report.md
-plugin/tools/audit/refresh.sh outside            # Outside the fights: not built, not looked at, ticked off by a note many share
+plugin/tools/audit/refresh.sh outside            # Outside the fights: not built, not looked at, ticked off by a note many share;
+                                                 # everywhere: called from ours with no row, named only in a comment, todo with no plan
+plugin/tools/audit/refresh.sh settings           # Settings a player chooses that nothing reads
 plugin/tools/audit/refresh.sh proof              # Rows marked as built that no test or "seen:" note stands behind
 plugin/tools/audit/refresh.sh sort EM10          # The enemy routines nothing names, one job per behaviour (all enemies without one)
 plugin/tools/audit/refresh.sh moves EM10         # Animations RE2 plays on it that ours never does, and ours its code never does
@@ -30,7 +32,7 @@ plugin/tools/audit/refresh.sh triage "weapons:pl_w*_t2_move" psx-only "Aya uses 
 ```
 
 - **Balance**: before and after a change to damage, life, levels or gauges, run [`plugin/tools/balance/balance.py`](plugin/tools/balance/README.md) `play`: a bot plays six fights in the real game, and the report sets them beside RE2's numbers and says which got harder or easier.
-- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically. `done` and `covered` need proof: a test, or `seen: <room, what>` in the note.
+- **Triage ledger**: [`plugin/tools/audit/re2_audit_status.tsv`](plugin/tools/audit/re2_audit_status.tsv) tracks open/triaged routines (`todo` | `invented` | `done` | `covered` | `na` | `psx-only` | `bonus-mode`). Use `refresh.sh triage <group>:<routine> <status> [note]` so future sessions skip verified/PSX-only routines automatically. `done` and `covered` need proof: a test, or `seen: <room, what>` in the note. A `todo` names its plan item (`PLAN 37`). An `na` for a routine that a built routine calls names that caller ("called from Em22_Die: ..."), since a reason that holds for one caller may not for another. Give each routine its own note: a note shared by two rows fails `check`.
 - **Made-up numbers**: code that works but not on RE2's numbers is `invented`, not `done`: it stays open whatever comments name the routine. Run `compare` before changing or closing a routine, and `suspects` after adding numbers.
 - **Full audit snapshot**: [`plugin/docs/BIO2_SYSTEMIC_AUDIT.md`](plugin/docs/BIO2_SYSTEMIC_AUDIT.md)
 - **Roadmap & disc checks**: [`plugin/docs/PLAN.md`](plugin/docs/PLAN.md) and [`plugin/docs/DISC_CHECKS.md`](plugin/docs/DISC_CHECKS.md)

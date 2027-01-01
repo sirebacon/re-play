@@ -15,6 +15,8 @@ import re_play_hook as hook  # noqa: E402
 import re_play_moves as moves
 import re_play_reach as reach  # noqa: E402
 import re_play_sort as sort  # noqa: E402
+import re_play_gaps as gaps  # noqa: E402
+import re_play_settings as settings  # noqa: E402
 from re_play_unread import fields, operands_read  # noqa: E402
 from re_play_suspects import invented, known, suspects  # noqa: E402
 
@@ -304,6 +306,8 @@ def main():
     proof_tools()
     room_report()
     outside_tools()
+    gaps_tools()
+    settings_tools()
     print("audit tools ok")
 
 
@@ -325,12 +329,59 @@ def outside_tools() -> None:
                 row("Spl_e", "its own"), row("Spl_f", "all of it, seen: 1-01")]
         group = audit.GroupSummary(group_id="partners", name="People", kind="subsystem", files=["SPL.C"], routines=rows)
         assert [r.name for r in audit.vague_rows([group], plugin)] == ["Spl_a", "Spl_b"]
-        assert not audit.vague_rows([audit.GroupSummary(group_id="partners", name="People", kind="subsystem", files=[], routines=rows[:3])], plugin)
+        alone = [rows[0], rows[4]]                                          # a note no other row has
+        assert not audit.vague_rows([audit.GroupSummary(group_id="partners", name="People", kind="subsystem", files=[], routines=alone)], plugin)
         rows[4].ledger_status = "todo"
         report = audit.outside_report([group], Path(folder), plugin)
         assert "NEW.C" in report and "partners:Spl_e  its own" in report and "Spl_a, Spl_b" in report
     assert audit.detect_boilerplate("STAGE6.C", "Stage6_draw") == "bonus-mode"
     assert audit.detect_boilerplate("ST_SUB00.C", "St_com_mix") == ""     # a menu isn't skipped for its file's name
+
+
+
+def gaps_tools() -> None:
+    """The ways a routine looked covered and wasn't (PLAN 36): under a built caller, named only in a comment, unplanned."""
+    assert not gaps.real("{ return 1; }") and not gaps.real("{ int x; f(x); }") and gaps.real("{ a = 1; /* b; c; */ f(a); }")
+
+    def rtn(name: str, status: str = "", note: str = "", cited: bool = False, file: str = "EM99.C", group: str = "EM99") -> RoutineInfo:
+        return RoutineInfo(group, file, name, 1, 2, "helper", cited_in=["a.c"] if cited else [], ledger_status=status, ledger_note=note)
+    main_ = rtn("Em99_main", "covered", "ours")
+    callees = [rtn("Em99_fx"), rtn("Em99_done", "covered", "ours too"), rtn("Em99_na", "na", "the host's"),
+               rtn("Em99_na2", "na", "called from Em99_main: the host's"), rtn("Em99_thin"), rtn("Em99_ptr"),
+               rtn("Shadow", file="EM99_SUB.C"), rtn("Em99_said", "", "", True)]
+    other = rtn("Shadow", "", "", False, "EM98.C", "EM98")
+    bodies = {("EM99.C", "Em99_main"): "{ Em99_fx(p); Em99_done(p); Em99_na(p); Em99_na2(p); Em99_thin(p); "
+                                       "p->f = Em99_ptr; p->g = Shadow; Em99_said(p); /* Em99_gone(p); */ }",
+              ("EM99.C", "Em99_thin"): "{ return; }"}
+    for r in callees + [other]:
+        bodies.setdefault((r.file_name, r.name), "{ a = 1; b = 2; }")
+    groups = [audit.GroupSummary(group_id="EM99", name="x", kind="enemy", files=[], routines=[main_] + callees),
+              audit.GroupSummary(group_id="EM98", name="y", kind="enemy", files=[], routines=[other])]
+    web = gaps.Web(Path("."), groups, bodies)
+    found = [(c.name, c.file_name) for _, c in gaps.under_built(groups, web)]
+    assert found == [("Em99_fx", "EM99.C"), ("Em99_na", "EM99.C"), ("Em99_ptr", "EM99.C"), ("Shadow", "EM99_SUB.C")], found
+
+    menus = [audit.GroupSummary(group_id="menus", name="m", kind="subsystem", files=[], routines=[
+        rtn("St_a", cited=True, group="menus"), rtn("St_b", cited=True, group="menus"), rtn("St_c", "covered", "x", True, group="menus")])]
+    assert [r.name for r in gaps.named_only(menus, {"st_b"})] == ["St_a"]          # St_b is in our code, St_c has a row
+
+    plan = "| # | What |\n|---|---|\n| 7 | **A thing.** |\n"
+    todo = [rtn("Em99_p", "todo", "waits (PLAN 7)"), rtn("Em99_q", "todo", "waits (PLAN 8)"), rtn("Em99_r", "todo", "waits")]
+    left = gaps.unplanned([audit.GroupSummary(group_id="EM99", name="x", kind="enemy", files=[], routines=todo)], plan)
+    assert [r.name for r in left] == ["Em99_q", "Em99_r"]
+
+
+def settings_tools() -> None:
+    """A setting the player picks that nothing reads, as MONAURAL was until 44f8edd."""
+    with tempfile.TemporaryDirectory() as folder:
+        runtime = Path(folder) / "runtime"
+        runtime.mkdir()
+        (runtime / "x.h").write_text("typedef struct XSettings {\n    uint8_t a, b;  /* a; */\n    int c[2];\n} XSettings;\n")
+        (runtime / "x.c").write_text("void save(XSettings *s) { put(s->a); put(s->c[0]); }\n")
+        (runtime / "y.c").write_text("void play(const XSettings *s) { if (s->b) mono(); }  /* s->a */\n")
+        sources = sorted(runtime.glob("*.[ch]"))
+        assert settings.settings(sources) == {"x:XSettings": ["a", "b", "c"]}, settings.settings(sources)
+        assert settings.unread(sources) == ["XSettings.a", "XSettings.c"], settings.unread(sources)
 
 
 main()

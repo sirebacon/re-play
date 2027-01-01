@@ -36,7 +36,10 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
+from re_play_chunks import blank, our_sources
 from re_play_compare import audit_numbers, compare
+import re_play_gaps as gaps
+import re_play_settings as settings
 import re_play_proof as proof
 
 ENEMY_NAMES: Dict[str, str] = {
@@ -436,6 +439,10 @@ def extract_call_args(body: str, func_name: str) -> List[str]:
     return results
 
 
+# Every routine's body as parsed, by (file, name): who calls whom (re_play_gaps.Web).
+BODIES: Dict[Tuple[str, str], str] = {}
+
+
 def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
     raw = path.read_bytes().decode("utf-8", errors="replace").replace("\r\n", "\n")
     clean = strip_c_comments(raw)
@@ -449,6 +456,7 @@ def parse_bio2_file(path: Path, group_id: str) -> List[RoutineInfo]:
         line_no = clean.count("\n", 0, m.start()) + 1
         body, end_idx = extract_balanced_body(clean, brace_idx)
         end_line = clean.count("\n", 0, end_idx) + 1
+        BODIES[(path.name, fn_name)] = body
 
         pl_dmg = extract_call_args(body, "Pl_life_down")
         gacha = len(re.findall(r"\bGacha_ch\s*\(", body))
@@ -612,7 +620,12 @@ def apply_ledger(groups: List[GroupSummary], ledger: Dict[Tuple[str, str], Ledge
                 r.ledger_note = ent.note
 
 
+# The names our code itself uses (not its comments): a routine of RE2's named only in comments is a claim, not a port.
+CODE_NAMES: Set[str] = set()
+
+
 def scan_replay_citations(replay_root: Path) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+    CODE_NAMES.clear()
     plugin_dir = replay_root / "plugin"
     if not plugin_dir.is_dir():
         raise FileNotFoundError(f"RE-Play plugin directory not found: {plugin_dir}")
@@ -626,10 +639,15 @@ def scan_replay_citations(replay_root: Path) -> Tuple[Dict[str, Set[str]], Dict[
             if "/tests/" in rel or "/tools/" in rel or "/build/" in rel:
                 continue
             txt = p.read_text(encoding="utf-8", errors="replace")
-            for tok in set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]{3,}\b", txt)):
+            # A name in a string (a table of RE2's names, a log line) isn't code that does it, nor a note on code.
+            said = blank(txt, strings_only=True)
+            code = blank(txt)
+            for tok in set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]{3,}\b", said)):
                 low = tok.lower()
                 if low not in C_KEYWORDS:
                     fn_citations.setdefault(low, set()).add(rel)
+            for tok in set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]{3,}\b", code)):
+                CODE_NAMES.add(tok.lower())
             for fname in set(re.findall(r"\b([A-Z0-9_]+\.C)\b", txt)):
                 file_citations.setdefault(fname.upper(), set()).add(rel)
 
@@ -959,7 +977,7 @@ def unscanned_files(bio2_dir: Path) -> List[str]:
     return sorted(p.name for p in bio2_dir.glob("*.C") if not re.match(r"EM[0-9A-F]{2}", p.name, re.I) and p.name.upper() not in listed)
 
 
-VAGUE_ROWS = 4
+VAGUE_ROWS = 2                  # two rows on one note is already a note given to many (it was 4: PLAN 36)
 VAGUE_KNOWN = Path(__file__).resolve().parent / "vague_known.txt"
 VAGUE_HEAD = ("# Routines outside the fights ticked off by a note many share, which nobody has looked at one by one\n"
               "# (refresh.sh outside), group:routine. Take a row out by reading RE2's routine and giving it a note of its\n"
@@ -978,8 +996,9 @@ def vague_rows(subsystems: List[GroupSummary], replay_plugin: Path) -> List[Rout
             and r.name.lower() not in tests and not proof.SEEN.search(r.ledger_note)]
 
 
-def outside_report(subsystems: List[GroupSummary], bio2_dir: Path, replay_plugin: Path) -> str:
-    """Everything outside the fights that isn't shown to be built."""
+def outside_report(subsystems: List[GroupSummary], bio2_dir: Path, replay_plugin: Path,
+                   enemies: Optional[List[GroupSummary]] = None) -> str:
+    """Everything outside the fights that isn't shown to be built, and what RE2 calls from ours that nobody looked at."""
     out: List[str] = []
     missed = unscanned_files(bio2_dir)
     out.append(f"RE2 files nothing looks at: {', '.join(missed) or 'none'}")
@@ -1000,6 +1019,23 @@ def outside_report(subsystems: List[GroupSummary], bio2_dir: Path, replay_plugin
     for r in vague:
         groups.setdefault((r.group_id, r.ledger_note), []).append(r.name)
     out += [f"  {g}: {', '.join(names)}\n      \"{note}\"" for (g, note), names in groups.items()]
+    plan = replay_plugin / "docs" / "PLAN.md"
+    loose = gaps.unplanned(subsystems + (enemies or []), plan.read_text(encoding="utf-8") if plan.is_file() else "")
+    out.append(f"\nKnown and not built, with no plan item: {len(loose)}")
+    out += [f"  {gaps.key(r)}  {r.ledger_note}" for r in loose]
+    named = gaps.named_only(subsystems, CODE_NAMES)
+    out.append(f"\nNamed only in a comment of ours, with no row: {len(named)} (named_known.txt: {len(gaps.known(gaps.NAMED_KNOWN))})")
+    by_file: Dict[str, List[str]] = {}
+    for r in named:
+        by_file.setdefault(f"{r.group_id} {r.file_name}", []).append(r.name)
+    out += [f"  {f}: {', '.join(names)}" for f, names in by_file.items()]
+    pairs = gaps.under_built(subsystems + (enemies or []), gaps.Web(bio2_dir, subsystems + (enemies or []), BODIES))
+    out.append(f"\nCalled by a routine we have, with no row of its own (or na not naming it): {len({gaps.key(c) for _, c in pairs})}"
+               f" (calls_known.txt: {len(gaps.known(gaps.CALLS_KNOWN))})")
+    callers: Dict[str, List[str]] = {}
+    for r, c in pairs:
+        callers.setdefault(gaps.key(c) + (f" (na: {c.ledger_note})" if c.ledger_status == "na" else ""), []).append(r.name)
+    out += [f"  {c}  from {', '.join(sorted(set(rs)))}" for c, rs in sorted(callers.items())]
     return "\n".join(out)
 
 
@@ -1435,6 +1471,21 @@ def main(argv: Optional[List[str]] = None) -> int:
         vague, old = {f"{r.group_id}:{r.name}" for r in vague_rows(subsystems, args.replay / "plugin")}, proof.known(VAGUE_KNOWN)
         issues += [f"ledger: '{r}' is ticked off by a note many share: say what of ours does it" for r in sorted(vague - old)]
         issues += [f"{r} is in vague_known.txt and has a note of its own now: take it out" for r in sorted(old - vague)]
+        plan_md = args.replay / "plugin" / "docs" / "PLAN.md"
+        issues += [f"ledger: '{gaps.key(r)}' is todo with no plan item: add one to PLAN.md and say 'PLAN <n>' in its note"
+                   for r in gaps.unplanned(enemies + subsystems, plan_md.read_text(encoding="utf-8") if plan_md.is_file() else "")]
+        named, old = {gaps.key(r) for r in gaps.named_only(subsystems, CODE_NAMES)}, gaps.known(gaps.NAMED_KNOWN)
+        issues += [f"ledger: '{r}' is named only in a comment of ours: read it against ours and give it a row" for r in sorted(named - old)]
+        issues += [f"{r} is in named_known.txt and has a row or code now: take it out" for r in sorted(old - named)]
+        called = {gaps.key(c) for _, c in gaps.under_built(enemies + subsystems, gaps.Web(args.bio2, enemies + subsystems, BODIES))}
+        old = gaps.known(gaps.CALLS_KNOWN)
+        issues += [f"ledger: '{r}' is called by a routine we have and has no row of its own (or its na doesn't name that "
+                   "caller): read it beside the caller and give it one" for r in sorted(called - old)]
+        issues += [f"{r} is in calls_known.txt and is answered now: take it out" for r in sorted(old - called)]
+        unread_set, old = set(settings.unread(our_sources(args.replay / "plugin"))), settings.known()
+        issues += [f"setting '{s}' is chosen by the player and nothing reads it: make it do what it says, or say why "
+                   "in settings_known.txt" for s in sorted(unread_set - old)]
+        issues += [f"{s} is in settings_known.txt and is read now: take it out" for s in sorted(old - unread_set)]
         inv = [f"{r.group_id}:{r.name}" for r in invented_rows(enemies + subsystems)]
         if open_crit:
             issues.append(f"open combat-critical enemy gaps ({len(open_crit)}): {', '.join(open_crit[:8])}")
@@ -1446,8 +1497,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 1
         unseen = sum(1 for s in subsystems for r in s.routines if r.is_open_gameplay and r.ledger_status != "todo")
         todo = sum(1 for s in subsystems for r in s.routines if r.ledger_status == "todo")
-        print(f"audit check ok ({len(ledger)} ledger rows valid, 0 open combat-critical, 0 invented; outside the fights "
-              f"{todo} known and not built, {unseen} not looked at, {len(vague)} ticked off by a shared note)")
+        fight_todo = sum(1 for e in enemies for r in e.routines if r.ledger_status == "todo")   # gaps that deal no damage
+        print(f"audit check ok ({len(ledger)} ledger rows valid, 0 open combat-critical, {fight_todo} other fight gaps "
+              f"planned, 0 invented; outside the fights "
+              f"{todo} known and not built, {unseen} not looked at, {len(vague)} ticked off by a shared note, "
+              f"{len(named)} named only in a comment; {len(called)} called by ours with no row; {len(unread_set)} setting nothing "
+              f"reads)")
         return 0
 
     if args.audit_numbers:
@@ -1457,7 +1512,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.outside:
-        print(outside_report(subsystems, args.bio2, args.replay / "plugin"))
+        print(outside_report(subsystems, args.bio2, args.replay / "plugin", enemies))
         return 0
 
     if args.list:

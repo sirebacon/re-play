@@ -13,10 +13,12 @@ _SKIP = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*
 _PREPROCESSOR = re.compile(r"(?m)^[ \t]*#(?:[^\n\\]|\\.|\\\n)*")
 
 
-def blank(text: str, comments_only: bool = False) -> str:
-    """Comments and strings as spaces, so every offset and line stays where it was."""
+def blank(text: str, comments_only: bool = False, strings_only: bool = False) -> str:
+    """Comments and strings as spaces, so every offset and line stays where it was (or only one of the two)."""
     def spaces(m: "re.Match[str]") -> str:
         if comments_only and m.group(0)[0] != "/":
+            return m.group(0)
+        if strings_only and m.group(0)[0] == "/":
             return m.group(0)
         return re.sub(r"[^\n]", " ", m.group(0))
     return _SKIP.sub(spaces, text)
