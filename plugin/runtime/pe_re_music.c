@@ -60,15 +60,21 @@ typedef struct {
     uint32_t revision;
     unsigned loops;
     int wanted, attempted;
-    unsigned fade;                       /* frames left in a fade out (Sce_bgm_control 5), 0 none */
+    unsigned fade, cut;                  /* frames left in a fade out (Sce_bgm_control 5), 0 none; it stops at `cut` */
+    int halted;                          /* Sce_bgm_control 2 stopped it: Seq_ctr's Flg 2 */
 } MusicSlot;
 
-/* A script's fade out (Sce_bgm_control command 5) lowers the song over this many frames, then stops it,
- * as the game's sequencer fade does */
-enum { BGM_FADE_FRAMES = 90 };
+/* A fade out (Sce_bgm_control 5) lowers the song for 45 frames, then stops it: SsSeqSetDecrescendo's 90 ticks of
+ * the 60 a second Snd_sys_init sets, and Seq_ctr's Flg from 50 to 5. A song the next room holds back is stopped 10
+ * frames into one (Flg 15), and a new song waits the 90 frames of Snd_bgm_ck out. */
+enum { BGM_FADE_FRAMES = 45, BGM_HELD_FRAMES = 10, BGM_CHANGE_FRAMES = 90, NO_CUE = -1 };
 
 static MusicSlot s_slots[MUSIC_SLOTS];
 static unsigned s_room_loads, s_scenario;
+static unsigned s_left, s_faded;         /* the room loads the last room's voices, and its songs, were ended for */
+static int s_cue = NO_CUE;               /* the songs now loaded (SND.C Bgm), as the room's cue word */
+static unsigned s_changing;              /* frames until the next room's songs can start */
+static uint8_t s_bank_volume[2];         /* the main and the sub bank's volume, as the scripts left it */
 
 /* What became of a sound, by name and once a room: a step or a looping cue would fill the log, and a
  * missing sound that isn't named can't be traced to what asked for it. */
@@ -273,34 +279,85 @@ void pe_re_music_stop(void)
     s_selected = 0;
     s_suspended = 0;
     s_results = 0;
+    s_cue = NO_CUE;
+    s_changing = s_faded = 0;
+    memset(s_bank_volume, 0, sizeof s_bank_volume);
 }
 
-static void select_room(const PeReSession *session, unsigned scenario)
+/* The cue word of the room the session is in (Bgm_room_tbl): low byte the main song, high byte the two sub ones */
+static uint16_t room_cue(const PeReSession *session, unsigned scenario)
 {
     const int index = pe_re_session_music_room(session, session->stage, session->room);
     const PeReMusicRules *music = pe_re_session_pack(session)->music;   /* pe_re_music_update checked */
-    uint16_t cue = 0xffff;
-    if (session->entry_bgm_overridden) {
-        cue = session->entry_bgm;
+    if (session->entry_bgm_overridden) return session->entry_bgm;
+    return index >= 0 && music->room_cue ? music->room_cue(scenario, (unsigned)index) : 0xffff;
+}
+
+static int same_main(int cue) { return s_cue != NO_CUE && !((cue ^ s_cue) & 0x3f); }
+static int same_subs(int cue) { return same_main(cue) && !((cue ^ s_cue) & 0x3f00); }
+
+/* A playing song fades, for `frames` of a fade's 45; one still being read never starts. 1 when there is one to hear. */
+static int fade_out(unsigned slot, unsigned frames, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+{
+    MusicSlot *song = &s_slots[slot];
+    song->wanted = 0;
+    if (song->handle) clear_slot(slot, audio, assets);
+    if (song->attempted && !song->fade) song->fade = BGM_FADE_FRAMES, song->cut = BGM_FADE_FRAMES - frames;
+    return song->attempted;
+}
+
+static void fade_step(MusicSlot *song, unsigned slot, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+{
+    if (!song->fade || --song->fade > song->cut) return;
+    song->fade = song->cut = 0;
+    clear_slot(slot, audio, assets);
+    song->wanted = 0;
+}
+
+/* SND.C Snd_bgm_ck: the songs the next room doesn't share fade. Without the same main song the sub ones go too. */
+static void leave_songs(const PeReSession *session, int cue, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+{
+    if (s_changing || s_faded == session->room_loads) return;
+    s_faded = session->room_loads;
+    if (s_cue == NO_CUE || same_subs(cue)) return;
+    int heard = 0;
+    for (unsigned slot = same_main(cue) ? 1 : 0; slot < MUSIC_SLOTS; ++slot) heard |= fade_out(slot, BGM_FADE_FRAMES, audio, assets);
+    if (heard) s_changing = BGM_CHANGE_FRAMES;
+}
+
+/* SND.C Snd_bgm_set and Snd_bgm_play_ck: the room's songs. Those the last room had play on, unless this one holds
+ * them back (the cue's top bits); a main song a script stopped (Flg 2) plays again from its start. */
+static void select_room(const PeReSession *session, unsigned scenario, int cue, const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+{
+    const int keep_main = same_main(cue), keep_subs = same_subs(cue);
+    if (session->entry_bgm_overridden)
         pe_mod_log("pe_re_play", "room music override %u-%02x: %04x",
                    (unsigned)session->stage + 1, (unsigned)session->room, (unsigned)cue);
-    } else if (index >= 0 && music->room_cue) {
-        cue = music->room_cue(scenario, (unsigned)index);
-    }
     s_room_loads = session->room_loads;
     s_scenario = scenario;
     s_selected = 1;
-    memset(s_slots, 0, sizeof s_slots);
     for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) {
-        const unsigned bank = slot ? cue >> 8 : cue & 0xff;
+        MusicSlot *song = &s_slots[slot];
+        const unsigned bank = slot ? (unsigned)cue >> 8 : (unsigned)cue & 0xff;
+        const int held = (bank & (slot == 0 ? 0xc0 : slot == 1 ? 0x40 : 0x80)) != 0;
+        if (slot ? keep_subs : keep_main) {
+            song->revision = 0;                              /* the new room's scripts count from none */
+            if (held) fade_out(slot, slot ? BGM_FADE_FRAMES : BGM_HELD_FRAMES, audio, assets);
+            else if (!slot && song->halted) song->wanted = 1, song->loops = 0;
+            song->halted = 0;
+            continue;
+        }
+        clear_slot(slot, audio, assets);
+        *song = (MusicSlot){0};
+        s_bank_volume[slot != 0] = 0;
         if (bank == 0xff) continue;
         unsigned track = bank & 0x3f;
         if (slot ? track >= 0x38 : (track == 0x32 || track >= 0x3b)) track = 0;
-        snprintf(s_slots[slot].id, sizeof s_slots[slot].id,
+        snprintf(song->id, sizeof song->id,
                  slot ? "%s:music/sub_%02x" : "%s:music/main%02x", game_of(session), track);
-        const unsigned suppress = slot == 0 ? 0xc0 : slot == 1 ? 0x40 : 0x80;
-        s_slots[slot].wanted = !(bank & suppress);
+        song->wanted = !held;
     }
+    s_cue = cue;
 }
 
 static const PeAssetsApi *song_assets(void)
@@ -311,17 +368,19 @@ static const PeAssetsApi *song_assets(void)
 }
 
 /* Sce_bgm_control's master volumes as song gain (127 is the VAB's full volume), each frame because a
- * song that starts plays at full gain; back to full once a room sets none */
+ * song that starts plays at full gain */
 static float applied[MUSIC_SLOTS] = {1.0f, 1.0f, 1.0f};      /* the gains the host has */
 static void bgm_volume(const PeReScdRun *run, const PeFieldAudioApi *audio)
 {
+    for (unsigned v = 0; v < 2 && run; ++v)                  /* a bank keeps its volume for as long as it is loaded */
+        if (run->bgm_volume[v]) s_bank_volume[v] = run->bgm_volume[v];
     if (audio->struct_size < offsetof(PeFieldAudioApi, set_song_gain) + sizeof audio->set_song_gain ||
         !audio->set_song_gain) return;
     for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) {
         /* channel 0 takes the main VAB's master volume, 1 and 2 the sub VAB's; the option screen's
          * BGM volume scales it, as CONFIG.C's SsSeqSetVol does, and a fade out lowers it to nothing */
         const unsigned v = slot == PE_FIELD_MUSIC_MAIN ? 0 : 1;
-        float gain = (run->bgm_volume[v] ? (run->bgm_volume[v] - 1) / 127.0f : 1.0f) * s_vol_bgm / 100.0f;
+        float gain = (s_bank_volume[v] ? (s_bank_volume[v] - 1) / 127.0f : 1.0f) * s_vol_bgm / 100.0f;
         if (s_slots[slot].fade) gain *= (float)s_slots[slot].fade / BGM_FADE_FRAMES;
         if (gain >= 1.0f && applied[slot] >= 1.0f) continue;
         if (gain == applied[slot]) continue;
@@ -513,6 +572,28 @@ void pe_re_music_battle_effects(PeReSession *session)
     if (session && audio && assets) play_effects(session, audio, assets);
 }
 
+/* A frame of the last room's songs fading; the next room's wait for the last one */
+static void change_step(const PeFieldAudioApi *audio, const PeAssetsApi *assets)
+{
+    bgm_volume(NULL, audio);
+    for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) {
+        fade_step(&s_slots[slot], slot, audio, assets);
+        poll_slot(slot, audio, assets, "field");             /* a main song both share can still be on its way */
+    }
+    --s_changing;
+}
+
+void pe_re_music_door(const PeReSession *session)
+{
+    const PeReGamePack *pack = pe_re_session_pack(session);
+    const PeFieldAudioApi *audio = audio_api();
+    const PeAssetsApi *assets = song_assets();
+    if (!pack || !pack->music || !audio || !assets || !s_selected || s_results || s_suspended ||
+        s_room_loads == session->room_loads) return;
+    leave_songs(session, room_cue(session, s_scenario), audio, assets);
+    if (s_changing > 1) change_step(audio, assets);          /* its last frame is the room's: it sets its songs then */
+}
+
 void pe_re_music_update(PeReSession *session)
 {
     const PeReGamePack *pack = pe_re_session_pack(session);
@@ -524,12 +605,17 @@ void pe_re_music_update(PeReSession *session)
     const unsigned scenario = pack->music->scenario ? pack->music->scenario(session) : 0;
     const PeFieldAudioApi *audio = audio_api();
     const PeAssetsApi *assets = song_assets();
-    if (!s_selected || s_room_loads != session->room_loads || s_scenario != scenario) {
-        for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) clear_slot(slot, audio, assets);
+    const int entered = !s_selected || s_room_loads != session->room_loads || s_scenario != scenario;
+    if (entered && (!s_selected || s_left != session->room_loads)) {   /* the last room's voices and sounds end at once */
+        s_left = session->room_loads;
         clear_scene_audio(audio, assets);
         session->caption = (PeReCaption){0};
-        s_suspended = 0;
-        select_room(session, scenario);
+    }
+    if (entered) {
+        const int cue = room_cue(session, scenario);
+        if (s_scenario != scenario) s_cue = NO_CUE;
+        leave_songs(session, cue, audio, assets);
+        if (!s_changing) select_room(session, scenario, cue, audio, assets);
     }
     mute_native(1);
     if (s_suspended) {
@@ -547,6 +633,10 @@ void pe_re_music_update(PeReSession *session)
     }
 
     script_audio(session, audio, assets);
+    if (s_changing) {                            /* the last room's songs still fade: this one's wait */
+        change_step(audio, assets);
+        return;
+    }
     bgm_volume(&session->run, audio);
     for (unsigned slot = 0; slot < MUSIC_SLOTS; ++slot) {
         MusicSlot *song = &s_slots[slot];
@@ -554,18 +644,16 @@ void pe_re_music_update(PeReSession *session)
             const unsigned command = session->run.bgm_command[slot];
             song->revision = session->run.bgm_revision[slot];
             if (command == 5) {                    /* fade out: the song plays on, quieter each frame */
-                if (song->attempted && !song->fade) song->fade = BGM_FADE_FRAMES;
+                if (song->attempted && !song->fade) song->fade = BGM_FADE_FRAMES, song->cut = 0;
             } else {
-                song->fade = 0;
+                song->halted = command == 2 && song->attempted;
+                song->fade = song->cut = 0;
                 clear_slot(slot, audio, assets);
                 song->wanted = command == 1 || command == 3;
                 if (command == 1) song->loops = 1;
             }
         }
-        if (song->fade && --song->fade == 0) {     /* faded out: stopped */
-            clear_slot(slot, audio, assets);
-            song->wanted = 0;
-        }
+        fade_step(song, slot, audio, assets);
         poll_slot(slot, audio, assets, "field");
     }
 }

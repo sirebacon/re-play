@@ -236,7 +236,7 @@ static void test_music(void) {
     s_session.run.bgm_volume[0] = 64;              /* the main bank's master volume, plus one; the sub's stays */
     music(1);
     CHECK(fake_audio_slot(MAIN)->gain == 63 / 127.0f && fake_audio_slot(SUB)->gain == 1.0f);
-    s_session.run.bgm_volume[0] = 0;
+    s_session.run.bgm_volume[0] = 128;             /* back to full, as a script does it */
     music(1);
 
     pe_re_music_suspend();                         /* a battle: the game's own music, and the song from where it was */
@@ -247,9 +247,9 @@ static void test_music(void) {
     pe_re_music_update(&s_session);
     CHECK(!fake_audio_paused() && fake_audio_native_muted() && fake_audio_started("re2:music/main0b") == 1);
 
-    command(MAIN, 5);                              /* a fade: quieter each frame, over in 90 */
+    command(MAIN, 5);                              /* a fade: quieter each frame, over in 45 */
     float before = 2;
-    for (int i = 0; i < 89; i++) {
+    for (int i = 0; i < 44; i++) {
         music(1);
         const float now = fake_audio_slot(MAIN)->gain;
         CHECK(now <= before && plays(MAIN, "re2:music/main0b"));
@@ -267,17 +267,90 @@ static void test_music(void) {
 
     memset(&s_session.run, 0, sizeof s_session.run);                   /* through a door: its scripts start over */
     s_session.entry_bgm = 0xff05, s_session.entry_bgm_overridden = 1, s_session.room_loads = ++s_loads;   /* a script changed the room's cue */
-    music(1);
+    music(2);
+    CHECK(plays(MAIN, "re2:music/main0b") && fake_audio_slot(MAIN)->gain < 1.0f);   /* the song it doesn't share fades first */
+    music(90);
     CHECK(plays(MAIN, "re2:music/main05") && !fake_audio_slot(SUB)->id[0] && !fake_audio_slot(SUB2)->id[0]);
     memset(&s_session.run, 0, sizeof s_session.run);
-    s_session.entry_bgm = 0xff45, s_session.room_loads = ++s_loads;   /* bit 0x40: ready, but silent until a script starts it */
-    music(3);
+    s_session.entry_bgm = 0xff45, s_session.room_loads = ++s_loads;   /* bit 0x40: the same song held back is stopped in 10 */
+    music(9);
+    CHECK(plays(MAIN, "re2:music/main05") && fake_audio_slot(MAIN)->gain > 0.75f);
+    music(2);
     CHECK(!fake_audio_slot(MAIN)->id[0]);
-    command(MAIN, 1);
+    command(MAIN, 1);                              /* until a script starts it */
     music(1);
-    CHECK(plays(MAIN, "re2:music/main05"));
+    CHECK(plays(MAIN, "re2:music/main05") && fake_audio_started("re2:music/main05") == 2);
     pe_re_music_stop();
     CHECK(!fake_audio_slot(MAIN)->id[0] && !fake_audio_native_muted() && !fake_audio_held() && !fake_audio_mistakes());
+}
+
+/* A door (SND.C Snd_bgm_ck, Snd_bgm_set): what both rooms have plays on, what only the last had fades as the door opens */
+static void enter_cue(uint16_t cue) {
+    memset(&s_session.run, 0, sizeof s_session.run);
+    s_session.entry_bgm = cue, s_session.entry_bgm_overridden = 1, s_session.room_loads = ++s_loads;
+}
+static void door(int frames) { while (frames-- > 0) fake_audio_frame(), pe_re_music_door(&s_session); }
+static void test_doors(void) {
+    enum { MAIN = PE_FIELD_MUSIC_MAIN, SUB = PE_FIELD_MUSIC_SUB_FIRST, SUB2 = PE_FIELD_MUSIC_SUB_SECOND, LONG = 100000 };
+    const char *main7 = "re2:music/main07", *main5 = "re2:music/main05", *sub8 = "re2:music/sub_08", *sub9 = "re2:music/sub_09";
+    fake_audio_reset(FAKE_FULL);
+    fake_audio_add(main7, LONG, 0), fake_audio_add(main5, LONG, 0), fake_audio_add(sub8, LONG, 0), fake_audio_add(sub9, LONG, 0);
+    memset(&s_session, 0, sizeof s_session);
+    s_session.game = pe_re_game_named("re2");
+    enter_cue(0x0807);
+    music(1);
+    s_session.run.bgm_volume[0] = 64;
+    music(1);
+    const int left = fake_audio_slot(MAIN)->left;
+
+    enter_cue(0x0807);                                 /* the same songs: neither stops, and the volume a script set stays */
+    door(100), music(1);
+    CHECK(fake_audio_started(main7) == 1 && fake_audio_started(sub8) == 2 && fake_audio_slot(MAIN)->left == left - 101);
+    CHECK(fake_audio_slot(MAIN)->gain == 63 / 127.0f && fake_audio_slot(SUB)->gain == 1.0f);
+
+    enter_cue(0x0907);                                 /* another sub song: that one fades in 45, the new one waits for 90 */
+    door(44);
+    CHECK(plays(SUB, sub8) && fake_audio_slot(SUB)->gain < 0.05f && fake_audio_slot(MAIN)->gain == 63 / 127.0f);
+    door(1);
+    CHECK(!fake_audio_slot(SUB)->id[0] && !fake_audio_slot(SUB2)->id[0] && plays(MAIN, main7));
+    door(200);                                     /* the room isn't up yet: nothing of it starts */
+    CHECK(!fake_audio_slot(SUB)->id[0]);
+    music(2);
+    CHECK(plays(SUB, sub9) && plays(SUB2, sub9) && fake_audio_slot(SUB)->gain == 1.0f && fake_audio_started(main7) == 1);
+
+    enter_cue(0x0905);                                 /* another main song takes the sub ones with it, the same or not */
+    music(91);                                     /* (no door: the fade runs in the room) */
+    CHECK(plays(MAIN, main5) && fake_audio_started(sub9) == 4 && fake_audio_slot(MAIN)->gain == 1.0f);
+
+    command(MAIN, 2);                              /* stopped by a script: the next room with it starts it again */
+    music(1);
+    CHECK(!fake_audio_slot(MAIN)->id[0]);
+    enter_cue(0x0905);
+    door(5), music(1);
+    CHECK(plays(MAIN, main5) && fake_audio_started(main5) == 2 && fake_audio_started(sub9) == 4);
+
+    command(MAIN, 5);                              /* faded by a script: it stays quiet there */
+    music(46);
+    enter_cue(0x0905);
+    door(5), music(3);
+    CHECK(!fake_audio_slot(MAIN)->id[0] && plays(SUB, sub9));
+
+    enter_cue(0x4945);                                 /* the first sub song held back fades; its pair plays on */
+    door(5), music(46);
+    CHECK(!fake_audio_slot(SUB)->id[0] && plays(SUB2, sub9) && fake_audio_slot(SUB2)->gain == 1.0f);
+
+    enter_cue(0xffff);                                 /* a room without any */
+    door(100), music(2);
+    for (unsigned slot = MAIN; slot <= SUB2; slot++) CHECK(!fake_audio_slot(slot)->id[0]);
+    enter_cue(0x0807);                                 /* and out of it: nothing to wait for */
+    door(5), music(1);
+    CHECK(plays(MAIN, main7) && plays(SUB, sub8));
+    pe_re_music_stop();
+    enter_cue(0x0807);                                 /* after a stop (a movie, the title) they start afresh */
+    music(1);
+    CHECK(fake_audio_started(main7) == 3);
+    pe_re_music_stop();
+    CHECK(!fake_audio_held() && !fake_audio_mistakes());
 }
 
 /* The option screen's MONAURAL: the player is told, songs fold there, and an effect placed to one side plays from the middle
@@ -315,6 +388,7 @@ int main(void) {
     test_fixed_scene();
     test_interrupted();
     test_music();
+    test_doors();
     test_mono();
     pe_re_story_begin();
     printf("%s\n", s_failed ? "FAILED" : "spoken lines and music: passed");

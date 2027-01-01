@@ -2490,6 +2490,7 @@ static int room_frame(void) {
         s_square_held = (buttons & RE_HOST_SQUARE) != 0;
         s_start_held = (buttons & RE_HOST_START) != 0, s_select_held = (buttons & RE_HOST_SELECT) != 0;
         const PeReDoorStep door_step = pe_re_door_step();
+        if (s_playing && door_step != PE_RE_DOOR_SWAP) pe_re_music_door(&s_session);
         if (door_step == PE_RE_DOOR_SWAP) {
             show_room(1);
             if (s_playing && (s_session.stage << 8 | s_session.room) != s_checkpoint_key) write_checkpoint(1);

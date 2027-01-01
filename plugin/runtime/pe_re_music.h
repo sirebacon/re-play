@@ -21,6 +21,8 @@ typedef struct PeReMusicRules {
 } PeReMusicRules;
 
 void pe_re_music_update(PeReSession *session);
+/* Each frame of a door, before the next room is up: the songs that room doesn't share fade, the others play on */
+void pe_re_music_door(const PeReSession *session);
 /* The same for the room's effects alone, each frame of a battle that holds the room */
 void pe_re_music_battle_effects(PeReSession *session);
 void pe_re_music_title(const char *song_id);

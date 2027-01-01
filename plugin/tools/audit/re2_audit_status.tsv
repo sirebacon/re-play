@@ -2,13 +2,13 @@
 # Valid statuses: todo | invented | done | covered | na | psx-only | bonus-mode
 # invented: built and working, but on numbers that are not RE2's. It stays open whatever comments name it.
 # Edit statuses as routines are verified or implemented; --init-ledger preserves existing rows.
-audio	Snd_bgm_ck	todo	before a door: only a song the next room doesn't share fades, over 90 frames; ours stops every song at every door (PLAN 31)
+audio	Snd_bgm_ck	done	before a door: only the songs the next room doesn't share fade, and the new ones wait 90 frames: pe_re_music_door, test re-voice
 audio	Snd_bgm_data	covered	each scenario's table of room songs: k_room_music, pe_re_music_update
-audio	Snd_bgm_fade	covered	a fading song's 90 frames, then its stop: pe_re_music_update
+audio	Snd_bgm_fade	covered	a fading song's 45 frames, then its stop: pe_re_music_update
 audio	Snd_bgm_main	covered	loads the main song: pe_re_music_update
 audio	Snd_bgm_pause	covered	stops and goes on with the songs: pe_re_music_suspend
 audio	Snd_bgm_play_ck	covered	starts the songs a room doesn't hold back (its two top bits): pe_re_music_update
-audio	Snd_bgm_set	todo	in the new room: a song both rooms share plays on where it was; ours starts it again (PLAN 31)
+audio	Snd_bgm_set	done	in the new room: a song both rooms share plays on, one held back stops, one a script stopped starts again: pe_re_music_door and pe_re_music_update, test re-voice
 audio	Snd_bgm_sub	covered	loads the pair of sub songs: pe_re_music_update
 audio	Snd_bgm_tbl_set	covered	a script changes another room's songs for later: pe_re_session_enter takes them
 audio	Snd_cd_watchdog	psx-only	PSX SPU/VAB/CD hardware management or 24-voice SPU channel arbiter; RE-Play uses host polyphonic mixer and on-demand sound banks
