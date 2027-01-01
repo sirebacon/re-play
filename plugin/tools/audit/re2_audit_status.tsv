@@ -146,7 +146,7 @@ EM2F	Em2f_move_atck	done	pe_enemy_ivy_re2.c pe_re2_tentacles_step/hit: within 70
 EM2F	Em2f_Init	done	pe_re_scd.c em_place: type 0 is its model alone, out of sight and in no fight; pe_mod_re_session_actors_test.c, seen: 6-10
 EM2E	Em2e_Die_fire	done	dies_of: its body goes black over the death; pe_re_shape_test.c, seen: 6-10. Its flames and smoke part by part: pe_enemy_ivy_re2.c, pe_enemy_ivy_test.c scorches
 EM2E	Em2e_Die_H2SO4	done	dies_of: turns dark red, its tentacles melt; pe_re_shape_test.c, seen: 6-10
-EM2E	Em2e_Pl_to_dmg	todo	called from Arm_ck_main: the plant's arm strike pushes her aside (her 3 or 4 with a 200 slide); pe_re_reaction_re2.c has no STRUCK rule for 0x2E or 0x39 (PLAN 37)
+EM2E	Em2e_Pl_to_dmg	done	pe_re_reaction_re2.c k_re2 PUSH(0x2E/0x39, move 2): its arm pushes her aside, her 3 from the front and 4 from behind, sliding 200 for 3 frames; pe_mod_re_session_ext_test.c test_player_struck
 EM2E	Em2e_kage_move	todo	called from Em2e_Dead: a dead plant's shadow turns 0x3F3F6F and spreads 8 a frame for 90 frames; k_ivy in pe_re_shadow_re2.c has no pool (PLAN 38)
 EM2E	Get_workm	na	called from EM_MAIN: only works out part matrices for later code; ours takes part places from the host (part_matrix)
 EM2E	Oba_ck_em2e	covered	called from EM_MAIN: bodies pushed apart: pe_re_solid_actors_apart (test pe_re_solid_test.c); RE2 moves only the plant

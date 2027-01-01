@@ -26,7 +26,7 @@
  * - a stagger, her own move 5 (pl_dm00): a crow flying into her (EM21, Em21_mv_crash_i), a small spider (EM26), a licker's tongue (move 7), Mr. X's swing
  *   (move 12, Em2a_att_w) and the Super Tyrant's single swings (moves 2 and 9, Pl_dm_set).
  * - pushed to the side, her own move 3 from the front, 4 from behind (pl_dm01): dogs (EM20), a licker's
- *   leap (move 32), the spiders (EM25) and moths (EM3A), and G's second to last forms and its arm (EM31,
+ *   leap (move 32), the spiders (EM25) and moths (EM3A), the plants' arm (EM2E, move 2), and G's second to last forms and its arm (EM31,
  *   EM33, EM34, EM36, EM37: dir + 2). G's second form's claws (moves 12 and 13, Em31_mv06) stagger her
  *   instead, and its lunge (move 11, Em31_mv0b) always pushes her as from the front. Its third form's combo
  *   (move 9, Em33_pldmg_combo1) plays the same two moves, but carries her; its last blow (0x109 here) knocks
@@ -192,6 +192,7 @@ static const PeReReactRule k_re2[] = {
     STAGGER(0x21, 0x21, 12), STAGGER(0x22, 0x22, 7), STAGGER(0x24, 0x24, 7),
     PUSH(0x22, 0x22, 32), PUSH(0x24, 0x24, 32),
     PUSH(0x20, 0x20, ANY), PUSH(0x25, 0x25, ANY), PUSH(0x3A, 0x3A, ANY),
+    PUSH(0x2E, 0x2E, 2), PUSH(0x39, 0x39, 2),   /* the plants' arm (EM2E Arm_ck_main, Em2e_Pl_to_dmg: dir + 2, its Rev_flg in our facing) */
     SWEPT(7), SWEPT(8),
     {PE_RE_PLAYER_STRUCK, 0x37, 0x37, 0, 0, PE_RE_BLOW_THROWN, SUB1,
      {{RG(2, PE_RE_STEP_FAST, 6, 0, 250), F(0), F(1), UP, E}, {RG(2, PE_RE_STEP_FAST, 6, 0, 250), F(0), F(1), UP, E}},

@@ -777,6 +777,21 @@ static void test_player_struck(void) {
         st.behind = 0;
     }
 
+    /* the plants' arm pushes her aside, as a dog does (EM2E Em2e_Pl_to_dmg); its catch and bite are not blows that push her */
+    {
+        const PeReReactFoe ivy = {0x2E, 0, 0}, poison = {0x39, 0, 0};
+        st.blow = 2, st.frames = 0, st.behind = 0;
+        CHECK(pe_re_player_reaction("re2", &st, &ivy, 0, struck_length, NULL, &c) && c.move == 3 && c.slide == -200 &&
+              !strcmp(c.asset, "re2:player/pl00/moves"));
+        st.behind = 1;
+        CHECK(pe_re_player_reaction("re2", &st, &poison, 0, struck_length, NULL, &c) && c.move == 4 && c.slide == 200);
+        st.frames = 3;
+        CHECK(pe_re_player_reaction("re2", &st, &ivy, 0, struck_length, NULL, &c) && c.move == 4 && !c.slide);
+        st.blow = 9, st.frames = 0, st.behind = 0;
+        CHECK(!pe_re_player_reaction("re2", &st, &ivy, 0, struck_length, NULL, &c) || c.move != 3 || !c.slide);
+        st.blow = 0;
+    }
+
     /* G's knock-back from the front: 4 frames of its 2, its 13 frames of 3, and she stands: no fall */
     PeReReactMemo memo = {-1, 0, 0, 0};
     st.blow = 3, st.frames = 4 + 12;
