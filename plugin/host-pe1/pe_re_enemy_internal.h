@@ -123,6 +123,7 @@ struct Foe {
     int lane, lane_left, lane_quiet, lane_at, lane_speed;
     int reach_out;
     int g5, g5_due, g5_at, g5_move;
+    int g5_waited;                   /* frames it has gone on since it was killed (Em36_die_wait) */
     PeStageRun g5_run;
     PeBlow own_blow;
     int move, blow_done;

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pe_enemy_arm_re2.h"
+#include "pe_enemy_g5_re2.h"
 
 /* ---- what the arm asks for ---- */
 static unsigned s_byte, s_step;          /* the next random byte, and how it goes on */
@@ -318,7 +319,24 @@ static void test_skin(void) {
     assert(fabs(out[0] - (8261 / 2.0 + 1105) / 2) < 1e-6 && fabs(out[1] - 50) < 1e-6);
 }
 
+/* EM36.C Em36_die_wait: killed mid-move, G's last form finishes it, bleeding (PLAN 37) */
+static void test_g5_dies_after(void) {
+    assert(pe_g5_finishes_first(1, 0, 0) && pe_g5_finishes_first(0, 1, 0) && pe_g5_finishes_first(0, 0, 1));
+    assert(!pe_g5_finishes_first(0, 0, 0));                    /* at rest it dies at once */
+    PeG5Burst b[PE_G5_BURSTS_MOST];
+    int all = 0, far = 0;
+    for (int frame = 0; frame < 16; frame++) {
+        const int n = pe_g5_dying_bursts(frame, b);
+        all += n;
+        for (int i = 0; i < n; i++) far += b[i].part == 1 && b[i].ofs[0] == 1200 && b[i].ofs[1] == 400;
+        if (frame == 0) assert(n == 3 && b[0].part == 0 && b[1].part == 4 && b[2].part == 5);
+        if (frame == 4) assert(n == 2 && b[0].part == 6);
+    }
+    assert(all == 10 && far == 2);
+}
+
 int main(void) {
+    test_g5_dies_after();
     make_moves();
     test_blend();
     test_sweep();

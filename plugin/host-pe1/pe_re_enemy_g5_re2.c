@@ -11,6 +11,7 @@
 #include "pe_re_stage.h"
 #include "pe_enemy_scene_re2.h"
 #include "pe_enemy_arm_re2.h"
+#include "pe_enemy_g5_re2.h"
 #include "pe_re_clips.h"
 #include "pe_imp.h"
 #include "pe_imp_enemy.h"
@@ -543,8 +544,24 @@ static void bar_waits(const Foe *dying) {
 }
 
 /* Its scene for this frame: 1 while one has it (its own rules wait) */
+/* Em36_die_wait: killed mid-move in the tunnel, it finishes the move first, bleeding */
+static int finishes_first(Foe *f) {
+    if (!f->g5_due || f->lane == PE_G5_LANE_NONE || f->g5 == PE_G5_DIES || f->g5 == PE_G5_GONE) return 0;
+    const int lunges = f->lane == PE_G5_LANE_LUNGES || f->lane == PE_G5_LANE_REARS;
+    if (!pe_g5_finishes_first(lunges, f->lane == PE_G5_LANE_BACKS_OFF, f->state == ST_STAGGER)) return 0;
+    PeG5Burst b[PE_G5_BURSTS_MOST];
+    const int n = pe_g5_dying_bursts(f->g5_waited++, b);
+    const int16_t x = (int16_t)(0x80 - rnd() * 256), y = (int16_t)(0x80 - rnd() * 256), z = (int16_t)(0x80 - rnd() * 256);
+    for (int i = 0; i < n; i++) {
+        const int16_t ofs[3] = {(int16_t)(x + b[i].ofs[0]), (int16_t)(y + b[i].ofs[1]), z};
+        const uint32_t bit = (rnd() < 0.5 ? 0x10000u : 0) | ((uint32_t)(rnd() * 256) << 2) + PE_G5_BURST;
+        pe_enemy_g5_burst(f, bit, f->facing, (unsigned)b[i].part, ofs);
+    }
+    return 1;
+}
+
 int pe_enemy_g5_step(Foe *f) {
-    if (f->g5_due && f->g5 != PE_G5_DIES && f->g5 != PE_G5_GONE && f->state != ST_LEAP) {   /* (a jump is finished first) */
+    if (f->g5_due && f->g5 != PE_G5_DIES && f->g5 != PE_G5_GONE && f->state != ST_LEAP && !finishes_first(f)) {   /* (a jump is finished first) */
         if (f->holding) pe_enemy_let_go(f);
         f->g5_due = 0, pe_enemy_g5_begin(f, PE_G5_DIES);
         aimable(f, 0);                                   /* no bullets wasted on it as it dies */

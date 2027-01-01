@@ -635,7 +635,7 @@ EM34	Em34_mgdm	todo	the magnum floor blood (PLAN 38)
 EM34	Em34_pos_set	todo	called from EM_MAIN: picks which of 4 ledge spots it faces to leap up to, and the nearest drop spot of 8; ours leaps up by distance on a timer (pe_enemy_g4_step) and has no spots (PLAN 37)
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
-EM36	Em36_die_wait	todo	called from EM_MAIN: killed mid-lunge, arm move or flinch, G5 finishes the move at life 0 with blood bursts every 4 frames, then dies; ours dies at once outside ST_LEAP (pe_enemy_g5_step) (PLAN 37)
+EM36	Em36_die_wait	done	pe_enemy_arm_test.c test_g5_dies_after: killed as it lunges, backs off or reels it finishes that move first with blood on parts 0, 4, 5, then 6 and 1 (pe_g5_finishes_first, pe_g5_dying_bursts; pe_re_enemy_g5_re2.c finishes_first)
 EM36	G5a_Jh_init	todo	called from Em36_Init: G5's body skin bends (186 points between parts 0 and 1, 13 between 1 and 3); pe_re2_bends has no 0x36 entry (PLAN 39)
 EM2D	Em2d_mv04	done	pe_re_scd.c ARM_HOLD: she is put at the hand and held 150, less as she presses; never in a fight; pe_mod_re_session_actors_test.c
 EM33	Arm_spark_ck	done	pe_enemy_g3_re2.c pe_g3_scrapes: pe_enemy_g23_test.c; seen: 5-09, moves 7 and 8 into the machinery

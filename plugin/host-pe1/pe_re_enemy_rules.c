@@ -977,6 +977,7 @@ static PeFlinchTallyRule tally_rule(const PeHabit *h) {
  * even when it then can't flinch. */
 static int flinch(Foe *f) {
     const PeHabit *h = f->habit;
+    if (f->g5_due) return -1;                 /* it is finishing its move before it dies (Em36_die_wait) */
     const PeEnemyPack *pack = f->pack;
     const int hurt = pack->role[PE_ANIM_HURT];
     const int back = pack_anim(pack, "hurt_back"), alt = pack_anim(pack, "hurt_alt");
@@ -2348,7 +2349,10 @@ static EnemyCombatant *standing(const Foe *f) {
 
 /* As the game takes a hook's `spread` from another foe, which carries two at most: its life, and its hit
  * reaction (Battle_ApplyDamage) */
+static void spared(const Foe *f, const EnemyCombatant *core, int *damage);
 static void hurt(EnemyCombatant *core, int damage) {
+    for (int i = 0; i < FOES; i++)
+        if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core) spared(&s_foe[i], core, &damage);
     for (int i = 0; i < FOES; i++)   /* some of G's forms play their deaths */
         if (s_foe[i].used && s_foe[i].actor && s_foe[i].actor->state == (void *)core &&
             (g5_lives(&s_foe[i], damage, core->hpAlive) || pe_enemy_beast_lives(&s_foe[i], damage, core->hpAlive) ||
@@ -2778,7 +2782,6 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         shot_cuts(&s_foe[index[k]], shot, foes[k].hit - PE_RE_AREA_DIRECT, other, &damage);
-        spared(&s_foe[index[k]], other, &damage);
         shot_kills(&s_foe[index[k]], api, gun, shot, foes[k].hit - PE_RE_AREA_DIRECT);
         hurt(other, damage);
         shock_and_limbs(&s_foe[index[k]], shot == PE_RE_SHOT_SPARK, shot_heavy(shot, gun), 0, other->hpAlive, other->hpAliveCap);
