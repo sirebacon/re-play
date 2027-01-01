@@ -37,6 +37,19 @@ static void re2_room_frame(PeReSession *s) {
     if (bit >= 0) pe_re2_room_left_set(&s->progress.flags, (unsigned)bit, pe_re_pickups_left(s->logic, &s->run, &s->progress) > 0);
 }
 
+/* St_map_hint's pages (SCE2.C, the scripts of 3-01, 3-04, 3-07, 3-0B and 6-03): the hint's number is St.dm00,
+ * St_init_map_rooms picks the page (Map_no) by it and St_disp_map_rooms blinks room St_room_tbl[dm00] of it
+ * (ST_SUB00.C). Which stage each room is of is RE-Play's own reading of Check_map_no (pe_re_map_page), for its
+ * name: each is the only stage whose room of that number is on that page. */
+static const PeReMapHint k_re2_map_hint[] = {
+    {5, 1, 0x16},                                          /* dm00 0: page 5, 2-16 */
+    {3, 0, 0x0A},                                          /* 1: page 3, 1-0A */
+    {5, 1, 0x1A},                                          /* 2: page 5, 2-1A */
+    {16, 5, 0x07},                                         /* 3: page 16, 6-07 */
+    {3, 0, 0x08},                                          /* 4: page 3, 1-08 */
+};
+static const PeReMapHints k_re2_hint_maps = {sizeof k_re2_map_hint / sizeof k_re2_map_hint[0], k_re2_map_hint};
+
 /* RE2's partner is enemy code, not room script: in scenario B Sherry collapses in 5-05 (its scene sets
  * Common 0x6D; "She's unconscious...") and lies there, placed as type 0x4F, until Claire comes back
  * for her (Common 0x78). No script clears STAT_SUB_PLAYER (status bit 3) for that, and the lab's lift
@@ -457,6 +470,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .player_splash = re2_player_splash,
     .drawer_key = 0x1F,                                    /* the small key */
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */
+    .hint_maps = &k_re2_hint_maps,                         /* St_map_hint's pages */
     .melee_item = 0x01,                                    /* the knife */
     .keys_in_bag = 1,                                      /* keys sit in the item slots (STATUS.C has no key page) */
     .weapon_names = 1,                                     /* Aya's equipment list shows RE2's gun names */

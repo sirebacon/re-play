@@ -651,8 +651,8 @@ bodies	Kage_work9_color_set	todo	the nine-piece shadow's colour: the player's po
 bodies	Mirror_model_cp	todo	the player's reflection in 2-0E's mirror: ours mirrors the people and enemies there, never the player (PLAN 32)
 bodies	Init_mirror_weapon	todo	the held weapon's place in the mirror (PLAN 32)
 bodies	Mirror_weapon_cp	todo	the held weapon in the mirror, changed with it (PLAN 32)
-menus	St_init_map_rooms	todo	the map a script opens (St_map_hint, 3-01, 3-04, 3-07, 3-0B, 6-03) is on a page of its own choosing; ours opens on the page the player is on (PLAN 34)
-menus	St_disp_map_rooms	todo	that map marks the room the story means, blinking (St_room_tbl); ours marks the player's (PLAN 34)
+menus	St_init_map_rooms	done	the map a script opens (St_map_hint) is on the page its hint names: hint_maps in pe_re_game_re2.c, pe_re_map_hint_view in pe_re_map.c, the blink from timer 10 on (pe_re_skin_re2.c); test test_map_hint in pe_re_ui_draw_test.c; disc row "The map a scene opens"
+menus	St_disp_map_rooms	done	that map marks St_room_tbl's room, blinking between the here colour and the not-been one, no arrow, no floors: pe_re_map_hint_view in pe_re_map.c; test test_map_hint in pe_re_ui_draw_test.c; disc row "The map a scene opens"
 menus	St_init_disp_map	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
 menus	St_init_disp_num	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
 menus	St_init_disp_cursol0	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c

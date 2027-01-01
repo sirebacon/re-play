@@ -15,8 +15,9 @@
 
 /* One cut of the page, w x h at (u, v), put at (x, y) of the 320 x 240 screen in palette `pal` of the
  * record's PALS. */
-typedef struct { uint8_t u, v, w, h, pal, now, left, key; int16_t x, y; } PeReMapPiece;   /* left: items were left
-                                                * there; key: a locked door's mark, the item it was found to need */
+typedef struct { uint8_t u, v, w, h, pal, now, left, key; int16_t x, y; uint8_t blink; } PeReMapPiece;   /* left: items
+                                                * were left there; key: a locked door's mark, the item it was found to
+                                                * need; blink: the palette it takes while the map's blink is on, 0 none */
 
 typedef struct {
     uint8_t on;                                /* a map to draw */
@@ -24,6 +25,8 @@ typedef struct {
     uint8_t up, down;                          /* the page a floor up or down, once opened; 0: none */
     uint8_t count, locks;                      /* pieces; how many of them are locked doors' marks */
     uint8_t arrow, heading;                    /* the player is on this page, facing heading (0 right, 2 down) */
+    uint8_t hint;                              /* a scene's map (pe_re_map_hint_view): its room blinks, from the start
+                                                * of a blink on (PE_RE_MAP_HINT_TIMER), and there's no arrow */
     int16_t arrow_x, arrow_y;                  /* its 12 x 12 arrow's corner */
     PeReMapPiece piece[PE_RE_MAP_PIECES];      /* in drawing order */
 } PeReMapView;
@@ -35,6 +38,19 @@ unsigned pe_re_map_room(unsigned page, unsigned room);
 /* Page `page` as the map screen shows it now (-1: the player's). 0, or -1 (`out` off) when the session's
  * game has no map table or no such page. */
 int pe_re_map_view(const PeReSession *s, int page, PeReMapView *out);
+
+/* A scene's map: the page a room script opens for the story's room (RE2's St_map_hint with St_init_map_rooms and
+ * St_room_tbl), kept in the game pack (PeReGamePack.hint_maps). `room` is in the game's own numbering of `stage`,
+ * where the room's name is looked up. */
+typedef struct { uint8_t page, stage, room; } PeReMapHint;
+typedef struct PeReMapHints { unsigned count; const PeReMapHint *hint; } PeReMapHints;
+enum { PE_RE_MAP_HINT_TIMER = 10 };            /* where the blink's timer starts on a scene's map, the blink on */
+
+/* Hint `hint` of the session's game, 0; -1 when the game has none such. */
+int pe_re_map_hint(const PeReSession *s, unsigned hint, PeReMapHint *out);
+/* The page hint `hint` opens, as that screen draws it: the story's room always there, blinking between the
+ * player's-room colour and the not-visited one, no player's arrow and no other floor. 0, or -1 (`out` off). */
+int pe_re_map_hint_view(const PeReSession *s, unsigned hint, PeReMapView *out);
 
 /* The player was told door lock `lock_id` needs `item`: its mark on the map names it from now on. RE-Play's own,
  * kept in the upper half of Key_flg's group (31), 64 bits in the game: four for each mark. Nothing for a

@@ -678,7 +678,7 @@ static int on_committed(void *ctx, void *user) {   /* a card save was written: a
 }
 static uint16_t s_use_here;                       /* testing: the item the last place to use one takes */
 static int s_map_hint_pending;
-static uint32_t s_map_hint_target;
+static unsigned s_map_hint;                       /* the game's number for the page and room to show (RE2's St.dm00) */
 
 static const PeReItemRules *active_item_rules(void) {
     return s_session.game ? pe_re_item_rules(s_session.game->game) : NULL;
@@ -700,9 +700,9 @@ static unsigned save_tokens_held(void) {
     return n;
 }
 
-static void on_map_hint(unsigned map) {
+static void on_map_hint(unsigned hint) {
     s_map_hint_pending = 1;
-    s_map_hint_target = map < 7 ? map : s_session.stage;
+    s_map_hint = hint;
 }
 
 static void open_title(void);
@@ -908,6 +908,20 @@ static void open_map(uint32_t stage, int from_status) {
     pe_re_inv_touch(&s_inv);
     look_for_map();
     pe_re_menu_open_map(&s_menu, stage);
+    present_menu();
+}
+
+/* A room script's map (St_map_hint): the page its hint names with the story's room blinking; a game with no such
+ * hint, the player's own. */
+static void open_map_hint(unsigned hint) {
+    PeReMapHint h;
+    if (pe_re_map_hint(&s_session, hint, &h)) {
+        open_map(s_session.stage, 0);
+        return;
+    }
+    pe_re_inv_touch(&s_inv);
+    look_for_map();
+    pe_re_menu_open_map_hint(&s_menu, hint);
     present_menu();
 }
 
@@ -2629,7 +2643,7 @@ static int room_frame(void) {
     }
     if (s_map_hint_pending && s_playing && !re_host()->dialogue_busy() && s_pick == PICK_NONE) {
         s_map_hint_pending = 0;
-        open_map(s_map_hint_target, 0);
+        open_map_hint(s_map_hint);
     }
     if (!s_session.run.movie_request && tick_ending()) return 0;   /* a movie asked for this frame plays first */
     if (s_session.moved) {                       /* a cutscene walked her somewhere: she's there */

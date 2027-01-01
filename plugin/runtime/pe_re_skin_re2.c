@@ -109,9 +109,10 @@ static void hint(PeReCanvas *c, const Art *a, const char *s) {
 
 enum { MAP_MOST = 0x50, FILE_MOST = 0x32 };                           /* St_menu0_map; St_menu0_file */
 
-static unsigned blink(unsigned steps, int most) {
+/* From the screen's own start: St_menu0_map and St_menu0_file's timer 2, off; St_init_map_rooms's (a scene's map)
+ * PE_RE_MAP_HINT_TIMER, on. */
+static unsigned blink_from(unsigned steps, int most, int timer, int on) {
     const unsigned round = 2u * (unsigned)((most + 2 - 6) / 2 + 1);   /* from 6 up past `most` and down again */
-    int timer = 2, on = 0;
     for (steps = steps > 1000 ? 1000 + (steps - 1000) % round : steps; steps; steps--) {
         if (on) {
             if (timer < 10) on = 0;
@@ -123,6 +124,7 @@ static unsigned blink(unsigned steps, int most) {
     }
     return (unsigned)timer | (unsigned)on << 8;
 }
+static unsigned blink(unsigned steps, int most) { return blink_from(steps, most, 2, 0); }
 
 static unsigned box_look(const PeReUiFrame *f, unsigned beat);
 
@@ -131,7 +133,8 @@ static unsigned look(const PeReUiFrame *f, unsigned beat) {
     if (f->screen == PE_RE_SCREEN_CHOICE) return beat % 32 < 24;        /* Branch_disp: Mess_time from 0 down, & 0x18 */
     if (f->doc.on) return blink(beat, FILE_MOST) & 0x100;
     if (!f->map.on) return 0;
-    const unsigned now = blink(beat, MAP_MOST);
+    /* St_disp_map_rooms steps the same timer from St_init_map_rooms's start */
+    const unsigned now = f->map.hint ? blink_from(beat, MAP_MOST, PE_RE_MAP_HINT_TIMER, 1) : blink(beat, MAP_MOST);
     return f->map.arrow ? now : now & 0x100;                          /* only the player's arrow follows the timer */
 }
 
@@ -176,8 +179,11 @@ static void key_names(PeReCanvas *c, const Art *a, const PeReUiFrame *f) {
 
 static int draw_map(PeReCanvas *c, const Art *a, const PeReUiFrame *f, const PeReSkinArt *art, unsigned now) {
     MapTo to = {c, now >> 8 & 1};
+    PeReMapView v = f->map;
+    for (int i = 0; to.on && i < v.count; i++)             /* St_disp_map_rooms: blink_sw0 on, the story's room */
+        if (v.piece[i].blink) v.piece[i].pal = v.piece[i].blink;
     pe_re_canvas_tiles(c, &a->wall, 0x50, 0x96, 0x30, 0x30);
-    if (!pe_re_map_pixels(art->map, art->store, &f->map, put_map, &to)) return 0;
+    if (!pe_re_map_pixels(art->map, art->store, &v, put_map, &to)) return 0;
     const int arrows = to.on ? 0x40 : TINT;
     if (f->map.up) pe_re_canvas_sprite(c, &a->marks, 0, 12, 14, 12, 0x98 * Z, 20 * Z, Z, arrows, 1);
     if (f->map.down) pe_re_canvas_sprite(c, &a->marks, 14, 12, 14, 12, 0x98 * Z, 214 * Z, Z, arrows, 1);

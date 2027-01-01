@@ -89,6 +89,10 @@ void pe_re_menu_open_map(PeReMenu *m, uint32_t stage) {
     open_root(m, (PeReMenuLayer){.screen = PE_RE_SCREEN_MAP, .param = stage});
 }
 
+void pe_re_menu_open_map_hint(PeReMenu *m, unsigned hint) {
+    open_root(m, (PeReMenuLayer){.screen = PE_RE_SCREEN_MAP, .param = ~0u, .map_hint = (uint8_t)(hint < 255 ? hint + 1 : 0)});
+}
+
 void pe_re_menu_open_pause(PeReMenu *m) {
     open_root(m, (PeReMenuLayer){.screen = PE_RE_SCREEN_PAUSE});
 }
@@ -443,9 +447,42 @@ static void build_key_picker_frame(const PeReInvState *inv, const PeReSession *s
     }
 }
 
+/* A scene's map (St_map_hint): its page with the story's room blinking (1), or where there's no picture the list of
+ * that room's stage (0). Only closing leaves it, as St_map_cancel. -1 when the game has no such hint. */
+static int build_hint_frame(const PeReMenuLayer *l, const PeReSession *s, const PeReItemRules *rules,
+                            const PeReMenuHostInfo *host, PeReUiFrame *f, uint32_t *stage) {
+    PeReMapHint h;
+    if (!l->map_hint || pe_re_map_hint(s, l->map_hint - 1u, &h)) return -1;
+    const char *rname = rules && rules->room_name ? rules->room_name(h.stage, h.room) : NULL;
+    char where[64];
+    if (rname && rname[0]) snprintf(where, sizeof where, "%s", rname);
+    else snprintf(where, sizeof where, "%x-%02X", (unsigned)h.stage + 1, (unsigned)h.room);
+    *stage = h.stage;
+    if (host && host->map_pictures && !pe_re_map_hint_view(s, l->map_hint - 1u, &f->map)) {
+        for (int i = 0; !host->items_left && i < f->map.count; i++) f->map.piece[i].left = 0;
+        snprintf(f->title, sizeof f->title, "Map - %s", where);
+        snprintf(f->description, sizeof f->description, "Marked red: %s.%s", where,
+                 f->map.locks ? " Bright bars: locked." : "");
+        snprintf(f->hint, sizeof f->hint, "[O] Close");
+        add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_BACK, .enabled = 1, .label = "Back"});
+        return 1;
+    }
+    snprintf(f->description, sizeof f->description, "The map points to %s.", where);
+    return 0;
+}
+
 static void build_map_frame(const PeReMenuLayer *l, const PeReSession *s,
                             const PeReItemRules *rules, const PeReMenuHostInfo *host, PeReUiFrame *f) {
-    const uint32_t stage = l->param < 7 ? l->param : s->stage;
+    uint32_t stage = l->param < 7 ? l->param : s->stage;
+    const int hint = build_hint_frame(l, s, rules, host, f, &stage);
+    if (hint > 0) return;
+    if (!hint) {                                           /* no picture: that room's stage, as a list */
+        const int visited = pe_re_session_stage_visited_count(s, stage);
+        const char *sname = rules && rules->stage_name ? rules->stage_name(stage) : "Area";
+        snprintf(f->title, sizeof f->title, "Map: Stage %u - %s (%d)", (unsigned)stage + 1, sname, visited);
+        add_row(f, (PeReUiRow){.action = PE_RE_MENU_ACT_BACK, .enabled = 1, .label = "Back"});
+        return;
+    }
     const int visited = pe_re_session_stage_visited_count(s, stage);
     const char *sname = rules && rules->stage_name ? rules->stage_name(stage) : "Area";
     snprintf(f->title, sizeof f->title, "Map: Stage %u - %s (%d)", (unsigned)stage + 1, sname, visited);
@@ -866,6 +903,7 @@ int pe_re_menu_confirm_in_frame(PeReMenu *m, const PeReUiFrame *frame) {
     if (l && frame && frame->screen == PE_RE_SCREEN_ITEM_BOX && frame->row_count > 0 &&
         frame->rows[frame->cursor].pane != (frame->active_pane ? 1 : 0)) return 1;   /* nothing on the side she looks at */
     if (!l || !frame || !frame->map.on) return 0;
+    if (frame->map.hint) return 1;                         /* St_map_cancel: only closing leaves it */
     l->map_list = 1;
     l->cursor = 0;
     return 1;

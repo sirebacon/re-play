@@ -109,7 +109,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | Subsystem | Files | Gameplay Parity | Open Gameplay | Boilerplate | Raw Cited | Sample RE-Play Files |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **Stages & Room Setpieces** (`stages`) | 7 | 0/0 (100%) | **0** | 14 | 0/14 | — |
-| **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 87/89 (97%) | **2** | 89 | 47/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
+| **Menus, Map, Files, Item Box & Text** (`menus`) | 8 | 89/89 (100%) | **0** | 89 | 49/179 | `pe_re_card_saves.h`, `pe_re_stage_card_re2.c`, `pe_re_stage_overlays.c`, `pe_imp_logic.h` |
 | **Bodies, Moves, Shapes, Shadows & Lights** (`bodies`) | 7 | 102/109 (93%) | **7** | 48 | 67/158 | `pe_extension_section.h`, `pe_enemy_arm_re2.c`, `pe_enemy_blow.h`, `pe_enemy_blows_re2.c` |
 | **Main Loop, Camera Cuts, Fades & Pad** (`system`) | 8 | 26/26 (100%) | **0** | 59 | 27/91 | `pe_enemy_scene_re2.h`, `pe_hd_host.h`, `pe_re_enemy_g23_re2.c`, `pe_re_stage.c` |
 | **Objects, Pushables & AOT Triggers** (`objects`) | 4 | 57/57 (100%) | **0** | 1 | 50/59 | `key_pocket_api.h`, `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_vram_api.h` |
@@ -141,12 +141,10 @@ Files skipped whole, and why:
 - `STAGE7.C`: one table of the stage's enemies
 - `TRANS.C`: handing polygons to the console's GPU
 
-### Known and Not Built (16)
+### Known and Not Built (13)
 
 | Routine | File:Line | What it does |
 | --- | --- | --- |
-| `menus:St_disp_map_rooms` | `ST_SUB00.C:3119` | that map marks the room the story means, blinking (St_room_tbl); ours marks the player's (PLAN 34) |
-| `menus:St_init_map_rooms` | `ST_SUB00.C:3335` | the map a script opens (St_map_hint, 3-01, 3-04, 3-07, 3-0B, 6-03) is on a page of its own choosing; ours opens on the page the player is on (PLAN 34) |
 | `bodies:Kage_work_set` | `EM_SUB.C:675` | a shadow under every person and enemy, each kind its own size (Spl_Init's kage_tbl, each EM's init); ours draws only those a room's script sets, and the player's in a fight (PLAN 29) |
 | `bodies:Kage_work9_set` | `EM_SUB.C:721` | the nine-piece shadow of the player, G3 and G4; ours has the player's in a fight and not theirs (PLAN 29) |
 | `bodies:Kage_work_color_set` | `EM_SUB.C:1074` | a shadow's strength: a crow's lightens as it flies up (Em21); a script's own (Kage_set) is built (PLAN 29) |
@@ -177,7 +175,7 @@ Files skipped whole, and why:
 
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
-| `ST_SUB00.C` | 24 | 10 | `St_disp_map_rooms`, `St_init_map_rooms` |
+| `ST_SUB00.C` | 24 | 12 | *(all resolved)* |
 | `ST_SUB01.C` | 7 | 1 | *(0 open gameplay; 1 PSX/bonus skipped)* |
 | `ST_SUB02.C` | 6 | 0 | *(all resolved)* |
 | `ST_SUB04.C` | 33 | 8 | *(0 open gameplay; 15 PSX/bonus skipped)* |

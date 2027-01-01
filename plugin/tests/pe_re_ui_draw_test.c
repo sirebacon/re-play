@@ -336,6 +336,72 @@ static void test_items_left(void) {
     }
 }
 
+/* A scene's map (St_map_hint): the page and the room of each of RE2's five hints, drawn as St_disp_map_rooms does, and
+ * the menu that shows it. */
+static void test_map_hint(void) {
+    static PeReSession s;
+    static PeReUiFrame f;
+    PeReMapView v;
+    PeReMapHint h;
+    /* St_init_map_rooms's Map_no by St.dm00, St_room_tbl's rooms; each room's stage is the one whose room lands there */
+    static const uint8_t pages[5] = {5, 3, 5, 0x10, 3}, rooms[5] = {0x16, 0x0A, 0x1A, 0x07, 0x08};
+    made_up_map(&s);
+    for (unsigned i = 0; i < 5; i++) {
+        CHECK(!pe_re_map_hint(&s, i, &h) && h.page == pages[i] && h.room == rooms[i]);
+        s.stage = h.stage, s.room = h.room, s.floor = 0;
+        CHECK(pe_re_map_page(&s) == h.page);
+    }
+    CHECK(pe_re_map_hint(&s, 5, &h) < 0 && pe_re_map_hint_view(&s, 5, &v) < 0 && !v.on);
+    /* hint 1: page 3, room 0x0A its third. The player is in 1-0B on the same page, the page's map not found: her room
+     * isn't drawn, no arrow, no other floor though both were opened; the story's room blinks to the not-been colour */
+    made_up_map(&s);
+    s.stage = 0, s.room = 0x0B;
+    pe_re_flag_set(&s.progress.flags, PE_RE_FG_MAP_OPENED, 2, 1), pe_re_flag_set(&s.progress.flags, PE_RE_FG_MAP_OPENED, 4, 1);
+    CHECK(!pe_re_map_view(&s, -1, &v) && v.page == 3 && v.arrow && v.up == 4 && v.down == 2);   /* the player's own */
+    CHECK(!pe_re_map_hint_view(&s, 1, &v) && v.on && v.hint && v.page == 3 && !v.arrow && !v.up && !v.down);
+    CHECK(v.count == 1 + 2 && v.piece[0].x == 40 && v.piece[0].now && v.piece[0].pal == 0x1F6 - 0x1EA &&
+          v.piece[0].blink == 0x1F2 - 0x1EA && !v.piece[1].blink);
+    pe_re_flag_set(&s.progress.flags, 32, 31, 1);                        /* the rooms' Map_c_flg (31) turned */
+    CHECK(!pe_re_map_hint_view(&s, 1, &v) && v.piece[0].pal == 0x1FB - 0x1EA && v.piece[0].blink == 0x1F7 - 0x1EA);
+    pe_re_flag_set(&s.progress.flags, 32, 31, 0);
+    pe_re_flag_set(&s.progress.flags, 33, 3, 1);                         /* page 3's map found: the rest too, steady */
+    CHECK(!pe_re_map_hint_view(&s, 1, &v) && v.count == 4 + 2 && v.piece[2].now && v.piece[2].blink);
+    for (int i = 0; i < v.count; i++) CHECK(!!v.piece[i].blink == (i == 2) && (i == 2 || v.piece[i].pal == 0x1F2 - 0x1EA || i >= 4));
+
+    /* the menu: the hint's page, only closing leaves it; a host with no pictures has that room's stage; no such hint,
+     * the player's own map */
+    const PeReItemRules *rules = pe_re_item_rules("re2");
+    PeReMenuHostInfo host = {.map_pictures = 1};
+    PeReInvState inv;
+    PeReMenu m;
+    pe_re_inv_reset(&inv);
+    pe_re_menu_init(&m);
+    s.stage = 5, s.room = 3;                                             /* far from it, on page 14 */
+    pe_re_menu_open_map_hint(&m, 3);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(f.map.on && f.map.hint && f.map.page == 16 && !f.map.arrow && !strncmp(f.title, "Map - ", 6) && strstr(f.description, "Marked red"));
+    CHECK(pe_re_menu_confirm_in_frame(&m, &f));
+    pe_re_menu_move_in_frame(&m, &f, -1);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(f.map.on && f.map.hint && f.map.page == 16);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, NULL, &f);
+    CHECK(!f.map.on && strstr(f.title, "Stage 6") && strstr(f.description, "points to"));
+    pe_re_menu_open_map_hint(&m, 9);
+    pe_re_menu_build_frame(&m, &inv, &s, rules, &host, &f);
+    CHECK(f.map.on && !f.map.hint && f.map.page == 14 && f.map.arrow);
+
+    /* the blink: St_disp_map_rooms's steps from St_init_map_rooms's timer 10, on */
+    memset(&f, 0, sizeof f);
+    f.skin = pe_re_game_pack("re2")->skin;
+    f.map.on = f.map.hint = 1;
+    int timer = PE_RE_MAP_HINT_TIMER, sw = 1;
+    for (unsigned step = 0; step < 5000; step++) {
+        if (pe_re_ui_look(&f, step) != (unsigned)sw << 8) { CHECK(!"hint blink"); break; }
+        if (sw) { if (timer < 10) sw = 0; timer -= 2; }
+        else { if (timer >= 0x51) sw = 1; timer += 2; }
+    }
+}
+
 static void test_map_menu(void) {
     static PeReSession s;
     static PeReUiFrame f;
@@ -1634,6 +1700,7 @@ int main(void) {
     test_blink();
     test_map_rules();
     test_map_menu();
+    test_map_hint();
     test_items_left();
     test_caption();
     test_item_note();

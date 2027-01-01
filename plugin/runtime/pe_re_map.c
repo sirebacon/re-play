@@ -141,7 +141,7 @@ static unsigned turned_room(const PeReSession *s, int owned, Room *r) {
 
 static void add(PeReMapView *v, const Room *r, unsigned row, int now, int left) {
     if (v->count >= PE_RE_MAP_PIECES || !r->w || !r->h) return;
-    v->piece[v->count++] = (PeReMapPiece){r->u, r->v, r->w, r->h, (uint8_t)(row - ROW0), (uint8_t)now, (uint8_t)left, 0, r->x, r->y};
+    v->piece[v->count++] = (PeReMapPiece){r->u, r->v, r->w, r->h, (uint8_t)(row - ROW0), (uint8_t)now, (uint8_t)left, 0, r->x, r->y, 0};
 }
 
 enum { KEYS_AT = 64 };     /* the keys' marks: 4 bits each, holding the key's place in the pack's list + 1 */
@@ -191,23 +191,23 @@ static void add_locks(const PeReSession *s, unsigned page, PeReMapView *v) {
     }
 }
 
-int pe_re_map_view(const PeReSession *s, int page, PeReMapView *v) {
+/* Page `no` with room `now` of it marked: the player's (St_disp_map), or a scene's with `hint` on (St_disp_map_rooms,
+ * which draws the rooms the same way but marks St_room_tbl's and blinks it, and has no arrow and no floors). */
+static int view(const PeReSession *s, int no, unsigned now, int hint, PeReMapView *v) {
     /* map_up_floor and map_down_floor (ST_SUB00.C) */
     static const uint8_t k_up[PE_RE_MAP_PAGES] = {0, 0, 3, 4, 0, 2, 0, 0, 7, 0, 0, 0, 0, 0, 13, 14, 15, 16, 0, 0};
     static const uint8_t k_down[PE_RE_MAP_PAGES] = {0, 0, 5, 2, 3, 0, 0, 8, 0, 0, 0, 0, 0, 14, 15, 16, 17, 0, 0, 0};
     memset(v, 0, sizeof *v);
     if (!s || !s->game || !s->exe_tables.have_map) return -1;   /* the map's layout, read from the game's program */
     const uint8_t *t = s->exe_tables.map;
-    const int here = pe_re_map_page(s), no = page < 0 ? here : page;
     Page p;
-    if (no >= PE_RE_MAP_PAGES || page_of(t, (unsigned)no, &p)) return -1;
+    if (no < 0 || no >= PE_RE_MAP_PAGES || page_of(t, (unsigned)no, &p)) return -1;
     const PeReFlags *f = &s->progress.flags;
     const int owned = pe_re_flag(f, FG_OWNED, p.owned);
-    const unsigned now = no == here ? pe_re_map_room((unsigned)no, s->room) : ~0u;
     const unsigned id = s->player_id ? (unsigned)s->player_id : s->player;
-    v->on = 1, v->page = (uint8_t)no, v->picture = (uint8_t)p.picture;
-    if (k_up[no] && pe_re_flag(f, FG_OPENED, k_up[no])) v->up = k_up[no];
-    if (k_down[no] && pe_re_flag(f, FG_OPENED, k_down[no])) v->down = k_down[no];
+    v->on = 1, v->page = (uint8_t)no, v->picture = (uint8_t)p.picture, v->hint = (uint8_t)!!hint;
+    if (!hint && k_up[no] && pe_re_flag(f, FG_OPENED, k_up[no])) v->up = k_up[no];
+    if (!hint && k_down[no] && pe_re_flag(f, FG_OPENED, k_down[no])) v->down = k_down[no];
     for (unsigned i = 0; i < p.count; i++) {
         Room r = room_of(s, t, (unsigned)no, &p, i);
         const int turned = changed(s, r.change);
@@ -221,7 +221,10 @@ int pe_re_map_view(const PeReSession *s, int page, PeReMapView *v) {
         }
         /* only a room been to has been looked at: its outline alone says nothing of items */
         if (row) add(v, &r, row, i == now, seen(s, r.seen) && pe_re2_room_left(f, r.seen));
-        if (i == now) {
+        /* St_disp_map_rooms: while blink_sw0 is on the story's room takes the colour of one not been to */
+        if (row && hint && i == now && v->count && v->piece[v->count - 1].now)
+            v->piece[v->count - 1].blink = (uint8_t)((turned ? 0x1F7 : 0x1F2) - ROW0);
+        if (i == now && !hint) {
             v->arrow = 1;
             v->heading = (uint8_t)((((s->facing + 1024) & 4095) + 0x100) >> 9 & 7);   /* pe_re_facing_of undone */
             v->arrow_x = (int16_t)((((int32_t)s->x) + 28000) / 450 + r.bx);
@@ -233,6 +236,29 @@ int pe_re_map_view(const PeReSession *s, int page, PeReMapView *v) {
     add(v, &k_label[0], 0x1F1, 0, 0), add(v, &k_label[1], 0x1F1, 0, 0);
     add_locks(s, (unsigned)no, v);
     return 0;
+}
+
+int pe_re_map_view(const PeReSession *s, int page, PeReMapView *v) {
+    const int here = s ? pe_re_map_page(s) : 0, no = page < 0 ? here : page;
+    return view(s, no, no == here && s ? pe_re_map_room((unsigned)no, s->room) : ~0u, 0, v);
+}
+
+int pe_re_map_hint(const PeReSession *s, unsigned hint, PeReMapHint *out) {
+    const PeReGamePack *pack = s ? pe_re_session_pack(s) : NULL;
+    const PeReMapHints *h = pack ? pack->hint_maps : NULL;
+    if (!h || !h->hint || hint >= h->count) return -1;
+    *out = h->hint[hint];
+    return 0;
+}
+
+int pe_re_map_hint_view(const PeReSession *s, unsigned hint, PeReMapView *v) {
+    PeReMapHint h;
+    if (pe_re_map_hint(s, hint, &h)) {
+        memset(v, 0, sizeof *v);
+        return -1;
+    }
+    /* St_disp_map_rooms: now_room = Check_room_no(Map_no, St_room_tbl[dm00]) */
+    return view(s, h.page, pe_re_map_room(h.page, h.room), 1, v);
 }
 
 int pe_re_map_art_there(const char *store) {

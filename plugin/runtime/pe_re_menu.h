@@ -172,6 +172,7 @@ typedef struct {
     uint32_t param;                /* map stage, selected round item, etc. */
     uint8_t map_list;              /* the room list, not the picture */
     uint8_t map_page;              /* the map page looked at, plus one; 0: the player's */
+    uint8_t map_hint;              /* a scene's map (pe_re_map_hint_view): its hint's number, plus one; 0: none */
     uint16_t doc_page;             /* the open file's page */
     PeReInvRef focus_ref;          /* item ref focused when entering a submenu */
     int place[2];                  /* box_grid: where the cursor was on each side, for when she comes back to it */
@@ -198,6 +199,9 @@ void pe_re_menu_open_status(PeReMenu *m, int tab);
 void pe_re_menu_open_item_box(PeReMenu *m);
 void pe_re_menu_open_key_picker(PeReMenu *m);
 void pe_re_menu_open_map(PeReMenu *m, uint32_t stage);
+/* A scene's map: the page hint `hint` of the game's opens, the story's room on it blinking (pe_re_map_hint_view). Only
+ * closing leaves it. A game with no such hint: the player's own map. */
+void pe_re_menu_open_map_hint(PeReMenu *m, unsigned hint);
 void pe_re_menu_open_pause(PeReMenu *m);
 void pe_re_menu_open_battle_recovery(PeReMenu *m);
 

@@ -33,6 +33,7 @@ struct PeReReachRules;
 struct PeReReactRules;
 struct PeReSkipRules;
 struct PeReTankRule;
+struct PeReMapHints;
 struct PeReCombatTuning;
 struct PeReMusicRules;
 struct PeReMovieList;
@@ -111,6 +112,8 @@ typedef struct PeReGamePack {
     const struct PeRePlayerMoveRule *player_move;  /* kneeling to a pickup, and the drop off a ledge (pe_re_player_move.h) */
     uint16_t map_key_first;                        /* the keys the map can name beside a locked door */
     uint8_t map_keys;
+    /* the pages a room script's map hint opens, by the hint's number (pe_re_map.h); NULL: the player's own page */
+    const struct PeReMapHints *hint_maps;
     uint16_t melee_item;                           /* the melee weapon a script can put in the hand, 0: none */
     /* key items take the inventory's ordinary slots, with no separate place for them: the host sets its own
      * key pocket aside while the game is played (host-pe1/pe_re_key_pocket.h) */

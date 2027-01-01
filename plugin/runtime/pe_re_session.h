@@ -230,8 +230,9 @@ typedef struct PeReSession {
      * the session counts a carried game's weapon's own, and the host's weapon as unknown. */
     int (*held_rounds)(void);
     int (*fire_round)(void);          /* a round of the gun in hand is fired: 1, 0 when it is empty or no gun */
-    /* St_map_hint: a room script asked to open the map screen for `map`. NULL: ignored. */
-    void (*map_hint)(unsigned map);
+    /* St_map_hint: a room script asked to open the map screen on hint `hint` (the game's St.dm00: the page and the
+     * story's room, pe_re_map_hint). NULL: ignored. */
+    void (*map_hint)(unsigned hint);
     PeRePickupRoute pickup_ammo;
     PeRePickupRoute pickup_weapon;
     /* Optional transactional guest weapon store/withdraw callbacks (Phase D). */
