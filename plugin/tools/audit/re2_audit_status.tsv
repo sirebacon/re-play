@@ -643,7 +643,7 @@ bodies	ResetSpadStack2	psx-only	the console's memory and picture loading
 bodies	Get_work	psx-only	the console's memory and picture loading
 bodies	Free_work	psx-only	the console's memory and picture loading
 system	InitGeom_func	psx-only	starts the console's GTE
-partners	Spl_sce06	todo	stand still (Plc_dest mode 6): RE2 stops them where they are in the idle clip, ignoring the point and setting no flag; ours walks the player on to it and puts anyone else there as arrived. 1-13, 6-02, 7-03, 3-0A (PLAN 26)
+partners	Spl_sce06	done	stand still (Plc_dest mode 6): the player, the partner, people and enemies stop where they are, facing as they were, in the idle loop (sub bank 0 move 2), go to no point and set no flag; HOLD_STEP keeps the idle going (stand_still in pe_re_scd.c); test test_stand_still in pe_mod_re_session_actors_test.c; disc row "People told to stand still"
 bodies	Kage_work_set	todo	a shadow under every person and enemy, each kind its own size (Spl_Init's kage_tbl, each EM's init); ours draws only those a room's script sets, and the player's in a fight (PLAN 29)
 bodies	Kage_work9_set	todo	the nine-piece shadow of the player, G3 and G4; ours has the player's in a fight and not theirs (PLAN 29)
 bodies	Kage_work_color_set	todo	a shadow's strength: a crow's lightens as it flies up (Em21); a script's own (Kage_set) is built (PLAN 29)

@@ -151,6 +151,63 @@ static void test_hold_command(void) {
     printf("ok: a hold command keeps the pose and the place\n");
 }
 
+/* Plc_dest's stand-still mode (6, SPL_SCE.C Spl_sce06), given with a point far off: the player, the partner and a person
+ * walking to x 3000 stop where they are, facing as they were, and play their idle loop (sub bank 0, move 2) on and on.
+ * Nobody goes to the point, nor is put at it, and no arrival flag is set. Given again under HOLD_STEP (SCE2.C keeps
+ * the routine word) the idle goes on; given again without it, the idle starts over. */
+static void test_stand_still(void) {
+    const uint8_t code[] = {
+        0x44, 0, 0, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0x08, 0, 0, 0, 0,      /* a person, slot 0 */
+        0x44, 0, 0xff, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0x08, 0, 0, 0, 0,   /* the partner */
+        0x2e, 1, 0, 0x40, 0, 4, 0x10, 0xb8, 0x0b, 0, 0,                /* each walks toward x 3000 */
+        0x2e, 2, 0, 0x40, 0, 4, 0x11, 0xb8, 0x0b, 0, 0,
+        0x2e, 3, 0, 0x40, 0, 4, 0x12, 0xb8, 0x0b, 0, 0,
+        0x09, 0x0a, 40, 0,
+        0x2e, 1, 0, 0x40, 0, 6, 7, 0x70, 0x17, 0, 0,                   /* stand still, naming x 6000 and flag 7 */
+        0x2e, 2, 0, 0x40, 0, 6, 7, 0x70, 0x17, 0, 0,
+        0x2e, 3, 0, 0x40, 0, 6, 7, 0x70, 0x17, 0, 0,
+        0x09, 0x0a, 20, 0,
+        0x34, 22, 4, 0, 0x40, 0, 6, 7, 0x70, 0x17, 0, 0,               /* the person again, under HOLD_STEP */
+        0x2e, 2, 0, 0x40, 0, 6, 7, 0x70, 0x17, 0, 0,                   /* the partner again, without */
+        0x09, 0x0a, 20, 0
+    };
+    PeImpRoomLogic *room = script_room(code, sizeof code);
+    CHECK(room);
+    if (!room) return;
+    static PeReScdRun run;
+    memset(&run, 0, sizeof run);
+    PeReFlags flags = {0};
+    pe_re_scd_run(room, &flags, NULL, &run);
+    CHECK(run.player_dest.moving && run.partner_dest.moving && run.enemy_dest[0].moving);
+    int t = 0;
+    for (; t < 90 && run.enemy_dest[0].moving; t++) pe_re_scd_tick(room, &flags, NULL, &run);
+    CHECK(t > 30 && t < 90);
+    CHECK(!run.player_dest.moving && !run.partner_dest.moving && !run.partner_dest.owned);
+    const int16_t *me = run.works[2], *her = run.works[1];
+    CHECK(me[PE_RE_MEMBER_ROUTINE1] == 6 && her[PE_RE_MEMBER_ROUTINE1] == 6 && run.works[0][PE_RE_MEMBER_ROUTINE1] == 6);
+    const int16_t was[4] = {me[PE_RE_MEMBER_POS_X], me[PE_RE_MEMBER_CDIR_Y], her[PE_RE_MEMBER_POS_X], her[PE_RE_MEMBER_CDIR_Y]};
+    CHECK(was[0] > 0 && was[0] < 3000 && was[2] > 0 && was[2] < 3000);   /* stopped partway */
+    unsigned mine = run.scene[0].elapsed, hers = run.pl_motion[1].elapsed, restarts = 0;
+    for (t = 0; t < 50; t++) {
+        pe_re_scd_tick(room, &flags, NULL, &run);
+        const PeReSceneMotion *c[3] = {&run.pl_motion[0], &run.pl_motion[1], &run.scene[0]};
+        for (int k = 0; k < 3; k++)
+            CHECK(c[k]->active && c[k]->routine && c[k]->loop && c[k]->bank == PE_RE_CLIP_SUB0 && c[k]->move == 2);
+        CHECK(!run.player_dest.moving && !run.partner_dest.moving && !run.enemy_dest[0].moving);
+        CHECK(!run.actor_stopped[0] && !run.actor_stopped[1] && !run.actor_stopped[2]);
+        CHECK(me[PE_RE_MEMBER_POS_X] == was[0] && me[PE_RE_MEMBER_CDIR_Y] == was[1]);
+        CHECK(her[PE_RE_MEMBER_POS_X] == was[2] && her[PE_RE_MEMBER_CDIR_Y] == was[3]);
+        CHECK(!run.arrived[0] && !run.arrived[1] && !run.arrived[2]);
+        for (unsigned bit = 7; bit <= 0x12; bit++) CHECK(!pe_re_flag(&flags, 5, bit));
+        CHECK(run.scene[0].elapsed > mine);                       /* the person's idle plays on throughout */
+        if (run.pl_motion[1].elapsed < hers) restarts++;
+        mine = run.scene[0].elapsed, hers = run.pl_motion[1].elapsed;
+    }
+    CHECK(restarts == 1);                                         /* the partner's started over once */
+    free(room);
+    printf("ok: people told to stand still stop where they are\n");
+}
+
 static void test_zombie_grab(void) {
     const uint8_t code[] = {
         0x44, 0, 0, 0x48, 0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,            /* Kendo, slot 0, at 0 */
@@ -1073,6 +1130,7 @@ int main(void) {
     test_cutscene_turn();
     test_person_walk_clips();
     test_hold_command();
+    test_stand_still();
     test_zombie_grab();
     test_wall_arm();
     test_wall_arm_waits();

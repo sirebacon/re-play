@@ -213,6 +213,11 @@ static int walking_mode(unsigned mode) {
  * stays as it is, in the frame of its clip it had reached. Scenes give 0x14 to hold a pose, as Plc_stop does. */
 static int holding_mode(unsigned mode) { return (mode >= 0x0E && mode <= 0x11) || mode == 0x13 || mode == 0x14; }
 
+/* SPL_SCE.C Spl_sce06, Plc_dest's stand-still mode: the work stops where it is and plays its idle loop (move 2 of sub
+ * bank 0, Pl_taiki_mot[0]) until the next command. It doesn't turn, goes to no point and sets no arrival flag. */
+enum { STAND_MODE = 6, STAND_IDLE = 2 };
+static int standing_mode(unsigned mode) { return mode == STAND_MODE; }
+
 /* RE2's per-actor walk speeds and turn steps, as (speed, turn) per row (SPL_TBL.H Subpl_walk, Subpl_run,
  * Subpl_back, Subpl_ato, Subpl_dir; values studied from bio2-ds). Row: Id - 0x40 for people, Id + 0x10
  * for the players. Units: room units and 4096ths of a turn per 30 Hz tick. */
@@ -1345,6 +1350,25 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
 
 static void sce_aot(void *ctx, unsigned id, uint32_t at) { zone_set((Vm *)ctx, (uint8_t)id, at); }
 
+/* Plc_dest's stand-still (SPL_SCE.C Spl_sce06) for any work: the player, the partner, a person or an enemy. Whatever
+ * walk it was on ends where it stands, facing as it was, and it plays its idle loop. Plc_dest keeps the routine
+ * word when the work was already standing under HOLD_STEP (SCE2.C), and Spl_sce06 then doesn't start the idle
+ * again: Routine_2 is 1 once the idle has started, 0 when Plc_dest wrote the routine word afresh. */
+static void stand_still(PeReScdRun *r, int work) {
+    int16_t *w = r->works[work];
+    PeReSceneMotion *clip = work < 2 ? &r->pl_motion[work] : enemy_work(work) ? &r->scene[work - 2] : NULL;
+    if (!clip) return;
+    if (work == 0) r->player_dest = (PeReActorDestination){0};
+    else if (work == 1) r->partner_dest = (PeReActorDestination){0};
+    else r->enemy_dest[work - 2] = (PeReActorDestination){0};
+    r->arrived[work] = 0;
+    r->actor_stopped[work] = 0;
+    const int going_on = w[PE_RE_MEMBER_ROUTINE1 + 1] == 1 && clip->active && clip->routine &&
+                         clip->bank == PE_RE_CLIP_SUB0 && clip->move == STAND_IDLE;
+    if (!going_on) *clip = routine_clip(PE_RE_CLIP_SUB0, STAND_IDLE);
+    w[PE_RE_MEMBER_ROUTINE1 + 1] = 1;
+}
+
 /* After RE2's own Plc_motion, Plc_dest, Plc_cnt, Plc_stop, Plc_ret, Splc_ret and Splc_sce have set the
  * work's fields (pe_re_sce.c), RE-Play's motion follows them: the clip a work plays, its walk to a
  * point, its stop. A motion RE-Play can't play is counted as skipped (the fields are still RE2's). */
@@ -1400,6 +1424,10 @@ static void sce_motion(void *ctx, const PeReSceMotion *m) {
             if (work == 0) r->player_dest.moving = 0;
             else if (partner) r->partner_dest.moving = 0;
             else if (enemy_work(work)) r->enemy_dest[work - 2].moving = 0;
+            return;
+        }
+        if (standing_mode(mode)) {                                /* stands where it is: no walk, no flag */
+            stand_still(r, work);
             return;
         }
         const int scenario_turn = mode == PE_RE_DEST_TURN && (partner ||

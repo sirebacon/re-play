@@ -119,7 +119,7 @@ Which routines play them: `refresh.sh moves EM10`. All it takes to hook one up: 
 | **ESP Visual Effects & Projectiles** (`esp`) | 2 | 116/116 (100%) | **0** | 0 | 116/116 | `pe_enemy_arm_re2.h`, `pe_enemy_blow.h`, `pe_enemy_larva_re2.h`, `pe_enemy_room_re2.h` |
 | **Player, Status & Water** (`player`) | 3 | 64/64 (100%) | **0** | 12 | 35/78 | `pe_enemy_blow.h`, `pe_enemy_g3_re2.h`, `pe_re_enemy_ivy_re2.c`, `pe_re_enemy_rules.c` |
 | **Script VM & Opcodes** (`scripts`) | 3 | 162/162 (100%) | **0** | 2 | 148/166 | `ammo_types_api.h`, `cJSON.h`, `key_pocket_api.h`, `main_menu_rows_api.h` |
-| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 174/180 (96%) | **6** | 1 | 70/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_enemy_young_scene_re2.c`, `pe_re_enemy_rules.c` |
+| **Partners & NPCs (Ada / Sherry)** (`partners`) | 4 | 175/180 (97%) | **5** | 1 | 70/181 | `pe_enemy_partner_re2.c`, `pe_enemy_partner_re2.h`, `pe_enemy_young_scene_re2.c`, `pe_re_enemy_rules.c` |
 | **Collision, Floors & Pathfinding** (`collision`) | 2 | 45/45 (100%) | **0** | 0 | 28/45 | `pe_enemy_climb_re2.h`, `pe_enemy_crow_re2.c`, `pe_enemy_dog_re2.h`, `pe_enemy_partner_re2.h` |
 | **Sound, BGM & Voice** (`audio`) | 1 | 18/18 (100%) | **0** | 13 | 13/32 | `pe_enemy_arm_re2.h`, `pe_enemy_scene_re2.h`, `pe_re_enemy_g23_re2.c`, `pe_re_enemy_g5_re2.c` |
 | **Game Flow, Endings & Events** (`flow`) | 9 | 49/51 (96%) | **2** | 80 | 39/132 | `main_menu_rows_api.h`, `pe_frame_cost.h`, `pe_enemy_blows_re2.c`, `pe_hd_host.c` |
@@ -141,7 +141,7 @@ Files skipped whole, and why:
 - `STAGE7.C`: one table of the stage's enemies
 - `TRANS.C`: handing polygons to the console's GPU
 
-### Known and Not Built (17)
+### Known and Not Built (16)
 
 | Routine | File:Line | What it does |
 | --- | --- | --- |
@@ -158,7 +158,6 @@ Files skipped whole, and why:
 | `partners:Aida_mv08` | `SPL_AUTO.C:1590` | climbs up: turns square to it, the room's moves 6 and 7, and goes up over the move; ours puts her on top in one frame (PLAN 28) |
 | `partners:Aida_mv09` | `SPL_AUTO.C:1731` | jumps down: moves 7, 8 and 9, falling; ours puts her at the bottom in one frame (PLAN 28) |
 | `partners:Sherry_mv00` | `SPL_AUTO.C:2267` | idling is built; not her head: sitting (step 5), she looks at the player within 6000 and straight ahead beyond (PLAN 33) |
-| `partners:Spl_sce06` | `SPL_SCE.C:227` | stand still (Plc_dest mode 6): RE2 stops them where they are in the idle clip, ignoring the point and setting no flag; ours walks the player on to it and puts anyone else there as arrived. 1-13, 6-02, 7-03, 3-0A (PLAN 26) |
 | `partners:Spl_sce0e` | `SPL_SCE.C:362` | the scripted walk over stairs (Plc_dest mode 0x12), by the player in 3-04 and 7-03: RE2 goes at Subpl_walk's speed and turn and climbs; ours falls to the plain step at 80 (PLAN 27) |
 | `flow:Gun_light_set` | `GAME.C:603` | a shot lights the room: the cut's third light goes to 255, 230, 160 ahead of the shooter, then half that the next frame (PLAN 30) |
 | `flow:Gun_light_reset` | `GAME.C:664` | puts the cut's own light back after each lit frame (PLAN 30) |
@@ -272,7 +271,7 @@ Files skipped whole, and why:
 | --- | ---: | ---: | --- |
 | `SPL.C` | 46 | 19 | *(0 open gameplay; 1 PSX/bonus skipped)* |
 | `SPL_AUTO.C` | 100 | 35 | `Aida_mv07`, `Aida_mv08`, `Aida_mv09`, `Sherry_mv00` |
-| `SPL_SCE.C` | 32 | 13 | `Spl_sce06`, `Spl_sce0e` |
+| `SPL_SCE.C` | 32 | 13 | `Spl_sce0e` |
 | `SPL_SP.C` | 3 | 3 | *(all resolved)* |
 
 ### Subsystem: Collision, Floors & Pathfinding (`collision`)
