@@ -172,6 +172,12 @@ static PeReRoomLight s_room_light;
 static RenderLightColor s_saved_room_light;
 static u8 s_saved_aya_shade, s_saved_aya_light_up, s_saved_aya_light_down;
 static int s_room_light_saved;
+/* The light the people, the enemies and Aya are drawn with: the cut's, with a shot's flash in it while one is on
+ * (pe_re_gun_light.h). Doors and the room's objects keep the cut's own. */
+static const PeReRoomLight *bodies_light(void) {
+    static PeReRoomLight scratch;
+    return pe_re_light_bodies(&s_room_light, &scratch);
+}
 
 static void restore_room_light(void) {
     if (s_room_light_saved) {
@@ -1333,7 +1339,7 @@ static void backdrop_camera(PeHookFieldCamera *out) {
     if (scene || s_room_light.active) {
         uint8_t rgb[3];
         const int there = scene && s_battle_walk.on;
-        pe_re_light_actor_vertical(scene ? scene : &s_room_light, there ? s_battle_walk.x : s_walk.x, s_walk.y - 900.0,
+        pe_re_light_actor_vertical(scene ? scene : bodies_light(), there ? s_battle_walk.x : s_walk.x, s_walk.y - 900.0,
                                    there ? s_battle_walk.z : s_walk.z, rgb, &shade, &light_up, &light_down);
         c->lightTint = (RenderLightColor){rgb[0], rgb[1], rgb[2]};
     }
@@ -1431,7 +1437,7 @@ static int on_camera(void *ctx, void *user) {
             }
             s_room_light_saved = 1;
         }
-        pe_re_light_actor_vertical(&s_room_light, s_walk.x, s_walk.y - 900.0, s_walk.z,
+        pe_re_light_actor_vertical(bodies_light(), s_walk.x, s_walk.y - 900.0, s_walk.z,
                                    rgb, &shade, &pos_y, &neg_y);
         g_GeomScroll.state.position.lightTint = (RenderLightColor){rgb[0], rgb[1], rgb[2]};
         if (g_PlayerEntity) {
@@ -3334,7 +3340,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
     double root[3];
     for (int a = 0; a < 3; a++) root[a] = animated ? pose[0].t[a] : model->bones ? model->pos[0][a] : 0;
     PeReModelLight light;
-    pe_re_light_model(&s_room_light, at_room[0] + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
+    pe_re_light_model(bodies_light(), at_room[0] + rm[0][0] * root[0] + rm[0][1] * root[1] + rm[0][2] * root[2],
                       at_room[1] + rm[1][0] * root[0] + rm[1][1] * root[1] + rm[1][2] * root[2],
                       at_room[2] + rm[2][0] * root[0] + rm[2][1] * root[1] + rm[2][2] * root[2], &light);
     const FieldPaints paint = repaint_of(p, scene);
@@ -4113,7 +4119,7 @@ static void draw_part_fx(RenderNativeTag *ordering, int slot, unsigned shade) {
             {sz * sx - cz * sy * cx, cz * sx + sz * sy * cx, cy * cx}
         };
         PeReModelLight light;
-        pe_re_light_model(&s_room_light, pf->x, pf->y, pf->z, &light);
+        pe_re_light_model(bodies_light(), pf->x, pf->y, pf->z, &light);
         uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         if (placed)
             for (int k = 0; k < 3; k++) own[k] = (uint8_t)(shade * pf->rgb[k] / 128u > 255 ? 255 : shade * pf->rgb[k] / 128u);
@@ -4197,7 +4203,7 @@ static void draw_grown(RenderNativeTag *ordering, int slot, unsigned shade) {
         uint8_t own[3] = {(uint8_t)shade, (uint8_t)shade, (uint8_t)shade};
         for (int k = 0; list[i].tinted && k < 3; k++) own[k] = (uint8_t)(shade * list[i].rgb[k] / 128u);
         PeReModelLight light;
-        pe_re_light_model(&s_room_light, list[i].at[0], list[i].at[1], list[i].at[2], &light);
+        pe_re_light_model(bodies_light(), list[i].at[0], list[i].at[1], list[i].at[2], &light);
         if (list[i].plain) light = (PeReModelLight){0};
         for (int b = 0; b < n; b++)
             if (!(list[i].gone >> b & 1))

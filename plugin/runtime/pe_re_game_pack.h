@@ -41,6 +41,7 @@ struct PeReSkin;
 struct PeReRunScore;
 struct PeReResultsRules;
 struct PeReDeathRules;
+struct PeReGunLightRule;
 
 /* Optional room/event script VM owned by a PeReGamePack. When NULL (or any callback is NULL),
  * pe_re_session falls back to Capcom's built-in SCD VM (pe_re_scd_*). A non-Capcom game (e.g. PE2)
@@ -246,6 +247,8 @@ typedef struct PeReGamePack {
     unsigned option_count;
     /* optional room/event script VM (NULL: Capcom's built-in pe_re_scd_* runner) */
     const PeReScriptVm *script_vm;
+    /* a shot's flash of light on the bodies in the room (pe_re_gun_light.h); NULL: a shot lights nothing */
+    const struct PeReGunLightRule *gun_light;
 } PeReGamePack;
 
 /* The one of them with this number, or NULL. */

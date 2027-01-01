@@ -51,7 +51,6 @@ static struct {
     struct { UCHAR Dummy1[2]; } SaveData;
     VECTOR Wep_hit_pos;
 } G;
-static struct { UCHAR Plight_flg; } Game;
 static LONG Ground_in_flg;
 
 #define MOD_S(res, num, den) ((res) = (num) % (den))        /* def/DIV_CK.H */
@@ -66,6 +65,12 @@ static UCHAR Rnd(VOID) {
     return low;
 }
 #define Rnd_s32() ((LONG)Rnd())
+
+int pe_re_esp_take_light(PeReEspPool *pool) {
+    if (!pool || !pool->light) return 0;
+    pool->light = 0;
+    return 1;
+}
 
 unsigned pe_re_esp_rnd(PeReEspPool *pool) {
     const uint16_t w = pool->random, c = (uint16_t)((w >> 7) & 0xFF);
@@ -546,7 +551,7 @@ static VOID Esp_07(VOID)
     else
     {
         Snd_se_stad(bits, &vec);
-        Game.Plight_flg = 1;
+        S.pool->light = 1;   /* Game.Plight_flg: a shot's flash (pe_re_gun_light.h) */
     }
     Esp_01();
 }
@@ -681,7 +686,7 @@ static VOID Esp_0e(VOID)
     {
     case 0:
         pESP->Be_flg = pESP->Free3;
-        Game.Plight_flg = 1;
+        S.pool->light = 1;   /* Game.Plight_flg: a shot's flash (pe_re_gun_light.h) */
         tvec.vx = pESP->Pos_x;
         tvec.vy = pESP->Pos_y;
         tvec.vz = pESP->Pos_z;
@@ -2064,7 +2069,7 @@ static VOID Esp_3e(VOID)
     ESP_WORK* pNew;   // spark slot just spawned
     ESP_WORK* self;   // local alias of pESP
 
-    Game.Plight_flg = 1;
+    S.pool->light = 1;   /* Game.Plight_flg: a shot's flash (pe_re_gun_light.h) */
     svec[0].vx = pESP->Hot_x;
     svec[0].vy = pESP->Hot_y;
     svec[0].vz = pESP->Hot_z;
@@ -3264,6 +3269,7 @@ int pe_re_esp_flamethrower(PeReEspPool *pool, const PeReEspHost *host, int frame
     if (host->sound && count == 1) host->sound(host->ctx, 0x1000001, at);
     if (host->sound && count == 11) host->sound(host->ctx, 0x10B0001, at);
     if (count % 3 != 1) return 0;
+    pool->light = 1;                                       /* Game.Plight_flg, with each flame */
     static const int16_t none[3];
     const unsigned slot = pe_re_esp_call(pool, host, PE_RE_ESP_CALL, 0x31D1200, (uint32_t)dir & 0xFFF,
                                          pe_re_esp_mat(0, 0), none, NULL);

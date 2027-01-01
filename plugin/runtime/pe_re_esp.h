@@ -103,6 +103,7 @@ typedef struct {
 typedef struct {
     PeReEspWork slot[PE_RE_ESP_SLOTS];      /* ESP.C Esp[96] */
     uint16_t random;                       /* G.Random as EM_SUB.C Rnd steps it */
+    uint8_t light;                         /* Game.Plight_flg: an effect asked for a shot's flash (pe_re_esp_take_light) */
 } PeReEspPool;
 
 /* Be_flg: 0x8000 runs, 0x4000 starts next frame (Esp_call3*), 0x2000 drawn, 0x1000 semi-transparent,
@@ -137,6 +138,9 @@ typedef int (*PeReEspStrikes)(const int32_t pos[3], int dir, int behind, int ahe
 void pe_re_esp_on_strikes(PeReEspStrikes strikes);
 
 void pe_re_esp_init(PeReEspPool *pool);
+/* Whether an effect asked for a shot's flash since the last call (Game.Plight_flg, which Esp_07, Esp_0e, Esp_3e and the
+ * Flamethrower's burst set), and clears it: for pe_re_gun_light_take */
+int pe_re_esp_take_light(PeReEspPool *pool);
 /* EM_SUB.C Rnd on the pool's G.Random, for a host that calls an effect as the game's own code does */
 unsigned pe_re_esp_rnd(PeReEspPool *pool);
 /* The parent's slot; 0xFF when the data or matrix is missing or the pool is full, 0xFE when it ran

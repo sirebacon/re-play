@@ -299,6 +299,7 @@ static void partner_moves(double aya_x, double aya_z) {
         else if (battle()->foe[i].state != PE_RE_BATTLE_FOE_JOINED) s_session.partner.in &= ~(1u << i);
 }
 
+static int api_battle_point(int to_room, double x, double z, double *out_x, double *out_z);
 static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyPlacement *joins, int max) {
     PeReBattleEvent ev[PE_RE_ENEMIES_MAX];
     PeReEnemyPlacement enemies[PE_RE_ENEMIES_MAX];
@@ -315,12 +316,21 @@ static int api_battle_step(double aya_x, double aya_z, int time_runs, PeReEnemyP
         const ReHost *host = re_host();
         const int lit = pe_re_scd_glowing(&s_session.run);
         PeReRoomLight light;
-        if (lit >= 0 && RE_HOST_HAS(host, set_room_light) &&
-            pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light)) {
-            /* it moves about in the battle, and its light with it */
+        const int cut = pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light);
+        if (lit >= 0 && cut)   /* it moves about in the battle, and its light with it */
             light.light[2].pos[0] = (int16_t)lround(battle()->foe[lit].x), light.light[2].pos[2] = (int16_t)lround(battle()->foe[lit].z);
-            host->set_room_light(&light);
-        }
+        /* a shot's flash (pe_re_gun_light.h), ahead of her in the room the way she faces in the battle */
+        static int flashed;
+        double rx = aya_x, rz = aya_z;
+        api_battle_point(1, aya_x, aya_z, &rx, &rz);
+        const int facing = RE_HOST_HAS(host, battle_facing) ? host->battle_facing() : -1;
+        const PeReGamePack *pack = pe_re_session_pack(&s_session);
+        const int flash = pe_re_gun_light_frame(&s_session.run.gun_light, pack ? pack->gun_light : NULL,
+                                                cut ? &light : NULL, rx, rz,
+                                                facing < 0 ? s_session.cdir_y : (facing + 1024) & 4095);
+        pe_re_gun_light_take(&s_session.run.gun_light, &s_session.run.esp);
+        if (cut && (lit >= 0 || flash || flashed) && RE_HOST_HAS(host, set_room_light)) host->set_room_light(&light);
+        flashed = flash;
         pe_re_music_battle_effects(&s_session);
     }
     if (s_battle_paused && time_runs) {   /* the partner goes on following her */
@@ -834,6 +844,7 @@ static void api_battle_shake(int large, int frames, int from, int to, int delay)
     if (!battle_current()) return;
     if (large < 0) {
         if (s_session.game) pe_re_rumble_weapon(s_session.game->game, &s_battle_rumble, frames);
+        pe_re_gun_light_fire(&s_session.run.gun_light);   /* each round lights the room (pe_re_gun_light.h) */
         /* PL_WEP.C Pl_water: firing in water spawns the 4 quarter-turn rings around Aya's feet. */
         const PeReGamePack *pack = pe_re_session_pack(&s_session);
         if (pack && pack->player_splash && s_session.logic) {

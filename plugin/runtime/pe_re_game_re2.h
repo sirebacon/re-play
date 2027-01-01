@@ -36,6 +36,7 @@ extern const PeReQuestionRules pe_re_question_re2_rules;
 extern const PeReReachRules pe_re_reach_re2_rules;
 extern const PeReReactRules pe_re_react_re2_rules;
 extern const PeReSkipRules pe_re_skip_re2_rules;
+extern const struct PeReGunLightRule pe_re_gun_light_re2;
 extern const struct PeReDropRules pe_re_drops_re2;
 extern const struct PeReGesture k_re2_sherry_throw, k_re2_sherry_duck;
 extern const PeReTankRule pe_re_tank_re2_rule;

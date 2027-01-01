@@ -1248,12 +1248,15 @@ static void show_fades(int off) {
             h->set_shadows(shadows, n);
         }
     }
-    if (RE_HOST_HAS(h, set_room_light)) {
+    {   /* the cut's light, and a shot's flash in it (pe_re_gun_light.h): the game lights this frame's bodies with a flash its
+         * effects asked for as they moved last frame, so the pool's ask is taken after the frame's light */
         PeReRoomLight light;
-        if (!off && pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light))
-            h->set_room_light(&light);
-        else
-            h->set_room_light(NULL);
+        const int lit = !off && pe_re_scd_room_light(s_session.logic, &s_session.run, s_session.camera, &light);
+        const PeReGamePack *pack = off ? NULL : pe_re_session_pack(&s_session);
+        pe_re_gun_light_frame(&s_session.run.gun_light, pack ? pack->gun_light : NULL,
+                              lit ? &light : NULL, s_session.x, s_session.z, s_session.cdir_y);
+        if (!off) pe_re_gun_light_take(&s_session.run.gun_light, &s_session.run.esp);
+        if (RE_HOST_HAS(h, set_room_light)) h->set_room_light(lit ? &light : NULL);
     }
     if (RE_HOST_HAS(h, set_door_models)) {
         /* None in a room. In RE2 Door_model_set is a door file's command: its models are the door file's

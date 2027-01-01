@@ -307,8 +307,8 @@ collision	Sca_get_pos_super_tmp	done	pe_re_walls.c pe_re_walls_edge_on, used by 
 flow	Scr_effect	done	scr_effect_step in pe_re_scd.c dispatches STAT_QUAKE_SMALL/LARGE each frame
 flow	Scr_quake	done	scr_effect_step in pe_re_scd.c drives shake_dx/shake_dy from exact quake_tbl1/quake_tbl2
 flow	Game_loop	covered	the frame: scripts, enemies, doors and the game's end: pe_re_session_tick
-flow	Gun_light_set	todo	a shot lights the room: the cut's third light goes to 255, 230, 160 ahead of the shooter, then half that the next frame (PLAN 30)
-flow	Gun_light_reset	todo	puts the cut's own light back after each lit frame (PLAN 30)
+flow	Gun_light_set	done	runtime/pe_re_gun_light.c with RE2's numbers in pe_re_gun_light_re2.c (light 2, a point light 1200 ahead, y -2400, L 6000, at least 255/230/160 then 127/115/80), on the bodies only (pe_re_light_bodies in pe_re_stage.c); the pool's Plight_flg is pe_re_esp.c's pool->light; test re-gun-light
+flow	Gun_light_reset	done	pe_re_gun_light_frame: the cut's own light stays for the objects and doors, the flash ends after its two frames and clears the flag; test re-gun-light
 flow	Set_stage	covered	loads a stage's own code; ours has every stage's: pe_re_session_enter
 flow	Em_init_move	done	pe_re_scd.c start_poses: a placement's Motion and Ctr_flg are its first clip (Kendo dead in 1-01)
 flow	Computer200	covered	the police station's computer and its card (2-00): pe_re_session_computer

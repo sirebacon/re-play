@@ -55,6 +55,7 @@
 #include "pe_imp_room.h"
 #include "pe_re2_decomp.h"
 #include "pe_re_esp.h"
+#include "pe_re_gun_light.h"
 #include "pe_re_run_guard.h"
 #include "pe_re_blast_re2.h"
 #include "pe_re_shape_re2.h"
@@ -671,6 +672,7 @@ typedef struct {
     uint8_t frame_vblanks;                     /* MAIN.C Main.Vloop: how long a frame lasts (0: the usual 2) */
     uint8_t em_burning;                        /* bit n: enemy n's flames are lit (scd.c body_flames) */
     uint8_t em_glow;                           /* which of its two strengths a burning body's light is at */
+    PeReGunLight gun_light;                    /* a shot's flash on the bodies (pe_re_gun_light.h) */
     PeReSceneMotion scene[16];
     /* Enemies that come at the player through the room (pe_re_reach.h): those whose own code has them
      * out of sight now (EM2D's Hand_display sets Be_flg 2: in the wall), the parts each keeps hidden (the
@@ -918,6 +920,10 @@ typedef struct PeReRoomLight {
     uint8_t ambient[3];         /* ambient RGB (0-255) */
     uint8_t mag;                /* how strongly the lights fall on a model (RE2's Mag, 1 or 2) */
     PeReRoomLightSource light[3];
+    /* a shot's flash (pe_re_gun_light.h): while `flash` is 1, light `flash_slot` is `flash_light` for the people, the
+     * enemies and the player (pe_re_light_bodies), and the cut's own for everything else */
+    uint8_t flash, flash_slot;
+    PeReRoomLightSource flash_light;
 } PeReRoomLight;
 
 /* The room's lights as they fall on one model (SUB.C Set_light): each light's direction towards the model's
