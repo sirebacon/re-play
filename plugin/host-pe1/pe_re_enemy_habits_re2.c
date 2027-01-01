@@ -179,6 +179,7 @@ static const PeHabit k_g1 = {"G first form", .blows = pe_re2_g1_blows, .ended = 
 static const unsigned char k_g2_flinch[18] = {1, 4, 4, 3, 10, 20, 6, 10, 8, 20, 8, 3, 2, 20, 1, 0, 20, 2};
 /* what G does in its second and third forms is pe_re_enemy_g23_re2.c's */
 static const PeHabit k_g2 = {"G second form", .during = pe_enemy_g2_during, .ended = pe_enemy_g2_ended,
+                             .keeps = pe_enemy_g2_keeps,
                              .blows = pe_re2_g2_blows, .bleed = 14, .blood = 0x117D0,
                              .flinch = PE_FLINCH_COUNT, .flinch_add = k_g2_flinch, .flinch_need = 12,
                              .flinch_decay = 15, .flinch_life = 700, .flinch_low = 200, .flinch_low_force = 1};

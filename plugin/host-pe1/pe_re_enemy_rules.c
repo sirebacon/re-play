@@ -2496,6 +2496,16 @@ static void shot_cuts(Foe *f, int shot, int column, EnemyCombatant *core, int *d
     pe_enemy_halves_cut(f, abs(turn_diff(f->facing, angle_to(f->x, f->z, ax, az, f->facing))) < 0x400);
 }
 
+/* A foe that can't die yet (PeHabit keeps): a hit that would kill it leaves it that much */
+static void spared(const Foe *f, const EnemyCombatant *core, int *damage) {
+    int full = 0;
+    const int keep = f->habit && f->habit->keeps ? f->habit->keeps(f, &full) : 0;
+    if (!keep || full <= 0 || *damage < core->hpAlive) return;
+    const int left = (int)ceil((double)keep * core->hpAliveCap / full);
+    *damage = core->hpAlive > left ? core->hpAlive - left : 0;
+    pe_mod_log(MOD_ID, "battle: %s can't die yet, left with %d", f->pack->name, core->hpAlive - *damage);
+}
+
 /* What the shot is to a zombie it kills (EM10.C Em10_die's rows) */
 static void shot_kills(Foe *f, const PeRePlayApi *api, const ItemDataRecord *gun, int shot, int column) {
     if (!room_zombie(f) || !g_PlayerEntity || f->per <= 0) return;
@@ -2768,6 +2778,7 @@ static void area_hit(PeHookEnemyDamage *hit, const Foe *struck, const EnemyComba
         const size_t n = strlen(others);
         snprintf(others + n, sizeof others - n, " %d for %d of %d", index[k], damage, other->hpAlive);
         shot_cuts(&s_foe[index[k]], shot, foes[k].hit - PE_RE_AREA_DIRECT, other, &damage);
+        spared(&s_foe[index[k]], other, &damage);
         shot_kills(&s_foe[index[k]], api, gun, shot, foes[k].hit - PE_RE_AREA_DIRECT);
         hurt(other, damage);
         shock_and_limbs(&s_foe[index[k]], shot == PE_RE_SHOT_SPARK, shot_heavy(shot, gun), 0, other->hpAlive, other->hpAliveCap);
@@ -2873,6 +2884,7 @@ static int on_enemy_damage(void *ctx, void *user) {
         if (!hs) shot_cuts(f, shot, -1, core, hit->damage);
         shot_kills(f, api, flames ? NULL : gun, shot, shot == PE_RE_SHOT_EXPLOSIVE || shot == PE_RE_SHOT_ROCKET ? 0 : -1);
     }
+    spared(f, core, hit->damage);
     if (tyrant_stands(f) || g5_lives(f, *hit->damage, core->hpAlive) || pe_enemy_beast_lives(f, *hit->damage, core->hpAlive) ||
         pe_enemy_halves_lives(f, *hit->damage, core->hpAlive) || pe_enemy_flinch_lives(f, *hit->damage, core->hpAlive) || pe_enemy_death_lives(f, *hit->damage, core->hpAlive) ||
         pe_enemy_climb_lives(f, *hit->damage, core->hpAlive) || pe_enemy_crow_lives(f, *hit->damage, core->hpAlive) ||

@@ -92,6 +92,25 @@ static void test_g2_roar(void) {
     CHECK(pe_g2_turn(&g, 0) == 8 && pe_g2_turn(&g, -0x400) == 0x18);
 }
 
+/* EM31.C Em31_die00: it can't die until the roar has shown its core; then move 10 with its blood and cry (PLAN 37) */
+static void test_g2_death(void) {
+    PeG2 g;
+    pe_g2_begin(&g);
+    CHECK(pe_g2_keeps(&g) == PE_G2_KEEPS);
+    CHECK(pe_g2_roars(&g, PE_G2_KEEPS));              /* left with 10, it roars next */
+    g.stage = PE_G2_ROARS;
+    CHECK(pe_g2_keeps(&g) == PE_G2_KEEPS);             /* not yet as it roars */
+    pe_g2_roared(&g, PE_G2_KEEPS);
+    CHECK(pe_g2_keeps(&g) == 0);
+    int cries = 0, core = 0, gush = 0;
+    for (int frame = 0; frame < 150; frame++) {
+        const unsigned n = pe_g2_death_frame(frame);
+        cries += !!(n & PE_G2_DEATH_CRIES), core += !!(n & PE_G2_DEATH_CORE_BLEEDS), gush += !!(n & PE_G2_DEATH_GUSHES);
+        if (n & PE_G2_DEATH_CRIES) CHECK(frame == 81);
+    }
+    CHECK(cries == 1 && core == 15 && gush == 28);
+}
+
 static void test_g2_claws(void) {
     static const struct { int move, damage, from, to; } k[] = {
         {PE_G2_SWING, 20, 27, 34}, {PE_G2_SWING_AGAIN, 20, 11, 21}, {PE_G2_LUNGE, 30, 0, 13},
@@ -376,6 +395,7 @@ int main(void) {
     test_g2_first();
     test_g2_threat();
     test_g2_roar();
+    test_g2_death();
     test_g2_claws();
     test_g3_attacks();
     test_g3_combo();

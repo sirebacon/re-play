@@ -41,7 +41,7 @@ int pe_enemy_death_lives(Foe *f, int damage, int hp) {
         pe_enemy_find_anim(f->pack, "hurt_back") >= 0 && pe_enemy_find_anim(f->pack, "death_turn") >= 0 &&
         pe_enemy_find_anim(f->pack, "death_lunge") >= 0 && pe_enemy_find_anim(f->pack, "die_swipe") >= 0)
         return f->dying = 1;
-    if (damage >= hp && pe_enemy_g3_death_ready(f)) return f->dying = 1;
+    if (damage >= hp && (pe_enemy_g3_death_ready(f) || pe_enemy_g2_death_ready(f))) return f->dying = 1;
     if (f->kind == 0x27 && damage >= hp && pe_enemy_find_anim(f->pack, "young_flat") >= 0) return f->dying = 1;
     if (f->kind == SMALL_SPIDER) return f->dying = damage >= hp && f->per > 0 && f->swims && f->state != ST_LEAP;
     if (damage < hp || f->slot < 0 || f->kind < 0x10 || f->kind > 0x1F || f->habit->crawls || f->halves || f->per <= 0) return 0;
@@ -174,6 +174,7 @@ int pe_enemy_death_step(Foe *f) {
     if (f->kind == 0x27) return pe_enemy_young_death(f);
     if (f->kind == 0x30) return g1_death(f);
     if (f->kind == 0x33) return pe_enemy_g3_death(f);
+    if (f->kind == 0x31) return pe_enemy_g2_death(f);
     if (f->kind == 0x2A) return pe_enemy_mr_x_step(f, 0);
     if (f->kind == SMALL_SPIDER) return sinks(f);
     PeRe2Death *d = death_of(f);

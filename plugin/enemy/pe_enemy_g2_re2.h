@@ -39,6 +39,16 @@ int pe_g2_mends(PeG2 *g, int life, int easy);
 int pe_g2_roars(const PeG2 *g, int life);
 /* Its life after the roar */
 int pe_g2_roared(PeG2 *g, int life);
+/* EM31.C Em31_die00: until its roar has shown the core, a hit that would kill it leaves it this much life (0: it
+ * dies) */
+enum { PE_G2_KEEPS = 10 };
+int pe_g2_keeps(const PeG2 *g);
+/* Its death, move 10, on frame `frame`: what that frame does, a bit each. Blood from its core (part 3) for the first
+ * 15 frames; its cry (9) at 81; from there to 108 blood from the core and from its shoulder (part 2). Its shadow
+ * then spreads for 210 frames (PE_G2_DEATH_SPREADS). */
+enum { PE_G2_DYING = 10, PE_G2_DEATH_CRY = 9, PE_G2_CORE = 3, PE_G2_SHOULDER = 2, PE_G2_SHADOW_SPREADS = 210 };
+enum { PE_G2_DEATH_CORE_BLEEDS = 1, PE_G2_DEATH_CRIES = 2, PE_G2_DEATH_GUSHES = 4 };
+unsigned pe_g2_death_frame(int frame);
 /* Walking, what it does now: a move to start, PE_G2_BACKS or PE_G2_WALKS. Call it only while an attack may
  * start; the pause runs then. With `may` 0 it only backs off or walks. */
 int pe_g2_choose(PeG2 *g, const PeG2Sees *s, int may, double (*rnd)(void));

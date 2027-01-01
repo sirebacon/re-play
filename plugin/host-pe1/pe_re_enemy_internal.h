@@ -93,6 +93,9 @@ typedef struct PeHabit {
     int (*during)(Foe *f, int move, int count, int dist, int bearing, int life);
     void (*landed)(Foe *f, int move);
     void (*ended)(Foe *f, int move);
+    /* a hit that would kill it leaves it this much of its life, in its own game's count (0: it dies), and the
+     * whole of that life in the same count */
+    int (*keeps)(const Foe *f, int *full);
 } PeHabit;
 
 enum { PE_FLINCH_EVERY, PE_FLINCH_NONE, PE_FLINCH_WEAPON, PE_FLINCH_COUNT, PE_FLINCH_ODDS };
@@ -341,6 +344,9 @@ void pe_enemy_carry_aya(double x, double z);   /* while she reels: she is there 
 /* G's second and third forms (pe_re_enemy_g23_re2.c): each does nothing for any other kind */
 int pe_enemy_g3_death_ready(const Foe *f);
 int pe_enemy_g3_death(Foe *f);
+int pe_enemy_g2_keeps(const Foe *f, int *full);
+int pe_enemy_g2_death_ready(const Foe *f);
+int pe_enemy_g2_death(Foe *f);
 void pe_enemy_g23_begin(Foe *f, int easy);
 void pe_enemy_g23_frame(Foe *f);                     /* its timers, each frame it fights */
 int pe_enemy_g23_step(Foe *f, int may, int *started); /* what it does while no attack has it; 1 when it did it */

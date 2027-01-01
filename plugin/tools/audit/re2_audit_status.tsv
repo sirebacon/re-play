@@ -622,7 +622,7 @@ EM2B	Dm_eff_spark	todo	called from Em2b_damage_ck: a Sparkshot hit runs 24 frame
 EM2B	Em2b_parts_smoke	covered	called from Em2b_dead: Esp 0x40E2000 on each smoking part: pe_re2_blast_smokes (test pe_re_blast_test.c)
 EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
 EM31	Em31_core_me_mv	covered	called from EM_MAIN: the eye slides: g12_eye in pe_re2_shape_g2_step (test pe_re_shape_test.c)
-EM31	Em31_die00	todo	called from Em31_Die: G2 can't die before its roar has shown the core (life back to 10); then death move 10, blood from parts 3 and 2, cry 9, and its shadow spreads. pe_enemy_death_step has no 0x31 case (PLAN 37)
+EM31	Em31_die00	done	pe_enemy_g23_test.c test_g2_death: life back to 10 until the roar (pe_g2_keeps, PeHabit keeps), then move 10 with blood from parts 3 and 2 and cry 9 (pe_g2_death_frame, pe_enemy_g2_death). Its shadow spreading over 210 frames isn't drawn
 EM31	Em31_mgdm	todo	the magnum floor blood, as Em30_mgdm (PLAN 38)
 EM33	Em33_Mv_critical10	done	pe_re_enemy_boss_kill_re2.c k_kills: move 11 with her 6; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_mv0f	done	pe_re_enemy_boss_kill_re2.c k_kills: the bite, move 27; seen: 5-09, killing and not (put in G2's place by a test build)

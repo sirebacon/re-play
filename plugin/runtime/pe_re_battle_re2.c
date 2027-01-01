@@ -111,7 +111,8 @@ static const PeReBattleClip *battle_clips(unsigned kind, int behaviour, unsigned
     /* G's second and third forms (pe_enemy_g2_re2.h, pe_enemy_g3_re2.h, EM31.C Em31_mv08/09) */
     static const PeReBattleClip k_g2[] = {{"stride", 1},        {"low_stride", 2}, {"swing", 6},  {"lunge_rears", 9},
                                           {"lunge", 11},        {"claws", 12},     {"claws_alt", 13}, {"roar", 14},
-                                          {"ceil_wait", 16},    {"ceil_stab", 17}, {"ceil_sweep", 18}, {"threat", 23}};
+                                          {"ceil_wait", 16},    {"ceil_stab", 17}, {"ceil_sweep", 18}, {"threat", 23},
+                                          {"dying", 10}};
     static const PeReBattleClip k_g3[] = {{"stride", 1},  {"low_stride", 3}, {"arm_left", 8}, {"finish", 11},
                                           {"missed", 12}, {"leap", 13},      {"lands", 14},
                                           {"death_start", 4}, {"death_run", 2}, {"death_wall", 17}, {"death_climb", 18},

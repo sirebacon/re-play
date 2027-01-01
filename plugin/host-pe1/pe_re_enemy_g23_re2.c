@@ -49,6 +49,7 @@ typedef struct {
     int running;                    /* frames she has run for */
     int foot, nearing;              /* her foot fell this frame; she comes toward it */
     PeBody body;
+    int death_frame;                /* G2: of its death */
 } Own;
 static Own s_own[FOES];
 
@@ -287,6 +288,40 @@ void pe_enemy_g2_ended(Foe *f, int move) {
         if (was && now < life) core_of(f)->hpAlive = (int)lround((double)now * s_v->hp_max / full_life(f));
         pe_mod_log(MOD_ID, "battle: %s's last stage: life %d, was %d", f->pack->name, now, life);
     } else pe_g2_attacked(&o->g2, move, 0);
+}
+
+/* Em31_die00 */
+int pe_enemy_g2_keeps(const Foe *f, int *full) {
+    if (f->kind != G2) return 0;
+    *full = full_life(f);
+    return pe_g2_keeps(&own_of(f)->g2);
+}
+
+int pe_enemy_g2_death_ready(const Foe *f) { return f->kind == G2 && f->per > 0 && pack_anim(f->pack, "dying") >= 0; }
+
+/* Em31_die00: move 10, with blood from its core and then its shoulder, and its cry */
+int pe_enemy_g2_death(Foe *f) {
+    Own *o = own_of(f);
+    if (f->dying == 1) {
+        f->dying = 2, f->holding = f->gripping = 0, o->death_frame = 0;
+        pe_enemy_restart(f, pack_anim(f->pack, "dying"), 0);
+    }
+    const int clip = pack_anim(f->pack, "dying"), frames = clip >= 0 ? f->pack->anim[clip].frames : 0;
+    if (o->death_frame >= frames) {
+        s_ctl->set_death_pose(s_cur, 1);
+        s_ctl->defeat(s_cur);
+        return 1;
+    }
+    pe_enemy_set_frame(o->death_frame);
+    const unsigned news = pe_g2_death_frame(o->death_frame++);
+    const int way = (int)(rnd() * 4096);
+    if (news & PE_G2_DEATH_CORE_BLEEDS) pe_enemy_foe_blood(f, rnd() < 0.5 ? 0xC00 : 0x10C00, PE_G2_CORE, way);
+    if (news & PE_G2_DEATH_CRIES) cry(f, PE_G2_DEATH_CRY);
+    if (news & PE_G2_DEATH_GUSHES) {
+        pe_enemy_foe_blood(f, rnd() < 0.5 ? 0xC00 : 0x10C00, PE_G2_CORE, way);
+        pe_enemy_foe_blood(f, rnd() < 0.5 ? 0x17B8 : 0x117B8, PE_G2_SHOULDER, (int)(rnd() * 4096));
+    }
+    return 1;
 }
 
 /* ---- the third form ---- */

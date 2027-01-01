@@ -28,6 +28,17 @@ int pe_g2_roared(PeG2 *g, int life) {
     return life > 100 ? 100 : life;
 }
 
+/* Em31_die00: a kill before EM31_ETC_CORE_EXPOSED puts its life back to 10 and it goes on */
+int pe_g2_keeps(const PeG2 *g) { return g->stage == PE_G2_LAST ? 0 : PE_G2_KEEPS; }
+
+/* Em31_die00 steps 1 and 2 */
+unsigned pe_g2_death_frame(int frame) {
+    unsigned news = frame < 15 ? PE_G2_DEATH_CORE_BLEEDS : 0;
+    if (frame == 81) news |= PE_G2_DEATH_CRIES;
+    if (frame >= 81 && frame < 109) news |= PE_G2_DEATH_GUSHES;
+    return news;
+}
+
 /* Em31_mv01_br, and Em31_mv01_br1 after the roar */
 int pe_g2_choose(PeG2 *g, const PeG2Sees *s, int may, double (*rnd)(void)) {
     int move = PE_G2_WALKS;
