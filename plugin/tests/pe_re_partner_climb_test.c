@@ -148,7 +148,8 @@ int main(void) {
     run.works[1][0] = 1, run.works[1][PE_RE_MEMBER_ROUTINE0] = 1, run.works[1][PE_RE_MEMBER_POS_X] = 1000;
     run.pl_motion[1] = (PeReSceneMotion){.active = 1, .routine = 1};
     CHECK(pe_re_scd_partner_climb(&run, ada, 0, 0));
-    int dx = 0, dz = 0, frames = 0;
+    double dx = 0, dz = 0;
+    int frames = 0;
     while (run.partner_climb.part && frames++ < 400) {
         pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz);
         pe_re_scd_partner_animate(&run);
