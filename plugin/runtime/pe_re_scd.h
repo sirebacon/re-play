@@ -452,8 +452,9 @@ typedef struct {
     uint8_t super_part[PE_RE_WORKS];           /* Super_set's Sup_no when bit 7 names a part of a person's or
                                                 * an enemy's body (0x80 | part), else 0 */
     /* Plc_neck: the record, then EM_SUB.C Rot_neck's state, stepped each frame: Neck_flg, the point
-     * (its scratch for nodding and shaking), and the head's turn from the body (N_rot_y, N_rot_z) */
-    struct { uint8_t set, flags; int16_t point[3]; uint16_t attr; int16_t turn_y, turn_z; } neck[PE_RE_LOOK_ACTORS];
+     * (its scratch for nodding and shaking), and the head's turn from the body (N_rot_y, N_rot_z); `follows`
+     * is 1 + the work its head turns to when nothing else aims it (pEnemy_neck), 0 for none: it looks ahead */
+    struct { uint8_t set, flags; int16_t point[3]; uint16_t attr; int16_t turn_y, turn_z; uint8_t follows; } neck[PE_RE_LOOK_ACTORS];
     uint8_t player_neck_cnt;                 /* PLAYER.C Pl_neck: 45-frame target scan cadence */
     uint8_t quake_ctr;                       /* LINE_SCR.C Line.Quake_ctr0: 0..15 quake table index */
     struct { uint8_t set, rgb[3]; int16_t half_x, half_z, off_x, off_z; } shadow[PE_RE_LOOK_ACTORS];   /* Kage_set */

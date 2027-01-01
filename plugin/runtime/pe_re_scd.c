@@ -1343,8 +1343,12 @@ static void sce_place(void *ctx, const uint8_t *ins, uint32_t at) {
         r->partner_way_set = 0, r->partner_route_cnt = 1;
         r->pl_motion[1] = routine_clip(PE_RE_CLIP_SUB0, 2);
         memset(r->parts[1], 0, sizeof r->parts[1]);       /* a new ENEMY_WORK: every part on */
-        /* Spl_Init (all but Id 0x4B): the head eased back to straight ahead at 0x60 a frame */
-        new_neck(r, 1, ins[3] != 0x4B, 0x6060);
+        /* Spl_Init (all but Id 0x4B): the head eased back to straight ahead at 0x60 a frame; Spl_in41 (Ada, 0x41 and
+         * 0x43) and Spl_in45 (Sherry, 0x45 and 0x4F) then clear Neck_flg for the one who follows, whose head turns to
+         * the player's (pe_re_scd_partner_follow) */
+        const int looks_up = follows && (ins[3] == 0x41 || ins[3] == 0x43 || ins[3] == 0x45 || ins[3] == 0x4F);
+        new_neck(r, 1, ins[3] != 0x4B && !looks_up, 0x6060);
+        if (looks_up) r->looks.neck[1].set = 1;
     } else if (slot >= 0) em_place(r, slot, ins);
     const int more = ins[2] - PE_RE_ENEMIES_MAX;
     if (more >= 0 && more < PE_RE_SWARM_MAX) {
@@ -2703,9 +2707,17 @@ static int off_course(int facing, int dir, int step) {
     return ((step + dir - facing) & 4095) >= 2 * step;
 }
 
+/* Neck_flg's LOCK_BODY_YAW and FREEZE_PITCH on her: she looks the way her body does */
+static void partner_head_held(PeReScdRun *run, int held) {
+    run->looks.neck[1].set = 1;
+    if (held) run->looks.neck[1].flags |= (uint8_t)(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
+    else run->looks.neck[1].flags &= (uint8_t)~(NECK_LOCK_YAW | NECK_FREEZE_PITCH);
+}
+
 static void partner_go(PeReScdRun *run, unsigned routine) {
     run->partner_routine = (uint8_t)routine;
     run->partner_step = 0;
+    if (routine == SPL_SHOOTS) partner_head_held(run, 1);   /* Aida_mv05_w1_t0: her head with her gun (t3 frees it) */
 }
 
 static void partner_clip(PeReScdRun *run, unsigned bank, unsigned move) {
@@ -3065,6 +3077,8 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
     int16_t *w = run->works[1];
     const int16_t *pl = run->works[0];
     const PeReSceneMotion *clip = &run->pl_motion[1];
+    /* Spl_Root_ck_sys: with STAT_SUB_PLAYER her head's pEnemy_neck is the player, whenever Neck_flg lets it turn */
+    if (w[0] && pe_re_flag(flags, PE_RE_FG_STATUS, 3)) run->looks.neck[1].follows = 1;
     if (w[0] && partner_hurts(run, dx, dz)) return 1;      /* Spl_dm00/01 (Routine0 5) and Spl_die00 (6) */
     /* Spl: Stop_flg 0x40000000 freezes slot 1; Spl_Root_ck_sys only aims at the player with STAT_SUB_PLAYER */
     if (!w[0] || w[PE_RE_MEMBER_ROUTINE0] != 1 || !pe_re_flag(flags, PE_RE_FG_STATUS, 3) ||
@@ -3115,7 +3129,9 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
     case SPL_IDLE: {
         if (!run->partner_step) {
             partner_feels(run, flags), run->partner_step = 1;
-            /* left behind (or hiding), Sherry sits down, but not in deep water */
+            /* Sherry_mv00: her head free to turn to the player; left behind (or hiding), she sits down with it held
+             * ahead, but not in deep water, where she stands on with it held */
+            if (sherry) partner_head_held(run, run->partner_mind.apart);
             if (sherry && run->partner_mind.apart && water >= w[PE_RE2_MEMBER_GROUND] - 500) run->partner_step = 4, run->pl_motion[1].active = 0;
         }
         int goes = -1;
@@ -3156,7 +3172,7 @@ int pe_re_scd_partner_follow(const PeImpRoomLogic *logic, PeReScdRun *run, const
             const unsigned last = (run->partner_mind.frames ? run->partner_mind.frames : 25u) - 1;
             if (run->partner_step == 4 && !m->active) *m = routine_clip(PE_RE_CLIP_OWN, 6), m->loop = 0;
             else if (run->partner_step == 4 && partner_played(run)) run->partner_step = 5;
-            else if (run->partner_step == 5) m->elapsed = (uint16_t)last;
+            else if (run->partner_step == 5) m->elapsed = (uint16_t)last, partner_head_held(run, dist > 6000);   /* she looks up at him near */
             else if (run->partner_step == 6 && !m->reverse) m->reverse = 1, m->elapsed = 0;
             else if (run->partner_step == 6 && partner_played(run)) partner_go(run, SPL_IDLE), run->partner_mind.apart = 0;
         }
@@ -4951,14 +4967,11 @@ static void neck_place(const PeReScdRun *run, const PeReScdHost *host, int work,
     out[0] = x, out[1] = y - NECK_EYE_HEIGHT, out[2] = z;
 }
 
-int pe_re_scd_neck(const PeReScdRun *run, const PeReScdHost *host, int work, int x, int y, int z, int dir, int16_t *yaw,
-                   int16_t *pitch) {
-    *yaw = *pitch = 0;
-    const int a = look_actor(work);
-    if (!run || a < 0 || !run->looks.neck[a].set) return 0;
-    const int16_t *point = run->looks.neck[a].point;
+/* The turn that aims look actor `a`'s head at `point`: a place, or with y -0x8000 work x's neck */
+static int neck_aim(const PeReScdRun *run, const PeReScdHost *host, int a, const int16_t point[3], int x, int y, int z,
+                    int dir, int16_t *yaw, int16_t *pitch) {
+    const int work = a;
     double from[3], to[3];
-    if (!(run->looks.neck[a].flags & NECK_TARGET)) return 0;   /* Plc_neck's COORD and TRACE aim at a point */
     if (point[1] == -0x8000) {                             /* trace a work: its neck (0x15: its own) */
         int tx, ty, tz, d;
         if (point[0] == work || point[0] == 0x15) return 0;
@@ -4977,6 +4990,15 @@ int pe_re_scd_neck(const PeReScdRun *run, const PeReScdHost *host, int work, int
     *yaw = (int16_t)clamp_angle(way - dir, PE_RE_NECK_YAW_MAX);
     *pitch = (int16_t)clamp_angle((int)lround(atan2(dy, flat) * 2048.0 / acos(-1.0)), PE_RE_NECK_PITCH_MAX);
     return *yaw || *pitch;
+}
+
+int pe_re_scd_neck(const PeReScdRun *run, const PeReScdHost *host, int work, int x, int y, int z, int dir, int16_t *yaw,
+                   int16_t *pitch) {
+    *yaw = *pitch = 0;
+    const int a = look_actor(work);
+    if (!run || a < 0 || !run->looks.neck[a].set) return 0;
+    if (!(run->looks.neck[a].flags & NECK_TARGET)) return 0;   /* Plc_neck's COORD and TRACE aim at a point */
+    return neck_aim(run, host, a, run->looks.neck[a].point, x, y, z, dir, yaw, pitch);
 }
 
 static int signed12(int a) { a &= 0xFFF; return a >= 0x800 ? a - 0x1000 : a; }
@@ -5001,8 +5023,12 @@ static void neck_step(PeReScdRun *run, const PeReScdHost *host, int work) {
     const int sce = (nk->flags & NECK_SCE) != 0;
     int16_t aim_y = 0, aim_z = 0;
     int rot_y = ahead + nk->turn_y, rot_z = level + nk->turn_z;     /* no aim: hold */
+    int follows = 0;
     if ((nk->flags & NECK_TARGET) && pe_re_scd_neck(run, host, a, x, y, z, body, &aim_y, &aim_z) >= 0)
         rot_y = body + aim_y, rot_z = aim_z;
+    else if (!(nk->flags & NECK_TARGET) && nk->follows && nk->follows - 1 != a &&
+             neck_aim(run, host, a, (const int16_t[3]){(int16_t)(nk->follows - 1), -0x8000, 0}, x, y, z, body, &aim_y, &aim_z) >= 0)
+        rot_y = body + aim_y, rot_z = aim_z, follows = 1;   /* Neck_flg 0: at pEnemy_neck's neck */
     if (nk->flags & NECK_FIXED) rot_y = body + nk->point[1], rot_z = nk->point[2];
     if (nk->flags & NECK_SHAKE) {
         if (!nk->point[2]) nk->point[2] = 1, nk->point[1] = (int16_t)(ly + body - 0x80);
@@ -5010,7 +5036,7 @@ static void neck_step(PeReScdRun *run, const PeReScdHost *host, int work) {
     }
     if (nk->flags & NECK_LOCK_YAW) rot_y = ahead;
     if (nk->flags & NECK_FREEZE_PITCH) rot_z = level;
-    if (!sce && !(nk->flags & NECK_TARGET)) rot_y = ahead, rot_z = level;   /* auto: a person looks ahead */
+    if (!sce && !(nk->flags & NECK_TARGET) && !follows) rot_y = ahead, rot_z = level;   /* auto: a person looks ahead */
     int add = sce ? (nk->attr & 0xFF) : 0x60;
     if (((rot_y - body + ly) & 0xFFF) > ly * 2) rot_y = (rot_y - body) & 0x800 ? body - ly : body + ly;
     int d = (add + (rot_y - (nk->turn_y + ahead))) & 0xFFF;

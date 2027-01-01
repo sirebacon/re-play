@@ -1174,6 +1174,60 @@ static void test_player_neck(void) {
     printf("ok: Pl_neck target tracking, St_chenge_pl swap, and Spl_Damage/Spl_die00\n");
 }
 
+/* SPL_AUTO.C Spl_Root_ck_sys, Sherry_mv00, Aida_mv05_w1_t0 and EM_SUB.C Rot_neck: the partner who follows turns her
+ * head to the player's (pEnemy_neck) while Neck_flg lets it; Sherry sat down holds it ahead, and looks up at him once
+ * he comes within 6000 of the place beside him; Ada's gun holds it */
+static void test_partner_looks_at_player(void) {
+    static PeReScdRun run;
+    memset(&run, 0, sizeof run);
+    PeReFlags flags = {0};
+    pe_re_flag_set(&flags, PE_RE_FG_STATUS, 3, 1);         /* STAT_SUB_PLAYER */
+    flags.work[PE_RE_WORK_SPL_LIFE] = 40;
+    flags.work[PE_RE_WORK_SPL_STATE] = (int16_t)0x8000;
+    int16_t *me = run.works[0], *her = run.works[1];
+    me[0] = 1;
+    her[0] = 1, her[PE_RE_MEMBER_ROUTINE0] = 1, her[PE_RE_MEMBER_ID] = 0x45;
+    her[PE_RE_MEMBER_POS_X] = 20000, her[PE_RE_MEMBER_CDIR_Y] = 0x800;   /* far from him, facing -x */
+    run.looks.neck[1].set = 1;                             /* placed to follow: Neck_flg 0 */
+    run.partner_mind.apart = 1;                            /* left behind */
+    double dx, dz;
+    int16_t yaw, pitch;
+    for (int i = 0; i < 40; i++) pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz), pe_re_scd_partner_animate(&run);
+    CHECK(run.partner_step == 5 && run.looks.neck[1].follows == 1);    /* sat down */
+    CHECK((run.looks.neck[1].flags & 0x12) == 0x12 && !pe_re_scd_neck_turn(&run, 1, &yaw, &pitch));
+    me[PE_RE_MEMBER_POS_X] = 16000, me[PE_RE_MEMBER_POS_Z] = 3000;     /* he comes within 6000, not 3000 */
+    for (int i = 0; i < 10; i++) pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz), pe_re_scd_partner_animate(&run);
+    CHECK(run.partner_step == 5 && !(run.looks.neck[1].flags & 0x12));
+    CHECK(pe_re_scd_neck_turn(&run, 1, &yaw, &pitch) && yaw > 380 && yaw < 460);   /* 0x60 a frame, to his neck */
+    me[PE_RE_MEMBER_POS_X] = 0, me[PE_RE_MEMBER_POS_Z] = 0;            /* beyond 6000: straight ahead again */
+    for (int i = 0; i < 10; i++) pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz), pe_re_scd_partner_animate(&run);
+    CHECK(run.partner_step == 5 && (run.looks.neck[1].flags & 0x12) == 0x12 && !pe_re_scd_neck_turn(&run, 1, &yaw, &pitch));
+    /* the scene's Sherry who comes to follow still has Spl_Init's scene speeds (NECK_SCE): she looks up at him too */
+    me[PE_RE_MEMBER_POS_X] = 16000, me[PE_RE_MEMBER_POS_Z] = 3000;
+    run.looks.neck[1].flags |= 0x80, run.looks.neck[1].attr = 0x6060;
+    for (int i = 0; i < 10; i++) pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz), pe_re_scd_partner_animate(&run);
+    CHECK(pe_re_scd_neck_turn(&run, 1, &yaw, &pitch) && yaw > 380 && yaw < 460);
+    /* nobody else's head follows him: a person in a scene with Neck_flg 0 looks ahead */
+    run.works[2][0] = 1, run.works[2][PE_RE_MEMBER_POS_X] = 3000, run.works[2][PE_RE_MEMBER_POS_Z] = 3000;
+    run.looks.neck[2].set = 1;
+    for (int i = 0; i < 10; i++) pe_re_scd_neck_step(&run, 2);
+    CHECK(!pe_re_scd_neck_turn(&run, 2, &yaw, &pitch));
+
+    /* Ada beside him: her head turns to him, until she raises her gun */
+    memset(&run, 0, sizeof run);
+    me[0] = 1, me[PE_RE_MEMBER_POS_Z] = 1500;
+    her[0] = 1, her[PE_RE_MEMBER_ROUTINE0] = 1, her[PE_RE_MEMBER_ID] = 0x41, her[PE_RE_MEMBER_POS_X] = 1000;
+    run.looks.neck[1].set = 1;
+    for (int i = 0; i < 10; i++) pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz), pe_re_scd_partner_animate(&run);
+    CHECK(!pe_re_scd_partner_shoots(&run) && pe_re_scd_neck_turn(&run, 1, &yaw, &pitch) && yaw != 0);
+    run.partner_mind.aims = 1;
+    pe_re_scd_partner_follow(NULL, &run, &flags, 0, &dx, &dz);
+    CHECK(pe_re_scd_partner_shoots(&run) && (run.looks.neck[1].flags & 0x12) == 0x12);
+    pe_re_scd_partner_rests(&run);                         /* Aida_mv05_w1_t3 */
+    CHECK(!(run.looks.neck[1].flags & 0x12));
+    printf("ok: the partner's head follows the player's; Sherry sat looks up at him within 6000\n");
+}
+
 
 int main(void) {
     test_cutscene_turn();
@@ -1204,6 +1258,7 @@ int main(void) {
     test_cut_chg_keeps_picture();
     test_background_scroll();
     test_player_neck();
+    test_partner_looks_at_player();
     if (s_fail) return 1;
     puts("re-session-actors: ok");
     return 0;

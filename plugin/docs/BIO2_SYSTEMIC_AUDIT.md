@@ -157,7 +157,6 @@ Files skipped whole, and why:
 | `partners:Aida_mv07` | `SPL_AUTO.C:1496` | on the stairs: turns square to them and climbs step by step (Sca_hit_stairs, from Spl_sce0e only) (PLAN 27) |
 | `partners:Aida_mv08` | `SPL_AUTO.C:1590` | climbs up: turns square to it, the room's moves 6 and 7, and goes up over the move; ours puts her on top in one frame (PLAN 28) |
 | `partners:Aida_mv09` | `SPL_AUTO.C:1731` | jumps down: moves 7, 8 and 9, falling; ours puts her at the bottom in one frame (PLAN 28) |
-| `partners:Sherry_mv00` | `SPL_AUTO.C:2267` | idling is built; not her head: sitting (step 5), she looks at the player within 6000 and straight ahead beyond (PLAN 33) |
 | `partners:Spl_sce0e` | `SPL_SCE.C:362` | the scripted walk over stairs (Plc_dest mode 0x12), by the player in 3-04 and 7-03: RE2 goes at Subpl_walk's speed and turn and climbs; ours falls to the plain step at 80 (PLAN 27) |
 | `flow:Gun_light_set` | `GAME.C:603` | a shot lights the room: the cut's third light goes to 255, 230, 160 ahead of the shooter, then half that the next frame (PLAN 30) |
 | `flow:Gun_light_reset` | `GAME.C:664` | puts the cut's own light back after each lit frame (PLAN 30) |
@@ -270,7 +269,7 @@ Files skipped whole, and why:
 | File | Routines | Cited | Open Gameplay Routines (first 15) |
 | --- | ---: | ---: | --- |
 | `SPL.C` | 46 | 19 | *(0 open gameplay; 1 PSX/bonus skipped)* |
-| `SPL_AUTO.C` | 100 | 35 | `Aida_mv07`, `Aida_mv08`, `Aida_mv09`, `Sherry_mv00` |
+| `SPL_AUTO.C` | 100 | 35 | `Aida_mv07`, `Aida_mv08`, `Aida_mv09` |
 | `SPL_SCE.C` | 32 | 13 | `Spl_sce0e` |
 | `SPL_SP.C` | 3 | 3 | *(all resolved)* |
 

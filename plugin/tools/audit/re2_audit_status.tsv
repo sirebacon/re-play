@@ -499,7 +499,7 @@ partners	Sherry_Move_type07	covered	stance 7 of Sherry: picks its table of routi
 partners	Sherry_Move_type08	covered	stance 8 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
 partners	Sherry_Move_type09	covered	stance 9 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
 partners	Sherry_Move_type0a	covered	stance 10 of Sherry: picks its table of routines; ours goes by the routine itself, pe_re_scd_partner_follow
-partners	Sherry_mv00	todo	idling is built; not her head: sitting (step 5), she looks at the player within 6000 and straight ahead beyond (PLAN 33)
+partners	Sherry_mv00	done	idling and sitting in pe_re_scd_partner_follow; her head free (Neck_flg 0) turns to the player's, held ahead as she sits down, and sat (step 5) looks up at him within 6000 and ahead beyond (pe_re_scd.c partner_head_held, neck_step follows); test re-session-actors
 partners	Spl_nop_br	na	empty in RE2: nothing to build
 partners	Sherry_mv06_br	na	nothing in RE2 enters it: no routine and no script on either disc
 partners	Aida_before	covered	Handled by pe_re_scd_partner_follow, Plc_dest/Splc_sce in pe_re_scd.c, partner_follow in pe_re_session.c, and re2_partner_tick in pe_re_game_re2.c. Her skin bends at the joints (Aida_Jh_move): pe_re_bend_re2.c, test pe_re_shape_test.c, seen in 6-11, 5-05 and 6-07
