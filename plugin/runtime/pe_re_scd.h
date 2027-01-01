@@ -596,6 +596,7 @@ typedef struct {
     uint8_t dog_alarm;                            /* first sleeping dog to hear a disturbance */
     uint8_t em_alerted[16];                    /* room-local awareness survives movement and camera cuts */
     uint16_t em_idle_ticks[16];                /* standing zombie's time since script release */
+    uint16_t em_dead_frames[16];               /* frames since it was beaten, while its body stays (its pool grows) */
     uint8_t partner_model_type;                /* Sce_em_set's Model_type for work 1 (Em_no 0xFF) */
     /* SPL_AUTO.C's state for the partner following the player (Routine_0 1): Routine_1, Routine_2
      * (0 until the routine's first frame), Timer0 and Timer1, and D_life_u (0 well, 1 hurt, 2 badly) */
@@ -879,11 +880,17 @@ typedef struct PeReActorShadow {
     int16_t off_x, off_z;
     double x, y, z;
     int dir;
+    uint8_t own;                /* the body's own shadow, by its game (no script set it): a host may size it to the
+                                 * body it draws in its place */
 } PeReActorShadow;
 
-/* Active Kage_set shadows this frame (set, non-zero rgb, positive half_x/half_z, live actor).
- * Writes at most `max` entries and returns how many. */
-int pe_re_scd_shadows(const PeReScdRun *run, PeReActorShadow *out, int max);
+/* The shadows this frame: each body's Kage_set one where its script set one (non-zero rgb, positive half_x/half_z,
+ * live actor), and every other body's own by `pack`'s shadow rules (pe_re_shadow.h): the player's (of `player_kind`,
+ * its Id), the partner's and the room's enemies' and people's, a dead one's pool while its body is still there.
+ * NULL `pack`: the scripts' only. Writes at most `max` entries and returns how many. */
+struct PeReGamePack;
+int pe_re_scd_body_shadows(const PeReScdRun *run, const struct PeReGamePack *pack, unsigned player_kind,
+                           PeReActorShadow *out, int max);
 
 /* A door Door_model_set placed, this frame: the room's object model `model` at its door work (works
  * 50-63, which the scripts may move or turn), on another door's matrix when its attr2 has 0x10. */

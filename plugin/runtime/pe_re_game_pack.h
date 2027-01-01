@@ -192,6 +192,9 @@ typedef struct PeReGamePack {
                         const PeReShapeHost *h);
     /* the parts of a person of `kind` that turn into twins, and how (pe_re_twins.h), or NULL */
     const struct PeReTwinRule *(*twins)(unsigned kind);
+    /* the floor shadow a body of `kind` and `type` has of its own, before a script sets one (pe_re_shadow.h), or NULL:
+     * none. The player's kind is the player's Id (PeReSession.player_id, else .player). */
+    const struct PeReShadowRule *(*shadow)(unsigned kind, unsigned type);
     /* how something comes out of a person of `kind` on its game's order to them (pe_re_carrier.h), or NULL */
     const struct PeReCarrierRule *(*carrier)(unsigned kind);
     /* an enemy as the room lists it (work: its script's, or NULL): 0 leaves it out; it may change its

@@ -644,10 +644,10 @@ bodies	Get_work	psx-only	the console's memory and picture loading
 bodies	Free_work	psx-only	the console's memory and picture loading
 system	InitGeom_func	psx-only	starts the console's GTE
 partners	Spl_sce06	done	stand still (Plc_dest mode 6): the player, the partner, people and enemies stop where they are, facing as they were, in the idle loop (sub bank 0 move 2), go to no point and set no flag; HOLD_STEP keeps the idle going (stand_still in pe_re_scd.c); test test_stand_still in pe_mod_re_session_actors_test.c; disc row "People told to stand still"
-bodies	Kage_work_set	todo	a shadow under every person and enemy, each kind its own size (Spl_Init's kage_tbl, each EM's init); ours draws only those a room's script sets, and the player's in a fight (PLAN 29)
-bodies	Kage_work9_set	todo	the nine-piece shadow of the player, G3 and G4; ours has the player's in a fight and not theirs (PLAN 29)
-bodies	Kage_work_color_set	todo	a shadow's strength: a crow's lightens as it flies up (Em21); a script's own (Kage_set) is built (PLAN 29)
-bodies	Kage_work9_color_set	todo	the nine-piece shadow's strength, the player's and G4's (PLAN 29)
+bodies	Kage_work_set	covered	a shadow under every person and enemy, each kind its own size: the game pack's shadow rule (pe_re_shadow_re2.c, from Spl_Init's kage_tbl and each EM's init), drawn by pe_re_scd_body_shadows
+bodies	Kage_work9_set	covered	the nine-piece shadow of the player, G3 and G4: the same oval, cut up only for the depth sort, so one oval by its size (pe_re_shadow_re2.c)
+bodies	Kage_work_color_set	covered	a shadow's colour: a beaten body's pool (the crow's, the dog's, the spider's, the moths') by the shadow rule's pool (pe_re_shadow.c); a script's own (Kage_set) is built
+bodies	Kage_work9_color_set	todo	the nine-piece shadow's colour: the player's pool as she dies (Pl_dead, 0xBFBF10) and G4's fading as it dies (Em34_die00); ours keeps both shadows as they were (PLAN 29)
 bodies	Mirror_model_cp	todo	the player's reflection in 2-0E's mirror: ours mirrors the people and enemies there, never the player (PLAN 32)
 bodies	Init_mirror_weapon	todo	the held weapon's place in the mirror (PLAN 32)
 bodies	Mirror_weapon_cp	todo	the held weapon in the mirror, changed with it (PLAN 32)
@@ -739,7 +739,7 @@ bodies	Sa_parts_allmv2	na	nothing in RE2 calls it
 bodies	Hani_ck	covered	whether a point is inside a box: pe_re_zone_check
 bodies	L_pos_ckXZ	covered	whether two are within a distance on the floor: pe_re_zone_check, pe_re_walls_between
 bodies	Rnd	covered	the random byte: each enemy's own roll comes from the host (rnd in its tests), pe_re2_partner_look
-bodies	MulKage	covered	lays a shadow on the floor under its part: pe_re_scd_shadows
+bodies	MulKage	covered	lays a shadow on the floor under its part: pe_re_scd_body_shadows
 bodies	Texture_Move_GT4	covered	a face's picture moves over the page, for eyes and wounds: pe_re_repaint_face, pe_re_shape_re2
 bodies	Rot_neck_em_n	covered	an enemy's head turns to the player: pe_re_scd_neck_step
 bodies	Aida_Jh_init	covered	Ada's bending skin set up: pe_re_bend_of

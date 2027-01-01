@@ -11,6 +11,7 @@
 #include "pe_re2_decomp.h"
 #include "pe_re_zone.h"
 #include "pe_re_reach.h"
+#include "pe_re_shadow.h"
 #include "pe_re_game_pack.h"
 #include "pe_re_walls.h"
 #include "pe_imp_rdt.h"
@@ -1246,6 +1247,7 @@ static void em_place(PeReScdRun *r, int slot, const uint8_t *ins) {
     r->em_dead[slot - 2] = r->em_busy[slot - 2] = 0;
     r->em_alerted[slot - 2] = 0;
     r->em_idle_ticks[slot - 2] = 0;
+    r->em_dead_frames[slot - 2] = 0;
     r->em_prone &= ~(1u << (slot - 2));
     r->em_ready[slot - 2] = 0;
     r->em_model_type[slot - 2] = ins[8];           /* SCE_EM_SET_WORK.Model_type (DOOR.H) */
@@ -3813,6 +3815,7 @@ static void enemy_standins(const PeImpRoomLogic *l, PeReScdRun *run, PeReFlags *
         int order = 0, frames = 0;
         PeReSceneMotion *motion = &run->scene[n];
         if (run->actor_stopped[2 + n]) continue;
+        if (run->em_dead[n] && run->em_dead_frames[n] < UINT16_MAX) run->em_dead_frames[n]++;   /* its pool grows */
         if (!(run->em_prone >> n & 1)) clip_step(motion);
         const PeReRepaint *paint = w[0] && pack && pack->repaint ?
             pack->repaint((unsigned)w[PE_RE_MEMBER_ID], (uint16_t)w[PE_RE_MEMBER_TYPE]) : NULL;
@@ -4620,32 +4623,57 @@ int pe_re_scd_screen_line(const PeReScdRun *run, unsigned line, int *dx, int *dy
     return 1;
 }
 
-int pe_re_scd_shadows(const PeReScdRun *run, PeReActorShadow *out, int max) {
+/* GAME.C, each frame: every work's KAGE_WORK laid on its ground (MulKage) and sorted, a script's Kage_set (SCE2.C)
+ * having changed its colour, size or offset. A work the game hides (Be_flg 0x400) has none. */
+int pe_re_scd_body_shadows(const PeReScdRun *run, const PeReGamePack *pack, unsigned player_kind,
+                           PeReActorShadow *out, int max) {
     if (!run || !out || max <= 0) return 0;
     int count = 0;
     for (int a = 0; a < PE_RE_LOOK_ACTORS && count < max; a++) {
-        const uint8_t *rgb = run->looks.shadow[a].rgb;
-        if (!run->looks.shadow[a].set) continue;
+        const int16_t *w = run->works[a];
         if (a == 0 && run->player_hidden) continue;
-        if (!(rgb[0] | rgb[1] | rgb[2])) continue;
-        if (run->looks.shadow[a].half_x <= 0 || run->looks.shadow[a].half_z <= 0) continue;
-        if (a == 1 && !run->works[1][0]) continue;
-        if (a >= 2 && (!run->works[a][0] || run->em_dead[a - 2])) continue;
+        if (a == 1 && !w[0]) continue;
+        const int slot = a - 2;
+        if (a >= 2) {
+            if (!w[0] || run->em_hidden >> slot & 1) continue;
+            /* a beaten body keeps its shadow, a pool by its game's rule, only while the room still has it */
+            if (run->em_dead[slot] && (run->looks.shadow[a].set || !(run->em_prone >> slot & 1))) continue;
+        }
         int wx = 0, wy = 0, wz = 0, wdir = 0;
         if (!pe_re_scd_world(run, a, &wx, &wy, &wz, &wdir)) continue;
+        PeReShadowLook look;
+        int16_t ox, oz;
+        uint8_t own = 0;
+        if (run->looks.shadow[a].set) {
+            const uint8_t *rgb = run->looks.shadow[a].rgb;
+            if (!(rgb[0] | rgb[1] | rgb[2])) continue;
+            if (run->looks.shadow[a].half_x <= 0 || run->looks.shadow[a].half_z <= 0) continue;
+            look.half_x = run->looks.shadow[a].half_x, look.half_z = run->looks.shadow[a].half_z;
+            memcpy(look.rgb, rgb, 3);
+            ox = run->looks.shadow[a].off_x, oz = run->looks.shadow[a].off_z;
+        } else {
+            if (!pack || !pack->shadow) continue;
+            const unsigned kind = a == 0 ? player_kind : (unsigned)(uint8_t)w[PE_RE_MEMBER_ID];
+            const PeReShadowRule *rule = pack->shadow(kind, a == 0 ? 0u : (unsigned)(uint16_t)w[PE_RE_MEMBER_TYPE]);
+            /* the height over its ground: Ground is the floor it stands on (Sca_get_ground), y growing downward */
+            const int height = a == 0 ? 0 : w[PE_RE2_MEMBER_GROUND] - wy;
+            if (!pe_re_shadow_look(rule, height, a >= 2 && run->em_dead[slot] ? run->em_dead_frames[slot] + 1u : 0u, &look))
+                continue;
+            ox = rule->off_x, oz = rule->off_z, own = 1;
+        }
         const double yaw = wdir * (acos(-1.0) / 2048.0);
         const double cs = cos(yaw), sn = sin(yaw);
-        const int ox = run->looks.shadow[a].off_x, oz = run->looks.shadow[a].off_z;
         out[count++] = (PeReActorShadow){
             .work = a,
-            .r = rgb[0], .g = rgb[1], .b = rgb[2],
-            .half_x = run->looks.shadow[a].half_x,
-            .half_z = run->looks.shadow[a].half_z,
-            .off_x = (int16_t)ox, .off_z = (int16_t)oz,
+            .r = look.rgb[0], .g = look.rgb[1], .b = look.rgb[2],
+            .half_x = look.half_x,
+            .half_z = look.half_z,
+            .off_x = ox, .off_z = oz,
             .x = (double)wx + ox * cs + oz * sn,
             .y = (double)wy,
             .z = (double)wz - ox * sn + oz * cs,
-            .dir = wdir
+            .dir = wdir,
+            .own = own
         };
     }
     return count;

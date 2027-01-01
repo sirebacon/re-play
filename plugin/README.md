@@ -140,6 +140,8 @@ in [docs/DISC_CHECKS.md](docs/DISC_CHECKS.md).
   Flamethrower also tips up or down): walls in the way aren't looked at, nor, but for its flames, foes' heights.
 - Aya is lit by the game's own two lights, with one colour from RE2's. Everybody and everything else in the room
   takes RE2's lights as RE2 does, side by side.
+- Everybody has RE2's own shadow, each kind its size. How dark RE2 draws them hasn't been compared in the game,
+  nor has Aya's, which takes the size RE2 gives Claire and Ada.
 - **HD packs** (`docs/HD_PACKS.md`): room pictures and, on a game later than 0.18, models. Items and pictures drawn
   over the game aren't in HD yet, nor is a room picture while it scrolls or its lines move.
 - The plugin keeps its own copy of the import library's state. It registers RE2's readers and enemy kinds

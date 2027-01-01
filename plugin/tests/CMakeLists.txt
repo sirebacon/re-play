@@ -456,9 +456,10 @@ add_executable(test-re-session-world pe_mod_re_session_world_test.c)
 add_executable(test-re-session-objects pe_mod_re_session_objects_test.c)
 add_executable(test-re-session-ext pe_mod_re_session_ext_test.c)
 add_executable(test-re-session-scripts pe_mod_re_session_scripts_test.c)
+add_executable(test-re-shadow pe_re_shadow_test.c)              # every body's own floor shadow, RE2's sizes
 add_executable(test-re-route pe_re_route_test.c pe_re_route_re2.c pe_re_route_cover.c pe_re_route_heap.c
     pe_re_route_trace.c pe_frame_cost.c)
-foreach(name re-aside re-beside re-session re-session-synth re-session-actors re-session-events re-session-world re-session-objects re-session-ext re-session-scripts re-route)
+foreach(name re-aside re-beside re-session re-session-synth re-session-actors re-session-events re-session-world re-session-objects re-session-ext re-session-scripts re-shadow re-route)
     target_link_libraries(test-${name} PRIVATE re-play-headless)
     target_compile_options(test-${name} PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
     add_test(NAME ${name} COMMAND test-${name})

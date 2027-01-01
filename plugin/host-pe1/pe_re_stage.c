@@ -190,6 +190,19 @@ static void restore_room_light(void) {
         s_room_light_saved = 0;
     }
 }
+/* RE2 lays the player's own shadow on the room's floor (set_shadows, work 0), so PE's own under Aya (an actor's
+ * flag 0x400 turns it off) is off while the room has hers: one shadow, not two. Back when it has none, or on Stop. */
+static FieldActor *s_aya_shadow_off;
+static void aya_pe_shadow(int off) {
+    if (s_aya_shadow_off && s_aya_shadow_off != g_PlayerEntity) s_aya_shadow_off = NULL;   /* another scene's */
+    if (off && g_PlayerEntity && !s_aya_shadow_off && !(g_PlayerEntity->flags & 0x400)) {
+        g_PlayerEntity->flags |= 0x400;
+        s_aya_shadow_off = g_PlayerEntity;
+    } else if (!off && s_aya_shadow_off) {
+        s_aya_shadow_off->flags &= ~0x400u;
+        s_aya_shadow_off = NULL;
+    }
+}
 typedef StageFlatTile BlackoutTile;
 static BlackoutTile s_blackout_tile[2];
 
@@ -1410,7 +1423,15 @@ static int on_camera(void *ctx, void *user) {
             return 1;
         }
     }
-    if (!s_show || !s_camera.distance || !aya || !s_walk.active) return 0;
+    if (!s_show || !s_camera.distance || !aya || !s_walk.active) {
+        aya_pe_shadow(0);
+        return 0;
+    }
+    {
+        int hers = 0;
+        for (int i = 0; i < s_shadow_count; i++) hers |= s_shadows[i].work == 0;
+        aya_pe_shadow(hers);
+    }
     /* Only the render changes position. The native player stays at the
      * host location for its floor, contact checks, and save data. */
     double delta[3] = {
@@ -2426,6 +2447,16 @@ static int field_face_texture(const PeImpModel *model, const PeImpFace *face, co
     return 1;
 }
 
+/* The player's own shadow (no script set it) is her game's for the one it has playing: Aya, standing in for him or
+ * her, takes the size RE2 gives a woman of her build (PLAYER.C Pl_init: Claire and Ada 0x1A4 by 0x208) rather than
+ * Leon's 500 by 600. Someone else played in her place (stand_in_body) keeps the size of the one played. */
+enum { AYA_SHADOW_HALF_X = 0x1A4, AYA_SHADOW_HALF_Z = 0x208 };
+static PeReActorShadow shadow_for_body(const PeReActorShadow *sh) {
+    PeReActorShadow out = *sh;
+    if (sh->work == 0 && sh->own && !stand_in_body()) out.half_x = AYA_SHADOW_HALF_X, out.half_z = AYA_SHADOW_HALF_Z;
+    return out;
+}
+
 static void draw_shadows(RenderNativeTag *ordering, int slot, unsigned shade,
                          const PeReActorShadow *shadows, int count) {
     static const double k_cos[SHADOW_SEGMENTS] = {1.0, 0.70710678, 0.0, -0.70710678, -1.0, -0.70710678, 0.0, 0.70710678};
@@ -2433,7 +2464,8 @@ static void draw_shadows(RenderNativeTag *ordering, int slot, unsigned shade,
     int used = 0;
     const int cap = PE_RE_LOOK_ACTORS * SHADOW_SEGMENTS;
     for (int i = 0; i < count && used < cap; i++) {
-        const PeReActorShadow *sh = &shadows[i];
+        const PeReActorShadow body = shadow_for_body(&shadows[i]);
+        const PeReActorShadow *sh = &body;
         const double cx = sh->x;
         const double cy = (sh->work == 0 && s_walk.active && !s_backdrop.on) ? s_walk.y : sh->y;
         const double cz = sh->z;
@@ -2479,19 +2511,25 @@ static void draw_shadows(RenderNativeTag *ordering, int slot, unsigned shade,
 
 /* PE's native shadow sits on the host map. Project a contact shadow onto
  * the imported floor instead, using the same anchor as backdrop_view_matrix.
- * PLAYER.C initializes Kage9 with a 500 by 600 half-extent for Leon. */
+ * Its size is the field's: the player's own (Aya's, shadow_for_body) or the one a script set, and
+ * Aya's (PLAYER.C Pl_init's for a woman of her build) where the field gave none. */
 static void draw_battle_shadow(RenderNativeTag *ordering, int slot) {
     const FieldActor *aya = g_PlayerEntity;
     if (!aya || !s_camera.distance || (aya->flags & 0x20000040) || (g_GameState.flags & 0x40000)) return;
     const double k = RE_UNITS_PER_PE_UNIT;
-    const PeReActorShadow shadow = {
+    PeReActorShadow shadow = {
         .x = s_backdrop.room[0] + (aya->pos_x / 65536.0 - s_backdrop.anchor[0]) * k,
         .y = s_backdrop.room[1],
         .z = s_backdrop.room[2] + (aya->pos_z / 65536.0 - s_backdrop.anchor[2]) * k,
         .dir = aya->rot_y,
-        .half_x = 500, .half_z = 600,
+        .half_x = AYA_SHADOW_HALF_X, .half_z = AYA_SHADOW_HALF_Z,
         .r = 48, .g = 48, .b = 48
     };
+    for (int i = 0; i < s_shadow_count; i++)
+        if (s_shadows[i].work == 0) {
+            const PeReActorShadow body = shadow_for_body(&s_shadows[i]);
+            shadow.half_x = body.half_x, shadow.half_z = body.half_z;
+        }
     draw_shadows(ordering, slot, 128, &shadow, 1);
     for (int i = 0; i < s_shadow_count; i++)               /* and the partner's, while she's in the picture */
         if (s_shadows[i].work == 1 && (s_onlookers & RE_HOST_PARTNER) && s_placement_meshes &&
@@ -4691,6 +4729,7 @@ void pe_re_stage_hide(void) {
     free_door_meshes();
     s_room_light.active = 0;
     restore_room_light();
+    aya_pe_shadow(0);
     clear_climb();
     clear_player_clip();
     pe_re_stage_effects_clear();

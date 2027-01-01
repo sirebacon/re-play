@@ -100,6 +100,8 @@ int pe_re2_field_climber(PeReSession *s, const PeReScdHost *host, const PeRe2Roo
 void pe_re2_petals(const PeReScdRun *run, int slot, PeReSceneActor *actor);
 /* the people whose parts turn into twins (pe_re_twins_re2.c): Marvin */
 const PeReTwinRule *pe_re2_twins(unsigned kind);
+/* the shadow each of its bodies has of its own (pe_re_shadow_re2.c) */
+const struct PeReShadowRule *pe_re2_shadow(unsigned kind, unsigned type);
 /* the people a young G comes out of (pe_re_carrier_re2.c): Irons and Ben */
 const PeReCarrierRule *pe_re2_carrier(unsigned kind);
 int pe_re2_scene_climber(PeReScdRun *run, const PeReScdHost *host, int slot);

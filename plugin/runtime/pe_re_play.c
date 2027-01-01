@@ -354,13 +354,19 @@ static void report_scene_actors(const ReHost *host) {
     host->set_scene_actors(actors, count);
 }
 
+/* Every body's shadow this frame: a script's where it set one, else the body's own by its game's rules */
+static int body_shadows(PeReActorShadow *out) {
+    const unsigned player = s_session.player_id ? (unsigned)s_session.player_id : (unsigned)s_session.player;
+    return pe_re_scd_body_shadows(&s_session.run, pe_re_session_pack(&s_session), player, out, PE_RE_LOOK_ACTORS);
+}
+
 /* The partner as she now stands in a battle in the room: her pose, and of the room's shadows hers alone */
 void pe_re_play_report_partner(void) {
     const ReHost *host = re_host();
     report_scene_actors(host);
     if (!RE_HOST_HAS(host, set_shadows)) return;
     PeReActorShadow shadows[PE_RE_LOOK_ACTORS];
-    const int n = pe_re_scd_shadows(&s_session.run, shadows, PE_RE_LOOK_ACTORS);
+    const int n = body_shadows(shadows);
     for (int i = 0; i < n; i++)
         if (shadows[i].work == 1) { host->set_shadows(&shadows[i], 1); return; }
     host->set_shadows(NULL, 0);
@@ -1234,7 +1240,7 @@ static void show_fades(int off) {
             h->set_shadows(NULL, 0);
         } else {
             PeReActorShadow shadows[PE_RE_LOOK_ACTORS];
-            int n = pe_re_scd_shadows(&s_session.run, shadows, PE_RE_LOOK_ACTORS);
+            int n = body_shadows(shadows);
             const int camera = pe_re_session_picture_camera(&s_session);
             int kept = 0;                                  /* a character out of the camera's area: */
             for (int i = 0; i < n; i++)                    /* no shadow either, as it isn't drawn */
