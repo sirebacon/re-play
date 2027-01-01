@@ -214,7 +214,7 @@ scripts	Return	covered	Implemented in Sce_jmp_tbl in pe_re_sce.c (130/130 retail
 scripts	Sce_aot_init	covered	pe_re_scd_run zeroes PeReScdRun AOT state on room entry in pe_re_scd.c
 scripts	Sce_fade_chk	done	room_fade_chk in pe_re_scd.c arms fade channel 2 when STAT_ROOM_FADE (1<<19) is set
 scripts	Sce_kirakira_set	done	kirakira_set in pe_re_scd.c spawns ITEM_ACTION_80 pickup glint ESP on room entry
-scripts	Sce_mirror_init	covered	Mirror_set -> h->set_mirror -> draw_mirror_actors in pe_re_stage.c
+scripts	Sce_mirror_init	covered	Mirror_set -> h->set_mirror -> the images in pe_re_stage.c (draw_posed_body with an image, draw_player_image)
 scripts	Sce_rnd_item_set	bonus-mode	Extreme Battle ExData0[7] randomized bomb-placement item flag mask
 scripts	Sce_scheduler_set	covered	pe_re_scd_run initializes RNG, work, and starts init/main script tasks in pe_re_scd.c
 scripts	Sce_se_set	psx-only	PSX SPU RAM single-pair enemy .VB bank selector; RE-Play loads each enemy sound bank on demand
@@ -648,9 +648,9 @@ bodies	Kage_work_set	covered	a shadow under every person and enemy, each kind it
 bodies	Kage_work9_set	covered	the nine-piece shadow of the player, G3 and G4: the same oval, cut up only for the depth sort, so one oval by its size (pe_re_shadow_re2.c)
 bodies	Kage_work_color_set	covered	a shadow's colour: a beaten body's pool (the crow's, the dog's, the spider's, the moths') by the shadow rule's pool (pe_re_shadow.c); a script's own (Kage_set) is built
 bodies	Kage_work9_color_set	todo	the nine-piece shadow's colour: the player's pool as she dies (Pl_dead, 0xBFBF10) and G4's fading as it dies (Em34_die00); ours keeps both shadows as they were (PLAN 29)
-bodies	Mirror_model_cp	todo	the player's reflection in 2-0E's mirror: ours mirrors the people and enemies there, never the player (PLAN 32)
-bodies	Init_mirror_weapon	todo	the held weapon's place in the mirror (PLAN 32)
-bodies	Mirror_weapon_cp	todo	the held weapon in the mirror, changed with it (PLAN 32)
+bodies	Mirror_model_cp	done	the player's own model drawn again at her image, as PE posed and lit it, tinted 0x807878 (pe_re_mirror_pe1.c, draw_player_image); people and a stand-in too (draw_posed_body with an image)
+bodies	Init_mirror_weapon	done	the held weapon's image follows her grip: PE's prop, drawn in the mirror when its matrix is her grip's this frame (draw_player_image)
+bodies	Mirror_weapon_cp	done	a changed weapon shows in the mirror at once: the image is made each frame from the prop PE holds (draw_player_image)
 menus	St_init_map_rooms	done	the map a script opens (St_map_hint) is on the page its hint names: hint_maps in pe_re_game_re2.c, pe_re_map_hint_view in pe_re_map.c, the blink from timer 10 on (pe_re_skin_re2.c); test test_map_hint in pe_re_ui_draw_test.c; disc row "The map a scene opens"
 menus	St_disp_map_rooms	done	that map marks St_room_tbl's room, blinking between the here colour and the not-been one, no arrow, no floors: pe_re_map_hint_view in pe_re_map.c; test test_map_hint in pe_re_ui_draw_test.c; disc row "The map a scene opens"
 menus	St_init_disp_map	psx-only	sets up or hands over the status screen's sprites: ours are drawn by pe_re_skin_re2.c
@@ -756,9 +756,9 @@ bodies	Em_move_tbl_set	psx-only	points each kind at its overlay's routines: ours
 bodies	J_seq2	covered	a move's frame, blended with the one before: pe_re_scd_scene_actors
 bodies	Sa_parts_allmv	covered	a part between its key shapes: pe_re_shape_verts
 bodies	Sa_parts_offset_allmv	covered	the parts' places between key shapes: pe_re_shape_places
-bodies	Mirror_view	covered	the camera on the mirror's other side: pe_re_scd_run keeps its plane, drawn by draw_mirror_actors
-bodies	Mirror_in_view	covered	whether the mirror is in the picture: drawn by draw_mirror_actors from pe_re_scd_run's plane
-bodies	Mirror_matrix_set	covered	the mirrored camera's matrix: draw_mirror_actors mirrors the bodies instead, pe_re_scd_run
+bodies	Mirror_view	covered	the image across the glass on RE2's axis: pe_re_mirror_point (runtime/pe_re_mirror.c)
+bodies	Mirror_in_view	covered	whether the camera sees a body in the glass: pe_re_mirror_sees (runtime/pe_re_mirror.c)
+bodies	Mirror_matrix_set	covered	the mirrored camera's matrix: the images reflect the bodies instead (pe_re_mirror_point)
 bodies	Set_view	covered	the cut's camera: pe_re_in_camera_area picks the cut
 bodies	Flg_on	covered	sets a flag: pe_re_flag_set
 bodies	Flg_off	covered	clears a flag: pe_re_flag_set

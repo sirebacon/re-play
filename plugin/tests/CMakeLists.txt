@@ -414,6 +414,17 @@ add_executable(test-re-aya-hand pe_re_aya_hand_test.c ../host-pe1/pe_re_aya_hand
 target_link_libraries(test-re-aya-hand PRIVATE re-play-core)
 target_include_directories(test-re-aya-hand PRIVATE ../host-pe1)
 add_test(NAME re-aya-hand COMMAND test-re-aya-hand)
+# A room's mirror: its glass, the image and whether the camera sees a body in it
+add_executable(test-re-mirror pe_re_mirror_test.c)
+target_link_libraries(test-re-mirror PRIVATE re-play-core)
+target_compile_options(test-re-mirror PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-mirror COMMAND test-re-mirror)
+# The player's model in the mirror
+add_executable(test-re-mirror-pe1 pe_re_mirror_pe1_test.c ../host-pe1/pe_re_mirror_pe1.c)
+target_link_libraries(test-re-mirror-pe1 PRIVATE re-play-core)
+target_include_directories(test-re-mirror-pe1 PRIVATE ../host-pe1)
+target_compile_options(test-re-mirror-pe1 PRIVATE $<IF:$<BOOL:${MSVC}>,/UNDEBUG,-UNDEBUG>)
+add_test(NAME re-mirror-pe1 COMMAND test-re-mirror-pe1)
 # The Super Tyrant blown apart
 add_executable(test-re-blast pe_re_blast_test.c)
 target_link_libraries(test-re-blast PRIVATE re-play-core)

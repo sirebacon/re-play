@@ -115,6 +115,8 @@ typedef struct PeReGamePack {
     /* the pages a room script's map hint opens, by the hint's number (pe_re_map.h); NULL: the player's own page */
     const struct PeReMapHints *hint_maps;
     uint16_t melee_item;                           /* the melee weapon a script can put in the hand, 0: none */
+    uint32_t mirror_rgb;                           /* what a room's mirror tints its images by (0xBBGGRR, 0x80 as
+                                                    * is; 0: no tint): pe_re_mirror.h */
     /* key items take the inventory's ordinary slots, with no separate place for them: the host sets its own
      * key pocket aside while the game is played (host-pe1/pe_re_key_pocket.h) */
     int keys_in_bag;

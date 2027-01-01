@@ -44,6 +44,8 @@
 #include "pe_re_mount.h"
 #include "pe_re_spare.h"
 #include "pe_re_player_move.h"
+#include "pe_re_mirror.h"
+#include "pe_re_mirror_pe1.h"
 
 #include "pe_imp.h"
 #include "pe_imp_mdec.h"
@@ -345,8 +347,10 @@ static int s_part_fx_count;
 static FieldTexturedTriangle s_part_tex_packets[2][PE_RE_PART_FX_MAX][PART_FX_TRIANGLES];
 static RenderColorTrianglePacket s_part_color_packets[2][PE_RE_PART_FX_MAX][PART_FX_TRIANGLES];
 static PeReMirror s_mirror;
-enum { MIRROR_TRIANGLES = FIELD_MESH_TRIANGLES };
-static RenderColorTrianglePacket s_mirror_packets[2][PE_RE_BODIES_MAX][MIRROR_TRIANGLES];
+/* A body's image in the room's mirror (pe_re_mirror.h): drawn as the body is, at its image, into packets of its own */
+typedef struct { const PeReMirror *glass; uint32_t tint; } FieldImage;
+static RenderColorTrianglePacket s_image_mesh_packets[2][PE_RE_BODIES_MAX + 1][FIELD_MESH_TRIANGLES];
+static FieldTexturedTriangle s_image_tex_packets[2][PE_RE_BODIES_MAX + 1][FIELD_MESH_TRIANGLES];
 enum { FIELD_MESH_KINDS = 256 };
 static int s_trace_scene;                      /* PE_TEST_RE_SCENE: log effect starts and scripted clip frames */
 /* A model's atlas in the host's texture memory (the "texture_memory" service, pe_tex_api.h), in its
@@ -3372,7 +3376,8 @@ static unsigned hang_spares(const PeReSpares *spares, const PeReEnemyPlacement *
 /* The body of placement `p` posed (`animated`) or as it was made, at `at_room` turned by `rm`, into the packets of `row` */
 static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsigned shade, const PeReEnemyPlacement *p,
                             const PeReSceneActor *scene, const PeReShape *shape, const PeImpModel *model,
-                            const double at_room[3], double rm[3][3], const FieldBonePose *pose, int animated) {
+                            const double at_room[3], double rm[3][3], const FieldBonePose *pose, int animated,
+                            const FieldImage *image) {
     static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
     /* JOINT.C: lit where the root part is */
     double root[3];
@@ -3439,7 +3444,9 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                         const double rx = rm[0][0] * mesh[0] + rm[0][1] * mesh[1] + rm[0][2] * mesh[2];
                         const double ry = rm[1][0] * mesh[0] + rm[1][1] * mesh[1] + rm[1][2] * mesh[2];
                         const double rz = rm[2][0] * mesh[0] + rm[2][1] * mesh[1] + rm[2][2] * mesh[2];
-                        if (project_field_point(at_room[0] + rx, at_room[1] + ry, at_room[2] + rz, screen[k])) visible |= 1 << k;
+                        double w[3] = {at_room[0] + rx, at_room[1] + ry, at_room[2] + rz};
+                        if (image) pe_re_mirror_point(image->glass, w);         /* Mirror_view: the camera across the glass */
+                        if (project_field_point(w[0], w[1], w[2], screen[k])) visible |= 1 << k;
                     }
                     u8 lit[4][3];
                     const PeReBend *meets = bent_mesh && !bend && skin && pe_re_bend_joint(skin, b, NULL) ? skin : NULL;
@@ -3454,6 +3461,7 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                         memcpy(lit[k], one[k], sizeof one[k]);
                     }
                     if (visible && !bend && !meets) light_face(&light, f, 3 + quad, rm, animated ? posed : NULL, own, lit);
+                    for (int k = 0; visible && image && k < 3 + quad; k++) pe_re_mirror_tint(image->tint, lit[k]);   /* Poly_rgb */
                     for (int t = 0; t <= quad && emitted < FIELD_MESH_TRIANGLES; t++) {
                         const int *v = split[t];
                         if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
@@ -3472,7 +3480,8 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                         if (texture && field_face_texture(model, f, v, first_page, first_palette, texture, &clut, &place,
                                                           &u_shift)) {
                             const unsigned u_offset = place.u, v_offset = place.v;
-                            FieldTexturedTriangle *packet = &s_tex_packets[slot][row][emitted++];
+                            FieldTexturedTriangle *packet = image ? &s_image_tex_packets[slot][row][emitted++] :
+                                                                    &s_tex_packets[slot][row][emitted++];
                             *packet = (FieldTexturedTriangle){
                                 CORNER_COLOURS(lit, v, (u8)(ghost ? 0x36 : 0x34)),
                                 .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
@@ -3500,7 +3509,8 @@ static void draw_posed_body(RenderNativeTag *ordering, int slot, int row, unsign
                         if (!rgb) continue;
                         unsigned mean[3];
                         mean_light(lit, v, mean);
-                        RenderColorTrianglePacket *packet = &s_mesh_packets[slot][row][emitted++];
+                        RenderColorTrianglePacket *packet = image ? &s_image_mesh_packets[slot][row][emitted++] :
+                                                                    &s_mesh_packets[slot][row][emitted++];
                         *packet = (RenderColorTrianglePacket){
                             .color.bytes = {colour_lit(rgb, mean[0]), colour_lit(rgb >> 5, mean[1]), colour_lit(rgb >> 10, mean[2]), (u8)(ghost ? 0x22 : 0x20)},
                             .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
@@ -3571,6 +3581,11 @@ static int stand_in_on(void) { return s_stand_in.body && (s_show || s_backdrop.o
 static const PeReGamePack *room_pack(void) {
     char game[16];
     return pe_re_game_pack(room_game(game, sizeof game));
+}
+/* What the room's game tints its mirror's images by (MD_SUB.C Mirror_model_cp's Poly_rgb for RE2), 0: none */
+static uint32_t mirror_tint(void) {
+    const PeReGamePack *pack = room_pack();
+    return pack ? pack->mirror_rgb : 0;
 }
 static int plays_aya(unsigned kind) {
     const PeReGamePack *pack = s_stand_in.body ? room_pack() : NULL;
@@ -3822,6 +3837,52 @@ static double stand_in_fade(RenderObjectEntity *object) {
     }
     return out ? left : 1 - left;
 }
+/* The room point of a point in PE's world (room_to_host, the other way) */
+static void host_to_room(const FieldActor *aya, const double host[3], double room[3]) {
+    const double walk[3] = {s_walk.x, s_walk.y, s_walk.z}, feet[3] = {aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0};
+    for (int k = 0; k < 3; k++)
+        room[k] = s_backdrop.on ? s_backdrop.room[k] + (host[k] - s_backdrop.anchor[k]) * RE_UNITS_PER_PE_UNIT :
+                                  walk[k] + (host[k] - feet[k]) * RE_UNITS_PER_PE_UNIT;
+}
+static void image_to_room(const double host[3], double room[3], void *user) { host_to_room(user, host, room); }
+static int image_project(const double room[3], double screen[3], void *user) {
+    (void)user;
+    return project_field_point(room[0], room[1], room[2], screen);
+}
+
+/* The player in the room's mirror, with what is in her hand (RE2 Sce_mirror_init's Mirror_model_cp and
+ * Mirror_weapon_cp: the player's model and her weapon's are drawn again by Mirror_trans, as everyone's are). Her
+ * own PE model, as PE posed and lit it this frame; a body that stands in for her is mirrored in on_foreground. */
+static PeReMirrorPe1Image s_aya_image, s_weapon_image;
+static void draw_player_image(const PeHookFieldForeground *f) {
+    FieldActor *aya = g_PlayerEntity;
+    if (!s_mirror.on || !aya || s_player_hidden || (pe_re_stage_death_shown() && !s_backdrop.on)) return;
+    if (stand_in_on() && !(aya->flags & 0x40)) return;                  /* somebody else is drawn for her */
+    const RenderObjectEntity *her = &aya->render_object;
+    if (!her->header || !her->draw_count || her->variant_visible != 1 || (aya->flags & 0x20000000)) return;
+    const double host[3] = {aya->pos_x / 65536.0, aya->pos_y / 65536.0, aya->pos_z / 65536.0};
+    double feet[3];
+    host_to_room(aya, host, feet);
+    if (!pe_re_mirror_sees(&s_mirror, s_camera.eye, feet)) return;      /* Mirror_in_view at her Pos */
+    const PeReMirrorPe1View view = {&s_mirror, mirror_tint(), image_to_room, image_project, aya,
+                                    FIELD_UI_OT_LAST + 1, ROOM_BACKGROUND_OT - 1};
+    pe_re_mirror_pe1_draw(&s_aya_image, her, f->ordering, f->slot, &view);
+    /* What is in her hand: drawn this frame when PE's own prop draw ran (Scene_UpdateBgDraw), which puts her grip's
+     * matrix in the prop's first (Render_CopyFrameDataDouble). A weapon another mod draws its own way isn't shown. */
+    const RenderObjectEntity *held = &g_GameState.scene_object;
+    const int battle = (g_GameStateFlags & 2) != 0;
+    if ((g_GameState.flags & 0xC0000) || (aya->flags & 0x20000040) || (!battle && (g_FieldMoveLock & 2))) return;
+    if (!held->header || !held->matrices || held->variant_visible != 1 || held->animation_source != her ||
+        held->animation_state != 3 || (held->flags_9C & 0x400) || held->animation_id < 0 ||
+        held->animation_id >= her->header->part_count || !her->matrices)
+        return;
+    const RenderMatrix *grip = &her->matrices[held->animation_id];
+    if (memcmp(grip->rotation, held->matrices[0].rotation, sizeof grip->rotation) ||
+        memcmp(grip->translation, held->matrices[0].translation, sizeof grip->translation))
+        return;
+    pe_re_mirror_pe1_draw(&s_weapon_image, held, f->ordering, f->slot, &view);
+}
+
 /* After every actor is posed, before the frame's lists are drawn */
 static int on_foreground(void *ctx, void *user) {
     (void)user;
@@ -3829,15 +3890,42 @@ static int on_foreground(void *ctx, void *user) {
     const int posed = s_stand_in.posed;
     const double shows = s_stand_in_shows;
     s_stand_in.posed = 0;
+    if (f->ordering && f->slot >= 0 && f->slot <= 1) draw_player_image(f);
     if (!posed || shows <= 0 || !stand_in_on() || !f->ordering || f->slot < 0 || f->slot > 1) return 0;
     const unsigned kind = s_stand_in.body;
     prepare_kind_texture(kind);
     const PeReEnemyPlacement as = {.kind = (__typeof__(as.kind))kind, .slot = 0xFF};
     const unsigned shade = s_backdrop.on ? 128 : (unsigned)(s_shade < 0 ? 0 : s_shade > 128 ? 128 : s_shade);
     draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, NULL, &s_field_mesh[kind].model, s_stand_in.at,
-                    s_stand_in.rm, s_stand_in.pose, 1);
+                    s_stand_in.rm, s_stand_in.pose, 1, NULL);
+    const double feet[3] = {s_stand_in.at[0], s_stand_in.at[1], s_stand_in.at[2]};
+    const FieldImage image = {&s_mirror, mirror_tint()};
+    if (s_mirror.on && pe_re_mirror_sees(&s_mirror, s_camera.eye, feet))                /* the player in the mirror */
+        draw_posed_body(f->ordering, f->slot, STAND_IN_ROW, (unsigned)(shade * shows), &as, NULL, NULL, &s_field_mesh[kind].model,
+                        s_stand_in.at, s_stand_in.rm, s_stand_in.pose, 1, &image);
     gesture_drawn(f->ordering, f->slot, shade);
     return 0;
+}
+
+/* The turn a placement is drawn at: its facing, and a scene actor's lean when it has one (world = at + rm * model). */
+static void placement_turn(const PeReEnemyPlacement *p, const PeReSceneActor *scene, double rm[3][3]) {
+    const double angle = (scene ? scene->dir : p->dir) * FIELD_TURN_RADIANS;
+    const double cs = cos(angle), sn = sin(angle);
+    const double flat[3][3] = {{cs, 0.0, sn}, {0.0, 1.0, 0.0}, {-sn, 0.0, cs}};
+    memcpy(rm, flat, sizeof flat);
+    if (!scene || (!scene->dir_x && !scene->dir_z)) return;
+    const double rx = scene->dir_x * FIELD_TURN_RADIANS;
+    const double rz = scene->dir_z * FIELD_TURN_RADIANS;
+    const double sx = sin(rx), cx = cos(rx), sz = sin(rz), cz = cos(rz);
+    rm[0][0] = cz * cs;
+    rm[0][1] = -sz * cs;
+    rm[0][2] = sn;
+    rm[1][0] = sz * cx + cz * sn * sx;
+    rm[1][1] = cz * cx - sz * sn * sx;
+    rm[1][2] = -cs * sx;
+    rm[2][0] = sz * sx - cz * sn * cx;
+    rm[2][1] = cz * sx + sz * sn * cx;
+    rm[2][2] = cs * cx;
 }
 
 static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned shade) {
@@ -3865,24 +3953,10 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             draw_awareness(ordering, slot, i, alerted, world_x, p->y, world_z);
         /* Imported meshes and Cdir_y already share RE2's +X forward axis.
          * Only Aya's native PE model needs pe_re_facing_of's quarter-turn. */
-        const double angle = (scene ? scene->dir : p->dir) * FIELD_TURN_RADIANS;
-        const double cs = cos(angle), sn = sin(angle);
-        const int has_3d_rot = scene && (scene->dir_x || scene->dir_z);
-        double rm[3][3] = {{cs, 0.0, sn}, {0.0, 1.0, 0.0}, {-sn, 0.0, cs}};
-        if (has_3d_rot) {
-            const double rx = scene->dir_x * FIELD_TURN_RADIANS;
-            const double rz = scene->dir_z * FIELD_TURN_RADIANS;
-            const double sx = sin(rx), cx = cos(rx), sz = sin(rz), cz = cos(rz);
-            rm[0][0] = cz * cs;
-            rm[0][1] = -sz * cs;
-            rm[0][2] = sn;
-            rm[1][0] = sz * cx + cz * sn * sx;
-            rm[1][1] = cz * cx - sz * sn * sx;
-            rm[1][2] = -cs * sx;
-            rm[2][0] = sz * sx - cz * sn * cx;
-            rm[2][1] = cz * sx + sz * sn * cx;
-            rm[2][2] = cs * cx;
-        }
+        double rm[3][3];
+        placement_turn(p, scene, rm);
+        const double cs = cos((scene ? scene->dir : p->dir) * FIELD_TURN_RADIANS);
+        const double sn = sin((scene ? scene->dir : p->dir) * FIELD_TURN_RADIANS);
         FieldBonePose pose[PE_IMP_MODEL_BONES_MAX];
         const PeImpAnimation *moves = &s_field_mesh[p->kind].moves;
         if (scene) moves = field_actor_moves(scene, model, moves);
@@ -3978,7 +4052,11 @@ static void draw_placement_meshes(RenderNativeTag *ordering, int slot, unsigned 
             const char *bank = scene && moves != &s_field_mesh[p->kind].moves ? scene->bank : NULL;
             if (aya_plays(p->kind, bank, (unsigned)played, at_frame, at_room, rm)) continue;
         }
-        draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated);
+        draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated, NULL);
+        const double feet[3] = {world_x, p->y, world_z};
+        const FieldImage image = {&s_mirror, mirror_tint()};
+        if (s_mirror.on && pe_re_mirror_sees(&s_mirror, s_camera.eye, feet))          /* Mirror_trans, at its Pos */
+            draw_posed_body(ordering, slot, i, shade, p, scene, shape, model, at_room, rm, pose, animated, &image);
     }
 }
 
@@ -4491,7 +4569,6 @@ void pe_re_stage_battle_part(unsigned slot, unsigned part, const double joint[3]
     }
 }
 
-static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned shade);
 /* Battle marks (docs/RE_PLAY_BATTLES.md): the chosen target, drawn only while it is off the picture, as
  * an arrow at the picture's edge toward it (D10); and a joining enemy's cue, over it, or at the edge
  * while it is out of the picture (D19). Positions are PE's (host units), taken into the room. */
@@ -4658,7 +4735,6 @@ static int on_background(void *ctx, void *user) {
     if ((s_placement_meshes || s_scene_count) && !s_hold) {
         prepare_field_texture();
         draw_placement_meshes(ordering, b->slot, shade);
-        if (s_mirror.on) draw_mirror_actors(ordering, b->slot, shade);
     }
     if (s_part_fx_count > 0 && !s_hold) draw_part_fx(ordering, b->slot, shade);
     if (!s_hold) draw_grown(ordering, b->slot, shade);
@@ -4776,77 +4852,6 @@ void pe_re_stage_set_door_models(const PeReDoorModelDraw *doors, int count) {
     s_door_count = count;
     for (int d = 0; d < count; d++)
         if (doors[d].index < PE_RE_DOOR_MODELS && doors[d].asset[0]) load_door_mesh(doors[d].index, doors[d].asset);
-}
-
-static void draw_mirror_actors(RenderNativeTag *ordering, int slot, unsigned shade) {
-    if (!s_mirror.on) return;
-    static const int split[2][3] = {{0, 1, 2}, {1, 3, 2}};
-    const unsigned mshade = shade * 3u / 5u;
-    const int z_plane = (s_mirror.flg & 1) != 0;
-    for (int i = 0; i < s_placement_count && i < PE_RE_BODIES_MAX; i++) {
-        const PeReEnemyPlacement *p = &s_placements[i];
-        if (!show_placement_mesh(p) || (s_hidden_actors & slot_bit(p->slot))) continue;
-        const PeReSceneActor *scene = scene_actor_for(p);
-        if (!scene && pe_re_scene_kind(p->kind)) continue;
-        const double ox = scene ? scene->x : p->x;
-        const double oy = scene && !scene->field_pose ? scene->y : p->y - (double)s_field_mesh[p->kind].foot_y;
-        const double oz = scene ? scene->z : p->z;
-        const double span = z_plane ? ox : oz;
-        if (span < s_mirror.min || span > s_mirror.max) continue;
-        const double wx = z_plane ? ox : 2.0 * s_mirror.pos - ox;
-        const double wz = z_plane ? 2.0 * s_mirror.pos - oz : oz;
-        const int odir = scene ? scene->dir : p->dir;
-        const double angle = (z_plane ? (-odir & 4095) : ((2048 - odir) & 4095)) * FIELD_TURN_RADIANS;
-        const double cs = cos(angle), sn = sin(angle);
-        const PeImpModel *model = &s_field_mesh[p->kind].model;
-        const unsigned first_page = s_field_mesh[p->kind].first_page;
-        const unsigned first_palette = s_field_mesh[p->kind].first_palette;
-        int emitted = 0;
-        const FieldPaints paints = repaint_of(p, scene);
-        for (uint32_t b = 0; b < model->parts && b < model->bones && emitted < MIRROR_TRIANGLES; b++) {
-            if (scene && b < 32 && (scene->part_hidden >> b & 1)) continue;
-            const uint32_t mesh_of = pe_re_spare_mesh(s_field_mesh[p->kind].spares, p->behaviour, b);
-            const PeImpPart *part = &model->part[mesh_of < model->parts ? mesh_of : b];
-            for (int quad = 0; quad < 2 && emitted < MIRROR_TRIANGLES; quad++) {
-                const PeImpFace *faces = quad ? part->quad : part->tri;
-                const uint32_t count = quad ? part->quads : part->tris;
-                for (uint32_t j = 0; j < count && emitted < MIRROR_TRIANGLES; j++) {
-                    PeImpFace as;
-                    const PeImpFace *f = repainted(&paints, p->kind, b, quad, j, &faces[j], &as);
-                    double screen[4][3];
-                    int visible = 0;
-                    for (int k = 0; k < 3 + quad; k++) {
-                        const double mx = (double)f->v[k][0] + model->pos[b][0];
-                        const double my = (double)f->v[k][1] + model->pos[b][1];
-                        const double mz = (double)f->v[k][2] + model->pos[b][2];
-                        if (project_field_point(wx + cs * mx + sn * mz, oy + my, wz - sn * mx + cs * mz, screen[k]))
-                            visible |= 1 << k;
-                    }
-                    for (int t = 0; t <= quad && emitted < MIRROR_TRIANGLES; t++) {
-                        const int *v = split[t];
-                        if ((visible & (t ? 14 : 7)) != (t ? 14 : 7)) continue;
-                        const double *a = screen[v[0]], *d = screen[v[1]], *c = screen[v[2]];
-                        if ((a[0] < 0 && d[0] < 0 && c[0] < 0) || (a[0] >= PIC_W && d[0] >= PIC_W && c[0] >= PIC_W) ||
-                            (a[1] < 0 && d[1] < 0 && c[1] < 0) || (a[1] >= FIELD_H && d[1] >= FIELD_H && c[1] >= FIELD_H)) continue;
-                        const unsigned rgb = face_colour(model, f, v, first_page, first_palette);
-                        if (!rgb) continue;
-                        const int depth = (int)((a[2] + d[2] + c[2]) / 3.0);
-                        const int bucket = depth <= FIELD_UI_OT_LAST ? FIELD_UI_OT_LAST + 1 : depth;
-                        RenderColorTrianglePacket *pkt = &s_mirror_packets[slot][i][emitted++];
-                        *pkt = (RenderColorTrianglePacket){
-                            .color.bytes = {(u8)((rgb & 31) * 8 * mshade / 255u),
-                                            (u8)(((rgb >> 5) & 31) * 8 * mshade / 255u),
-                                            (u8)(((rgb >> 10) & 31) * 8 * mshade / 255u), 0x20},
-                            .x0 = (uint16_t)(int)lround(a[0]), .y0 = (uint16_t)(int)lround(a[1]),
-                            .x1 = (uint16_t)(int)lround(d[0]), .y1 = (uint16_t)(int)lround(d[1]),
-                            .x2 = (uint16_t)(int)lround(c[0]), .y2 = (uint16_t)(int)lround(c[1])
-                        };
-                        link_field_triangle(&ordering[bucket], pkt);
-                    }
-                }
-            }
-        }
-    }
 }
 
 void pe_re_stage_set_mirror(const PeReMirror *mirror) {
@@ -5132,6 +5137,8 @@ void pe_re_stage_shutdown(void) {
     clear_climb();
     s_shadow_count = 0;
     free_door_meshes();
+    pe_re_mirror_pe1_free(&s_aya_image);                 /* the mirror's images of her and what she holds */
+    pe_re_mirror_pe1_free(&s_weapon_image);
     clear_player_clip();
     pe_re_stage_effects_clear();
     clear_field_texture();

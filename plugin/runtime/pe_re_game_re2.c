@@ -472,6 +472,7 @@ const PeReGamePack pe_re_game_pack_re2 = {
     .map_key_first = 0x58, .map_keys = 15,                 /* door keys 0x58 to 0x66: 4 bits a mark */
     .hint_maps = &k_re2_hint_maps,                         /* St_map_hint's pages */
     .melee_item = 0x01,                                    /* the knife */
+    .mirror_rgb = 0x807878,                                /* a faint blue (MD_SUB.C Mirror_model_cp's Poly_rgb) */
     .keys_in_bag = 1,                                      /* keys sit in the item slots (STATUS.C has no key page) */
     .weapon_names = 1,                                     /* Aya's equipment list shows RE2's gun names */
     .player_names = {"Leon", "Claire"},
