@@ -76,6 +76,10 @@ EM20	Em20_Move_sleep	done	pe_enemy_dog_sleep_test.c and pe_mod_re_session_synth_
 EM20	Em20_Init	covered	pe_enemy_dog_init_test.c and pe_mod_re_session_synth_test.c: kennel start and sleeping pose
 EM20	Em20_Die_nml	done	pe_enemy_dog_death_test.c: ground slide and airborne landing followed by the lying pose
 EM20	Em20_Mv_critical10	covered	called from Em20_Move_critical: moves 23, 24 then 25 twice: pe_re2_dog_kill_step, then pe_enemy_dog_devours (test pe_enemy_beasts_test.c)
+EM20	Em20_Dmg_combo	done	called from Em20_Damage: hit again before it is up it goes the new way, slides 40 where it lies (not for a bolt), and the sub machine gun draws three spurts: pe_enemy_dog_re2.c struck(), test enemy-beasts
+EM20	Em20_Pl_to_die	covered	called from hit_ck_main: a bite that kills her outside the frontal kill is her plain death: the killed any other way rule of pe_re_reaction_re2.c (test re-session-ext)
+EM20	Em20_mv_house00	covered	called from Em20_Move_house: the kennel dog paces moves 11 or 26 one to four times: pe_re_dogs_re2.c kennel() (test re-session-synth)
+EM20	Em20_mv_house10	covered	called from Em20_Move_house: circles, charges by the 0x1B68 roll and turns back at the wire: pe_re_dogs_re2.c kennel() (test re-session-synth)
 EM22	Em22_dm_flame	done	takes no life over time, as RE2
 EM22	Em22_mv08	covered	pe_re_enemy_habits_re2.c k_licker_blows move 7 (tongue, 25 dmg)
 EM22	Em22_mv09	covered	pe_re_enemy_habits_re2.c k_licker_blows move 21 (claw, 15 dmg)
@@ -91,6 +95,7 @@ EM22	Em22_set_cut_ck	done	its 22 parts as it lies dead are each in or out by the
 EM22	Em22_tongue_move	covered	called from EM_MAIN: the tongue's 17-frame wait, grow and draw back: pe_re2_shape_licker_tongue (test pe_re_shape_test.c)
 EM22	Gunarea_chg	todo	each state sets which aim heights can hit it (Be_flg bits 26 to 28, read as part_mask by PL_WEP.C): low shots on the floor, high on a wall or ceiling, none at Gun_area 5. Nothing of ours reads it (PLAN 37)
 EM22	func_80104204	done	the leap's four bursts of her blood at frames 0, 2, 4 and 6 of her clip, turned about from behind (LEAP_BLEEDS), test re-session-ext
+EM22	Wall_turning	covered	called from Em22_mv01: 0x30 toward the new wall, 0x20 of a turn a frame: pe_enemy_climb_re2.c turning() (test enemy-climb)
 EM23	Em23_add_dm	covered	pe_enemy_alligator_re2.c / pe_re_enemy_habits_re2.c k_alligator_blows (60 dmg)
 EM24	Em24_mv08	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 7 (tongue, 25 dmg)
 EM24	Em24_mv09	covered	pe_re_enemy_habits_re2.c k_licker2_blows move 15 (claw, 15 dmg)
@@ -153,6 +158,7 @@ EM2E	Em2e_Pl_to_dmg	done	pe_re_reaction_re2.c k_re2 PUSH(0x2E/0x39, move 2): its
 EM2E	Em2e_kage_move	done	called from Em2e_Dead: both ivy shadows have the pool, 8 wider a frame for 90 (IVY_SPREADS), test re-shadow
 EM2E	Get_workm	na	called from EM_MAIN: only works out part matrices for later code; ours takes part places from the host (part_matrix)
 EM2E	Oba_ck_em2e	covered	called from EM_MAIN: bodies pushed apart: pe_re_solid_actors_apart (test pe_re_solid_test.c); RE2 moves only the plant
+EM2E	Em2e_Mv_rev00	done	called from Em2e_Mv_reverse: moves 7 and 20, its front its back after: pe_enemy_ivy_re2.c reversed() (test enemy-ivy reverses); its other half, Em2e_Mv_rev10, nothing starts
 EM2F	Em2f_dmg_fall	done	pe_enemy_limbs_re2.c pe_re2_loose_tentacle: a part torn off falls and lies; pe_enemy_ivy_test.c, seen: 6-10
 EM2F	Em2f_dmg_omake	done	pe_enemy_ivy_re2.c ARMS_LAST: a dead plant's tentacle strikes a last time at her; pe_enemy_ivy_test.c last_lashes, seen: 6-10
 EM2F	Em2f_dmg_H2SO4	done	pe_enemy_ivy_re2.c ARMS_MELT: an acid hit shrivels and melts one; pe_enemy_ivy_test.c, seen: 6-10
@@ -166,6 +172,9 @@ EM30	Em30_mv03	covered	pe_enemy_blows_re2.c pe_re2_g1_blows move 2 (20 dmg)
 EM30	Em30_core_me_mv	covered	called from EM_MAIN: the shoulder eye slides: pe_re2_shape_g1_step (test pe_re_shape_test.c)
 EM30	Em30_kuchi_mv	done	his mouth slides through its three places in steps 4, 6 and 7: g1_talks in pe_re_shape_re2.c, the 0x30 row's second faces; test pe_re_shape_test.c test_g1_mouth
 EM30	Em30_mgdm	done	the magnum's line: 24 spots away from her over 3 frames, from part 2's height (magnum_line), test enemy-hits
+EM30	Em30_dm00	todo	called from Em30_Damage: the flinch from front or behind is ours (flinch(), test enemy-flinch); after it RE2 always sends it into its rage turn (routine 8, Em30_mv07) with its sound 7, and an acid round's hit has sound 0: neither is ours (PLAN 41)
+EM30	Em30_mv07	todo	the rage turn (move 17 at twice its pace, 64 toward her): after every flinch, half the time after a swing's step back (Em30_mv06), and it is enraged until a blow of its lands or for good under 200 life; ours is enraged by life alone (PLAN 41)
+EM30	Em30_mv08	todo	its flight once beaten: it runs (move 14) to the nearest edge of the room and goes over it (move 16). Ours ends it after the last swipe, and runs off with move 14 at random in the middle of the fight, which RE2 never does (PLAN 41)
 EM31	Em31_mv09	done	pe_enemy_g2_re2.c PE_G2_CEIL_STAB (5+5) & PE_G2_CEIL_SWEEP (5+2) + pe_enemy_blows_re2.c
 EM33	Em33_Mv_critical00	covered	pe_enemy_blows_re2.c pe_re2_g3_blows move 11 (10 dmg / kill below 20)
 EM33	Em33_Mv_tojo20	done	pe_re_entrances_re2.c g3_step + pe_re_shape_re2.c pe_re2_shape_g3_unfolds
@@ -176,11 +185,14 @@ EM37	Em37_mv0b	covered	pe_enemy_arm_re2.c PE_G_ARM_HAULS (hauls(), 15 dmg)
 EM37	Em37_mv0d	covered	pe_enemy_arm_re2.c PE_G_ARM_STABS (stabs(), 15 / 10 dmg)
 EM37	Em37_ob_at	na	called from EM_MAIN: hits nothing (the arm has nOba 0), it only refreshes the arm's points; the bodies that hit are Em37_ob_at1's, which ours has
 EM37	G5s_Jh_init	covered	called from Em37_Init: the arm skin's three bend tables: pe_g_arm_bend and pe_g_arm_skin
+EM37	EM37_Set_enemy_work	na	called from Em37_Init: makes RE2's second work, there only to carry the arm's four bodies; ours are on the arm itself (k_bodies row 0x37)
 EM3A	Em3a_dmg_fire	done	pe_re2_burn_moth: Burn_cnt 30, 15 a flame round and 6 a touch of the flamethrower, then its wings go. The burnt stumps' own model isn't drawn
 EM3A	Em3a_Mv_atck10	covered	pe_enemy_grip_re2.c pe_re2_moth_grip / k_moth (3 dmg hold, gacha)
 EM3A	Em3a_Move_wall	done	pe_enemy_cling_re2.c pe_re2_moth_step: hurt below 2/3 and 1/3 it makes for a wall and hangs 135 to 165 frames; pe_enemy_cling_test.c
 EM3A	Em3a_Move_wallset	done	pe_enemy_cling_re2.c pe_re2_moth_hangs: placed on its wall till let go or hit; pe_enemy_cling_test.c
 EM3A	Em3a_Wing	done	called from EM_MAIN: struck they flap 12 frames; alight they flap, shrink with fire on them and go (pe_re2_wings_step), test enemy-hits; seen: 5-09, flapping and burning away
+EM3A	Em3a_Pl_to_dmg	covered	called from Bodyatck_ck: pushed aside by side, 200: pe_re_reaction_re2.c PUSH 0x3A (test re-session-ext)
+EM3A	PLDAMAGE_EM	covered	called from Em3a_Init: held, drained and let go: pe_enemy_grip_re2.c moth_step (test enemy-grip test_moth); the one sound is Leon's or Claire's own voice, which Aya doesn't have
 objects	Key_lost	done	pe_re_door_try and take_door: uses count down, the last asks and a no keeps it
 objects	Oba_ck_em	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
 objects	Oba_ck_em2	done	pe_re_solid.c pe_re_solid_actor_at / pe_re_solid_actors_apart wired in pe_re_session.c
@@ -262,7 +274,7 @@ weapons	G_rot_st	na	called from pl_w09_t2_move and pl_w0a_t2_move: resets that s
 weapons	Gat_lp_st	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
 weapons	Gat_rot	na	called from Player_move: the machine gun's barrel on the player's model; the host's
 weapons	Goto_pro	done	pe_re_area_re2.c goto_pro (4096ths angle steering, 0x20/frame)
-weapons	Hand_ck	na	aiming up, level or down is the host's
+weapons	Hand_ck	covered	called from Aida_mv05_w1_t2: the height Ada's shot goes at, by her aim: pe_enemy_partner_re2.c in_band (test enemy-partner); from pl_mv05_w1_t2 na, aiming up or down is the host's
 weapons	init_Weapon_at	covered	called from Aida_mv05_w1_t2: Ada's shot checked on the fire clip's first frame: pe_re2_partner_shoots (test pe_enemy_partner_test.c); from pl_mv05_w1_t2 and pl_mv05_w3_t2 na, the host's hits land
 weapons	Mag_down	na	called from Player_move: the empty magazine drops from the player's model; the host's
 weapons	Mag_set	na	the empty magazine and the spinning barrel are parts of Leon's and Claire's models
@@ -304,6 +316,21 @@ weapons	pl_w0f_t2_move	na	Leon's and Claire's firing moves: Aya fires with the h
 weapons	pl_w12_t2_move	na	Leon's and Claire's firing moves: Aya fires with the host's own
 weapons	Pl_water	done	pe_re_play_battle.c api_battle_shake -> pack->player_splash (4 water rings when firing in water)
 weapons	Pl_weapon_vib	done	pe_re_feedback_re2.c k_re2_weapon_vib / pe_re_rumble_weapon (Pl_vib_tbl)
+weapons	Attack_r_ck0	covered	the three boxes of a level shot: pe_re_area_re2.c in_reach (test re-area)
+weapons	Attack_r_ck1	covered	the same boxes off a point and a turn, for Ada's shot and the like: pe_enemy_partner_re2.c (test enemy-partner)
+weapons	Bow_3D	covered	a bolt's way as two turns: pe_re_area_re2.c bowgun steers by it (test re-area)
+weapons	Bow_Lim_dir_ck	covered	the nearest foe 800 either side of a bolt, 10000 or 5000 off: pe_re_area_re2.c bow_target (test re-area)
+weapons	Pl_weapon_ch	covered	the weapon file by player and weapon: pe_re_weapon_look_id
+weapons	Set_MinMax	covered	the height band a shot hits in, by row: pe_re_area_band (test re-area)
+weapons	Weapon_at_ck	covered	the nearest in the boxes, not behind a wall, in its height band: pe_re_area_re2.c gun and seen (test re-area)
+weapons	pl_bow	covered	three bolts at 800 a frame, ten frames of steering at 0x20: pe_re_area_re2.c bowgun (test re-area)
+weapons	pl_mv05_w1_t1	na	the launcher's reload after a shot by Leon or Claire: Aya's are the host's; the ending's own launcher shot is pe_re_scd.c AIM_FIRES
+weapons	pl_mv05_w1_t2	na	Leon's and Claire's shot with most guns: Aya fires with the host's own; what it hits is Weapon_at_ck's row
+weapons	pl_mv05_w3_t2	na	the Sparkshot's held shot by Claire: Aya fires with the host's own; what it hits is pe_re_area_re2.c's (PE_RE_SHOT_SPARK)
+weapons	pl_w09_t2_move	covered	the grenade's five pellets and their flight: pe_re_area_re2.c k_pellets (test re-area); the barrel's spin is the host gun's
+weapons	pl_w0a_t2_move	covered	the flame and acid rounds' one pellet at 640 a frame: pe_re_area_re2.c (test re-area); the barrel's spin is the host gun's
+weapons	pl_w10_t2_move	covered	the Flamethrower's burst, a flame every third frame: pe_re_esp_flamethrower (test re-esp)
+weapons	pl_w11_t2_move	covered	the launcher's flash and smoke in the ending: pe_re_scd.c at its aim frame 0; in a fight the rocket is pe_re_area_re2.c rocket (test re-area)
 collision	Sca_hit_hishi	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_ck_hishi	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
 collision	Sca_hit_koban_z	done	pe_imp_room.c push_out, held against SCA.C in every room of both discs
@@ -571,6 +598,7 @@ EM21	Em21_dead_normal	done	pe_enemy_crow_re2.c twitches, pe_re2_crow_step: dead 
 EM21	Em21_dm01	done	pe_enemy_crow_re2.c comes_apart, pe_re2_loose_crow: seen in 1-09, parts fly and fall; pe_enemy_crow_test.c blown. RE2 also scatters each flying part's faces and darkens them; ours fly whole
 EM21	Em21_dm02	done	pe_enemy_crow_re2.c is_carried, hangs (Em21_dead_bow): seen in 1-09, pinned to both walls; pe_enemy_crow_test.c bolted
 EM21	Em21_dm03	done	pe_enemy_crow_re2.c is_thrown (Em21_dead_instant): a shotgun throws it back 600 a frame, off a wall it drops; pe_enemy_crow_test.c thrown
+EM21	Em21_foot_set	covered	called from Em21_mv_wait_i: the peck keeps its foot where it is: pe_enemy_crow_re2.c waits() (test enemy-crow pecks)
 EM27	Em27_mv06	done	pe_enemy_young_birth_test.c: attachment, release, growth and crushing
 EM27	Em27_mv01	done	pe_enemy_young_walk_test.c: approach and delayed heading
 EM27	Em27_mv02	done	pe_enemy_young_walk_test.c: leap and grip range
@@ -600,6 +628,8 @@ EM29	Em29_Dir_set	done	pe_enemy_roach_re2.c to_the_wall: pe_enemy_roach_test.c o
 EM29	Em29_sel_hold	done	pe_enemy_roach_re2.c picks: no two go for one place, pe_enemy_roach_test.c places
 EM29	Em29_Pl00	done	pe_re_roaches_re2.c holds_her: seen: 4-0B, Aya swats with their clips for her. No cry: core bank sound 0 is Claire's voice, not hers
 EM29	Em29_Pl0f	done	pe_re_roaches_re2.c holds_her: seen: 4-0F, Sherry swats with the room's move 15 and cries out in her own voice (core0f sound 0)
+EM29	EM_PLDM	covered	called from Em29_Init: Sherry's own held routine or the usual one: pe_re_roaches_re2.c holds_her; seen: 7-03 pipe, Aya held and Sherry held
+EM29	Em29_die_ck	na	called from Em29_Die: a roach she steps on is crushed (ours, PE_RE2_ROACH_CRUSHED); the other way, a shot one falling, can't happen: nothing of hers can shoot in the roaches' room
 EM25	Em25_Dead	done	pe_enemy_spider_test.c: delayed twitch on move 13
 EM25	Em25_Die_nml00	done	pe_enemy_spider_test.c: floor collapse, frame 180
 EM25	Em25_Die_ftl00	done	pe_enemy_spider_test.c: heavy hit, frame 12
@@ -608,6 +638,8 @@ EM25	Em25_Die_nml30	done	pe_enemy_spider_test.c weak_body: it lies weak after mo
 EM25	Em25_Die_ftl30	done	pe_enemy_spider_test.c weak_body: a heavy round at it lying weak lets 6 to 9 young out, blood at its head; part 19 stays on, as at its first death
 EM25	Em25_spark_move	done	three sparks every other frame for 20 frames, 30 as it dies, none where a leg has gone, test enemy-hits; seen: 5-09
 EM25	Set_gunrange	todo	called from Em25_Move: which aim heights can hit it, by where it clings and how high she is; nothing of ours reads it (PLAN 37)
+EM25	Em25_Pl_to_die	covered	called from atck_ck_main: her plain death, her move 2 (test re-session-ext)
+EM25	Em25_Pl_to_dmg	covered	called from atck_ck_main: pushed aside by side, 200: pe_re_reaction_re2.c PUSH 0x25 (test re-session-ext)
 EM23	Em23_Chit	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 4, 5, 11 beside her 1, at the lair's end; seen: 4-0A
 EM23	Bite_blood	done	three 0x12000 sprays on her after the bite she lives through (pe_re2_hits_bite), test enemy-hits
 EM23	Dm_eff_Frame	done	four flames about its head and the 0x60 grey, acid its own four, test enemy-hits
@@ -624,10 +656,12 @@ EM2B	Em2b_damage_ck	done	pe_enemy_flinch_test.c some_hits: S_rnd runs of 3 or 4 
 EM2B	Dm_eff_0f	done	SMG and Gatling hits bleed at once and again as its count comes to 4, 7 and 10 while she fires on (ROUNDS in pe_enemy_hits_re2.c, her firing modes for RE2's button), test enemy-hits; seen: 5-09, by the log's frames
 EM2B	Dm_eff_spark	done	its own table of eight sparks, the last on frame 21 (k_tyrant in pe_enemy_hits_re2.c), test enemy-hits
 EM2B	Em2b_parts_smoke	covered	called from Em2b_dead: Esp 0x40E2000 on each smoking part: pe_re2_blast_smokes (test pe_re_blast_test.c)
+EM2B	Foot_set	na	called from Em2a_att_t2: keeps foot 0 in place for the one frame (11) before Null_pos_set takes over at 12; ours lays the whole spear kill along that path from frame 11 (pe_re_enemy_boss_kill_re2.c)
 EM31	Em31_mv04	done	pe_re_enemy_boss_kill_re2.c k_kills: moves 9 and 23 with her 0; seen: 5-09
 EM31	Em31_core_me_mv	covered	called from EM_MAIN: the eye slides: g12_eye in pe_re2_shape_g2_step (test pe_re_shape_test.c)
 EM31	Em31_die00	done	pe_enemy_g23_test.c test_g2_death: life back to 10 until the roar (pe_g2_keeps, PeHabit keeps), then move 10 with blood from parts 3 and 2 and cry 9 (pe_g2_death_frame, pe_enemy_g2_death). Its shadow spreading over 210 frames isn't drawn
 EM31	Em31_mgdm	done	G2 has G1's line of magnum blood, the same part and sizes, test enemy-hits
+EM31	Em31_hand_left	covered	called from Em31_mv04: the grab tests the left hand within 800: pe_re2_g2_blows move 5 (test enemy-g23 test_blows)
 EM33	Em33_Mv_critical10	done	pe_re_enemy_boss_kill_re2.c k_kills: move 11 with her 6; seen: 5-09 (put in G2's place by a test build)
 EM34	Em34_mv0f	done	pe_re_enemy_boss_kill_re2.c k_kills: the bite, move 27; seen: 5-09, killing and not (put in G2's place by a test build)
 EM34	Em34_pldm00	done	pe_re_enemy_boss_kill_re2.c k_kills: her 1, then thrown on 2 and up again; seen: 5-09 (put in G2's place by a test build)
@@ -639,6 +673,9 @@ EM34	Em34_Jh_init	done	its neck's 61 points on parts 10 and 26, on all fours: k_
 EM34	Em34_Jh_move	done	called from Em34_after while Type is 1: PeReShape.stiff holds the bend back while it stands (pe_re2_shape_g4_upright); test pe_re_shape_test.c test_g4
 EM34	Em34_mgdm	done	G4's line of magnum blood from part 9, test enemy-hits
 EM34	Em34_pos_set	done	pe_enemy_g4_re2.c pe_g4_spots: the ledge spots it faces (of 4 in its half, the other half's from a ledge) and the floor spot nearest her; used by pe_enemy_g4_ledges with Em34_mv03_br's choices (pe_g4_ledge_choose), Em34_mv10's jumps up and across and Em34_mv0b's drop (pe_g4_jump_step); pe_enemy_g4_test.c
+EM34	Em34_hand_left	covered	called from Em34_mv02: the left claw within 1700, or a point 600 out within 1500: pe_re2_g4_upright_blows move 4 (test enemy-g4 claws)
+EM34	Em34_hand_right	covered	called from Em34_mv02: the right claw the same way: pe_re2_g4_upright_blows move 3 (test enemy-g4 claws)
+EM34	Em34_pl_pos	covered	called from Em34_mv05: it leaps to 1500 short of her, 400 to 600 a frame: pe_re2_g4_jump (test enemy-g4 claws); the ledge spots are Em34_pos_set
 EM36	Em36_mv04	done	pe_re_enemy_g5_re2.c pe_enemy_g5_swallow with pe_re_enemy_boss_kill_re2.c k_kills: move 9; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_pldie00	done	pe_re_enemy_boss_kill_re2.c k_kills: drawn in over 8 frames, then her 0; seen: 5-09, not its own tunnel (put in G2's place by a test build)
 EM36	Em36_die_wait	done	pe_enemy_arm_test.c test_g5_dies_after: killed as it lunges, backs off or reels it finishes that move first with blood on parts 0, 4, 5, then 6 and 1 (pe_g5_finishes_first, pe_g5_dying_bursts; pe_re_enemy_g5_re2.c finishes_first)
@@ -651,6 +688,7 @@ EM33	Em33_magdmg	done	G3's line of magnum blood from part 9, test enemy-hits; se
 EM33	Mv_tojo20_0	covered	called from Em33_Mv_tojo20: claw and arm unfold: pe_re2_shape_g3_unfolds (test pe_re_shape_test.c test_g3_unfolds)
 EM33	Mv_tojo20_1	covered	called from Em33_Mv_tojo20: parts 9 and 6 open 0x200 a frame: pe_re2_shape_g3_unfolds (test pe_re_shape_test.c test_g3_unfolds)
 EM33	Set_blood_ofs	done	called from Em33_dmg_nml00: two sprays at +300 and -100 by weapon; part 1, as her shots are level, test enemy-hits
+EM33	Ck_schit	covered	called from Arm_spark_ck: its arm within 100 of a wall: g3_scrapes with PE_G3_SCRAPES_WITHIN (test enemy-g23 test_g3_scrapes)
 EM2C	Em2c_esp_set	done	pe_re_scd.c hand_burns: pe_mod_re_session_scripts_test.c; seen: 6-03, Leon's second scenario
 EM2C	Em2c_Move	covered	called from EM_MAIN: waits for Sce_free0, plays move 0 and holds: pe_re_scd.c scene_tick (test pe_mod_re_session_scripts_test.c)
 EM2F	On_Ivyparts	done	pe_re_enemy_ivy_re2.c stands: seen: 6-10, the tentacles stay on the plant as it stands, grabs and bites
@@ -851,3 +889,4 @@ system	Psp_init1	psx-only	the console's room for the masks' packets
 EM3B	Em3b_Init_wall	na	called from Em3b_Init for types 3 to 6 only, and no room on either disc places one: every Sce_em_set of 0x3B has type 0x2008 or 0x6002
 EM3B	Em3b_mv_move00	covered	called from Em3b_Move_move: crawls and rears to spit under 1800: pe_re2_larva_step and pe_re_larvae_re2.c larva() (test pe_enemy_beasts_test.c)
 EM3B	Em3b_mv_move10	covered	called from Em3b_Move_move: rears 30 frames and spits at part 2: pe_re2_larva_step (test pe_enemy_beasts_test.c)
+EM3B	Set_child	covered	called from Em3b_mv_oya10: the nest drops its larvae, so many at the most: pe_re_larvae_re2.c nest() (test re-session-scripts test_larva_nest)

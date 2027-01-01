@@ -569,17 +569,30 @@ static void test_final_tyrant(const PeReGame *game, unsigned player) {
     CHECK(!pe_re_flag(flags, 7, 0x28) && pe_re_session_ready_boss(&boss) == -1);
     CHECK(pe_re_has(&boss.progress, 0x11) == 1);           /* the launcher is hers, a round spent */
     CHECK(pe_re_session_hand_over(&boss, 5, 1) == -1);
-    unsigned cuts = 0, slow = 0, apart = 0;
+    unsigned cuts = 0, slow = 0, apart = 0, fired = 0, held = 0, flash = 0;
+    static PeReEffectAudit called;
+    memset(&called, 0, sizeof called);
+    pe_re_scd_effect_audit(&called);
     for (int ticks = 0; ticks < 1500 && !pe_re_flag(flags, 4, 0x97); ticks++) {
         pe_re_scd_tick(boss.logic, flags, NULL, &boss.run);
         if (boss.run.camera >= 8 && boss.run.camera <= 11) CHECK(boss.run.player_hidden == (boss.run.camera != 11));
         if (boss.run.camera >= 8 && boss.run.camera <= 11) cuts |= 1u << (boss.run.camera - 8);
         slow |= boss.run.frame_vblanks == 5;
+        if (boss.run.scene_weapon == 0x11 && boss.run.pl_motion[0].active) {   /* the shot, then held ready */
+            fired |= boss.run.pl_motion[0].move == 10, held |= fired && boss.run.pl_motion[0].move == 11;
+        }
         PeRePartFx fx[PE_RE_PART_FX_MAX];
         const int n = pe_re_scd_part_fx(&boss.run, fx, PE_RE_PART_FX_MAX);
         if (n == PE_RE_BLAST_PARTS) apart = 1;
         CHECK(!n || n == PE_RE_BLAST_PARTS || n <= PE_RE_BLAST_FLYING);
     }
+    pe_re_scd_effect_audit(NULL);
+    /* pl_w11_t2_move: the launcher's flash and smoke as she fires */
+    static const uint8_t k_flash[][2] = {{1, 0}, {2, 0x0D}, {3, 0x0A}};
+    for (unsigned i = 0; i < called.count; i++)
+        for (unsigned k = 0; k < sizeof k_flash / sizeof *k_flash; k++)
+            if (called.seen[i].id == k_flash[k][0] && called.seen[i].type == k_flash[k][1]) flash |= 1u << k;
+    CHECK(fired && held && flash == 7);
     CHECK(cuts == 0xF && slow && apart && boss.run.em_dead[0] && pe_re_flag(flags, 7, 0x28));
     CHECK(!boss.run.player_hidden && !boss.run.frame_vblanks && !boss.run.scene_weapon && boss.run.works[2][PE_RE_MEMBER_POS_X] == x);
     CHECK(!pe_re_flag(flags, PE_RE_FG_STOP, PE_RE_STOP_PLAYER) && !pe_re_flag(flags, PE_RE_FG_STOP, 3) && camera >= 0);

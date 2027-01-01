@@ -777,6 +777,19 @@ static void test_player_struck(void) {
         st.behind = 0;
     }
 
+    /* the giant spider's bite, the moth's body and a dog push her aside by side, 200 (Em25_Pl_to_dmg, Em3a_Pl_to_dmg); a death
+     * of any of them but the dog's own kill is her plain one, her 2 (Em20_Pl_to_die, Em25_Pl_to_die) */
+    for (int k = 0; k < 3; k++) {
+        const PeReReactFoe foe = {(int[]){0x20, 0x25, 0x3A}[k], 0, 0};
+        PeRePlayerState s2 = st;
+        s2.state = PE_RE_PLAYER_STRUCK, s2.blow = (int[]){20, 1, 4}[k], s2.frames = 0;
+        for (s2.behind = 0; s2.behind < 2; s2.behind++)
+            CHECK(pe_re_player_reaction("re2", &s2, &foe, 0, struck_length, NULL, &c) && c.move == 3u + s2.behind &&
+                  c.slide == (s2.behind ? 200 : -200));
+        s2.state = PE_RE_PLAYER_DIED, s2.behind = 0;
+        CHECK(pe_re_player_reaction("re2", &s2, &foe, 0, struck_length, NULL, &c) && c.move == 2 && !strcmp(c.asset, "re2:player/pl00/moves"));
+    }
+
     /* the plants' arm pushes her aside, as a dog does (EM2E Em2e_Pl_to_dmg); its catch and bite are not blows that push her */
     {
         const PeReReactFoe ivy = {0x2E, 0, 0}, poison = {0x39, 0, 0};

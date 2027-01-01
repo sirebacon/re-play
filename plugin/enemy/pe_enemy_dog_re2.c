@@ -206,13 +206,23 @@ static void flee(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)
 
 enum { HURT_FLIES = 1, HURT_SLIDES, HURT_LIES, HURT_RISES, HURT_LANDS };
 
+enum { BOWGUN = 12, SUB_MACHINE_GUN = 15, GATLING_GUN = 18 };   /* RE2's weapons */
 static void struck(PeRe2Dog *d, const PeRe2DogView *v, PeRe2DogStep *s, int (*rnd)(void)) {
     s->sound = 1;
-    if (d->does == PE_RE2_DOG_IS_HURT && d->downed) {      /* hit again before it was on its feet */
-        s->turn = (rnd() & 0xFF) - 0x80;
-        if (d->at == HURT_FLIES || d->at == HURT_SLIDES) return;
+    if (d->does == PE_RE2_DOG_IS_HURT && d->downed) {      /* hit again before it was on its feet (Em20_Dmg_combo) */
+        d->away = v->her_facing + k_thrown[rnd() & 7];     /* (Em20_Dmg_nml00: this hit's way, whichever it was) */
+        if (v->weapon == SUB_MACHINE_GUN || v->weapon == GATLING_GUN) s->spurts = 3;
+        if (d->at == HURT_FLIES) {                         /* Em20_Dmg_combo10: a step more, near that way */
+            s->ahead = d->spd, s->along = d->away + (rnd() << 1) - 0x100;
+            s->turn = (rnd() & 0xFF) - 0x80, s->along -= s->turn;
+            return;
+        }
+        if (d->at == HURT_SLIDES) { s->turn = (rnd() & 0xFF) - 0x80; return; }
         d->at = HURT_LIES;
-        s->ahead = 40, s->along = d->away - s->turn;
+        if (v->weapon != BOWGUN) {                         /* Em20_Dmg_combo30: a bolt doesn't move it */
+            s->turn = (rnd() & 0xFF) - 0x80;
+            s->ahead = 40, s->along = d->away - s->turn;
+        }
         if (d->downed < 3) d->downed = 3, play(d, s, PE_RE2_DOG_LIES, 0);
         return;
     }

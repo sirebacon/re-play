@@ -463,7 +463,7 @@ static void test_partner_in_battle(void) {
     printf("ok: the partner follows through a battle\n");
 }
 
-/* The nest over 6-14 (pe_re_larvae_re2.c): while the room lets it, it drops two or five larvae where she is, sooner as
+/* The nest over 6-14 (pe_re_larvae_re2.c; Set_child): while the room lets it, it drops two or five larvae where she is, sooner as
  * she moves; they fall, crawl to her and spit, one at a time; no more than the room has slots for, and no fights */
 static void test_larva_nest(void) {
     static uint8_t rdt[200];

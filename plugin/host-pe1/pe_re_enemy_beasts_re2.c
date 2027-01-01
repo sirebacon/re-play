@@ -167,7 +167,8 @@ static int step_dog(Foe *f, int may) {
         .can_bite = open && (may || d->does == PE_RE2_DOG_LEAPS), .waits = open && !may,
         .runs = pe_re_stage_player_running(), .fires = pe_enemy_player_fired(),
         .still = f->dog_asked > 0 && came < f->dog_asked * 0.1, .walled = f->dog_asked > 0 && came < f->dog_asked * 0.5,
-        .count = (int)(f->frame * 30.0 / f->pack->fps), .clip_done = s_v->clip_done, .hit = s_v->hurt != 0 || f->knocked, .kept_down = f->out > 0};
+        .count = (int)(f->frame * 30.0 / f->pack->fps), .clip_done = s_v->clip_done, .hit = s_v->hurt != 0 || f->knocked,
+        .weapon = pe_enemy_weapon_on(f), .kept_down = f->out > 0};
     f->knocked = 0;
     if (!pe_enemy_part_xz(f, PE_RE2_DOG_HEAD, 0, head))
         v.head_dist = (int)(hypot(head[0] - s_v->aya_x, head[1] - s_v->aya_z) * f->per);
@@ -186,6 +187,9 @@ static int step_dog(Foe *f, int may) {
         }
     }
     dog_body(f, &s);
+    /* Set_blood of types 0 and 5 (the hit's own, pe_enemy_foe_blood, is the first of the three), and one time in four a 2 or 3 */
+    for (int i = 1; i < s.spurts; i++) effect_at(f, rnd_byte() & 0xF, 0x11000, f->facing + (i > 1 ? (rnd_byte() << 2) - 0x200 : 0));
+    if (s.spurts && !(rnd_byte() & 3)) effect_at(f, rnd_byte() & 0xF, rnd_byte() & 1 ? 0x9020800 : 0x9010800, f->facing + (rnd_byte() << 2) - 0x200);
     if (s.bites == 1) pe_enemy_land(f, PE_RE2_DOG_DAMAGE, 0, 1);
     if (s.bites == 2) {
         f->move = PE_RE2_DOG_KILL;

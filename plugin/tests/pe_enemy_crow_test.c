@@ -34,6 +34,28 @@ static PeRe2CrowView view(const PeRe2CrowFlight *c, int x, int z) {
     return v;
 }
 
+/* it pecks: its body goes by what its foot would have moved, so the foot stays, and it ends where it stood (Em21_foot_set) */
+static void pecks(void) {
+    int down = 0;
+    room(9000);
+    for (unsigned seed = 1; seed < 60 && !down; seed++) {
+        PeRe2CrowFlight c;
+        s_seed = seed;
+        pe_re2_crow_begin(&c, 0, (int[3]){0, -2500, 0}, 0, 0);
+        for (int i = 0; i < 4000; i++) {
+            PeRe2CrowView v = view(&c, 8500, 0);
+            const int x = c.pos[0], z = c.pos[2];
+            v.stride[0] = 3, v.stride[1] = -2;
+            const int at = c.at;
+            pe_re2_crow_step(&c, &v);
+            if (c.does != PE_RE2_CROW_WAITS) break;
+            if (c.pos[0] == x - 3 && c.pos[2] == z + 2) down++;
+            else assert((c.pos[0] == x && c.pos[2] == z) || (c.pos[0] == 0 && c.pos[2] == 0 && at != c.at));
+        }
+    }
+    assert(down > 20);
+}
+
 /* it sits where it is until she is near, runs or shoots; then it is up and stays in the room */
 static void wakes(void) {
     room(9000);
@@ -319,7 +341,7 @@ static void bolted(void) {
 }
 
 int main(void) {
-    wakes(), glides(), walls(), her(), shot(), twitches(), rows(), blown(), thrown(), bolted();
+    pecks(), wakes(), glides(), walls(), her(), shot(), twitches(), rows(), blown(), thrown(), bolted();
     puts("crow ok");
     return 0;
 }

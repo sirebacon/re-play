@@ -618,6 +618,9 @@ static int blow_test(Foe *f, const PeBlow *b, int count) {
         if (hit || f->blow_done || life200() <= 0 || !blow_window_now(f, b, count)) continue;
         if (b->test == PE_TEST_NEAR) {
             hit = hypot(now[0] - ax, now[1] - az) * f->per <= (i && b->near2 ? b->near2 : b->near);
+            double out[3];
+            if (!hit && b->out_y && !s_ctl->bone_point(s_cur, parts[i], (double[3]){0, b->out_y / f->per, 0}, out))
+                hit = hypot(out[0] - ax, out[2] - az) * f->per <= b->near2;
             continue;
         }
         const double reach = (hypot(now[0] - bx, now[1] - bz) + hypot(old[0] - bx, old[1] - bz)) * f->per + 500 +

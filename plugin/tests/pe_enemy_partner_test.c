@@ -42,6 +42,7 @@ static void sees(void) {
     assert(p.type == 2);
 }
 
+/* Aida_mv05_w1_t2: her shot's boxes (Attack_r_ck1) and the height it goes at by her aim (Hand_ck) */
 static void shoots(void) {
     PeRe2PartnerFoe f[2] = {at(0x1F, 1000, 200), at(0x1F, 2500, 0)};
     PeRe2PartnerPlace her = k_her;

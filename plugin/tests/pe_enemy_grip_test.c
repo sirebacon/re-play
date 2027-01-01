@@ -140,6 +140,7 @@ static void test_young(void) {
     }
 }
 
+/* PLDAMAGE_EM of EM3A.C: held, drained, let go */
 static void test_moth(void) {
     const PeGripState none = {0};
     Run r = run(&pe_re2_moth_grip, none, 200, 0, 0, 1800, 2900, 1, 26);

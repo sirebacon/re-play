@@ -178,6 +178,36 @@ static void test_dog_hurt(void) {
     }
 }
 
+/* Em20_Dmg_combo: shot again before it is up it goes the new shot's way; a bolt doesn't move one that lies there, and the
+ * sub machine gun's rounds draw three spurts each */
+static void test_dog_combo(void) {
+    for (int weapon = 2; weapon <= 18; weapon++) {
+        PeRe2Dog d = running();
+        PeRe2DogView v = k_far;
+        v.hit = 1, v.weapon = weapon;
+        assert(!pe_re2_dog_step(&d, &v, rnd).spurts);
+        const int first = d.away;
+        v.her_facing = 0x100;
+        PeRe2DogStep s = pe_re2_dog_step(&d, &v, rnd);
+        assert(d.away == first - 0x700 && s.sound == 1 && !s.ahead && s.clip < 0 && s.turn == -0x80);
+        assert(s.spurts == (weapon == 15 || weapon == 18 ? 3 : 0));
+        v.hit = 0, v.clip_done = 1;
+        assert(pe_re2_dog_step(&d, &v, rnd).clip == PE_RE2_DOG_LIES);
+        v.hit = 1, v.clip_done = 0;
+        s = pe_re2_dog_step(&d, &v, rnd);
+        assert(s.clip == PE_RE2_DOG_LIES && s.ahead == (weapon == 12 ? 0 : 40) && s.turn == (weapon == 12 ? 0 : -0x80));
+        assert(weapon == 12 || s.along == d.away - s.turn);
+        assert(pe_re2_dog_step(&d, &v, rnd).clip < 0);      /* it lies already */
+    }
+    /* in the air: a step more that frame, near the way it is thrown (Em20_Dmg_combo10) */
+    PeRe2Dog d = running();
+    PeRe2DogView v = k_far;
+    d.airborne = 1, d.rise = 900, v.hit = 1;
+    pe_re2_dog_step(&d, &v, rnd);
+    const PeRe2DogStep s = pe_re2_dog_step(&d, &v, rnd);
+    assert(s.ahead == 120 && s.turn == -0x80 && s.along == d.away - 0x100 + 0x80 && d.rise == 900);
+}
+
 static void test_dog_kill(void) {
     PeRe2Dog d = running();
     PeRe2DogStep s;
@@ -233,6 +263,7 @@ int main(void) {
     test_dog_runs();
     test_dog_leaps();
     test_dog_hurt();
+    test_dog_combo();
     test_dog_kill();
     test_dog_after();
     puts("ok: RE2's dog and larvae");

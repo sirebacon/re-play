@@ -123,12 +123,13 @@ static void climbing(void) {
            !pe_re2_climb_may(PE_RE2_LICKER, 0, 20, 0) && !pe_re2_climb_may(PE_RE2_LICKER2, 0x10, 20, 0));
     pe_re2_climb_starts(&c, PE_RE2_LICKER, (int[3]){-4000, 0, 0}, 0x400, 0);
     v.her[0] = 3000, v.dist = 7000;
-    int on_wall = 0, on_ceiling = 0, n = 0;
+    int on_wall = 0, on_ceiling = 0, turned = 0, n = 0;
     PeRe2ClimbStep s = {0};
     for (; !s.landed && n < 3000; n++) {
-        const int was = pe_on_surface_which(&c.on);
+        const int was = pe_on_surface_which(&c.on), x = c.on.pos[0], turning = c.does == PE_RE2_CLIMBS && c.at == 3 && !c.there;
         s = pe_re2_climb_step(&c, &v);
         const int on = pe_on_surface_which(&c.on);
+        if (turning && was == on && !c.there) turned++, assert(abs(abs(c.on.pos[0] - x) - 0x30) < 2);   /* Wall_turning */
         v.dist = (int)hypot(c.on.pos[0] - v.her[0], c.on.pos[2] - v.her[2]);
         if (on == PE_RE_ON_WALL_X_PLUS) {
             on_wall = 1;
@@ -141,6 +142,7 @@ static void climbing(void) {
         }
         assert(c.on.pos[1] <= 0 && c.on.pos[1] >= -7300);
     }
+    assert(turned > 3);
     assert(on_wall && on_ceiling && s.landed && fabs(c.on.pos[0] - 3000.0) < 2600);
     /* with no wall to climb it stays on the floor */
     s_room.count = 0;

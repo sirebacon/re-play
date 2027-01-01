@@ -32,7 +32,8 @@ typedef struct PeBlow {
     int every, every_spread, low;
     int kill_below;                  /* landing on her with less life than this (of 200), it kills her */
     int down_to;                     /* landing on her with more than down_to + damage, it leaves her at down_to */
-    int near2;                       /* PE_TEST_NEAR: `part2`'s own distance (0: `near`) */
+    int near2;                       /* PE_TEST_NEAR: `part2`'s own distance (0: `near`), or the point `out_y`'s */
+    int out_y;                       /* PE_TEST_NEAR: or a point this far along the part is within `near2` (0: none) */
     int behind;                      /* PE_TEST_NEAR, _ARC: the part stands as it was drawn, this many frames
                                       * back (0 to 2): RE2 tests before it draws, and counts a pose as it plays */
 } PeBlow;

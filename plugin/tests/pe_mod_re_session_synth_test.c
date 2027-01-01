@@ -539,7 +539,7 @@ int main(void) {
             {-1600, -1600, -1500, 1600, 0, 0, 1, 0x8400, 0}, {1500, -1600, 1600, 1600, 0, 0, 1, 0x8400, 1},
             {-1600, -1600, 1600, -1500, 0, 0, 1, 0x8400, 2}, {-1600, 1500, 1600, 1600, 0, 0, 1, 0x8400, 3}
         }};
-        /* in a kennel: it goes round, and leaps at the wire; nothing of hers wakes it; then the script lets it out */
+        /* in a kennel (Em20_mv_house00, Em20_mv_house10): it goes round, and leaps at the wire; nothing of hers wakes it; then the script lets it out */
         PeReEnemyPlacement dog = foes[1];
         int16_t *w = chase.run.works[3];
         dog.x = dog.z = dog.dir = 0, dog.behaviour = 7, w[PE_RE_MEMBER_TYPE] = 7;

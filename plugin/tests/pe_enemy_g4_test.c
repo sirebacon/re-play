@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "pe_enemy_blows_re2.h"
 #include "pe_enemy_g4_re2.h"
+#include "pe_enemy_jump_re2.h"
 
 static int s_rnd[16], s_at, s_n;
 static int rnd(void) { return s_n ? s_rnd[s_at++ % s_n] : 0; }
@@ -101,6 +103,17 @@ static void chooses(void) {
 static int ground(const double pos[2]) { return pos[0] >= -19000 && pos[0] <= -17000 ? PE_G4_LEDGE : 0; }
 
 /* Em34_mv10: up on frame 19 of its wind-up, closing on the spot over 18 frames, to stand on the ledge */
+/* Em34_hand_right, Em34_hand_left: the claw's hand within 1700, or the point 600 out along it within 1500 */
+static void claws(void) {
+    for (int i = 0; i < 2; i++) {
+        const PeBlow *b = &pe_re2_g4_upright_blows[i];
+        assert(b->move == 3 + i && b->part == (i ? 13 : 18) && b->near == 1700 && b->near2 == 1500 && b->out_y == 600 && b->marked);
+    }
+    /* Em34_pl_pos, as Em34_mv05 asks it: it makes for 1500 short of her, a sixteenth of the way a frame, 600 at most */
+    const PeJump *j = &pe_re2_g4_jump;
+    assert(j->spd_short == 1500 && j->spd_div == 16 && j->spd_high == 600 && j->spd_low == 400 && j->spd_low_coin);
+}
+
 static void up(void) {
     PeG4Jump j;
     double pos[2] = {-13000, -16000};
@@ -158,6 +171,7 @@ static void down(void) {
 int main(void) {
     spots();
     chooses();
+    claws();
     up();
     down();
     printf("enemy g4: ok\n");

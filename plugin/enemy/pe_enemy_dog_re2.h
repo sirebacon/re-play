@@ -55,7 +55,7 @@ typedef struct {
     int still;                  /* it didn't get anywhere last frame, or another body stopped it */
     int walled;                 /* a wall stopped it last frame */
     int count, clip_done;       /* its clip's frame, and whether that was its last */
-    int hit;                    /* it was hit since its last step */
+    int hit, weapon;            /* it was hit since its last step, and by which of RE2's weapons */
     int kept_down;              /* once down it lies there */
 } PeRe2DogView;
 
@@ -67,6 +67,7 @@ typedef struct {
     int leaps;                  /* a leap begins */
     int bites;                  /* 1 it bites; 2 its bite kills her from the front */
     int flees;                  /* it starts to flee: the host picks a part of the room */
+    int spurts;                 /* this hit's own blood: how many at parts picked at random */
 } PeRe2DogStep;
 
 void pe_re2_dog_begin(PeRe2Dog *d, unsigned type, int (*rnd)(void));

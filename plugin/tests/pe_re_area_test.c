@@ -25,7 +25,7 @@ int main(void) {
     printf("blast: %d %d\n", b[0].hit, b[1].hit);
     assert(b[1].hit == PE_RE_AREA_BLAST);
 
-    /* flame and acid take one more foe a check, two in all, and flame as hard as a direct hit */
+    /* (pl_w0a_t2_move's one round) flame and acid take one more foe a check, two in all, and flame as hard as a direct hit */
     for (int shot = PE_RE_SHOT_FLAME; shot <= PE_RE_SHOT_ACID; shot++) {
         PeReAreaFoe f[5] = {{0x21, 4000, 0, 0}, {0x10, 5300, 200, 0}, {0x10, 5300, -200, 0},
                             {0x10, 5300, 400, 0}, {0x10, 5300, -400, 0}};
@@ -80,7 +80,7 @@ int main(void) {
     assert(pe_re_area_in_box(0x10, 1000, -1000, 600) && !pe_re_area_in_box(0x10, 1200, 0, 600) &&
            !pe_re_area_in_box(0x10, -700, 0, 600));
 
-    /* the shotgun takes three foes, the nearest first, the Custom Shotgun four; each at its own range */
+    /* (Attack_r_ck0's boxes) the shotgun takes three foes, the nearest first, the Custom Shotgun four; each at its own range */
     for (int shot = PE_RE_SHOT_SHOTGUN; shot <= PE_RE_SHOT_CUSTOM_SHOTGUN; shot++) {
         PeReAreaFoe g[6] = {{0x10, 3000, 0, 500, 0},    {0x10, 9000, 0, 500, 0},     {0x10, 5000, 3000, 500, 0},
                             {0x10, 2000, 1000, 500, 0}, {0x10, 2000, -3500, 500, 0}, {0x10, -1000, 0, 500, 0}};
@@ -115,7 +115,7 @@ int main(void) {
     assert(pe_re_area_flame_damage(0x10, 100) == 75 && pe_re_area_flame_damage(0x30, 100) == 38 &&
            pe_re_area_flame_damage(0x10, 1) == 1);
 
-    /* Walls and heights (Weapon_at_ck, Pos_em_at_ck, Esp_0f). The shotgun's second foe: behind a wall it
+    /* Walls and heights (Weapon_at_ck, Set_MinMax, Pos_em_at_ck, Esp_0f). The shotgun's second foe: behind a wall it
      * isn't hit, the next nearest is; one with its feet outside the middle band isn't either. */
     {
         PeReAreaFoe g[3] = {{0x10, 3000, 0, 500, 0}, {0x10, 2000, 1000, 500, 0}, {0x10, 5000, 1500, 500, 0}};
@@ -157,7 +157,7 @@ int main(void) {
         printf("walls: open %d, walled %d\n", open, w[1].hit);
         assert(open && !w[1].hit && w[0].hit);
     }
-    /* PL_WEP2.C pl_bow: Claire's Bowgun fires 3 bolts (-100, 0, +100 yaw spread), hitting spread foes and stopping at walls */
+    /* PL_WEP2.C pl_bow, Bow_3D: Claire's Bowgun fires 3 bolts (-100, 0, +100 yaw spread), hitting spread foes and stopping at walls */
     {
         PeReAreaFoe b[4] = {
             {0x10, 6000, 0, 500, 0},       /* aimed center */

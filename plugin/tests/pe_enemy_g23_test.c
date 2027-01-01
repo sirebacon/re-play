@@ -186,7 +186,7 @@ static void test_g3_combo(void) {
     CHECK(pe_g3_combo_carries(14) == 9 && pe_g3_combo_carries(28) == 6 && pe_g3_combo_carries(40) == -1);
 }
 
-/* Arm_spark_ck: the marked frames, the part, and where */
+/* Arm_spark_ck, Ck_schit: the marked frames, the part, and where */
 static void test_g3_scrapes(void) {
     PeG3 g = {0};
     CHECK(pe_g3_scrapes(&g, PE_G3_ARM, 21) == -1 && pe_g3_scrapes(&g, PE_G3_ARM, 22) == 14 && pe_g3_scrapes(&g, PE_G3_ARM, 32) == 14 &&
@@ -344,6 +344,8 @@ static void test_g3_death(void) {
 
 /* The battle's list names the moves the rules start, and adds a clip for each one a pack may lack */
 static void test_blows(void) {
+    /* Em31_hand_left: the grab is the left hand's (its part 11), within 800 */
+    for (const PeBlow *b = pe_re2_g2_blows; b->move >= 0; b++) if (b->move == PE_G2_GRAB) CHECK(b->part == 11 && b->near == 800);
     static const int g2[] = {PE_G2_GRAB, PE_G2_SWING, PE_G2_SWING_AGAIN, PE_G2_REARS, PE_G2_LUNGE, PE_G2_CLAWS,
                              PE_G2_CLAWS_ALT, PE_G2_ROAR, PE_G2_THREAT};
     static const int g3[] = {PE_G3_ARM, PE_G3_ARM_LEFT, PE_G3_COMBO, PE_G3_AIMS, PE_G3_CATCH, PE_G3_MISSED,

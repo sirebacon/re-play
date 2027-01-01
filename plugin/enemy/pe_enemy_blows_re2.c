@@ -51,8 +51,8 @@ const PeBlow pe_re2_g3_blows[] = {{7, 20, .test = PE_TEST_OWN},
  * 6 of its attacks have started since the last (RE2 counts its lunges only) or her life is below 30; it
  * lands on its first frame, taking 70, or leaving her at 100 when she has more than 170. */
 const PeBlow pe_re2_g4_upright_blows[] = {{3, 15, .reach = 4000, .least = 2500, .test = PE_TEST_NEAR, .part = 18,
-                                           .near = 1700, .marked = 1, .face = 0x200},
-                                          {4, 15, .reach = 4000, .test = PE_TEST_NEAR, .part = 13, .near = 1700,
+                                           .near = 1700, .near2 = 1500, .out_y = 600, .marked = 1, .face = 0x200},
+                                          {4, 15, .reach = 4000, .test = PE_TEST_NEAR, .part = 13, .near = 1700, .near2 = 1500, .out_y = 600,
                                            .marked = 1, .face = 0x200},
                                           PE_BLOWS_END};
 const PeBlow pe_re2_g4_blows[] = {{0, 20}, {26, 20},
